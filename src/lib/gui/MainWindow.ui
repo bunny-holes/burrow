@@ -423,6 +423,22 @@
                </property>
               </widget>
              </item>
+             <item>
+              <widget class="QToolButton" name="btnDiscoveredServers">
+               <property name="enabled">
+                <bool>false</bool>
+               </property>
+               <property name="text">
+                <string>Nearby</string>
+               </property>
+               <property name="popupMode">
+                <enum>QToolButton::ToolButtonPopupMode::InstantPopup</enum>
+               </property>
+               <property name="toolButtonStyle">
+                <enum>Qt::ToolButtonStyle::ToolButtonTextOnly</enum>
+               </property>
+              </widget>
+             </item>
             </layout>
            </widget>
           </item>

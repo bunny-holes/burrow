@@ -122,6 +122,8 @@ void SettingsDialog::initConnections() const
   // Connect modifiable controls
   connect(ui->rbIconMono, &QRadioButton::toggled, this, &SettingsDialog::setButtonBoxEnabledButtons);
   connect(ui->sbPort, &QSpinBox::valueChanged, this, &SettingsDialog::setButtonBoxEnabledButtons);
+  connect(ui->groupAdvertise, &QGroupBox::toggled, this, &SettingsDialog::setButtonBoxEnabledButtons);
+  connect(ui->lineAdvertisedName, &QLineEdit::textChanged, this, &SettingsDialog::setButtonBoxEnabledButtons);
   connect(ui->comboLogLevel, &QComboBox::currentIndexChanged, this, &SettingsDialog::setButtonBoxEnabledButtons);
   connect(ui->comboInterface, &QComboBox::currentIndexChanged, this, &SettingsDialog::setButtonBoxEnabledButtons);
   connect(ui->comboTlsKeyLength, &QComboBox::currentIndexChanged, this, &SettingsDialog::setButtonBoxEnabledButtons);
@@ -222,6 +224,8 @@ void SettingsDialog::updateText()
 void SettingsDialog::accept()
 {
   Settings::setValue(Settings::Core::Port, ui->sbPort->value());
+  Settings::setValue(Settings::Core::Advertise, ui->groupAdvertise->isChecked());
+  Settings::setValue(Settings::Core::AdvertisedName, ui->lineAdvertisedName->text().trimmed());
   Settings::setValue(Settings::Core::Interface, ui->comboInterface->currentData());
   Settings::setValue(Settings::Log::Level, ui->comboLogLevel->currentData());
   Settings::setValue(Settings::Log::ToFile, ui->groupLogToFile->isChecked());
@@ -257,6 +261,9 @@ void SettingsDialog::accept()
 void SettingsDialog::loadFromConfig()
 {
   ui->sbPort->setValue(Settings::value(Settings::Core::Port).toInt());
+  ui->groupAdvertise->setChecked(Settings::value(Settings::Core::Advertise).toBool());
+  ui->lineAdvertisedName->setText(Settings::value(Settings::Core::AdvertisedName).toString());
+  ui->lineAdvertisedName->setPlaceholderText(Settings::value(Settings::Core::ComputerName).toString());
   ui->comboLogLevel->setCurrentIndex(
       ui->comboLogLevel->findData(Settings::logLevelText(), Qt::UserRole, Qt::MatchFixedString)
   );
@@ -370,6 +377,7 @@ void SettingsDialog::updateControls()
   const bool logToFile = ui->groupLogToFile->isChecked();
 
   ui->sbPort->setEnabled(writable);
+  ui->groupAdvertise->setEnabled(writable);
   ui->comboInterface->setEnabled(writable);
   ui->comboLogLevel->setEnabled(writable);
   ui->groupLogToFile->setEnabled(writable);
@@ -425,6 +433,8 @@ bool SettingsDialog::isModified() const
 
   bool modified =
       (ui->sbPort->value() != Settings::value(Settings::Core::Port).toInt()) ||
+      (ui->groupAdvertise->isChecked() != Settings::value(Settings::Core::Advertise).toBool()) ||
+      (ui->lineAdvertisedName->text().trimmed() != Settings::value(Settings::Core::AdvertisedName).toString()) ||
       (ui->comboLogLevel->currentData() != Settings::logLevelText()) ||
       (ui->groupLogToFile->isChecked() != Settings::value(Settings::Log::ToFile).toBool()) ||
       (ui->lineLogFilename->text() != Settings::value(Settings::Log::File).toString()) ||

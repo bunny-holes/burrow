@@ -44,6 +44,11 @@
 	<string>This app uses local network permissions for communication between a @BUNDLE_BUNDLE_NAME@ server and clients.</string>
 	<key>com.apple.security.networking.local</key>
 	<true/>
+	<!-- Bonjour service types the app browses for and advertises -->
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_burrow._tcp</string>
+	</array>
 
 	<!-- Accessibility Entitlements -->
 	<key>com.apple.security.accessibility</key>

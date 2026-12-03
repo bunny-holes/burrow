@@ -41,6 +41,10 @@ namespace deskflow::gui::ipc {
 class DaemonIpcClient;
 }
 
+namespace deskflow::gui::discovery {
+class DiscoveryController;
+}
+
 class MainWindow : public QMainWindow
 {
   using ConnectionState = deskflow::core::ConnectionState;
@@ -126,6 +130,7 @@ private:
   void connectSlots();
   void handleLogLine(const QString &line);
   void updateFingerprintButton();
+  void updateDiscoveredServers();
   void updateComputerName();
   void saveSettings() const;
   void showConfigureServer(const QString &message);
@@ -205,6 +210,10 @@ private:
 
   // Network monitoring
   NetworkMonitor *m_networkMonitor = nullptr;
+
+  // Finds Burrow servers on the network and advertises this computer
+  deskflow::gui::discovery::DiscoveryController *m_discovery = nullptr;
+  QMenu *m_discoveredServersMenu = nullptr;
   QString m_currentIpAddress;
 
   // Server IP strategy optimization

@@ -10,6 +10,15 @@ if(APPLE)
   set (platform_sources
     OSXHelpers.h
     OSXHelpers.mm
+    discovery/BonjourServiceDiscovery.cpp
+  )
+elseif(WIN32)
+  set (platform_sources
+    discovery/WinDnsServiceDiscovery.cpp
+  )
+else()
+  set (platform_sources
+    discovery/NullServiceDiscovery.cpp
   )
 endif()
 
@@ -69,6 +78,13 @@ add_library(${target} STATIC
   dialogs/SettingsDialog.cpp
   dialogs/SettingsDialog.h
   dialogs/SettingsDialog.ui
+  discovery/DiscoveredServerList.cpp
+  discovery/DiscoveredServerList.h
+  discovery/DiscoveryController.cpp
+  discovery/DiscoveryController.h
+  discovery/ServiceDiscovery.h
+  discovery/ServiceTxt.cpp
+  discovery/ServiceTxt.h
   ipc/IpcClient.cpp
   ipc/IpcClient.h
   ipc/DaemonIpcClient.cpp
@@ -124,3 +140,7 @@ target_link_libraries(${target}
     net
     Qt6::Widgets
 )
+
+if(WIN32)
+  target_link_libraries(${target} PRIVATE dnsapi)
+endif()

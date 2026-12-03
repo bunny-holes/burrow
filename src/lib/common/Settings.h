@@ -63,6 +63,8 @@ public:
     inline static const auto ComputerEnterCommand = QStringLiteral("core/enterCommand");
     inline static const auto EnableExitCommand = QStringLiteral("core/enableExitCommand");
     inline static const auto ComputerExitCommand = QStringLiteral("core/exitCommand");
+    inline static const auto Advertise = QStringLiteral("core/advertise");
+    inline static const auto AdvertisedName = QStringLiteral("core/advertisedName");
   };
   struct Daemon
   {
@@ -296,6 +298,8 @@ private:
     , Core::Display
     , Core::UseHooks
     , Core::Language
+    , Core::Advertise
+    , Core::AdvertisedName
     , Daemon::ConfigFile
     , Daemon::Elevate
     , Daemon::LogFile
@@ -370,6 +374,7 @@ private:
   // When checking the default values this list contains the ones that default to true.
   inline static const QStringList m_defaultTrueValues = {
       Core::UseHooks
+    , Core::Advertise
     , Gui::CloseToTray
     , Gui::CloseReminder
     , Gui::LogExpanded

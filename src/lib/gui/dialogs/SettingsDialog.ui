@@ -567,6 +567,38 @@
         </layout>
        </item>
        <item>
+        <widget class="QGroupBox" name="groupAdvertise">
+         <property name="toolTip">
+          <string>Let other Burrow computers on the local network find this computer by name.</string>
+         </property>
+         <property name="title">
+          <string>Advertise this computer on the local network</string>
+         </property>
+         <property name="checkable">
+          <bool>true</bool>
+         </property>
+         <layout class="QHBoxLayout" name="layoutAdvertise">
+          <item>
+           <widget class="QLabel" name="lblAdvertisedName">
+            <property name="text">
+             <string>Name</string>
+            </property>
+            <property name="buddy">
+             <cstring>lineAdvertisedName</cstring>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QLineEdit" name="lineAdvertisedName">
+            <property name="maxLength">
+             <number>63</number>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </widget>
+       </item>
+       <item>
         <widget class="QGroupBox" name="groupSecurity">
          <property name="sizePolicy">
           <sizepolicy hsizetype="Preferred" vsizetype="Maximum">

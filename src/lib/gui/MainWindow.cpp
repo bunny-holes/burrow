@@ -27,6 +27,7 @@
 #include "gui/Messages.h"
 #include "gui/TlsUtility.h"
 #include "gui/core/CoreProcess.h"
+#include "gui/discovery/DiscoveryController.h"
 #include "gui/ipc/DaemonIpcClient.h"
 #include "gui/widgets/LogDock.h"
 #include "net/FingerprintDatabase.h"
@@ -81,13 +82,18 @@ MainWindow::MainWindow()
       m_actionRestartCore{new QAction(this)},
       m_actionStopCore{new QAction(this)},
       m_actionShowHelp{new QAction(this)},
-      m_networkMonitor{new NetworkMonitor(this)}
+      m_networkMonitor{new NetworkMonitor(this)},
+      m_discovery{new deskflow::gui::discovery::DiscoveryController(this)},
+      m_discoveredServersMenu{new QMenu(this)}
 {
   ui->setupUi(this);
 
   setWindowIcon(QIcon::fromTheme(kRevFqdnName));
 
   addDockWidget(Qt::BottomDockWidgetArea, m_logDock);
+
+  ui->btnDiscoveredServers->setMenu(m_discoveredServersMenu);
+  updateDiscoveredServers();
 
   // Setup Actions
   m_actionAbout->setMenuRole(QAction::AboutRole);
@@ -309,6 +315,12 @@ void MainWindow::connectSlots()
   connect(ui->lineEditName, &QLineEdit::editingFinished, this, &MainWindow::setHostName);
 
   connect(m_networkMonitor, &NetworkMonitor::ipAddressesChanged, this, &MainWindow::updateIpLabel);
+
+  const auto *servers = m_discovery->servers();
+  connect(servers, &QAbstractItemModel::rowsInserted, this, &MainWindow::updateDiscoveredServers);
+  connect(servers, &QAbstractItemModel::rowsRemoved, this, &MainWindow::updateDiscoveredServers);
+  connect(servers, &QAbstractItemModel::dataChanged, this, &MainWindow::updateDiscoveredServers);
+  connect(servers, &QAbstractItemModel::modelReset, this, &MainWindow::updateDiscoveredServers);
 }
 
 void MainWindow::toggleLogVisible(bool visible)
@@ -361,6 +373,7 @@ void MainWindow::settingsChanged(const QString &key)
       }
       m_fingerprint = {QCryptographicHash::Sha256, TlsUtility::certFingerprint()};
       updateFingerprintButton();
+      m_discovery->refresh();
     }
     updateSecurityIcon(m_statusBar->securityIconVisible());
     return;
@@ -554,6 +567,8 @@ void MainWindow::updateModeControls()
   } else {
     m_networkMonitor->stopMonitoring();
   }
+
+  m_discovery->setBrowsing(isClient);
 
   if (isServer || isClient)
     updateModeControlLabels();
@@ -1038,6 +1053,42 @@ void MainWindow::updateFingerprintButton()
   m_statusBar->setBtnFingerprintVisible(TlsUtility::isEnabled() && !m_fingerprint.data.isEmpty());
 }
 
+void MainWindow::updateDiscoveredServers()
+{
+  using deskflow::gui::discovery::DiscoveredServer;
+
+  m_discoveredServersMenu->clear();
+  const auto defaultPort = static_cast<quint16>(Settings::value(Settings::Core::Port).toUInt());
+  for (const DiscoveredServer &server : m_discovery->servers()->servers()) {
+    const auto address = server.connectAddress(defaultPort);
+    if (address.isEmpty())
+      continue;
+
+    auto *action =
+        m_discoveredServersMenu->addAction(QStringLiteral("%1 (%2:%3)")
+                                               .arg(server.instanceName, server.host.isEmpty() ? address : server.host)
+                                               .arg(server.port));
+    if (!server.info.fingerprint.isEmpty()) {
+      action->setToolTip(
+          tr("TLS fingerprint (SHA-256): %1").arg(QString::fromLatin1(server.info.fingerprint.toHex(':')))
+      );
+    }
+    connect(action, &QAction::triggered, this, [this, address] { ui->cbHostname->setCurrentText(address); });
+  }
+  m_discoveredServersMenu->setToolTipsVisible(true);
+
+  const auto count = m_discoveredServersMenu->actions().size();
+  ui->btnDiscoveredServers->setEnabled(count > 0);
+  ui->btnDiscoveredServers->setVisible(m_discovery->isSupported());
+  if (count > 0) {
+    ui->btnDiscoveredServers->setText(tr("Nearby (%1)").arg(count));
+    ui->btnDiscoveredServers->setToolTip(tr("Burrow servers found on the local network. Pick one to connect to it."));
+  } else {
+    ui->btnDiscoveredServers->setText(tr("Nearby"));
+    ui->btnDiscoveredServers->setToolTip(tr("No Burrow servers found on the local network yet."));
+  }
+}
+
 void MainWindow::hide()
 {
 #ifdef Q_OS_MACOS
@@ -1234,6 +1285,7 @@ bool MainWindow::generateCertificate()
 
   m_fingerprint = {QCryptographicHash::Sha256, TlsUtility::certFingerprint()};
   updateFingerprintButton();
+  m_discovery->refresh();
   return true;
 }
 
