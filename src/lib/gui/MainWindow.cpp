@@ -650,11 +650,12 @@ void MainWindow::open()
   const auto kCriticalDialogDelay = 100;
   QTimer::singleShot(kCriticalDialogDelay, this, &messages::raiseCriticalDialog);
 
-  if (!Settings::value(Settings::Gui::AutoUpdateCheck).isValid()) {
+  const bool hasUpdateUrl = !Settings::value(Settings::Gui::UpdateCheckUrl).toString().isEmpty();
+  if (hasUpdateUrl && !Settings::value(Settings::Gui::AutoUpdateCheck).isValid()) {
     Settings::setValue(Settings::Gui::AutoUpdateCheck, messages::showUpdateCheckOption(this));
   }
 
-  if (Settings::value(Settings::Gui::AutoUpdateCheck).toBool()) {
+  if (hasUpdateUrl && Settings::value(Settings::Gui::AutoUpdateCheck).toBool()) {
     m_versionChecker.checkLatest();
   } else {
     qDebug() << "skipping check for new version, disabled";

@@ -1,11 +1,12 @@
-# SPDX-FileCopyrightText: (C) 2026 Deskflow Developers
+# SPDX-FileCopyrightText: (C) 2026 Burrow Devs
 # SPDX-License-Identifier: MIT
 
-name: Trackpad Gestures Windows Build
+name: Burrow Windows Build
 
 on:
   push:
-    branches: [feat/trackpad-gestures]
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -57,7 +58,7 @@ jobs:
       - name: Check bundled OpenSSL
         run: |
           Add-Type -AssemblyName System.IO.Compression.FileSystem
-          $zip = Get-ChildItem -Path build -Filter 'deskflow-*.zip' -File | Select-Object -First 1
+          $zip = Get-ChildItem -Path build -Filter 'burrow-*.zip' -File | Select-Object -First 1
           $archive = [IO.Compression.ZipFile]::OpenRead($zip.FullName)
           try { $names = @($archive.Entries | ForEach-Object Name) } finally { $archive.Dispose() }
           foreach ($dll in 'libssl-3-x64.dll', 'libcrypto-3-x64.dll') {
@@ -66,8 +67,8 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: deskflow-trackpad-windows-x64
+          name: burrow-windows-x64
           path: |
-            build/deskflow-*.zip
-            build/deskflow-*.msi
+            build/burrow-*.zip
+            build/burrow-*.msi
           if-no-files-found: error

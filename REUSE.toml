@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: MIT
 
 version = 1
-SPDX-PackageName = "deskflow"
-SPDX-PackageSupplier = "Deskflow Devs"
-SPDX-PackageDownloadLocation = "https://github.com/deskflow/deskflow"
+SPDX-PackageName = "burrow"
+SPDX-PackageSupplier = "Burrow Devs"
+SPDX-PackageDownloadLocation = "https://github.com/bunny-holes/burrow"
 
 [[annotations]]
 path = [
@@ -19,7 +19,7 @@ path = [
  , "**/*.md"
  , "docs/**"
  , "deploy/linux/flatpak/**"
- , "deploy/linux/org.deskflow.deskflow.metainfo.xml"
+ , "deploy/linux/io.github.bunny-holes.burrow.metainfo.xml"
  , "deploy/windows/wix-patch.xml.in"
  , "src/apps/deskflow-client/deskflow-client.exe.manifest"
  , "src/apps/deskflow-core/deskflow-core.exe.manifest"
@@ -34,27 +34,19 @@ SPDX-License-Identifier = "MIT"
 
 [[annotations]]
 path = [
-   "deploy/mac/dmg-background.tiff"
- , "deploy/mac/dmg-volume.icns"
- , "deploy/linux/org.deskflow.deskflow.png"
- , "deploy/windows/wix-banner.png"
- , "deploy/windows/wix-dialog.png"
- , "src/apps/res/icons/deskflow-**/apps/64/deskflow*.svg"
- , "src/apps/res/image/welcome.png"
- , "src/apps/res/Deskflow.icns"
- , "src/apps/res/deskflow.ico"
+   "src/apps/res/image/welcome.png"
  , "src/apps/res/deskflow.qrc"
 ]
 SPDX-FileCopyrightText = "Deskflow Developers"
 SPDX-License-Identifier = "GPL-2.0-only"
 
 [[annotations]]
-path = "src/apps/res/icons/deskflow-**/**/**/**.svg"
+path = "src/apps/res/icons/burrow-**/**/**/**.svg"
 SPDX-FileCopyrightText = "Kde Breeze Icons"
 SPDX-License-Identifier = "LGPL-2.1-only"
 
 [[annotations]]
-path = "src/apps/res/icons/deskflow-**/index.theme"
+path = "src/apps/res/icons/burrow-**/index.theme"
 SPDX-FileCopyrightText = "Chris Rizzitello <sithlord48@gmail.com>"
 SPDX-License-Identifier = "LGPL-2.1-only"
 
@@ -65,3 +57,17 @@ path = [
 ]
 SPDX-FileCopyrightText = "Deskflow Developers"
 SPDX-License-Identifier = "GPL-2.0-only WITH LicenseRef-OpenSSL-Exception"
+
+[[annotations]]
+path = [
+   "deploy/mac/dmg-background.tiff"
+ , "deploy/mac/dmg-volume.icns"
+ , "deploy/linux/io.github.bunny-holes.burrow.png"
+ , "deploy/windows/wix-banner.png"
+ , "deploy/windows/wix-dialog.png"
+ , "src/apps/res/Burrow.icns"
+ , "src/apps/res/burrow.ico"
+ , "src/apps/res/icons/burrow-**/apps/64/io.github.bunny-holes.burrow*.svg"
+]
+SPDX-FileCopyrightText = "2026 Burrow Devs"
+SPDX-License-Identifier = "GPL-2.0-only"

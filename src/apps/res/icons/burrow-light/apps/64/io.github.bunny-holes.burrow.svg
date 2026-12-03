@@ -1,0 +1,29 @@
+<svg version="1.1" viewBox="0 0 64 64" width="64" height="64" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFB85E"/>
+      <stop offset="1" stop-color="#E4572E"/>
+    </linearGradient>
+    <radialGradient id="hole" cx="0.5" cy="0.35" r="0.65">
+      <stop offset="0" stop-color="#160C07"/>
+      <stop offset="1" stop-color="#3B2316"/>
+    </radialGradient>
+    <clipPath id="ears">
+      <rect x="0" y="0" width="64" height="45"/>
+      <ellipse cx="32" cy="45" rx="19" ry="7.5"/>
+    </clipPath>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#bg)"/>
+  <ellipse cx="32" cy="45" rx="19" ry="7.5" fill="url(#hole)"/>
+  <g clip-path="url(#ears)">
+    <g transform="rotate(-14 24 33)">
+      <ellipse cx="24" cy="33" rx="6" ry="17.5" fill="#FFFFFF"/>
+      <ellipse cx="24" cy="31" rx="2.7" ry="12.5" fill="#F7A3B8"/>
+    </g>
+    <g transform="rotate(14 40 33)">
+      <ellipse cx="40" cy="33" rx="6" ry="17.5" fill="#FFFFFF"/>
+      <ellipse cx="40" cy="31" rx="2.7" ry="12.5" fill="#F7A3B8"/>
+    </g>
+  </g>
+  <path d="M13 45 A19 7.5 0 0 0 51 45" fill="none" stroke="#B8401F" stroke-width="1.6" stroke-linecap="butt"/>
+</svg>
