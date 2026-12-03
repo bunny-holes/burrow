@@ -608,19 +608,19 @@ Vuoi connetterti al server?
     </message>
     <message>
         <source>TLS fingerprint (SHA-256): %1</source>
-        <translation type="unfinished"></translation>
+        <translation>Impronta digitale TLS (SHA-256): %1</translation>
     </message>
     <message>
         <source>Nearby (%1)</source>
-        <translation type="unfinished"></translation>
+        <translation>Nelle vicinanze (%1)</translation>
     </message>
     <message>
         <source>Burrow servers found on the local network. Pick one to connect to it.</source>
-        <translation type="unfinished"></translation>
+        <translation>Server Burrow trovati nella rete locale. Scegline uno per connetterti.</translation>
     </message>
     <message>
         <source>No Burrow servers found on the local network yet.</source>
-        <translation type="unfinished"></translation>
+        <translation>Nessun server Burrow ancora trovato nella rete locale.</translation>
     </message>
     <message>
         <source>Invalid Computer Name</source>
@@ -765,7 +765,7 @@ Inoltre, verifica di poter %1 il file di configurazione del server: %2</translat
     </message>
     <message>
         <source>Nearby</source>
-        <translation type="unfinished"></translation>
+        <translation>Nelle vicinanze</translation>
     </message>
 </context>
 <context>
@@ -1317,15 +1317,15 @@ L&apos;abilitazione di questa impostazione disabiliterà l&apos;interfaccia graf
     </message>
     <message>
         <source>Let other Burrow computers on the local network find this computer by name.</source>
-        <translation type="unfinished"></translation>
+        <translation>Consenti agli altri computer Burrow della rete locale di trovare questo computer per nome.</translation>
     </message>
     <message>
         <source>Advertise this computer on the local network</source>
-        <translation type="unfinished"></translation>
+        <translation>Annuncia questo computer nella rete locale</translation>
     </message>
     <message>
         <source>Name</source>
-        <translation type="unfinished">Nome</translation>
+        <translation>Nome</translation>
     </message>
 </context>
 <context>

@@ -19,6 +19,9 @@ and adds native trackpad input from macOS to Windows.
 - **macOS trackpad to Windows**: when a Mac shares its trackpad with a Windows computer,
   Burrow sends the trackpad's touch contacts instead of mouse wheel events.
   Windows receives them as a precision touchpad, so scrolling and touchpad gestures behave the way Windows expects.
+- **Find computers by name**: computers on the same network find each other by name with mDNS (Bonjour).
+  Servers show up in the client's Nearby list, so you don't type IP addresses.
+  This works only inside one local network.
 
 Run Burrow on both computers to use the trackpad features.
 

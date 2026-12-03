@@ -580,19 +580,19 @@ Do you want to connect to the server?
     </message>
     <message>
         <source>TLS fingerprint (SHA-256): %1</source>
-        <translation type="unfinished"></translation>
+        <translation>TLS 指纹 (SHA-256)：%1</translation>
     </message>
     <message>
         <source>Nearby (%1)</source>
-        <translation type="unfinished"></translation>
+        <translation>附近 (%1)</translation>
     </message>
     <message>
         <source>Burrow servers found on the local network. Pick one to connect to it.</source>
-        <translation type="unfinished"></translation>
+        <translation>在本地网络中找到的 Burrow 服务器。选择一个即可连接。</translation>
     </message>
     <message>
         <source>No Burrow servers found on the local network yet.</source>
-        <translation type="unfinished"></translation>
+        <translation>尚未在本地网络中找到 Burrow 服务器。</translation>
     </message>
     <message>
         <source>View &amp;Help</source>
@@ -765,7 +765,7 @@ Additionally, check you are able to %1 the server config file: %2</source>
     </message>
     <message>
         <source>Nearby</source>
-        <translation type="unfinished"></translation>
+        <translation>附近</translation>
     </message>
 </context>
 <context>
@@ -1319,15 +1319,15 @@ Enabling this setting will disable the server config GUI.</source>
     </message>
     <message>
         <source>Let other Burrow computers on the local network find this computer by name.</source>
-        <translation type="unfinished"></translation>
+        <translation>让本地网络中的其他 Burrow 计算机按名称找到此计算机。</translation>
     </message>
     <message>
         <source>Advertise this computer on the local network</source>
-        <translation type="unfinished"></translation>
+        <translation>在本地网络中公布此计算机</translation>
     </message>
     <message>
         <source>Name</source>
-        <translation type="unfinished">名称</translation>
+        <translation>名称</translation>
     </message>
 </context>
 <context>

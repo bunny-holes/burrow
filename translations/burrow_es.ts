@@ -620,19 +620,19 @@ Do you want to connect to the server?
     </message>
     <message>
         <source>TLS fingerprint (SHA-256): %1</source>
-        <translation type="unfinished"></translation>
+        <translation>Huella digital TLS (SHA-256): %1</translation>
     </message>
     <message>
         <source>Nearby (%1)</source>
-        <translation type="unfinished"></translation>
+        <translation>Cercanos (%1)</translation>
     </message>
     <message>
         <source>Burrow servers found on the local network. Pick one to connect to it.</source>
-        <translation type="unfinished"></translation>
+        <translation>Servidores de Burrow encontrados en la red local. Elige uno para conectarte a él.</translation>
     </message>
     <message>
         <source>No Burrow servers found on the local network yet.</source>
-        <translation type="unfinished"></translation>
+        <translation>Aún no se ha encontrado ningún servidor de Burrow en la red local.</translation>
     </message>
     <message>
         <source>Invalid Computer Name</source>
@@ -765,7 +765,7 @@ Además, verifique que puede %1 el archivo de configuración del servidor: %2</t
     </message>
     <message>
         <source>Nearby</source>
-        <translation type="unfinished"></translation>
+        <translation>Cercanos</translation>
     </message>
 </context>
 <context>
@@ -1317,15 +1317,15 @@ Al habilitar esta opción, se deshabilitará la interfaz gráfica de usuario (GU
     </message>
     <message>
         <source>Let other Burrow computers on the local network find this computer by name.</source>
-        <translation type="unfinished"></translation>
+        <translation>Permite que otros equipos con Burrow de la red local encuentren este equipo por su nombre.</translation>
     </message>
     <message>
         <source>Advertise this computer on the local network</source>
-        <translation type="unfinished"></translation>
+        <translation>Anunciar este equipo en la red local</translation>
     </message>
     <message>
         <source>Name</source>
-        <translation type="unfinished">Nombre</translation>
+        <translation>Nombre</translation>
     </message>
 </context>
 <context>

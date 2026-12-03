@@ -580,19 +580,19 @@ Do you want to connect to the server?
     </message>
     <message>
         <source>TLS fingerprint (SHA-256): %1</source>
-        <translation type="unfinished"></translation>
+        <translation>TLS 指紋 (SHA-256): %1</translation>
     </message>
     <message>
         <source>Nearby (%1)</source>
-        <translation type="unfinished"></translation>
+        <translation>近く (%1)</translation>
     </message>
     <message>
         <source>Burrow servers found on the local network. Pick one to connect to it.</source>
-        <translation type="unfinished"></translation>
+        <translation>ローカルネットワークで見つかった Burrow サーバーです。接続するサーバーを選んでください。</translation>
     </message>
     <message>
         <source>No Burrow servers found on the local network yet.</source>
-        <translation type="unfinished"></translation>
+        <translation>ローカルネットワークで Burrow サーバーはまだ見つかっていません。</translation>
     </message>
     <message>
         <source>View &amp;Help</source>
@@ -765,7 +765,7 @@ Additionally, check you are able to %1 the server config file: %2</source>
     </message>
     <message>
         <source>Nearby</source>
-        <translation type="unfinished"></translation>
+        <translation>近く</translation>
     </message>
 </context>
 <context>
@@ -1319,15 +1319,15 @@ Enabling this setting will disable the server config GUI.</source>
     </message>
     <message>
         <source>Let other Burrow computers on the local network find this computer by name.</source>
-        <translation type="unfinished"></translation>
+        <translation>ローカルネットワーク上の他の Burrow コンピューターが、このコンピューターを名前で見つけられるようにします。</translation>
     </message>
     <message>
         <source>Advertise this computer on the local network</source>
-        <translation type="unfinished"></translation>
+        <translation>ローカルネットワークにこのコンピューターを公開する</translation>
     </message>
     <message>
         <source>Name</source>
-        <translation type="unfinished">名前</translation>
+        <translation>名前</translation>
     </message>
 </context>
 <context>

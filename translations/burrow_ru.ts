@@ -580,19 +580,19 @@ Do you want to connect to the server?
     </message>
     <message>
         <source>TLS fingerprint (SHA-256): %1</source>
-        <translation type="unfinished"></translation>
+        <translation>Отпечаток TLS (SHA-256): %1</translation>
     </message>
     <message>
         <source>Nearby (%1)</source>
-        <translation type="unfinished"></translation>
+        <translation>Рядом (%1)</translation>
     </message>
     <message>
         <source>Burrow servers found on the local network. Pick one to connect to it.</source>
-        <translation type="unfinished"></translation>
+        <translation>Серверы Burrow, найденные в локальной сети. Выберите один, чтобы подключиться к нему.</translation>
     </message>
     <message>
         <source>No Burrow servers found on the local network yet.</source>
-        <translation type="unfinished"></translation>
+        <translation>В локальной сети пока не найдено серверов Burrow.</translation>
     </message>
     <message>
         <source>View &amp;Help</source>
@@ -765,7 +765,7 @@ Additionally, check you are able to %1 the server config file: %2</source>
     </message>
     <message>
         <source>Nearby</source>
-        <translation type="unfinished"></translation>
+        <translation>Рядом</translation>
     </message>
 </context>
 <context>
@@ -1315,15 +1315,15 @@ Enabling this setting will disable the server config GUI.</source>
     </message>
     <message>
         <source>Let other Burrow computers on the local network find this computer by name.</source>
-        <translation type="unfinished"></translation>
+        <translation>Разрешить другим компьютерам Burrow в локальной сети находить этот компьютер по имени.</translation>
     </message>
     <message>
         <source>Advertise this computer on the local network</source>
-        <translation type="unfinished"></translation>
+        <translation>Объявлять этот компьютер в локальной сети</translation>
     </message>
     <message>
         <source>Name</source>
-        <translation type="unfinished">Имя</translation>
+        <translation>Имя</translation>
     </message>
 </context>
 <context>

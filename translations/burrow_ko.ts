@@ -580,19 +580,19 @@ Do you want to connect to the server?
     </message>
     <message>
         <source>TLS fingerprint (SHA-256): %1</source>
-        <translation type="unfinished"></translation>
+        <translation>TLS 핑거프린트(SHA-256): %1</translation>
     </message>
     <message>
         <source>Nearby (%1)</source>
-        <translation type="unfinished"></translation>
+        <translation>주변 (%1)</translation>
     </message>
     <message>
         <source>Burrow servers found on the local network. Pick one to connect to it.</source>
-        <translation type="unfinished"></translation>
+        <translation>로컬 네트워크에서 찾은 Burrow 서버입니다. 연결할 서버를 하나 고르세요.</translation>
     </message>
     <message>
         <source>No Burrow servers found on the local network yet.</source>
-        <translation type="unfinished"></translation>
+        <translation>로컬 네트워크에서 아직 Burrow 서버를 찾지 못했습니다.</translation>
     </message>
     <message>
         <source>View &amp;Help</source>
@@ -765,7 +765,7 @@ Additionally, check you are able to %1 the server config file: %2</source>
     </message>
     <message>
         <source>Nearby</source>
-        <translation type="unfinished"></translation>
+        <translation>주변</translation>
     </message>
 </context>
 <context>
@@ -1317,15 +1317,15 @@ Enabling this setting will disable the server config GUI.</source>
     </message>
     <message>
         <source>Let other Burrow computers on the local network find this computer by name.</source>
-        <translation type="unfinished"></translation>
+        <translation>로컬 네트워크의 다른 Burrow 컴퓨터가 이 컴퓨터를 이름으로 찾을 수 있게 합니다.</translation>
     </message>
     <message>
         <source>Advertise this computer on the local network</source>
-        <translation type="unfinished"></translation>
+        <translation>로컬 네트워크에 이 컴퓨터 알리기</translation>
     </message>
     <message>
         <source>Name</source>
-        <translation type="unfinished">이름</translation>
+        <translation>이름</translation>
     </message>
 </context>
 <context>
