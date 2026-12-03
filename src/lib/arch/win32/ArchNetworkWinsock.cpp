@@ -11,6 +11,7 @@
 #include "arch/ArchException.h"
 #include "arch/IArchMultithread.h"
 #include "arch/win32/ArchMultithreadWindows.h"
+#include "arch/win32/MdnsResolverWindows.h"
 #include "arch/win32/XArchWindows.h"
 #include "base/Log.h"
 
@@ -677,8 +678,17 @@ std::vector<ArchNetAddress> ArchNetworkWinsock::nameToAddr(const std::string &na
   hints.ai_family = AF_UNSPEC;
   int ret = -1;
 
-  std::scoped_lock lock{m_mutex};
-  if ((ret = getaddrinfo(name.c_str(), nullptr, &hints, &pResult)) != 0) {
+  {
+    std::scoped_lock lock{m_mutex};
+    ret = getaddrinfo(name.c_str(), nullptr, &hints, &pResult);
+  }
+  if (ret != 0) {
+    // getaddrinfo sends ".local" names to unicast DNS, which usually answers NXDOMAIN, so ask mDNS directly.
+    // It goes second so that .local names served by unicast DNS (Active Directory) work as before.
+    if (deskflow::arch::mdns::isLocalName(name)) {
+      if (auto resolved = mdnsNameToAddr(name); !resolved.empty())
+        return resolved;
+    }
     throwNameError(ret);
   }
 
@@ -694,6 +704,40 @@ std::vector<ArchNetAddress> ArchNetworkWinsock::nameToAddr(const std::string &na
   }
 
   freeaddrinfo(pResult);
+  return addresses;
+}
+
+std::vector<ArchNetAddress> ArchNetworkWinsock::mdnsNameToAddr(const std::string &name)
+{
+  namespace mdns = deskflow::arch::mdns;
+
+  const auto found = mdns::resolveWithMulticastDns(name);
+  if (found.empty()) {
+    LOG_DEBUG("mdns: no answer for %s", name.c_str());
+    return {};
+  }
+
+  std::vector<ArchNetAddress> addresses;
+  std::string text;
+  for (const auto &address : found) {
+    if (address.ipv6) {
+      auto *addr = ArchNetAddressImpl::alloc(sizeof(struct sockaddr_in6));
+      auto *ipAddr = TYPED_ADDR(struct sockaddr_in6, addr);
+      memset(ipAddr, 0, sizeof(*ipAddr));
+      ipAddr->sin6_family = AF_INET6;
+      memcpy(&ipAddr->sin6_addr, address.bytes.data(), 16);
+      addresses.push_back(addr);
+    } else {
+      auto *addr = ArchNetAddressImpl::alloc(sizeof(struct sockaddr_in));
+      auto *ipAddr = TYPED_ADDR(struct sockaddr_in, addr);
+      memset(ipAddr, 0, sizeof(*ipAddr));
+      ipAddr->sin_family = AF_INET;
+      memcpy(&ipAddr->sin_addr, address.bytes.data(), 4);
+      addresses.push_back(addr);
+    }
+    text += (text.empty() ? "" : ", ") + mdns::toString(address);
+  }
+  LOG_DEBUG("mdns: resolved %s to %s", name.c_str(), text.c_str());
   return addresses;
 }
 

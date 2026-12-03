@@ -16,6 +16,8 @@ if(WIN32)
     win32/ArchMultithreadWindows.h
     win32/ArchNetworkWinsock.cpp
     win32/ArchNetworkWinsock.h
+    win32/MdnsResolverWindows.cpp
+    win32/MdnsResolverWindows.h
     win32/XArchWindows.cpp
     win32/XArchWindows.h
   )
@@ -41,6 +43,8 @@ add_library(arch STATIC ${PLATFORM_CODE}
   IArchLog.h
   IArchMultithread.h
   IArchNetwork.h
+  MdnsName.cpp
+  MdnsName.h
 )
 
 target_link_libraries (arch PUBLIC common)

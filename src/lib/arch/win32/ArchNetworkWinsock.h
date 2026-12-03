@@ -96,6 +96,7 @@ private:
 
   [[noreturn]] void throwError(int) const override;
   [[noreturn]] void throwNameError(int) const override;
+  std::vector<ArchNetAddress> mdnsNameToAddr(const std::string &name);
 
   using EventList = std::list<WSAEVENT>;
 

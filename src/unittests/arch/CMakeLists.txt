@@ -23,3 +23,10 @@ create_test(
 
 # A broken socket wakeup must fail the suite instead of hanging CI.
 set_tests_properties(ArchNetworkTests PROPERTIES TIMEOUT 60)
+
+create_test(
+  NAME MdnsNameTests
+  DEPENDS arch
+  SOURCE MdnsNameTests.cpp
+  WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/src/lib/arch"
+)
