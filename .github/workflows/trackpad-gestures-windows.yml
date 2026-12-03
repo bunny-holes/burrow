@@ -33,10 +33,12 @@ jobs:
           vcpkg-triplet: x64-windows-release
 
       - name: Configure
-        run: >-
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-          -DSKIP_BUILD_TESTS=ON -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
-          ${{ steps.dependencies.outputs.vcpkg-cmake-config }}
+        run: |
+          $opensslBin = (Join-Path $env:GITHUB_WORKSPACE 'vcpkg/installed/x64-windows-release/bin') -replace '\\', '/'
+          foreach ($dll in 'libssl-3-x64.dll', 'libcrypto-3-x64.dll') {
+            if (-not (Test-Path -LiteralPath "$opensslBin/$dll")) { throw "$dll is missing from $opensslBin" }
+          }
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSKIP_BUILD_TESTS=ON -DCMAKE_COMPILE_WARNING_AS_ERROR=ON "-DOPENSSL_EXE_DIR=$opensslBin" ${{ steps.dependencies.outputs.vcpkg-cmake-config }}
 
       - name: Build
         run: cmake --build build --parallel 8
@@ -51,6 +53,16 @@ jobs:
 
       - name: Package installer
         run: cpack --config build/CPackConfig.cmake -G WIX -B build
+
+      - name: Check bundled OpenSSL
+        run: |
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = Get-ChildItem -Path build -Filter 'deskflow-*.zip' -File | Select-Object -First 1
+          $archive = [IO.Compression.ZipFile]::OpenRead($zip.FullName)
+          try { $names = @($archive.Entries | ForEach-Object Name) } finally { $archive.Dispose() }
+          foreach ($dll in 'libssl-3-x64.dll', 'libcrypto-3-x64.dll') {
+            if ($names -notcontains $dll) { throw "$dll is missing from $($zip.Name)" }
+          }
 
       - uses: actions/upload-artifact@v7
         with:
