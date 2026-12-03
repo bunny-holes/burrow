@@ -46,11 +46,16 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: ctest --test-dir build/src/unittests --output-on-failure
 
-      - name: Package
+      - name: Package portable build
         run: cpack --config build/CPackConfig.cmake -G ZIP -B build
+
+      - name: Package installer
+        run: cpack --config build/CPackConfig.cmake -G WIX -B build
 
       - uses: actions/upload-artifact@v7
         with:
           name: deskflow-trackpad-windows-x64
-          path: build/deskflow-*.zip
+          path: |
+            build/deskflow-*.zip
+            build/deskflow-*.msi
           if-no-files-found: error
