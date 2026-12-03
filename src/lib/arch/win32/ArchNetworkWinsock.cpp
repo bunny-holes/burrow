@@ -683,7 +683,8 @@ std::vector<ArchNetAddress> ArchNetworkWinsock::nameToAddr(const std::string &na
     ret = getaddrinfo(name.c_str(), nullptr, &hints, &pResult);
   }
   if (ret != 0) {
-    // getaddrinfo sends ".local" names to unicast DNS, which usually answers NXDOMAIN, so ask mDNS directly.
+    // getaddrinfo can fail for a ".local" name that mDNS answers, for example once the DNS-SD API
+    // (DnsServiceResolve, behind the Nearby list) has resolved that host, so ask mDNS directly.
     // It goes second so that .local names served by unicast DNS (Active Directory) work as before.
     if (deskflow::arch::mdns::isLocalName(name)) {
       if (auto resolved = mdnsNameToAddr(name); !resolved.empty())
