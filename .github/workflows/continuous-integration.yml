@@ -6,7 +6,8 @@ name: Continuous Integration
 
 on:
   push:
-    branches: [master]
+    # Pushes to main are not built, to keep CI light; pull requests and v* tags are.
+    # branches: [main]
     tags:
       - "v*"
   pull_request:
@@ -17,7 +18,7 @@ concurrency:
 
 env:
   GIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-  PACKAGE_PREFIX: "deskflow"
+  PACKAGE_PREFIX: "burrow"
   PACKAGE_PATH: ./dist
   CMAKE_CONFIGURE: "cmake -Bbuild -DCMAKE_BUILD_TYPE=Release -DSKIP_BUILD_TESTS=ON -DCMAKE_COMPILE_WARNING_AS_ERROR=ON"
 
@@ -31,7 +32,8 @@ jobs:
     steps:
       - name: Check all steps passed
         run: |
-          if [[ ${{needs.main-build.result}} == 'success' && ${{needs.test-results.result}} == 'success' && ${{needs.unix.result}} == 'success' && ${{needs.flatpak.result}} == 'success' ]]; then
+          # unix and flatpak are turned off below, so a skipped result counts as passing.
+          if [[ ${{needs.main-build.result}} == 'success' && ${{needs.test-results.result}} == 'success' && ( ${{needs.unix.result}} == 'success' || ${{needs.unix.result}} == 'skipped' ) && ( ${{needs.flatpak.result}} == 'success' || ${{needs.flatpak.result}} == 'skipped' ) ]]; then
             echo "✅ CI passed" > $GITHUB_STEP_SUMMARY
           else
             exit 1
@@ -77,7 +79,8 @@ jobs:
 
   analyze-valgrind:
     needs: lint-clang
-    if: ${{ github.event_name == 'pull_request' }}
+    # Turned off to keep CI light. To turn it back on: if: ${{ github.event_name == 'pull_request' }}
+    if: false
     uses: ./.github/workflows/valgrind-analysis.yml
 
   main-build:
@@ -95,6 +98,7 @@ jobs:
 
       matrix:
         target:
+          # Only three targets build, to keep CI light. Uncomment a target below to build it again.
           - name: "windows-2022-x64"
             runs-on: "windows-2022"
             timeout: 30
@@ -103,13 +107,13 @@ jobs:
             arch: "amd64"
             qt-version: 6.12
 
-          - name: "windows-2022-arm64"
-            runs-on: "windows-11-arm"
-            timeout: 30
-            config-args: "-G Ninja"
-            vcpkg-triplet: arm64-windows
-            arch: "arm64"
-            qt-version: 6.12
+          # - name: "windows-2022-arm64"
+            # runs-on: "windows-11-arm"
+            # timeout: 30
+            # config-args: "-G Ninja"
+            # vcpkg-triplet: arm64-windows
+            # arch: "arm64"
+            # qt-version: 6.12
 
           - name: "macos-arm64"
             runs-on: macos-15
@@ -117,88 +121,88 @@ jobs:
             qt-version: 6.12
             config-args: '-DCMAKE_OSX_ARCHITECTURES="arm64" -DCMAKE_OSX_DEPLOYMENT_TARGET=14 ${APPLE_CODESIGN_DEV:+-DAPPLE_CODESIGN_DEV="$APPLE_CODESIGN_DEV"}'
 
-          - name: "macos-x64"
-            runs-on: macos-15-intel
-            timeout: 30
-            qt-version: 6.9.3
-            config-args: '-DCMAKE_OSX_ARCHITECTURES="x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=12 -DCMAKE_OSX_SYSROOT=/Applications/Xcode_16.4.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk ${APPLE_CODESIGN_DEV:+-DAPPLE_CODESIGN_DEV="$APPLE_CODESIGN_DEV"}'
+          # - name: "macos-x64"
+            # runs-on: macos-15-intel
+            # timeout: 30
+            # qt-version: 6.9.3
+            # config-args: '-DCMAKE_OSX_ARCHITECTURES="x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=12 -DCMAKE_OSX_SYSROOT=/Applications/Xcode_16.4.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk ${APPLE_CODESIGN_DEV:+-DAPPLE_CODESIGN_DEV="$APPLE_CODESIGN_DEV"}'
 
-          - name: "debian-x86_64"
-            runs-on: ubuntu-latest
-            container: debian:stable-slim
-            like: "debian"
-            timeout: 20
-            config-args: "-G Ninja -DCMAKE_INSTALL_PREFIX=/usr"
+          # - name: "debian-x86_64"
+            # runs-on: ubuntu-latest
+            # container: debian:stable-slim
+            # like: "debian"
+            # timeout: 20
+            # config-args: "-G Ninja -DCMAKE_INSTALL_PREFIX=/usr"
 
-          - name: "debian-arm64"
-            runs-on: ubuntu-24.04-arm
-            container: debian:stable-slim
-            like: "debian"
-            timeout: 20
-            config-args: "-G Ninja -DCMAKE_INSTALL_PREFIX=/usr"
+          # - name: "debian-arm64"
+            # runs-on: ubuntu-24.04-arm
+            # container: debian:stable-slim
+            # like: "debian"
+            # timeout: 20
+            # config-args: "-G Ninja -DCMAKE_INSTALL_PREFIX=/usr"
 
-          - name: "debian-testing-x86_64"
-            runs-on: ubuntu-latest
-            container: debian:testing-slim
-            like: "debian"
-            timeout: 20
-            config-args: "-G Ninja -DCMAKE_INSTALL_PREFIX=/usr"
+          # - name: "debian-testing-x86_64"
+            # runs-on: ubuntu-latest
+            # container: debian:testing-slim
+            # like: "debian"
+            # timeout: 20
+            # config-args: "-G Ninja -DCMAKE_INSTALL_PREFIX=/usr"
 
-          - name: "debian-testing-arm64"
-            runs-on: ubuntu-24.04-arm
-            container: debian:testing-slim
-            like: "debian"
-            timeout: 20
-            config-args: "-G Ninja -DCMAKE_INSTALL_PREFIX=/usr"
+          # - name: "debian-testing-arm64"
+            # runs-on: ubuntu-24.04-arm
+            # container: debian:testing-slim
+            # like: "debian"
+            # timeout: 20
+            # config-args: "-G Ninja -DCMAKE_INSTALL_PREFIX=/usr"
 
-          - name: "fedora-stable-x86_64"
-            runs-on: ubuntu-latest
-            container: fedora:latest
-            like: "fedora"
-            timeout: 20
-            config-args: "-G Ninja -DCMAKE_INSTALL_PREFIX=/usr"
+          # - name: "fedora-stable-x86_64"
+            # runs-on: ubuntu-latest
+            # container: fedora:latest
+            # like: "fedora"
+            # timeout: 20
+            # config-args: "-G Ninja -DCMAKE_INSTALL_PREFIX=/usr"
 
-          - name: "fedora-stable-arm64"
-            runs-on: ubuntu-24.04-arm
-            container: fedora:latest
-            like: "fedora"
-            timeout: 20
-            config-args: "-G Ninja -DCMAKE_INSTALL_PREFIX=/usr"
+          # - name: "fedora-stable-arm64"
+            # runs-on: ubuntu-24.04-arm
+            # container: fedora:latest
+            # like: "fedora"
+            # timeout: 20
+            # config-args: "-G Ninja -DCMAKE_INSTALL_PREFIX=/usr"
 
-          - name: "fedora-rawhide-x86_64"
-            runs-on: ubuntu-latest
-            container: fedora:rawhide
-            like: "fedora"
-            timeout: 20
-            config-args: "-G Ninja -DCMAKE_INSTALL_PREFIX=/usr"
+          # - name: "fedora-rawhide-x86_64"
+            # runs-on: ubuntu-latest
+            # container: fedora:rawhide
+            # like: "fedora"
+            # timeout: 20
+            # config-args: "-G Ninja -DCMAKE_INSTALL_PREFIX=/usr"
 
-          - name: "fedora-rawhide-arm64"
-            runs-on: ubuntu-24.04-arm
-            container: fedora:rawhide
-            like: "fedora"
-            timeout: 20
-            config-args: "-G Ninja -DCMAKE_INSTALL_PREFIX=/usr"
+          # - name: "fedora-rawhide-arm64"
+            # runs-on: ubuntu-24.04-arm
+            # container: fedora:rawhide
+            # like: "fedora"
+            # timeout: 20
+            # config-args: "-G Ninja -DCMAKE_INSTALL_PREFIX=/usr"
 
-          - name: "opensuse-x86_64"
-            runs-on: ubuntu-latest
-            container: opensuse/tumbleweed:latest
-            like: "suse"
-            timeout: 20
-            config-args: "-G Ninja -DCMAKE_INSTALL_PREFIX=/usr"
+          # - name: "opensuse-x86_64"
+            # runs-on: ubuntu-latest
+            # container: opensuse/tumbleweed:latest
+            # like: "suse"
+            # timeout: 20
+            # config-args: "-G Ninja -DCMAKE_INSTALL_PREFIX=/usr"
 
-          - name: "opensuse-arm64"
-            runs-on: ubuntu-24.04-arm
-            container: opensuse/tumbleweed:latest
-            like: "suse"
-            timeout: 20
-            config-args: "-G Ninja -DCMAKE_INSTALL_PREFIX=/usr"
+          # - name: "opensuse-arm64"
+            # runs-on: ubuntu-24.04-arm
+            # container: opensuse/tumbleweed:latest
+            # like: "suse"
+            # timeout: 20
+            # config-args: "-G Ninja -DCMAKE_INSTALL_PREFIX=/usr"
 
-          - name: "archlinux-x86_64"
-            runs-on: ubuntu-latest
-            container: archlinux:latest
-            like: "arch"
-            timeout: 20
-            config-args: "-G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DBUILD_DEV_DOCS=ON"
+          # - name: "archlinux-x86_64"
+            # runs-on: ubuntu-latest
+            # container: archlinux:latest
+            # like: "arch"
+            # timeout: 20
+            # config-args: "-G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DBUILD_DEV_DOCS=ON"
 
           - name: "ubuntu-latest-x86_64"
             runs-on: ubuntu-latest
@@ -207,26 +211,26 @@ jobs:
             timeout: 20
             config-args: "-G Ninja -DCMAKE_INSTALL_PREFIX=/usr"
 
-          - name: "ubuntu-latest-arm64"
-            runs-on: ubuntu-24.04-arm
-            container: ubuntu:latest
-            like: "debian"
-            timeout: 20
-            config-args: "-G Ninja -DCMAKE_INSTALL_PREFIX=/usr"
+          # - name: "ubuntu-latest-arm64"
+            # runs-on: ubuntu-24.04-arm
+            # container: ubuntu:latest
+            # like: "debian"
+            # timeout: 20
+            # config-args: "-G Ninja -DCMAKE_INSTALL_PREFIX=/usr"
 
-          - name: "ubuntu-devel-x86_64"
-            runs-on: ubuntu-latest
-            container: ubuntu:devel
-            like: "debian"
-            timeout: 20
-            config-args: "-G Ninja -DCMAKE_INSTALL_PREFIX=/usr"
+          # - name: "ubuntu-devel-x86_64"
+            # runs-on: ubuntu-latest
+            # container: ubuntu:devel
+            # like: "debian"
+            # timeout: 20
+            # config-args: "-G Ninja -DCMAKE_INSTALL_PREFIX=/usr"
 
-          - name: "ubuntu-devel-arm64"
-            runs-on: ubuntu-24.04-arm
-            container: ubuntu:devel
-            like: "debian"
-            timeout: 20
-            config-args: "-G Ninja -DCMAKE_INSTALL_PREFIX=/usr"
+          # - name: "ubuntu-devel-arm64"
+            # runs-on: ubuntu-24.04-arm
+            # container: ubuntu:devel
+            # like: "debian"
+            # timeout: 20
+            # config-args: "-G Ninja -DCMAKE_INSTALL_PREFIX=/usr"
     steps:
       # Make sure the container has git before we do anything else
       - name: Install Git on Container
@@ -315,7 +319,7 @@ jobs:
             sudo -u build makepkg -s
             export OSNAME=$(cat /etc/os-release | grep ^ID= | sed 's/ID=//g')
             export ARCH=$(uname -m)
-            mv *.pkg.tar.zst deskflow-${{env.DESKFLOW_PACKAGE_VERSION}}-${OSNAME}-${ARCH}.pkg.tar.zst
+            mv *.pkg.tar.zst burrow-${{env.DESKFLOW_PACKAGE_VERSION}}-${OSNAME}-${ARCH}.pkg.tar.zst
             cd ..
           fi
 
@@ -329,9 +333,9 @@ jobs:
         run: |
           [[ "$APPLE_CODESIGN_DEV" =~ ^Developer\ ID\ Application:\ .+\ \(([A-Z0-9]+)\)$ ]]
           APPLE_NOTARIZE_TEAM="${BASH_REMATCH[1]}"
-          xcrun codesign -s "${APPLE_CODESIGN_DEV}" build/deskflow[-_]*.dmg
+          xcrun codesign -s "${APPLE_CODESIGN_DEV}" build/burrow[-_]*.dmg
           submission_log="${RUNNER_TEMP}/notarize.log"
-          xcrun notarytool submit --apple-id "${APPLE_NOTARIZE_ID}" --password "${APPLE_NOTARIZE_PWD}" --team-id "${APPLE_NOTARIZE_TEAM}" --wait build/deskflow[-_]*.dmg | tee "${submission_log}"
+          xcrun notarytool submit --apple-id "${APPLE_NOTARIZE_ID}" --password "${APPLE_NOTARIZE_PWD}" --team-id "${APPLE_NOTARIZE_TEAM}" --wait build/burrow[-_]*.dmg | tee "${submission_log}"
           submission_id=$(grep 'id:' "${submission_log}" | tail -1 | awk '{print $2}')
           submission_status=$(grep 'status:' "${submission_log}" | tail -1 | awk '{print $2}')
           if [ "$submission_status" != "Accepted" ]; then
@@ -339,7 +343,7 @@ jobs:
             echo "Notarization failed with status: $submission_status" >&2
             exit 1
           fi
-          xcrun stapler staple build/deskflow[-_]*.dmg
+          xcrun stapler staple build/burrow[-_]*.dmg
 
       - name: Clean up keychain
         if: always() && runner.os == 'macOS' && ((github.ref == 'refs/heads/master') || (contains(github.ref, '/tags/v')))
@@ -379,11 +383,13 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: package-${{ env.PACKAGE_PREFIX }}-${{ matrix.target.name }}
-          path: ${{github.workspace}}/build/deskflow[-_]*.*
+          path: ${{github.workspace}}/build/burrow[-_]*.*
 
   # Technically, "unix" is a misnomer, but we use it here to mean "Unix-like BSD-derived".
   unix:
     needs: lint-clang
+    # Turned off to keep CI light. Delete the next line to build on FreeBSD again.
+    if: false
     name: unix-${{ matrix.distro.name }}
     runs-on: ${{ vars.CI_UNIX_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 20
@@ -417,6 +423,9 @@ jobs:
             cmake --build build -j16
   flatpak:
     needs: lint-clang
+    # Turned off to keep CI light. It still uses the upstream Deskflow manifest and metainfo
+    # paths, so move those to the Burrow app ID before deleting the next line.
+    if: false
     name: flatpak-${{matrix.flatpak.arch}}
     runs-on: ${{matrix.flatpak.runs-on}}
     timeout-minutes: 60
@@ -483,10 +492,10 @@ jobs:
         id: generate_notes
         shell: bash
         run: |
-          mv $GITHUB_WORKSPACE/package-*/deskflow-* .
+          mv $GITHUB_WORKSPACE/package-*/burrow-* .
           rm -rf $GITHUB_WORKSPACE/package-*
           echo "Build: ${{env.DESKFLOW_VERSION }}" > sums.txt
-          sha256sum deskflow-* >> sums.txt
+          sha256sum burrow-* >> sums.txt
           export changes=$(git log --abbrev=8 --abbrev-commit --pretty=format:" - %s(%h) by %an" continuous..HEAD)
           echo -e "## Latest Changes:\n$changes" > changelog.txt
 
@@ -508,7 +517,7 @@ jobs:
           generate_release_notes: false
           body_path: changelog.txt
           files: |
-            deskflow-*
+            burrow-*
             sums.txt
 
       - name: Deploy release
@@ -520,10 +529,12 @@ jobs:
           make_latest: true
           prerelease: false
           files: |
-            deskflow-*
+            burrow-*
             sums.txt
 
       - name: Update Homebrewtap
+        # Turned off: it notifies the upstream Deskflow Homebrew tap, and Burrow has no tap.
+        if: false
         shell: bash
         run: |
           curl -L -X POST \
