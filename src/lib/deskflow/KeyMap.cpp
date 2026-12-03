@@ -634,7 +634,36 @@ const KeyMap::KeyItem *KeyMap::mapModifierKey(
     KeyModifierMask desiredMask, bool isAutoRepeat, const std::string &lang
 ) const
 {
-  return mapCharacterKey(keys, id, group, activeModifiers, currentState, desiredMask, isAutoRepeat, lang);
+  if (const auto *item =
+          mapCharacterKey(keys, id, group, activeModifiers, currentState, desiredMask, isAutoRepeat, lang);
+      item != nullptr) {
+    return item;
+  }
+
+  // A server can send a right-hand modifier that this keyboard does not have, such as the right Alt
+  // on a layout that makes that key AltGr, so press the left-hand one instead.
+  KeyID left = kKeyNone;
+  switch (id) {
+  case kKeyShift_R:
+    left = kKeyShift_L;
+    break;
+  case kKeyControl_R:
+    left = kKeyControl_L;
+    break;
+  case kKeyAlt_R:
+    left = kKeyAlt_L;
+    break;
+  case kKeyMeta_R:
+    left = kKeyMeta_L;
+    break;
+  case kKeySuper_R:
+    left = kKeySuper_L;
+    break;
+  default:
+    return nullptr;
+  }
+  LOG_DEBUG("key %04x is not on keyboard, using %04x", id, left);
+  return mapCharacterKey(keys, left, group, activeModifiers, currentState, desiredMask, isAutoRepeat, lang);
 }
 
 int32_t KeyMap::findBestKey(const KeyEntryList &entryList, KeyModifierMask desiredState) const

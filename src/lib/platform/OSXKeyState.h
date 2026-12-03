@@ -36,9 +36,10 @@ public:
   //! Handle modifier key change
   /*!
   Determines which modifier keys have changed and updates the modifier
-  state and sends key events as appropriate.
+  state and sends key events as appropriate. The device bits in \p macFlags
+  tell the left Option key from the right one.
   */
-  void handleModifierKeys(void *target, KeyModifierMask oldMask, KeyModifierMask newMask);
+  void handleModifierKeys(void *target, KeyModifierMask oldMask, KeyModifierMask newMask, CGEventFlags macFlags);
 
   //@}
   //! @name accessors
@@ -108,6 +109,7 @@ private:
 
   // Send an event for the given modifier key
   void handleModifierKey(void *target, uint32_t virtualKey, KeyID id, bool down, KeyModifierMask newMask);
+  void handleOptionKeys(void *target, KeyModifierMask newMask, CGEventFlags macFlags);
 
   // Checks if any in \p ids is a glyph key and if \p isCommand is false.
   // If so it adds the AltGr modifier to \p mask.  This allows OS X

@@ -178,6 +178,9 @@ private:
 
   void addKeyEntry(deskflow::KeyMap &keyMap, deskflow::KeyMap::KeyItem &item);
 
+  //! The key at the right Alt position when the layout has another key there, or kKeyNone
+  KeyID keyAtRightAlt(KeyID id) const;
+
   void init();
 
 private:

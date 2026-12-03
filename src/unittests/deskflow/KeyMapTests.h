@@ -21,6 +21,9 @@ private Q_SLOTS:
   void findBestKey_noRequiredDown_cannotMatch();
   void isCommand();
   void mapkey();
+  void mapKey_missingRightModifier_usesLeftModifier();
+  void mapKey_rightModifier_usesRightModifier();
+  void mapKey_missingModifier_returnsNull();
   void parseModifiers_plusKey_keepsPlusAsKey();
   void parseKey_plusSymbol_parsesAsAsciiKey();
 

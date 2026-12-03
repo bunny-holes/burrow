@@ -740,6 +740,11 @@ void MSWindowsKeyState::sendKeyEvent(
 
 void MSWindowsKeyState::fakeKeyDown(KeyID id, KeyModifierMask mask, KeyButton button, const std::string &lang)
 {
+  if (const auto key = keyAtRightAlt(id); key != kKeyNone) {
+    // that key is not a modifier, so Alt is not held down with it
+    KeyState::fakeKeyDown(key, mask & ~KeyModifierAlt, button, lang);
+    return;
+  }
   KeyState::fakeKeyDown(id, mask, button, lang);
 }
 
@@ -747,7 +752,27 @@ bool MSWindowsKeyState::fakeKeyRepeat(
     KeyID id, KeyModifierMask mask, int32_t count, KeyButton button, const std::string &lang
 )
 {
+  if (const auto key = keyAtRightAlt(id); key != kKeyNone) {
+    return KeyState::fakeKeyRepeat(key, mask & ~KeyModifierAlt, count, button, lang);
+  }
   return KeyState::fakeKeyRepeat(id, mask, count, button, lang);
+}
+
+KeyID MSWindowsKeyState::keyAtRightAlt(KeyID id) const
+{
+  // Korean keyboards of type 1 and 2 have the Hangul or Hanja key where the right Alt key is, and
+  // their layouts have no right Alt, so a right Alt from the server presses the key at that place.
+  if (id != kKeyAlt_R) {
+    return kKeyNone;
+  }
+  switch (MapVirtualKeyEx(0xE038, MAPVK_VSC_TO_VK_EX, m_keyLayout)) {
+  case VK_HANGUL:
+    return kKeyHangul;
+  case VK_HANJA:
+    return kKeyHanja;
+  default:
+    return kKeyNone;
+  }
 }
 
 // We must use SendSAS (Secure Attention Sequence) to simulate Ctrl+Alt+Del (since Windows Vista).

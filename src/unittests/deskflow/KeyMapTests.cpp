@@ -183,6 +183,64 @@ void KeyMapTests::mapkey()
   QVERIFY(result == nullptr);
 }
 
+void KeyMapTests::mapKey_missingRightModifier_usesLeftModifier()
+{
+  KeyMap keyMap{};
+  KeyMap::KeyItem leftAlt;
+  leftAlt.m_id = kKeyAlt_L;
+  leftAlt.m_button = 10;
+  leftAlt.m_group = 1;
+  KeyMap::initModifierKey(leftAlt);
+  keyMap.addKeyEntry(leftAlt);
+  keyMap.finish();
+
+  KeyMap::Keystrokes keys;
+  KeyMap::ModifierToKeys activeModifiers{};
+  KeyModifierMask currentState{};
+  const auto *item = keyMap.mapKey(keys, kKeyAlt_R, 1, activeModifiers, currentState, KeyModifierAlt, false, "en");
+  QVERIFY(item != nullptr);
+  QCOMPARE(item->m_button, KeyButton(10));
+}
+
+void KeyMapTests::mapKey_rightModifier_usesRightModifier()
+{
+  KeyMap keyMap{};
+  KeyMap::KeyItem leftAlt;
+  leftAlt.m_id = kKeyAlt_L;
+  leftAlt.m_button = 10;
+  leftAlt.m_group = 1;
+  KeyMap::initModifierKey(leftAlt);
+  keyMap.addKeyEntry(leftAlt);
+  KeyMap::KeyItem rightAlt = leftAlt;
+  rightAlt.m_id = kKeyAlt_R;
+  rightAlt.m_button = 11;
+  keyMap.addKeyEntry(rightAlt);
+  keyMap.finish();
+
+  KeyMap::Keystrokes keys;
+  KeyMap::ModifierToKeys activeModifiers{};
+  KeyModifierMask currentState{};
+  const auto *item = keyMap.mapKey(keys, kKeyAlt_R, 1, activeModifiers, currentState, KeyModifierAlt, false, "en");
+  QVERIFY(item != nullptr);
+  QCOMPARE(item->m_button, KeyButton(11));
+}
+
+void KeyMapTests::mapKey_missingModifier_returnsNull()
+{
+  KeyMap keyMap{};
+  KeyMap::KeyItem keyItem;
+  keyItem.m_id = 'A';
+  keyItem.m_button = 'A';
+  keyItem.m_group = 1;
+  keyMap.addKeyEntry(keyItem);
+  keyMap.finish();
+
+  KeyMap::Keystrokes keys;
+  KeyMap::ModifierToKeys activeModifiers{};
+  KeyModifierMask currentState{};
+  QVERIFY(keyMap.mapKey(keys, kKeyAlt_R, 1, activeModifiers, currentState, KeyModifierAlt, false, "en") == nullptr);
+}
+
 void KeyMapTests::parseModifiers_plusKey_keepsPlusAsKey()
 {
   std::string keystroke = "Control+Shift++";

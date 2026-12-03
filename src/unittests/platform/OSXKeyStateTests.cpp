@@ -8,7 +8,49 @@
 
 #include "OSXKeyStateTests.h"
 
+#include "../deskflow/MockEventQueue.h"
 #include "base/EventQueue.h"
+
+#include <IOKit/hidsystem/IOLLEvent.h>
+
+#include <deque>
+
+namespace {
+
+//! Keeps the events that a key state sends so that a test can read them
+class RecordingEventQueue : public MockEventQueue
+{
+public:
+  void addEvent(Event &&event) override
+  {
+    m_events.push_back(std::move(event));
+  }
+
+  std::deque<Event> m_events;
+};
+
+QString keyEvent(bool down, KeyID key)
+{
+  return QStringLiteral("%1 %2").arg(down ? QStringLiteral("down") : QStringLiteral("up")).arg(key, 0, 16);
+}
+
+QString takeKeyEvent(RecordingEventQueue &eventQueue)
+{
+  if (eventQueue.m_events.empty()) {
+    return QStringLiteral("none");
+  }
+  const Event event = std::move(eventQueue.m_events.front());
+  eventQueue.m_events.pop_front();
+  auto text = QStringLiteral("other");
+  if (const auto type = event.getType(); type == EventTypes::KeyStateKeyDown || type == EventTypes::KeyStateKeyUp) {
+    const auto *info = static_cast<const IKeyState::KeyInfo *>(event.getData());
+    text = keyEvent(type == EventTypes::KeyStateKeyDown, info->m_key);
+  }
+  Event::deleteData(event);
+  return text;
+}
+
+} // namespace
 
 #define SHIFT_ID_L kKeyShift_L
 #define SHIFT_ID_R kKeyShift_R
@@ -53,6 +95,74 @@ void OSXKeyStateTests::mapModifiersFromOSX_OSXMask()
   uint32_t numMask = 0 | kCGEventFlagMaskNumericPad;
   outMask = keyState.mapModifiersFromOSX(numMask);
   QCOMPARE(outMask, KeyModifierNumLock);
+}
+
+void OSXKeyStateTests::handleModifierKeys_rightOption_sendsRightAlt()
+{
+  deskflow::KeyMap keyMap;
+  RecordingEventQueue eventQueue;
+  OSXKeyState keyState(&eventQueue, keyMap, {"en"}, true);
+
+  keyState.handleModifierKeys(nullptr, 0, KeyModifierAlt, kCGEventFlagMaskAlternate | NX_DEVICERALTKEYMASK);
+  QCOMPARE(takeKeyEvent(eventQueue), keyEvent(true, kKeyAlt_R));
+  QCOMPARE(takeKeyEvent(eventQueue), QStringLiteral("none"));
+
+  keyState.handleModifierKeys(nullptr, KeyModifierAlt, 0, 0);
+  QCOMPARE(takeKeyEvent(eventQueue), keyEvent(false, kKeyAlt_R));
+  QCOMPARE(takeKeyEvent(eventQueue), QStringLiteral("none"));
+}
+
+void OSXKeyStateTests::handleModifierKeys_leftOption_sendsLeftAlt()
+{
+  deskflow::KeyMap keyMap;
+  RecordingEventQueue eventQueue;
+  OSXKeyState keyState(&eventQueue, keyMap, {"en"}, true);
+
+  keyState.handleModifierKeys(nullptr, 0, KeyModifierAlt, kCGEventFlagMaskAlternate | NX_DEVICELALTKEYMASK);
+  QCOMPARE(takeKeyEvent(eventQueue), keyEvent(true, kKeyAlt_L));
+  QCOMPARE(takeKeyEvent(eventQueue), QStringLiteral("none"));
+
+  keyState.handleModifierKeys(nullptr, KeyModifierAlt, 0, 0);
+  QCOMPARE(takeKeyEvent(eventQueue), keyEvent(false, kKeyAlt_L));
+  QCOMPARE(takeKeyEvent(eventQueue), QStringLiteral("none"));
+}
+
+void OSXKeyStateTests::handleModifierKeys_noDeviceBits_sendsLeftAlt()
+{
+  deskflow::KeyMap keyMap;
+  RecordingEventQueue eventQueue;
+  OSXKeyState keyState(&eventQueue, keyMap, {"en"}, true);
+
+  keyState.handleModifierKeys(nullptr, 0, KeyModifierAlt, kCGEventFlagMaskAlternate);
+  QCOMPARE(takeKeyEvent(eventQueue), keyEvent(true, kKeyAlt_L));
+
+  keyState.handleModifierKeys(nullptr, KeyModifierAlt, 0, 0);
+  QCOMPARE(takeKeyEvent(eventQueue), keyEvent(false, kKeyAlt_L));
+  QCOMPARE(takeKeyEvent(eventQueue), QStringLiteral("none"));
+}
+
+void OSXKeyStateTests::handleModifierKeys_bothOptions_sendsEachKey()
+{
+  deskflow::KeyMap keyMap;
+  RecordingEventQueue eventQueue;
+  OSXKeyState keyState(&eventQueue, keyMap, {"en"}, true);
+  const CGEventFlags alt = kCGEventFlagMaskAlternate;
+
+  keyState.handleModifierKeys(nullptr, 0, KeyModifierAlt, alt | NX_DEVICELALTKEYMASK);
+  QCOMPARE(takeKeyEvent(eventQueue), keyEvent(true, kKeyAlt_L));
+
+  keyState.handleModifierKeys(
+      nullptr, KeyModifierAlt, KeyModifierAlt, alt | NX_DEVICELALTKEYMASK | NX_DEVICERALTKEYMASK
+  );
+  QCOMPARE(takeKeyEvent(eventQueue), keyEvent(true, kKeyAlt_R));
+  QCOMPARE(takeKeyEvent(eventQueue), QStringLiteral("none"));
+
+  keyState.handleModifierKeys(nullptr, KeyModifierAlt, KeyModifierAlt, alt | NX_DEVICERALTKEYMASK);
+  QCOMPARE(takeKeyEvent(eventQueue), keyEvent(false, kKeyAlt_L));
+
+  keyState.handleModifierKeys(nullptr, KeyModifierAlt, 0, 0);
+  QCOMPARE(takeKeyEvent(eventQueue), keyEvent(false, kKeyAlt_R));
+  QCOMPARE(takeKeyEvent(eventQueue), QStringLiteral("none"));
 }
 
 void OSXKeyStateTests::fakePollShift()

@@ -894,7 +894,9 @@ bool OSXKeyState::mapDeskflowHotKeyToMac(
   return true;
 }
 
-void OSXKeyState::handleModifierKeys(void *target, KeyModifierMask oldMask, KeyModifierMask newMask)
+void OSXKeyState::handleModifierKeys(
+    void *target, KeyModifierMask oldMask, KeyModifierMask newMask, CGEventFlags macFlags
+)
 {
   // compute changed modifiers
   KeyModifierMask changed = (oldMask ^ newMask);
@@ -906,9 +908,7 @@ void OSXKeyState::handleModifierKeys(void *target, KeyModifierMask oldMask, KeyM
   if ((changed & KeyModifierControl) != 0) {
     handleModifierKey(target, s_controlVK, kKeyControl_L, (newMask & KeyModifierControl) != 0, newMask);
   }
-  if ((changed & KeyModifierAlt) != 0) {
-    handleModifierKey(target, s_altVK, kKeyAlt_L, (newMask & KeyModifierAlt) != 0, newMask);
-  }
+  handleOptionKeys(target, newMask, macFlags);
   if ((changed & KeyModifierSuper) != 0) {
     handleModifierKey(target, s_superVK, kKeySuper_L, (newMask & KeyModifierSuper) != 0, newMask);
   }
@@ -925,6 +925,23 @@ void OSXKeyState::handleModifierKey(void *target, uint32_t virtualKey, KeyID id,
   KeyButton button = mapVirtualKeyToKeyButton(virtualKey);
   onKey(button, down, newMask);
   sendKeyEvent(target, down, false, id, newMask, 0, button);
+}
+
+void OSXKeyState::handleOptionKeys(void *target, KeyModifierMask newMask, CGEventFlags macFlags)
+{
+  // Send each Option key on its own so that a client can tell the right one from the left one:
+  // some Korean keyboard layouts put the Hangul key where the right Alt key is. When the flags
+  // have no device bits, count the Option key as the left one, as before.
+  const bool optionDown = (newMask & KeyModifierAlt) != 0;
+  const bool right = optionDown && (macFlags & NX_DEVICERALTKEYMASK) != 0;
+  const bool left = optionDown && ((macFlags & NX_DEVICELALTKEYMASK) != 0 || !right);
+
+  if (isKeyDown(mapVirtualKeyToKeyButton(s_altVK)) != left) {
+    handleModifierKey(target, s_altVK, kKeyAlt_L, left, newMask);
+  }
+  if (isKeyDown(mapVirtualKeyToKeyButton(s_altRightVK)) != right) {
+    handleModifierKey(target, s_altRightVK, kKeyAlt_R, right, newMask);
+  }
 }
 
 bool OSXKeyState::getGroups(AutoCFArray &groups) const
