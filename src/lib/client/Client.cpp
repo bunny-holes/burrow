@@ -14,6 +14,7 @@
 #include "client/ServerProxy.h"
 #include "client/ServerProxy1_7.h"
 #include "client/ServerProxy1_8.h"
+#include "client/ServerProxy1_9.h"
 #include "common/NetworkProtocol.h"
 #include "common/Settings.h"
 #include "deskflow/Clipboard.h"
@@ -308,6 +309,13 @@ void Client::mouseWheel(int32_t xDelta, int32_t yDelta)
   m_computer->mouseWheel(xDelta, yDelta);
 }
 
+void Client::trackpadGesture(deskflow::TrackpadGesture gesture, int16_t zoomSteps)
+{
+  if (m_active) {
+    m_computer->trackpadGesture(gesture, zoomSteps);
+  }
+}
+
 void Client::screensaver(bool activate)
 {
   m_computer->screensaver(activate);
@@ -482,6 +490,9 @@ bool Client::setupComputer(int16_t protocolMinor)
     break;
   case 8:
     m_server = new ServerProxy1_8(this, m_stream, m_events);
+    break;
+  case 9:
+    m_server = new ServerProxy1_9(this, m_stream, m_events);
     break;
   default:
     break;
@@ -693,12 +704,17 @@ void Client::handleHello()
     return;
   }
 
-  int16_t helloBackMinor = kProtocolMinorVersion;
-  if (serverMinor < kProtocolMinorVersion) {
-    helloBackMinor = serverMinor;
+  // Version 1.9 advertises the ability to perform the received trackpad actions.
+#if defined(_WIN32)
+  constexpr int16_t clientMinor = kProtocolMinorVersion;
+#else
+  constexpr int16_t clientMinor = 8;
+#endif
+  const int16_t helloBackMinor = std::min(serverMinor, clientMinor);
+  if (helloBackMinor < clientMinor) {
     LOG_INFO(
         "downgrading client protocol version from %d.%d to %d.%d", //
-        kProtocolMajorVersion, kProtocolMinorVersion, kProtocolMajorVersion, helloBackMinor
+        kProtocolMajorVersion, clientMinor, kProtocolMajorVersion, helloBackMinor
     );
   }
 

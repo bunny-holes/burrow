@@ -184,6 +184,10 @@ enum class EventTypes : uint32_t
   /// This event is sent when mouse wheel is rotated. Event data is a pointer to WheelInfo.
   PrimaryComputerWheel,
 
+  /// Trackpad gesture and phased scroll input from the primary computer.
+  PrimaryComputerTrackpadGesture,
+  PrimaryComputerTrackpadScroll,
+
   /// This event is sent when screensaver is activated.
   PrimaryScreenSaverActivated,
 

@@ -22,6 +22,9 @@ private Q_SLOTS:
   void keyRepeat();
   void keyUp_data();
   void keyUp();
+  void trackpadGesture();
+  void dockSwipe();
+  void trackpadScroll();
 
 private:
   Log m_log;

@@ -16,6 +16,7 @@
 #include "deskflow/KeyTypes.h"
 #include "deskflow/MouseTypes.h"
 #include "server/Config.h"
+#include "server/TrackpadGestures.h"
 
 #include <climits>
 #include <map>
@@ -378,6 +379,7 @@ private:
 
   // the client with focus
   BaseClientProxy *m_active = nullptr;
+  deskflow::server::TrackpadGestures m_trackpadGestures;
 
   // current configuration
   ServerConfig *m_config = nullptr;

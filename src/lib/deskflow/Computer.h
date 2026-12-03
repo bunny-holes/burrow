@@ -12,6 +12,7 @@
 #include "deskflow/KeyTypes.h"
 #include "deskflow/MouseTypes.h"
 #include "deskflow/OptionTypes.h"
+#include "deskflow/TrackpadGesture.h"
 
 #include <string>
 
@@ -163,6 +164,7 @@ public:
   Each wheel click should generate a delta of +/-120.
   */
   void mouseWheel(int32_t xDelta, int32_t yDelta) const;
+  void trackpadGesture(TrackpadGesture gesture, int16_t zoomSteps) const;
 
   //! Notify of options changes
   /*!

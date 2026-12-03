@@ -45,7 +45,7 @@ static const int16_t kProtocolMajorVersion = 1;
  * @note When incrementing the minor version, the Deskflow application version should also increment
  * @since Protocol version 1.0
  */
-static const int16_t kProtocolMinorVersion = 8;
+static const int16_t kProtocolMinorVersion = 9;
 
 /**
  * @brief Default TCP port for Deskflow connections
@@ -898,6 +898,15 @@ extern const char *const kMsgDMouseWheel;
  * @since Protocol version 1.0
  */
 extern const char *const kMsgDMouseWheel1_0;
+
+/**
+ * @brief Semantic trackpad gesture from the primary to the secondary computer
+ *
+ * DGST carries the one-byte TrackpadGesture code followed by a signed two-byte
+ * zoom detent count. Positive detents zoom in. Other actions carry zero.
+ * @since Protocol version 1.9
+ */
+extern const char *const kMsgDTrackpadGesture;
 
 /** @} */ // end of protocol_mouse group
 

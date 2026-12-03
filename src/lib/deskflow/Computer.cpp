@@ -270,6 +270,11 @@ void Computer::mouseWheel(int32_t xDelta, int32_t yDelta) const
   m_computer->fakeMouseWheel({xDelta, yDelta});
 }
 
+void Computer::trackpadGesture(TrackpadGesture gesture, int16_t zoomSteps) const
+{
+  m_computer->fakeTrackpadGesture(gesture, zoomSteps);
+}
+
 void Computer::resetOptions()
 {
   // reset options

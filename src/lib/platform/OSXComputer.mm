@@ -22,6 +22,7 @@
 #include "deskflow/Clipboard.h"
 #include "deskflow/DisplayInvalidException.h"
 #include "deskflow/KeyMap.h"
+#include "deskflow/TrackpadInput.h"
 #include "mt/CondVar.h"
 #include "mt/Lock.h"
 #include "mt/Mutex.h"
@@ -40,6 +41,7 @@
 #include <libproc.h>
 #include <mach-o/dyld.h>
 #include <math.h>
+#include <optional>
 
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
@@ -60,6 +62,37 @@ enum
 };
 
 static const double kCarbonLoopWaitTimeout = 10.0;
+
+// Quartz delivers these trackpad events through the HID tap, but the event
+// types, subtypes, and fields below are not part of the public CGEvent API.
+constexpr auto kQuartzGesture = static_cast<CGEventType>(29);
+constexpr auto kQuartzDockControl = static_cast<CGEventType>(30);
+constexpr auto kGestureSubtype = static_cast<CGEventField>(110);
+constexpr auto kGestureMagnification = static_cast<CGEventField>(113);
+constexpr auto kGestureSwipeAxis = static_cast<CGEventField>(123);
+constexpr auto kGestureSwipeProgress = static_cast<CGEventField>(124);
+constexpr auto kGesturePhase = static_cast<CGEventField>(132);
+constexpr int64_t kGestureZoom = 8;
+constexpr int64_t kGestureDockSwipe = 23;
+constexpr int64_t kGestureHorizontal = 1;
+constexpr int64_t kGestureVertical = 2;
+
+static std::optional<deskflow::TrackpadPhase> trackpadPhase(int64_t quartzPhase)
+{
+  using enum deskflow::TrackpadPhase;
+  switch (quartzPhase) {
+  case 1:
+    return Began;
+  case 2:
+    return Changed;
+  case 4:
+    return Ended;
+  case 8:
+    return Cancelled;
+  default:
+    return std::nullopt;
+  }
+}
 
 // Synthetic mouse button and drag events require event numbers on macOS 27 and later.
 static inline bool needsEventNumber()
@@ -1054,6 +1087,72 @@ bool OSXComputer::onMouseWheel(int32_t xDelta, int32_t yDelta) const
   return true;
 }
 
+bool OSXComputer::onTrackpadScroll(CGEventRef event, ScrollDelta wheel) const
+{
+  if (CGEventGetIntegerValueField(event, kCGScrollWheelEventIsContinuous) == 0) {
+    return false;
+  }
+
+  const auto phase = CGEventGetIntegerValueField(event, kCGScrollWheelEventMomentumPhase) != 0
+                         ? deskflow::TrackpadPhase::Momentum
+                         : trackpadPhase(CGEventGetIntegerValueField(event, kCGScrollWheelEventScrollPhase));
+  if (!phase) {
+    return false;
+  }
+
+  auto horizontal = static_cast<int32_t>(CGEventGetIntegerValueField(event, kCGScrollWheelEventPointDeltaAxis2));
+  const auto vertical = static_cast<int32_t>(CGEventGetIntegerValueField(event, kCGScrollWheelEventPointDeltaAxis1));
+  if (horizontal != 0 && *phase != deskflow::TrackpadPhase::Momentum) {
+    @autoreleasepool {
+      // Normalize to the direction of the fingers, independent of Natural Scrolling.
+      if (![[NSEvent eventWithCGEvent:event] isDirectionInvertedFromDevice]) {
+        horizontal = -horizontal;
+      }
+    }
+  }
+
+  m_events->addEvent(Event(
+      EventTypes::PrimaryComputerTrackpadScroll, getEventTarget(),
+      new deskflow::TrackpadScrollInput(*phase, wheel, horizontal, vertical)
+  ));
+  return true;
+}
+
+void OSXComputer::onTrackpadGesture(CGEventType type, CGEventRef event) const
+{
+  using Kind = deskflow::TrackpadGestureInput::Kind;
+  const auto subtype = CGEventGetIntegerValueField(event, kGestureSubtype);
+  if ((type != kQuartzGesture || subtype != kGestureZoom) &&
+      (type != kQuartzDockControl || subtype != kGestureDockSwipe)) {
+    return;
+  }
+
+  const auto phase = trackpadPhase(CGEventGetIntegerValueField(event, kGesturePhase));
+  if (!phase) {
+    return;
+  }
+
+  auto kind = Kind::Magnify;
+  auto amount = CGEventGetDoubleValueField(event, kGestureMagnification);
+  if (type == kQuartzDockControl) {
+    if (*phase == deskflow::TrackpadPhase::Changed) {
+      return;
+    }
+    const auto axis = CGEventGetIntegerValueField(event, kGestureSwipeAxis);
+    if (axis != kGestureHorizontal && axis != kGestureVertical) {
+      return;
+    }
+    kind = axis == kGestureHorizontal ? Kind::HorizontalSwipe : Kind::VerticalSwipe;
+    amount = CGEventGetDoubleValueField(event, kGestureSwipeProgress);
+  }
+  if (std::isfinite(amount)) {
+    m_events->addEvent(Event(
+        EventTypes::PrimaryComputerTrackpadGesture, getEventTarget(),
+        new deskflow::TrackpadGestureInput(kind, *phase, amount)
+    ));
+  }
+}
+
 void OSXComputer::displayReconfigurationCallback(
     CGDirectDisplayID displayID, CGDisplayChangeSummaryFlags flags, void *inUserData
 )
@@ -1697,11 +1796,21 @@ CGEventRef OSXComputer::handleCGInputEvent(CGEventTapProxy proxy, CGEventType ty
     // the move below instead of returning (leaking) it to local apps.
     computer->onMouseMove(event);
     break;
-  case kCGEventScrollWheel:
-    computer->onMouseWheel(
+  case kCGEventScrollWheel: {
+    const ScrollDelta delta{
         computer->mapScrollWheelToDeskflow(CGEventGetIntegerValueField(event, kCGScrollWheelEventDeltaAxis2)),
         computer->mapScrollWheelToDeskflow(CGEventGetIntegerValueField(event, kCGScrollWheelEventDeltaAxis1))
-    );
+    };
+    if (computer->m_isOnComputer || !computer->onTrackpadScroll(event, delta)) {
+      computer->onMouseWheel(delta.x, delta.y);
+    }
+    break;
+  }
+  case kQuartzGesture:
+  case kQuartzDockControl:
+    if (!computer->m_isOnComputer) {
+      computer->onTrackpadGesture(type, event);
+    }
     break;
   case kCGEventKeyDown:
   case kCGEventKeyUp:

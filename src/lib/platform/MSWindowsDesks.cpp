@@ -21,6 +21,9 @@
 #include "platform/MSWindowsComputer.h"
 #include "platform/MSWindowsHook.h"
 
+#include <algorithm>
+#include <array>
+#include <initializer_list>
 #include <malloc.h>
 
 // these are only defined when WINVER >= 0x0500
@@ -80,22 +83,30 @@
 #define DESKFLOW_MSG_FAKE_REL_MOVE DESKFLOW_HOOK_LAST_MSG + 11
 // enable; <unused>
 #define DESKFLOW_MSG_FAKE_INPUT DESKFLOW_HOOK_LAST_MSG + 12
+// TrackpadGesture; signed zoom detents
+#define DESKFLOW_MSG_FAKE_TRACKPAD_GESTURE DESKFLOW_HOOK_LAST_MSG + 13
 
-static void send_keyboard_input(WORD wVk, WORD wScan, DWORD dwFlags)
+static INPUT keyboard_input(WORD wVk, WORD wScan, DWORD dwFlags)
 {
-  INPUT inp;
+  INPUT inp{};
   inp.type = INPUT_KEYBOARD;
   inp.ki.wVk = (dwFlags & KEYEVENTF_UNICODE) ? 0 : wVk; // 1..254 inclusive otherwise
   inp.ki.wScan = wScan;
   inp.ki.dwFlags = dwFlags & 0xF;
   inp.ki.time = 0;
   inp.ki.dwExtraInfo = 0;
+  return inp;
+}
+
+static void send_keyboard_input(WORD wVk, WORD wScan, DWORD dwFlags)
+{
+  auto inp = keyboard_input(wVk, wScan, dwFlags);
   SendInput(1, &inp, sizeof(inp));
 }
 
-static void send_mouse_input(DWORD dwFlags, DWORD dx, DWORD dy, DWORD dwData)
+static INPUT mouse_input(DWORD dwFlags, DWORD dx, DWORD dy, DWORD dwData)
 {
-  INPUT inp;
+  INPUT inp{};
   inp.type = INPUT_MOUSE;
   inp.mi.dwFlags = dwFlags;
   inp.mi.dx = dx;
@@ -103,7 +114,99 @@ static void send_mouse_input(DWORD dwFlags, DWORD dx, DWORD dy, DWORD dwData)
   inp.mi.mouseData = dwData;
   inp.mi.time = 0;
   inp.mi.dwExtraInfo = 0;
+  return inp;
+}
+
+static void send_mouse_input(DWORD dwFlags, DWORD dx, DWORD dy, DWORD dwData)
+{
+  auto inp = mouse_input(dwFlags, dx, dy, dwData);
   SendInput(1, &inp, sizeof(inp));
+}
+
+static bool gesture_key_down(WORD key)
+{
+  return GetAsyncKeyState(key) < 0 || (key == VK_LWIN && GetAsyncKeyState(VK_RWIN) < 0);
+}
+
+static INPUT gesture_key_input(WORD key, bool release = false)
+{
+  const bool extended = key == VK_LWIN || key == VK_LEFT || key == VK_RIGHT;
+  const DWORD flags = (extended ? KEYEVENTF_EXTENDEDKEY : 0) | (release ? KEYEVENTF_KEYUP : 0);
+  return keyboard_input(key, 0, flags);
+}
+
+static void send_gesture_input(WORD key, std::initializer_list<WORD> modifiers, int32_t wheelDelta = 0)
+{
+  // Preserve held keys and avoid sending a different shortcut if the user is
+  // already pressing a modifier that isn't part of this gesture.
+  if (gesture_key_down(VK_SHIFT) || (key != 0 && gesture_key_down(key))) {
+    return;
+  }
+  for (const WORD modifier : {VK_CONTROL, VK_MENU, VK_LWIN}) {
+    if (gesture_key_down(modifier) && std::find(modifiers.begin(), modifiers.end(), modifier) == modifiers.end()) {
+      return;
+    }
+  }
+
+  std::array<INPUT, 6> inputs;
+  UINT count = 0;
+  for (const WORD modifier : modifiers) {
+    if (!gesture_key_down(modifier)) {
+      inputs[count++] = gesture_key_input(modifier);
+    }
+  }
+  const auto pressedModifiers = count;
+  if (key != 0) {
+    inputs[count++] = gesture_key_input(key);
+    inputs[count++] = gesture_key_input(key, true);
+  } else {
+    inputs[count++] = mouse_input(MOUSEEVENTF_WHEEL, 0, 0, static_cast<DWORD>(wheelDelta));
+  }
+  for (auto index = pressedModifiers; index > 0; --index) {
+    inputs[count++] = gesture_key_input(inputs[index - 1].ki.wVk, true);
+  }
+
+  const UINT sent = SendInput(count, inputs.data(), sizeof(INPUT));
+  if (sent == count) {
+    return;
+  }
+  LOG_DEBUG("trackpad gesture injected %u of %u inputs", sent, count);
+  for (auto index = sent; index < count; ++index) {
+    const auto &release = inputs[index];
+    if (release.type == INPUT_KEYBOARD && (release.ki.dwFlags & KEYEVENTF_KEYUP) != 0) {
+      const auto pressed = std::find_if(inputs.begin(), inputs.begin() + sent, [&](const INPUT &input) {
+        return input.type == INPUT_KEYBOARD && input.ki.wVk == release.ki.wVk;
+      });
+      if (pressed != inputs.begin() + sent) {
+        send_keyboard_input(release.ki.wVk, release.ki.wScan, release.ki.dwFlags);
+      }
+    }
+  }
+}
+
+static void send_trackpad_gesture(deskflow::TrackpadGesture gesture, int16_t zoomSteps)
+{
+  using enum deskflow::TrackpadGesture;
+  switch (gesture) {
+  case DesktopLeft:
+    send_gesture_input(VK_LEFT, {VK_CONTROL, VK_LWIN});
+    break;
+  case DesktopRight:
+    send_gesture_input(VK_RIGHT, {VK_CONTROL, VK_LWIN});
+    break;
+  case TaskView:
+    send_gesture_input(VK_TAB, {VK_LWIN});
+    break;
+  case Zoom:
+    send_gesture_input(0, {VK_CONTROL}, WHEEL_DELTA * zoomSteps);
+    break;
+  case HistoryBack:
+    send_gesture_input(VK_LEFT, {VK_MENU});
+    break;
+  case HistoryForward:
+    send_gesture_input(VK_RIGHT, {VK_MENU});
+    break;
+  }
 }
 
 //
@@ -313,6 +416,11 @@ void MSWindowsDesks::fakeMouseRelativeMove(int32_t dx, int32_t dy) const
 void MSWindowsDesks::fakeMouseWheel(int32_t xDelta, int32_t yDelta) const
 {
   sendMessage(DESKFLOW_MSG_FAKE_WHEEL, xDelta, yDelta);
+}
+
+void MSWindowsDesks::fakeTrackpadGesture(deskflow::TrackpadGesture gesture, int16_t zoomSteps) const
+{
+  sendMessage(DESKFLOW_MSG_FAKE_TRACKPAD_GESTURE, static_cast<WPARAM>(gesture), zoomSteps);
 }
 
 void MSWindowsDesks::saveRelativeRestorePosition(Desk *desk) const
@@ -750,6 +858,10 @@ void MSWindowsDesks::deskThread(const void *vdesk)
       if (msg.wParam != 0) {
         send_mouse_input(MOUSEEVENTF_HWHEEL, 0, 0, (DWORD)msg.wParam);
       }
+      break;
+
+    case DESKFLOW_MSG_FAKE_TRACKPAD_GESTURE:
+      send_trackpad_gesture(static_cast<deskflow::TrackpadGesture>(msg.wParam), static_cast<int16_t>(msg.lParam));
       break;
 
     case DESKFLOW_MSG_CURSOR_POS: {

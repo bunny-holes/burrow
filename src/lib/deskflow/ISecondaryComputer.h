@@ -11,6 +11,7 @@
 #include "common/Coordinate.h"
 #include "common/Settings.h"
 #include "deskflow/MouseTypes.h"
+#include "deskflow/TrackpadGesture.h"
 
 //! Secondary computer interface
 /*!
@@ -56,6 +57,10 @@ public:
    * @param delta the raw delta to fake
    */
   virtual void fakeMouseWheel(ScrollDelta delta) const = 0;
+
+  virtual void fakeTrackpadGesture(deskflow::TrackpadGesture, int16_t)
+  {
+  }
 
   /**
    * @brief Applies any scroll modfifers to the provided delta, This should only be done inside the subclasses

@@ -19,6 +19,7 @@
 #include <mach/mach_interface.h>
 #include <mach/mach_port.h>
 
+#include <atomic>
 #include <bitset>
 #include <map>
 #include <memory>
@@ -119,6 +120,8 @@ private:
   // of the button pressed using the mac button mapping.
   bool onMouseButton(bool pressed, uint16_t macButton);
   bool onMouseWheel(int32_t xDelta, int32_t yDelta) const;
+  bool onTrackpadScroll(CGEventRef event, ScrollDelta wheel) const;
+  void onTrackpadGesture(CGEventType type, CGEventRef event) const;
 
   void constructMouseButtonEventMap();
 
@@ -222,7 +225,7 @@ private:
   bool m_isPrimary;
 
   // true if mouse has entered the screen
-  bool m_isOnComputer;
+  std::atomic<bool> m_isOnComputer;
 
   // the display
   CGDirectDisplayID m_displayID;

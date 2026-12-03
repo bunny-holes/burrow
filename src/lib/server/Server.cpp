@@ -91,6 +91,27 @@ Server::Server(ServerConfig &config, PrimaryClient *primaryClient, deskflow::Com
     handleWheelEvent(e);
   });
   m_events->addHandler(
+      EventTypes::PrimaryComputerTrackpadGesture, m_primaryClient->getEventTarget(),
+      [this](const auto &e) {
+        if (m_active->supportsTrackpadGestures()) {
+          m_trackpadGestures.handleGesture(
+              *static_cast<const deskflow::TrackpadGestureInput *>(e.getDataObject()), *m_active
+          );
+        }
+      }
+  );
+  m_events->addHandler(
+      EventTypes::PrimaryComputerTrackpadScroll, m_primaryClient->getEventTarget(),
+      [this](const auto &e) {
+        const auto &input = *static_cast<const deskflow::TrackpadScrollInput *>(e.getDataObject());
+        if (m_active->supportsTrackpadGestures()) {
+          m_trackpadGestures.handleScroll(input, *m_active);
+        } else {
+          onMouseWheel(input.wheel.x, input.wheel.y);
+        }
+      }
+  );
+  m_events->addHandler(
       EventTypes::PrimaryScreenSaverActivated, m_primaryClient->getEventTarget(),
       [this](const auto &) { onScreensaver(true); }
   );
@@ -162,6 +183,8 @@ Server::~Server()
   m_events->removeHandler(PrimaryComputerMotionOnPrimary, m_primaryClient->getEventTarget());
   m_events->removeHandler(PrimaryComputerMotionOnSecondary, m_primaryClient->getEventTarget());
   m_events->removeHandler(PrimaryComputerWheel, m_primaryClient->getEventTarget());
+  m_events->removeHandler(PrimaryComputerTrackpadGesture, m_primaryClient->getEventTarget());
+  m_events->removeHandler(PrimaryComputerTrackpadScroll, m_primaryClient->getEventTarget());
   m_events->removeHandler(PrimaryScreenSaverActivated, m_primaryClient->getEventTarget());
   m_events->removeHandler(PrimaryScreenSaverDeactivated, m_primaryClient->getEventTarget());
   m_events->removeHandler(PrimaryComputerFakeInputBegin, m_inputFilter);
@@ -453,6 +476,7 @@ void Server::switchComputer(BaseClientProxy *dst, int32_t x, int32_t y, bool for
   // since that's a waste of time we skip that and just warp the
   // mouse.
   if (m_active != dst) {
+    m_trackpadGestures.flushScroll(*m_active);
     // leave active computer
     if (!m_active->leave()) {
       // cannot leave computer
@@ -484,6 +508,7 @@ void Server::switchComputer(BaseClientProxy *dst, int32_t x, int32_t y, bool for
 #endif
 
     // cut over
+    m_trackpadGestures = {};
     m_active = dst;
 
     // increment enter sequence number
@@ -2043,6 +2068,7 @@ void Server::forceLeaveClient(const BaseClientProxy *client)
     );
 
     // cut over
+    m_trackpadGestures = {};
     m_active = m_primaryClient;
 
     // enter new computer (unless we already have because of the

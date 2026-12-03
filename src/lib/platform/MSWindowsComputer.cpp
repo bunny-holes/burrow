@@ -714,6 +714,11 @@ void MSWindowsComputer::fakeMouseWheel(ScrollDelta delta) const
   m_desks->fakeMouseWheel(delta.x, delta.y);
 }
 
+void MSWindowsComputer::fakeTrackpadGesture(deskflow::TrackpadGesture gesture, int16_t zoomSteps)
+{
+  m_desks->fakeTrackpadGesture(gesture, zoomSteps);
+}
+
 void MSWindowsComputer::updateKeys()
 {
   m_desks->updateKeys();

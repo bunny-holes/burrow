@@ -726,6 +726,12 @@ void ServerProxy::mouseWheel()
   m_client->mouseWheel(xDelta, yDelta);
 }
 
+void ServerProxy::trackpadGesture(deskflow::TrackpadGesture gesture, int16_t zoomSteps)
+{
+  flushCompressedMouse();
+  m_client->trackpadGesture(gesture, zoomSteps);
+}
+
 void ServerProxy::screensaver()
 {
   // parse

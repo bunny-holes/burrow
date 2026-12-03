@@ -8,6 +8,7 @@
 #pragma once
 
 #include "deskflow/IClient.h"
+#include "deskflow/TrackpadGesture.h"
 
 namespace deskflow {
 class IStream;
@@ -49,6 +50,15 @@ public:
   virtual bool isPrimary() const
   {
     return false;
+  }
+
+  virtual bool supportsTrackpadGestures() const
+  {
+    return false;
+  }
+
+  virtual void trackpadGesture(deskflow::TrackpadGesture, int16_t)
+  {
   }
 
   //@}

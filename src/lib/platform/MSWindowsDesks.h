@@ -10,6 +10,7 @@
 
 #include "deskflow/MouseTypes.h"
 #include "deskflow/OptionTypes.h"
+#include "deskflow/TrackpadGesture.h"
 #include "mt/CondVar.h"
 #include "mt/Mutex.h"
 
@@ -172,6 +173,7 @@ public:
   Synthesize a mouse wheel event of amount \c delta in direction \c axis.
   */
   void fakeMouseWheel(int32_t xDelta, int32_t yDelta) const;
+  void fakeTrackpadGesture(deskflow::TrackpadGesture gesture, int16_t zoomSteps) const;
 
   //@}
 
