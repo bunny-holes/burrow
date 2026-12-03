@@ -11,6 +11,7 @@
 #include "io/IStream.h"
 #include "server/ClientProxy1_0.h"
 #include "server/ClientProxy1_1.h"
+#include "server/ClientProxy1_10.h"
 #include "server/ClientProxy1_6.h"
 #include "server/ClientProxy1_7.h"
 #include "server/ClientProxy1_8.h"
@@ -124,6 +125,9 @@ std::unique_ptr<ClientProxy> makeProxy(int minor, deskflow::IStream *stream, IEv
     break;
   case 9:
     proxy = std::make_unique<ClientProxy1_9>("client", stream, server, events);
+    break;
+  case 10:
+    proxy = std::make_unique<ClientProxy1_10>("client", stream, server, events);
     break;
   default:
     break;
@@ -241,6 +245,27 @@ void ClientProxyTests::trackpadGesture()
   QVERIFY(current.proxy->supportsTrackpadGestures());
   current.proxy->trackpadGesture(deskflow::TrackpadGesture::Zoom, -2);
   QCOMPARE(current.stream->take(), "DGST" + QByteArray::fromHex("04 fffe"));
+}
+
+void ClientProxyTests::trackpadFrame()
+{
+  deskflow::TrackpadFrame frame{10000, 6000, 100, 2, {{{5, 3000, 4000}, {8, 5000, 4100}}}};
+
+  ProxyUnderTest previous(9);
+  QVERIFY(!previous.proxy->supportsTrackpadFrames());
+  previous.proxy->trackpadFrame(frame);
+  QVERIFY(previous.stream->take().isEmpty());
+
+  ProxyUnderTest current(10);
+  QVERIFY(current.proxy->supportsTrackpadFrames());
+  current.proxy->trackpadFrame(frame);
+  QCOMPARE(
+      current.stream->take(), "DTPF" + QByteArray::fromHex("2710 1770 00000064 00000006 0005 0bb8 0fa0 0008 1388 1004")
+  );
+
+  frame.count = 0;
+  current.proxy->trackpadFrame(frame);
+  QCOMPARE(current.stream->take(), "DTPF" + QByteArray::fromHex("2710 1770 00000064 00000000"));
 }
 
 void ClientProxyTests::dockSwipe()

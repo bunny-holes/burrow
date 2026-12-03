@@ -78,6 +78,7 @@ add_library(${lib_name} STATIC ${PLATFORM_CODE}
   StreamChunker.cpp
   StreamChunker.h
   TrackpadGesture.h
+  TrackpadFrame.h
   TrackpadInput.h
   KeyboardLayoutManager.cpp
   KeyboardLayoutManager.h

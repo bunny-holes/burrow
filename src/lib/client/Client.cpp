@@ -12,6 +12,7 @@
 #include "base/IEventQueue.h"
 #include "base/Log.h"
 #include "client/ServerProxy.h"
+#include "client/ServerProxy1_10.h"
 #include "client/ServerProxy1_7.h"
 #include "client/ServerProxy1_8.h"
 #include "client/ServerProxy1_9.h"
@@ -316,6 +317,13 @@ void Client::trackpadGesture(deskflow::TrackpadGesture gesture, int16_t zoomStep
   }
 }
 
+void Client::trackpadFrame(const deskflow::TrackpadFrame &frame)
+{
+  if (m_active) {
+    m_computer->trackpadFrame(frame);
+  }
+}
+
 void Client::screensaver(bool activate)
 {
   m_computer->screensaver(activate);
@@ -493,6 +501,9 @@ bool Client::setupComputer(int16_t protocolMinor)
     break;
   case 9:
     m_server = new ServerProxy1_9(this, m_stream, m_events);
+    break;
+  case 10:
+    m_server = new ServerProxy1_10(this, m_stream, m_events);
     break;
   default:
     break;
@@ -706,7 +717,7 @@ void Client::handleHello()
 
   // Version 1.9 advertises the ability to perform the received trackpad actions.
 #if defined(_WIN32)
-  constexpr int16_t clientMinor = kProtocolMinorVersion;
+  const int16_t clientMinor = serverMinor >= 10 && m_computer->supportsTrackpadFrames() ? kProtocolMinorVersion : 9;
 #else
   constexpr int16_t clientMinor = 8;
 #endif

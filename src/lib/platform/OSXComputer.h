@@ -11,6 +11,7 @@
 #include "deskflow/PlatformComputer.h"
 #include "platform/OSXClipboard.h"
 #include "platform/OSXPowerManager.h"
+#include "platform/OSXTrackpad.h"
 
 #include <Carbon/Carbon.h>
 #include <IOKit/IOMessage.h>
@@ -63,6 +64,7 @@ public:
 
   // IPrimaryComputer overrides
   void reconfigure(uint32_t activeSides) override;
+  bool setTrackpadCapture(std::optional<uint32_t> sequence) override;
   uint32_t activeSides() override;
   void warpCursor(int32_t x, int32_t y) override;
   uint32_t registerHotKey(KeyID key, KeyModifierMask mask) override;
@@ -307,6 +309,7 @@ private:
   CFRunLoopSourceRef m_eventTapRLSR;
   std::thread m_eventTapThread;
   CFRunLoopRef m_eventTapRunLoop = nullptr;
+  OSXTrackpad m_trackpad;
 
   // for double click coalescing.
   double m_lastClickTime;

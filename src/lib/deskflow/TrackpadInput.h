@@ -8,6 +8,7 @@
 
 #include "base/Event.h"
 #include "common/Coordinate.h"
+#include "deskflow/TrackpadFrame.h"
 
 #include <chrono>
 
@@ -56,6 +57,16 @@ struct TrackpadScrollInput final : EventData
   int32_t horizontal;
   int32_t vertical;
   std::chrono::steady_clock::time_point time;
+};
+
+struct TrackpadFrameInput final : EventData
+{
+  TrackpadFrameInput(uint32_t sequence, const TrackpadFrame &frame) : sequence(sequence), frame(frame)
+  {
+  }
+
+  uint32_t sequence;
+  TrackpadFrame frame;
 };
 
 } // namespace deskflow

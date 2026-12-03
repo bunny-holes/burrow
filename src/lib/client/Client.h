@@ -14,6 +14,7 @@
 #include "base/EventTypes.h"
 #include "common/Enums.h"
 #include "deskflow/IClipboard.h"
+#include "deskflow/TrackpadFrame.h"
 #include "deskflow/TrackpadGesture.h"
 #include "net/NetworkAddress.h"
 
@@ -187,6 +188,7 @@ public:
   void mouseRelativeMove(int32_t xRel, int32_t yRel) override;
   void mouseWheel(int32_t xDelta, int32_t yDelta) override;
   void trackpadGesture(deskflow::TrackpadGesture gesture, int16_t zoomSteps);
+  void trackpadFrame(const deskflow::TrackpadFrame &frame);
   void screensaver(bool activate) override;
   void resetOptions() override;
   void setOptions(const OptionsList &options) override;

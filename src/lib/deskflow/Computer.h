@@ -12,8 +12,10 @@
 #include "deskflow/KeyTypes.h"
 #include "deskflow/MouseTypes.h"
 #include "deskflow/OptionTypes.h"
+#include "deskflow/TrackpadFrame.h"
 #include "deskflow/TrackpadGesture.h"
 
+#include <optional>
 #include <string>
 
 class IClipboard;
@@ -165,6 +167,9 @@ public:
   */
   void mouseWheel(int32_t xDelta, int32_t yDelta) const;
   void trackpadGesture(TrackpadGesture gesture, int16_t zoomSteps) const;
+  void trackpadFrame(const TrackpadFrame &frame) const;
+  bool supportsTrackpadFrames() const;
+  bool setTrackpadCapture(std::optional<uint32_t> sequence);
 
   //! Notify of options changes
   /*!

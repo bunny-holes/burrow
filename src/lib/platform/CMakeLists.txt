@@ -66,6 +66,8 @@ if(WIN32)
     MSWindowsScreenSaver.h
     MSWindowsSession.cpp
     MSWindowsSession.h
+    MSWindowsTrackpad.cpp
+    MSWindowsTrackpad.h
     MSWindowsWatchdog.cpp
     MSWindowsWatchdog.h
   )
@@ -94,6 +96,8 @@ elseif(APPLE)
     OSXCocoaApp.m
     OSXComputer.h
     OSXComputer.mm
+    OSXTrackpad.cpp
+    OSXTrackpad.h
     OSXEventQueueBuffer.cpp
     OSXEventQueueBuffer.h
     OSXKeyLayoutResource.cpp

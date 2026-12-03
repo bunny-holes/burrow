@@ -11,6 +11,7 @@
 #include "common/Coordinate.h"
 #include "common/Settings.h"
 #include "deskflow/MouseTypes.h"
+#include "deskflow/TrackpadFrame.h"
 #include "deskflow/TrackpadGesture.h"
 
 //! Secondary computer interface
@@ -59,6 +60,15 @@ public:
   virtual void fakeMouseWheel(ScrollDelta delta) const = 0;
 
   virtual void fakeTrackpadGesture(deskflow::TrackpadGesture, int16_t)
+  {
+  }
+
+  virtual bool supportsTrackpadFrames() const
+  {
+    return false;
+  }
+
+  virtual void fakeTrackpadFrame(const deskflow::TrackpadFrame &)
   {
   }
 

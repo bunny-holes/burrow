@@ -10,6 +10,7 @@
 
 #include "deskflow/MouseTypes.h"
 #include "deskflow/OptionTypes.h"
+#include "deskflow/TrackpadFrame.h"
 #include "deskflow/TrackpadGesture.h"
 #include "mt/CondVar.h"
 #include "mt/Mutex.h"
@@ -174,6 +175,7 @@ public:
   */
   void fakeMouseWheel(int32_t xDelta, int32_t yDelta) const;
   void fakeTrackpadGesture(deskflow::TrackpadGesture gesture, int16_t zoomSteps) const;
+  void fakeTrackpadFrame(const deskflow::TrackpadFrame &frame) const;
 
   //@}
 

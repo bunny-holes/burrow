@@ -98,6 +98,8 @@ public:
   void fakeMouseRelativeMove(int32_t dx, int32_t dy) const override;
   void fakeMouseWheel(ScrollDelta delta) const override;
   void fakeTrackpadGesture(deskflow::TrackpadGesture gesture, int16_t zoomSteps) override;
+  bool supportsTrackpadFrames() const override;
+  void fakeTrackpadFrame(const deskflow::TrackpadFrame &frame) override;
 
   // IKeyState overrides
   virtual void updateKeys();

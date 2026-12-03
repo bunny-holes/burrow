@@ -11,6 +11,8 @@
 #include "deskflow/KeyTypes.h"
 #include "deskflow/MouseTypes.h"
 
+#include <optional>
+
 //! Primary computer interface
 /*!
 This interface defines the methods common to all platform dependent
@@ -20,6 +22,11 @@ class IPrimaryComputer
 {
 public:
   virtual ~IPrimaryComputer() = default;
+
+  virtual bool setTrackpadCapture(std::optional<uint32_t>)
+  {
+    return false;
+  }
   //! Button event data
   class ButtonInfo
   {

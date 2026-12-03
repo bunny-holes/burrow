@@ -20,6 +20,7 @@
 #include "mt/Thread.h"
 #include "platform/MSWindowsComputer.h"
 #include "platform/MSWindowsHook.h"
+#include "platform/MSWindowsTrackpad.h"
 
 #include <algorithm>
 #include <array>
@@ -85,6 +86,10 @@
 #define DESKFLOW_MSG_FAKE_INPUT DESKFLOW_HOOK_LAST_MSG + 12
 // TrackpadGesture; signed zoom detents
 #define DESKFLOW_MSG_FAKE_TRACKPAD_GESTURE DESKFLOW_HOOK_LAST_MSG + 13
+// TrackpadFrame*; <unused>
+#define DESKFLOW_MSG_FAKE_TRACKPAD_FRAME DESKFLOW_HOOK_LAST_MSG + 14
+// <unused>; <unused>
+#define DESKFLOW_MSG_RESET_TRACKPAD DESKFLOW_HOOK_LAST_MSG + 15
 
 static INPUT keyboard_input(WORD wVk, WORD wScan, DWORD dwFlags)
 {
@@ -423,6 +428,11 @@ void MSWindowsDesks::fakeTrackpadGesture(deskflow::TrackpadGesture gesture, int1
   sendMessage(DESKFLOW_MSG_FAKE_TRACKPAD_GESTURE, static_cast<WPARAM>(gesture), zoomSteps);
 }
 
+void MSWindowsDesks::fakeTrackpadFrame(const deskflow::TrackpadFrame &frame) const
+{
+  sendMessage(DESKFLOW_MSG_FAKE_TRACKPAD_FRAME, reinterpret_cast<WPARAM>(&frame), 0);
+}
+
 void MSWindowsDesks::saveRelativeRestorePosition(Desk *desk) const
 {
   POINT pos{0, 0};
@@ -757,6 +767,7 @@ void MSWindowsDesks::deskLeave(Desk *desk, HKL keyLayout)
 void MSWindowsDesks::deskThread(const void *vdesk)
 {
   MSG msg;
+  MSWindowsTrackpad trackpad;
 
   // use given desktop for this thread
   Desk *desk = const_cast<Desk *>(static_cast<const Desk *>(vdesk));
@@ -792,6 +803,7 @@ void MSWindowsDesks::deskThread(const void *vdesk)
       continue;
 
     case DESKFLOW_MSG_SWITCH:
+      trackpad.reset();
       if (m_useHooks) {
         MSWindowsHook::uninstall();
         if (m_screensaverNotify) {
@@ -826,6 +838,7 @@ void MSWindowsDesks::deskThread(const void *vdesk)
       break;
 
     case DESKFLOW_MSG_LEAVE:
+      trackpad.reset();
       m_isOnComputer = false;
       m_keyLayout = (HKL)msg.wParam;
       deskLeave(desk, m_keyLayout);
@@ -862,6 +875,14 @@ void MSWindowsDesks::deskThread(const void *vdesk)
 
     case DESKFLOW_MSG_FAKE_TRACKPAD_GESTURE:
       send_trackpad_gesture(static_cast<deskflow::TrackpadGesture>(msg.wParam), static_cast<int16_t>(msg.lParam));
+      break;
+
+    case DESKFLOW_MSG_FAKE_TRACKPAD_FRAME:
+      trackpad.sendFrame(*reinterpret_cast<const deskflow::TrackpadFrame *>(msg.wParam));
+      break;
+
+    case DESKFLOW_MSG_RESET_TRACKPAD:
+      trackpad.reset();
       break;
 
     case DESKFLOW_MSG_CURSOR_POS: {
@@ -958,6 +979,9 @@ void MSWindowsDesks::checkDesk()
   // which would have the side effect of forcing the screensaver to
   // stop.
   if (name != m_activeDeskName && !m_screensaver->isActive()) {
+    if (!m_isPrimary) {
+      sendMessage(DESKFLOW_MSG_RESET_TRACKPAD, 0, 0);
+    }
     // show cursor on previous desk
     bool wasOnComputer = m_isOnComputer;
     if (!wasOnComputer) {

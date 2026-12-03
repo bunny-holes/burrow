@@ -27,6 +27,7 @@
 #include "platform/MSWindowsEventQueueBuffer.h"
 #include "platform/MSWindowsKeyState.h"
 #include "platform/MSWindowsScreenSaver.h"
+#include "platform/MSWindowsTrackpad.h"
 
 #include <Shlobj.h>
 #include <algorithm>
@@ -717,6 +718,16 @@ void MSWindowsComputer::fakeMouseWheel(ScrollDelta delta) const
 void MSWindowsComputer::fakeTrackpadGesture(deskflow::TrackpadGesture gesture, int16_t zoomSteps)
 {
   m_desks->fakeTrackpadGesture(gesture, zoomSteps);
+}
+
+bool MSWindowsComputer::supportsTrackpadFrames() const
+{
+  return !m_isPrimary && MSWindowsTrackpad::isAvailable();
+}
+
+void MSWindowsComputer::fakeTrackpadFrame(const deskflow::TrackpadFrame &frame)
+{
+  m_desks->fakeTrackpadFrame(frame);
 }
 
 void MSWindowsComputer::updateKeys()

@@ -23,6 +23,7 @@ private Q_SLOTS:
   void keyUp_data();
   void keyUp();
   void trackpadGesture();
+  void trackpadFrame();
   void dockSwipe();
   void trackpadScroll();
 

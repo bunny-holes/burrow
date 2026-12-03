@@ -10,6 +10,7 @@
 #include "base/IEventQueue.h"
 #include "client/Client.h"
 #include "client/ServerProxy.h"
+#include "client/ServerProxy1_10.h"
 #include "deskflow/AppUtil.h"
 #include "deskflow/ProtocolTypes.h"
 #include "io/IStream.h"
@@ -246,6 +247,17 @@ public:
   }
 };
 
+class TestTrackpadServerProxy : public ServerProxy1_10
+{
+public:
+  using ServerProxy1_10::ServerProxy1_10;
+
+  bool rejectsTrackpadFrame()
+  {
+    return parseMessage(reinterpret_cast<const uint8_t *>(kMsgDTrackpadFrame)) == ConnectionResult::Unknown;
+  }
+};
+
 Client *undereferenceableClient()
 {
   // These paths must queue cleanup without calling through to Client.
@@ -326,6 +338,23 @@ void ServerProxyTests::parseHandshakeMessage_protocolError_queuesRefusalRequest(
   QVERIFY(request->kind() == Client::DisconnectRequest::Kind::Refuse);
   QVERIFY(request->refusalReason() == deskflow::core::ConnectionRefusal::ProtocolError);
   QCOMPARE(QString::fromUtf8(request->message()), QStringLiteral("server reported a protocol error"));
+}
+
+void ServerProxyTests::parseTrackpadFrame_rejectsMalformedContacts()
+{
+  RecordingEventQueue events;
+
+  const std::vector<QByteArray> malformedFrames = {
+      QByteArray::fromHex("2710 1770 00000064 00000003"),
+      QByteArray::fromHex("2710 1770 00000064 00000003 0001 2711 0000"),
+      QByteArray::fromHex("2710 1770 00000064 00000006 0001 0100 0100 0001 0200 0200")
+  };
+  for (const auto &frame : malformedFrames) {
+    FakeStream stream;
+    stream.push(frame.toStdString());
+    TestTrackpadServerProxy proxy(undereferenceableClient(), &stream, &events);
+    QVERIFY(proxy.rejectsTrackpadFrame());
+  }
 }
 
 QTEST_MAIN(ServerProxyTests)

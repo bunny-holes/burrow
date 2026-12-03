@@ -732,6 +732,12 @@ void ServerProxy::trackpadGesture(deskflow::TrackpadGesture gesture, int16_t zoo
   m_client->trackpadGesture(gesture, zoomSteps);
 }
 
+void ServerProxy::trackpadFrame(const deskflow::TrackpadFrame &frame)
+{
+  flushCompressedMouse();
+  m_client->trackpadFrame(frame);
+}
+
 void ServerProxy::screensaver()
 {
   // parse

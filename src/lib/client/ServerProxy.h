@@ -12,6 +12,7 @@
 #include "deskflow/ClipboardChunk.h"
 #include "deskflow/ClipboardTypes.h"
 #include "deskflow/KeyTypes.h"
+#include "deskflow/TrackpadFrame.h"
 #include "deskflow/TrackpadGesture.h"
 
 class Client;
@@ -67,6 +68,7 @@ protected:
   void keyDown(uint16_t id, uint16_t mask, uint16_t button, const std::string &lang);
   void keyRepeat(uint16_t id, uint16_t mask, uint16_t count, uint16_t button, const std::string &lang);
   void trackpadGesture(deskflow::TrackpadGesture gesture, int16_t zoomSteps);
+  void trackpadFrame(const deskflow::TrackpadFrame &frame);
 
   deskflow::IStream *getStream() const
   {

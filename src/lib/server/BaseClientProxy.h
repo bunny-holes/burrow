@@ -8,6 +8,7 @@
 #pragma once
 
 #include "deskflow/IClient.h"
+#include "deskflow/TrackpadFrame.h"
 #include "deskflow/TrackpadGesture.h"
 
 namespace deskflow {
@@ -58,6 +59,15 @@ public:
   }
 
   virtual void trackpadGesture(deskflow::TrackpadGesture, int16_t)
+  {
+  }
+
+  virtual bool supportsTrackpadFrames() const
+  {
+    return false;
+  }
+
+  virtual void trackpadFrame(const deskflow::TrackpadFrame &)
   {
   }
 

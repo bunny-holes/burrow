@@ -275,6 +275,21 @@ void Computer::trackpadGesture(TrackpadGesture gesture, int16_t zoomSteps) const
   m_computer->fakeTrackpadGesture(gesture, zoomSteps);
 }
 
+void Computer::trackpadFrame(const TrackpadFrame &frame) const
+{
+  m_computer->fakeTrackpadFrame(frame);
+}
+
+bool Computer::supportsTrackpadFrames() const
+{
+  return m_computer->supportsTrackpadFrames();
+}
+
+bool Computer::setTrackpadCapture(std::optional<uint32_t> sequence)
+{
+  return m_computer->setTrackpadCapture(sequence);
+}
+
 void Computer::resetOptions()
 {
   // reset options

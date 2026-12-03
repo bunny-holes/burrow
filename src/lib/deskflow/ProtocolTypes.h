@@ -45,7 +45,7 @@ static const int16_t kProtocolMajorVersion = 1;
  * @note When incrementing the minor version, the Deskflow application version should also increment
  * @since Protocol version 1.0
  */
-static const int16_t kProtocolMinorVersion = 9;
+static const int16_t kProtocolMinorVersion = 10;
 
 /**
  * @brief Default TCP port for Deskflow connections
@@ -907,6 +907,10 @@ extern const char *const kMsgDMouseWheel1_0;
  * @since Protocol version 1.9
  */
 extern const char *const kMsgDTrackpadGesture;
+
+// Surface width and height, timestamp in milliseconds, then contact ID/X/Y triples.
+// A frame with no contacts releases the last remaining contacts. Added in 1.10.
+extern const char *const kMsgDTrackpadFrame;
 
 /** @} */ // end of protocol_mouse group
 

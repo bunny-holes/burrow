@@ -187,6 +187,7 @@ enum class EventTypes : uint32_t
   /// Trackpad gesture and phased scroll input from the primary computer.
   PrimaryComputerTrackpadGesture,
   PrimaryComputerTrackpadScroll,
+  PrimaryComputerTrackpadFrame,
 
   /// This event is sent when screensaver is activated.
   PrimaryScreenSaverActivated,

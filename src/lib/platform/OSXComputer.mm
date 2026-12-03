@@ -141,6 +141,7 @@ OSXComputer::OSXComputer(IEventQueue *events, bool isPrimary, bool enableLangSyn
       m_activeModifierHotKeyMask(0),
       m_eventTapPort(nullptr),
       m_eventTapRLSR(nullptr),
+      m_trackpad(events, this),
       m_lastClickTime(0),
       m_clickState(1),
       m_lastSingleClickXCursor(0),
@@ -781,6 +782,7 @@ void OSXComputer::enable()
 
 void OSXComputer::disable()
 {
+  m_trackpad.stop();
   showCursor();
 
   // FIXME -- stop watching jump zones, stop capturing input
@@ -818,6 +820,11 @@ void OSXComputer::disable()
   }
 
   m_isOnComputer = m_isPrimary;
+}
+
+bool OSXComputer::setTrackpadCapture(std::optional<uint32_t> sequence)
+{
+  return m_isPrimary && m_trackpad.setCapture(sequence);
 }
 
 void OSXComputer::enter()
@@ -1797,6 +1804,9 @@ CGEventRef OSXComputer::handleCGInputEvent(CGEventTapProxy proxy, CGEventType ty
     computer->onMouseMove(event);
     break;
   case kCGEventScrollWheel: {
+    if (!computer->m_isOnComputer && computer->m_trackpad.consumesScroll(event)) {
+      break;
+    }
     const ScrollDelta delta{
         computer->mapScrollWheelToDeskflow(CGEventGetIntegerValueField(event, kCGScrollWheelEventDeltaAxis2)),
         computer->mapScrollWheelToDeskflow(CGEventGetIntegerValueField(event, kCGScrollWheelEventDeltaAxis1))

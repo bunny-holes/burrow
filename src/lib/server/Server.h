@@ -380,6 +380,7 @@ private:
   // the client with focus
   BaseClientProxy *m_active = nullptr;
   deskflow::server::TrackpadGestures m_trackpadGestures;
+  bool m_forwardTrackpadFrames = false;
 
   // current configuration
   ServerConfig *m_config = nullptr;

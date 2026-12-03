@@ -93,7 +93,7 @@ Server::Server(ServerConfig &config, PrimaryClient *primaryClient, deskflow::Com
   m_events->addHandler(
       EventTypes::PrimaryComputerTrackpadGesture, m_primaryClient->getEventTarget(),
       [this](const auto &e) {
-        if (m_active->supportsTrackpadGestures()) {
+        if (!m_forwardTrackpadFrames && m_active->supportsTrackpadGestures()) {
           m_trackpadGestures.handleGesture(
               *static_cast<const deskflow::TrackpadGestureInput *>(e.getDataObject()), *m_active
           );
@@ -104,10 +104,19 @@ Server::Server(ServerConfig &config, PrimaryClient *primaryClient, deskflow::Com
       EventTypes::PrimaryComputerTrackpadScroll, m_primaryClient->getEventTarget(),
       [this](const auto &e) {
         const auto &input = *static_cast<const deskflow::TrackpadScrollInput *>(e.getDataObject());
-        if (m_active->supportsTrackpadGestures()) {
+        if (!m_forwardTrackpadFrames && m_active->supportsTrackpadGestures()) {
           m_trackpadGestures.handleScroll(input, *m_active);
         } else {
           onMouseWheel(input.wheel.x, input.wheel.y);
+        }
+      }
+  );
+  m_events->addHandler(
+      EventTypes::PrimaryComputerTrackpadFrame, m_primaryClient->getEventTarget(),
+      [this](const auto &e) {
+        const auto &input = *static_cast<const deskflow::TrackpadFrameInput *>(e.getDataObject());
+        if (m_forwardTrackpadFrames && input.sequence == m_seqNum) {
+          m_active->trackpadFrame(input.frame);
         }
       }
   );
@@ -173,6 +182,7 @@ Server::Server(ServerConfig &config, PrimaryClient *primaryClient, deskflow::Com
 
 Server::~Server()
 {
+  m_computer->setTrackpadCapture(std::nullopt);
   // remove event handlers and timers
   using enum EventTypes;
   m_events->removeHandler(KeyStateKeyDown, m_inputFilter);
@@ -185,6 +195,7 @@ Server::~Server()
   m_events->removeHandler(PrimaryComputerWheel, m_primaryClient->getEventTarget());
   m_events->removeHandler(PrimaryComputerTrackpadGesture, m_primaryClient->getEventTarget());
   m_events->removeHandler(PrimaryComputerTrackpadScroll, m_primaryClient->getEventTarget());
+  m_events->removeHandler(PrimaryComputerTrackpadFrame, m_primaryClient->getEventTarget());
   m_events->removeHandler(PrimaryScreenSaverActivated, m_primaryClient->getEventTarget());
   m_events->removeHandler(PrimaryScreenSaverDeactivated, m_primaryClient->getEventTarget());
   m_events->removeHandler(PrimaryComputerFakeInputBegin, m_inputFilter);
@@ -516,6 +527,8 @@ void Server::switchComputer(BaseClientProxy *dst, int32_t x, int32_t y, bool for
 
     // enter new computer
     m_active->enter(x, y, m_seqNum, m_primaryClient->getToggleMask(), forScreensaver);
+    m_forwardTrackpadFrames =
+        m_computer->setTrackpadCapture(m_active->supportsTrackpadFrames() ? std::optional{m_seqNum} : std::nullopt);
 
     if (m_enableClipboard) {
       // send the clipboard data to new active computer
@@ -2069,6 +2082,8 @@ void Server::forceLeaveClient(const BaseClientProxy *client)
 
     // cut over
     m_trackpadGestures = {};
+    m_computer->setTrackpadCapture(std::nullopt);
+    m_forwardTrackpadFrames = false;
     m_active = m_primaryClient;
 
     // enter new computer (unless we already have because of the
