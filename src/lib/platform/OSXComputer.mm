@@ -63,6 +63,9 @@ enum
 
 static const double kCarbonLoopWaitTimeout = 10.0;
 
+// how often to check the cursor while it is on a client, for when the mouse doesn't move
+static const double kCursorCaptureCheckSeconds = 0.1;
+
 // Quartz delivers these trackpad events through the HID tap, but the event
 // types, subtypes, and fields below are not part of the public CGEvent API.
 constexpr auto kQuartzGesture = static_cast<CGEventType>(29);
@@ -100,13 +103,30 @@ static inline bool needsEventNumber()
   return NSProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27;
 }
 
+// lets this process hide and show the cursor while another app is in front
+static void setsCursorInBackground()
+{
+  CGSSetConnectionProperty(
+      _CGSDefaultConnection(), _CGSDefaultConnection(), CFSTR("SetsCursorInBackground"), kCFBooleanTrue
+  );
+}
+
+static OSXCursorCapture::Point currentCursorPosition()
+{
+  CGEventRef event = CGEventCreate(nullptr);
+  const CGPoint pos = CGEventGetLocation(event);
+  CFRelease(event);
+  return {pos.x, pos.y};
+}
+
 int getSecureInputEventPID();
 std::string getProcessName(int pid);
 
 // TODO: upgrade deprecated function usage in these functions.
 void setZeroSuppressionInterval();
 void avoidSupression();
-void logCursorVisibility();
+bool cursorIsVisible();
+void logCursorVisibility(bool expectVisible);
 void avoidHesitatingCursor();
 
 //
@@ -123,6 +143,7 @@ OSXComputer::OSXComputer(IEventQueue *events, bool isPrimary, bool enableLangSyn
       m_cursorPosValid(false),
       MouseButtonEventMap(NumButtonIDs),
       m_cursorHidden(false),
+      m_cursorCapture(cursorCaptureSystem()),
       m_keyState(nullptr),
       m_sequenceNumber(0),
       m_screensaver(nullptr),
@@ -679,11 +700,7 @@ void OSXComputer::showCursor()
 {
   LOG_DEBUG("showing cursor");
 
-  CFStringRef propertyString = CFStringCreateWithCString(nullptr, "SetsCursorInBackground", kCFStringEncodingMacRoman);
-
-  CGSSetConnectionProperty(_CGSDefaultConnection(), _CGSDefaultConnection(), propertyString, kCFBooleanTrue);
-
-  CFRelease(propertyString);
+  setsCursorInBackground();
 
   CGError error = CGDisplayShowCursor(m_displayID);
   if (error != kCGErrorSuccess) {
@@ -693,7 +710,7 @@ void OSXComputer::showCursor()
   // appears to fix "mouse randomly not showing" bug
   CGAssociateMouseAndMouseCursorPosition(true);
 
-  logCursorVisibility();
+  logCursorVisibility(true);
 
   m_cursorHidden = false;
 }
@@ -702,11 +719,7 @@ void OSXComputer::hideCursor()
 {
   LOG_DEBUG("hiding cursor");
 
-  CFStringRef propertyString = CFStringCreateWithCString(nullptr, "SetsCursorInBackground", kCFStringEncodingMacRoman);
-
-  CGSSetConnectionProperty(_CGSDefaultConnection(), _CGSDefaultConnection(), propertyString, kCFBooleanTrue);
-
-  CFRelease(propertyString);
+  setsCursorInBackground();
 
   CGError error = CGDisplayHideCursor(m_displayID);
   if (error != kCGErrorSuccess) {
@@ -716,9 +729,46 @@ void OSXComputer::hideCursor()
   // appears to fix "mouse randomly not hiding" bug
   CGAssociateMouseAndMouseCursorPosition(true);
 
-  logCursorVisibility();
+  logCursorVisibility(false);
 
   m_cursorHidden = true;
+}
+
+OSXCursorCapture::System OSXComputer::cursorCaptureSystem()
+{
+  OSXCursorCapture::System system;
+  system.isCursorVisible = [] { return cursorIsVisible(); };
+  system.showCursor = [this] { CGDisplayShowCursor(m_displayID); };
+  system.hideCursor = [this] {
+    setsCursorInBackground();
+    CGDisplayHideCursor(m_displayID);
+  };
+  system.associateMouse = [](bool associate) { CGAssociateMouseAndMouseCursorPosition(associate); };
+  return system;
+}
+
+void OSXComputer::startCursorCapture()
+{
+  m_cursorCapture.begin(currentCursorPosition());
+
+  // onMouseMove() checks on every move, the timer covers the time the mouse doesn't move
+  if (m_cursorCaptureTimer == nullptr) {
+    m_cursorCaptureTimer = m_events->newTimer(kCursorCaptureCheckSeconds, nullptr);
+    m_events->addHandler(EventTypes::Timer, m_cursorCaptureTimer, [this](const auto &) {
+      m_cursorCapture.check(currentCursorPosition());
+    });
+  }
+}
+
+void OSXComputer::stopCursorCapture()
+{
+  m_cursorCapture.end();
+
+  if (m_cursorCaptureTimer != nullptr) {
+    m_events->removeHandler(EventTypes::Timer, m_cursorCaptureTimer);
+    m_events->deleteTimer(m_cursorCaptureTimer);
+    m_cursorCaptureTimer = nullptr;
+  }
 }
 
 void OSXComputer::enable()
@@ -783,6 +833,7 @@ void OSXComputer::enable()
 void OSXComputer::disable()
 {
   m_trackpad.stop();
+  stopCursorCapture();
   showCursor();
 
   // FIXME -- stop watching jump zones, stop capturing input
@@ -830,6 +881,7 @@ bool OSXComputer::setTrackpadCapture(std::optional<uint32_t> sequence)
 void OSXComputer::enter()
 {
   m_isOnComputer = true;
+  stopCursorCapture();
   showCursor();
 
   if (m_isPrimary) {
@@ -867,6 +919,9 @@ void OSXComputer::leave()
     // a client (onMouseMove reads raw deltas instead). must follow hideCursor(),
     // which re-associates. re-coupled in enter()/disable().
     CGAssociateMouseAndMouseCursorPosition(false);
+
+    // macOS can show the cursor again, or couple it to the mouse, while it is away
+    startCursorCapture();
   }
 
   // now off computer
@@ -1056,6 +1111,9 @@ bool OSXComputer::onMouseMove(CGEventRef event)
     int32_t dy = (int32_t)CGEventGetIntegerValueField(event, kCGMouseEventDeltaY);
 
     LOG_VERBOSE("mouse delta %+d,%+d", dx, dy);
+
+    const CGPoint pos = CGEventGetLocation(event);
+    m_cursorCapture.check({pos.x, pos.y});
 
     if (dx != 0 || dy != 0) {
       sendEvent(EventTypes::PrimaryComputerMotionOnSecondary, MotionInfo::alloc(dx, dy));
@@ -2037,11 +2095,22 @@ void avoidSupression()
   );
 }
 
-void logCursorVisibility()
+bool cursorIsVisible()
 {
   // CGCursorIsVisible is probably deprecated because its unreliable.
-  if (!CGCursorIsVisible()) {
-    LOG_WARN("cursor may not be visible");
+  return CGCursorIsVisible();
+}
+
+void logCursorVisibility(bool expectVisible)
+{
+  // the window server applies a hide or show a little later, so this can be out of date
+  if (cursorIsVisible() == expectVisible) {
+    return;
+  }
+  if (expectVisible) {
+    LOG_DEBUG("cursor may not be visible");
+  } else {
+    LOG_DEBUG("cursor may still be visible");
   }
 }
 

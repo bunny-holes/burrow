@@ -96,6 +96,8 @@ elseif(APPLE)
     OSXCocoaApp.m
     OSXComputer.h
     OSXComputer.mm
+    OSXCursorCapture.cpp
+    OSXCursorCapture.h
     OSXTrackpad.cpp
     OSXTrackpad.h
     OSXEventQueueBuffer.cpp

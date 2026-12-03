@@ -10,6 +10,7 @@
 
 #include "deskflow/PlatformComputer.h"
 #include "platform/OSXClipboard.h"
+#include "platform/OSXCursorCapture.h"
 #include "platform/OSXPowerManager.h"
 #include "platform/OSXTrackpad.h"
 
@@ -137,6 +138,11 @@ private:
   void showCursor();
   void hideCursor();
 
+  // keep the cursor hidden and frozen while it is on a client, see OSXCursorCapture
+  OSXCursorCapture::System cursorCaptureSystem();
+  void startCursorCapture();
+  void stopCursorCapture();
+
   // map deskflow mouse button to mac buttons
   ButtonID mapDeskflowButtonToMac(uint16_t) const;
 
@@ -256,6 +262,8 @@ private:
   std::vector<MouseButtonEventMapType> MouseButtonEventMap;
 
   bool m_cursorHidden;
+  OSXCursorCapture m_cursorCapture;
+  EventQueueTimer *m_cursorCaptureTimer = nullptr;
 
   // keyboard stuff
   OSXKeyState *m_keyState;
