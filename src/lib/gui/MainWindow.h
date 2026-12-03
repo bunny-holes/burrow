@@ -16,6 +16,7 @@
 #include <QUrl>
 
 #include "VersionChecker.h"
+#include "common/Constants.h"
 #include "config/ServerConfig.h"
 #include "gui/core/CoreProcess.h"
 #include "gui/core/NetworkMonitor.h"
@@ -168,7 +169,8 @@ private:
 
   void serverClientsChanged(const QStringList &clients);
 
-  inline static const auto m_guiSocketName = QStringLiteral("deskflow-gui");
+  // A second instance pings this name to bring the running window up; deskflow-gui.cpp uses the same name.
+  inline static const auto m_guiSocketName = QStringLiteral("%1-gui").arg(kAppId);
   inline static const auto m_nameRegEx = QRegularExpression(QStringLiteral("^[\\w\\-_\\.]{0,255}$"));
 
   VersionChecker m_versionChecker;
