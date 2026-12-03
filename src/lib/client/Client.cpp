@@ -710,8 +710,9 @@ void Client::handleHello()
 #else
   constexpr int16_t clientMinor = 8;
 #endif
-  const int16_t helloBackMinor = std::min(serverMinor, clientMinor);
-  if (helloBackMinor < clientMinor) {
+  int16_t helloBackMinor = clientMinor;
+  if (serverMinor < clientMinor) {
+    helloBackMinor = serverMinor;
     LOG_INFO(
         "downgrading client protocol version from %d.%d to %d.%d", //
         kProtocolMajorVersion, clientMinor, kProtocolMajorVersion, helloBackMinor
