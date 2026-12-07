@@ -119,11 +119,15 @@ jobs:
             # arch: "arm64"
             # qt-version: 6.12
 
+          # GitHub does not pick up macOS arm64 runners for this repository, so the Intel runner
+          # cross-compiles the Apple silicon build, with an arm64 OpenSSL from vcpkg.
           - name: "macos-arm64"
-            runs-on: macos-15
-            timeout: 30
+            runs-on: macos-15-intel
+            timeout: 45
             qt-version: 6.12
-            config-args: '-DCMAKE_OSX_ARCHITECTURES="arm64" -DCMAKE_OSX_DEPLOYMENT_TARGET=14 ${APPLE_CODESIGN_DEV:+-DAPPLE_CODESIGN_DEV="$APPLE_CODESIGN_DEV"}'
+            vcpkg-triplet: arm64-osx
+            cross: true
+            config-args: '-DCMAKE_OSX_ARCHITECTURES="arm64" -DCMAKE_OSX_DEPLOYMENT_TARGET=14 -DCMAKE_OSX_SYSROOT=/Applications/Xcode_16.4.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk ${APPLE_CODESIGN_DEV:+-DAPPLE_CODESIGN_DEV="$APPLE_CODESIGN_DEV"}'
 
           - name: "macos-x64"
             runs-on: macos-15-intel
@@ -371,9 +375,28 @@ jobs:
           job: ${{ matrix.target.name }}
 
       - name: Test package
+        if: ${{ !matrix.target.cross }}
         uses: ./.github/actions/test-package
         with:
           like: ${{ matrix.target.like }}
+
+      # A cross build can't run on the machine that built it, so check that every binary in it
+      # has code for the target CPU instead.
+      - name: Check package architecture
+        if: ${{ matrix.target.cross && runner.os == 'macOS' }}
+        shell: bash
+        run: |
+          dmg=$(ls build/burrow-*.dmg | head -1)
+          echo "Y" | hdiutil attach "$dmg" -nobrowse -mountpoint /tmp/burrow-dmg
+          bad=0
+          while IFS= read -r -d '' f; do
+            if file -b "$f" | grep -q Mach-O && ! lipo "$f" -verify_arch arm64; then
+              echo "::error::${f#/tmp/burrow-dmg/} has no arm64 code"
+              bad=1
+            fi
+          done < <(find /tmp/burrow-dmg/Burrow.app -type f -print0)
+          hdiutil detach /tmp/burrow-dmg
+          exit $bad
 
       - name: Update Development Documentation
         if: matrix.target.like == 'arch' && github.ref == 'refs/heads/master'
