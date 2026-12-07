@@ -93,7 +93,7 @@ jobs:
     env:
       # Burrow has no Apple Developer ID yet. Without these secrets the Mac build stays
       # ad-hoc signed and the signing and notarization steps are skipped.
-      APPLE_SIGNING: ${{ secrets.APPLE_CODESIGN_P12 != '' && secrets.APPLE_NOTARIZE_ID != '' }}
+      APPLE_SIGNING: ${{ secrets.APPLE_CODESIGN_P12 != '' && secrets.APPLE_CODESIGN_DEV != '' && secrets.APPLE_NOTARIZE_ID != '' }}
     timeout-minutes: ${{ matrix.target.timeout }}
     strategy:
       # Normally, we want to fail fast, but in this case we shouldn't since one target may
@@ -284,7 +284,8 @@ jobs:
 
       - name: Configure
         env:
-          APPLE_CODESIGN_DEV: ${{ ((github.ref == 'refs/heads/master') || (contains(github.ref, '/tags/v'))) && secrets.APPLE_CODESIGN_DEV || '' }}
+          # Sign only when the certificate step below imports the certificate into the keychain.
+          APPLE_CODESIGN_DEV: ${{ env.APPLE_SIGNING == 'true' && ((github.ref == 'refs/heads/master') || (contains(github.ref, '/tags/v'))) && secrets.APPLE_CODESIGN_DEV || '' }}
         run: ${{env.CMAKE_CONFIGURE}} ${{ matrix.target.config-args }} ${{ steps.get-deps.outputs.vcpkg-cmake-config }} -DPACKAGE_VERSION_LABEL="${{env.DESKFLOW_PACKAGE_VERSION}}"
 
       - name: Import code-signing certificate
