@@ -36,8 +36,8 @@ irm https://github.com/bunny-holes/burrow/releases/latest/download/burrow-instal
 ```
 
 The script downloads the latest installer, checks it against `sums.txt`,
-installs the Microsoft Visual C++ runtime if it is missing, and installs Burrow.
-Windows asks for administrator rights because Burrow installs for all users.
+and installs it with the Microsoft Visual C++ runtime it needs.
+Windows asks once for administrator rights because Burrow installs for all users.
 
 ### macOS
 

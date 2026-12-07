@@ -499,6 +499,7 @@ jobs:
         shell: bash
         run: |
           mv $GITHUB_WORKSPACE/package-*/burrow-* .
+          cp deploy/windows/install.ps1 burrow-install.ps1
           rm -rf $GITHUB_WORKSPACE/package-*
           echo "Build: ${{env.DESKFLOW_VERSION }}" > sums.txt
           sha256sum burrow-* >> sums.txt
