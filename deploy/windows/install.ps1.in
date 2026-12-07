@@ -1,0 +1,183 @@
+# SPDX-FileCopyrightText: (C) 2026 Burrow Devs
+# SPDX-License-Identifier: MIT
+
+# Installs Burrow on Windows from the GitHub release.
+#
+#   irm https://github.com/@BURROW_GITHUB_REPO@/releases/latest/download/@CMAKE_PROJECT_NAME@-install.ps1 | iex
+#
+# To install one release instead of the latest, set BURROW_VERSION first:
+#
+#   $env:BURROW_VERSION = '1.28.0'; irm <the URL above> | iex
+#
+# The script downloads the MSI and sums.txt from the release, checks the MSI's SHA-256,
+# installs the Microsoft Visual C++ runtime when it is missing or too old, and runs the
+# MSI with a progress bar only. The MSI installs for all users, so Windows asks for
+# administrator rights.
+#
+# This file is run with Invoke-Expression, so it must not call exit: exit would close
+# the user's PowerShell window. Errors are thrown instead.
+
+function Install-Burrow {
+  [CmdletBinding()]
+  param(
+    [string]$Version = $env:BURROW_VERSION,
+    [switch]$Force,
+    [switch]$NoLaunch
+  )
+
+  $ErrorActionPreference = 'Stop'
+  # Invoke-WebRequest is many times slower on Windows PowerShell 5.1 while it draws progress.
+  $ProgressPreference = 'SilentlyContinue'
+  [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+
+  $repo = '@BURROW_GITHUB_REPO@'
+  $appName = '@CMAKE_PROJECT_PROPER_NAME@'
+  $exeName = '@CMAKE_PROJECT_NAME@.exe'
+  # The MSI refuses to install with an older runtime than the one Burrow was built with.
+  $vcMajor = @REQUIRED_MSVC_RUNTIME_MAJOR@
+  $vcMinor = @REQUIRED_MSVC_RUNTIME_MINOR@
+
+  if (-not [Environment]::Is64BitOperatingSystem) {
+    throw "$appName needs 64-bit Windows."
+  }
+  $arch = 'x64'
+  $osArch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
+  if ($osArch -eq 'ARM64') { $arch = 'arm64' }
+
+  $headers = @{ 'User-Agent' = 'burrow-installer'; 'Accept' = 'application/vnd.github+json' }
+  if ($Version) {
+    $tag = 'v' + $Version.Trim().TrimStart('v')
+    $releaseUrl = "https://api.github.com/repos/$repo/releases/tags/$tag"
+  } else {
+    $releaseUrl = "https://api.github.com/repos/$repo/releases/latest"
+  }
+
+  Write-Host "Looking up the $appName release..."
+  $release = Invoke-RestMethod -Uri $releaseUrl -Headers $headers
+  $releaseVersion = $release.tag_name.TrimStart('v')
+
+  $msiAsset = $release.assets | Where-Object { $_.name -like "*-win-$arch.msi" } | Select-Object -First 1
+  if (-not $msiAsset -and $arch -ne 'x64') {
+    Write-Warning "$($release.tag_name) has no $arch installer. Installing the x64 build, which Windows runs under emulation."
+    $arch = 'x64'
+    $msiAsset = $release.assets | Where-Object { $_.name -like "*-win-$arch.msi" } | Select-Object -First 1
+  }
+  if (-not $msiAsset) {
+    throw "$($release.tag_name) has no Windows installer."
+  }
+  $sumsAsset = $release.assets | Where-Object { $_.name -eq 'sums.txt' } | Select-Object -First 1
+  if (-not $sumsAsset) {
+    throw "$($release.tag_name) has no sums.txt, so the installer can't be checked."
+  }
+
+  if (-not $Force) {
+    $installed = Get-BurrowInstalledVersion -DisplayName $appName
+    if ($installed -and ($installed -eq $releaseVersion -or $installed.StartsWith("$releaseVersion."))) {
+      Write-Host "$appName $releaseVersion is already installed. Set -Force to install it again."
+      return
+    }
+  }
+
+  $workDir = Join-Path ([IO.Path]::GetTempPath()) ('burrow-install-' + [Guid]::NewGuid().ToString('N'))
+  New-Item -ItemType Directory -Path $workDir | Out-Null
+  $keepWorkDir = $false
+  try {
+    $msi = Join-Path $workDir $msiAsset.name
+    $sums = Join-Path $workDir 'sums.txt'
+    Write-Host "Downloading $($msiAsset.name)..."
+    Invoke-WebRequest -Uri $msiAsset.browser_download_url -OutFile $msi -UseBasicParsing
+    Invoke-WebRequest -Uri $sumsAsset.browser_download_url -OutFile $sums -UseBasicParsing
+
+    $pattern = '^([0-9A-Fa-f]{64})\s+\*?' + [regex]::Escape($msiAsset.name) + '\s*$'
+    $expected = $null
+    foreach ($line in Get-Content -LiteralPath $sums) {
+      if ($line -match $pattern) { $expected = $Matches[1]; break }
+    }
+    if (-not $expected) {
+      throw "sums.txt has no checksum for $($msiAsset.name)."
+    }
+    $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $msi).Hash
+    if ($actual -ne $expected) {
+      throw "The checksum of $($msiAsset.name) does not match sums.txt. Expected $expected, got $actual."
+    }
+
+    if (-not (Test-BurrowVcRuntime -Arch $arch -Major $vcMajor -Minor $vcMinor)) {
+      Write-Host "Installing the Microsoft Visual C++ runtime $vcMajor.$vcMinor or later..."
+      $vcRedist = Join-Path $workDir "vc_redist.$arch.exe"
+      Invoke-WebRequest -Uri "https://aka.ms/vc14/vc_redist.$arch.exe" -OutFile $vcRedist -UseBasicParsing
+      $vc = Start-Process -FilePath $vcRedist -ArgumentList '/install', '/quiet', '/norestart' -Verb RunAs -Wait -PassThru
+      # 1638: a newer runtime is already installed. 3010: installed, restart needed.
+      if ($vc.ExitCode -notin 0, 1638, 3010) {
+        throw "The Visual C++ runtime installer failed with exit code $($vc.ExitCode)."
+      }
+    }
+
+    Write-Host "Installing $appName $releaseVersion..."
+    $log = Join-Path $workDir 'msiexec.log'
+    $msiArgs = @('/i', ('"{0}"' -f $msi), '/passive', '/norestart', '/l*v', ('"{0}"' -f $log))
+    $setup = Start-Process -FilePath 'msiexec.exe' -ArgumentList $msiArgs -Verb RunAs -Wait -PassThru
+    switch ($setup.ExitCode) {
+      0 { }
+      3010 { Write-Warning "Restart Windows to finish installing $appName." }
+      1602 { throw 'The installation was cancelled.' }
+      default {
+        $keepWorkDir = $true
+        throw "The installer failed with exit code $($setup.ExitCode). See $log"
+      }
+    }
+  } finally {
+    if (-not $keepWorkDir) {
+      Remove-Item -LiteralPath $workDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
+  }
+
+  Write-Host "$appName $releaseVersion is installed."
+  $exe = Get-BurrowExePath -DisplayName $appName -ExeName $exeName
+  if (-not $NoLaunch -and $exe) {
+    Start-Process -FilePath $exe
+  }
+}
+
+function Test-BurrowVcRuntime {
+  param([string]$Arch, [int]$Major, [int]$Minor)
+  $roots = 'HKLM:\SOFTWARE\Microsoft\VisualStudio', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\VisualStudio'
+  foreach ($root in $roots) {
+    $key = Get-ItemProperty -Path "$root\$Major.0\VC\Runtimes\$Arch" -ErrorAction SilentlyContinue
+    if ($key -and $key.Installed -eq 1 -and $key.Minor -ge $Minor) {
+      return $true
+    }
+  }
+  return $false
+}
+
+function Get-BurrowUninstallEntry {
+  param([string]$DisplayName)
+  $roots = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall'
+  foreach ($root in $roots) {
+    $entry = Get-ChildItem -Path $root -ErrorAction SilentlyContinue |
+      Get-ItemProperty -ErrorAction SilentlyContinue |
+      Where-Object { $_.DisplayName -eq $DisplayName } |
+      Select-Object -First 1
+    if ($entry) { return $entry }
+  }
+}
+
+function Get-BurrowInstalledVersion {
+  param([string]$DisplayName)
+  $entry = Get-BurrowUninstallEntry -DisplayName $DisplayName
+  if ($entry) { return [string]$entry.DisplayVersion }
+}
+
+function Get-BurrowExePath {
+  param([string]$DisplayName, [string]$ExeName)
+  $dirs = @()
+  $entry = Get-BurrowUninstallEntry -DisplayName $DisplayName
+  if ($entry -and $entry.InstallLocation) { $dirs += $entry.InstallLocation }
+  $dirs += (Join-Path $env:ProgramFiles $DisplayName)
+  foreach ($dir in $dirs) {
+    $exe = Join-Path $dir $ExeName
+    if (Test-Path -LiteralPath $exe) { return $exe }
+  }
+}
+
+Install-Burrow @args

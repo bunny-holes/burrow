@@ -56,6 +56,13 @@ configure_file(
 # This patch set ups filewall rules, the service and msm module
 set(CPACK_WIX_PATCH_FILE "${CMAKE_CURRENT_BINARY_DIR}/wix-patch.xml")
 
+# The script that `irm <url> | iex` runs. It is released next to the MSI.
+set(BURROW_GITHUB_REPO "bunny-holes/burrow")
+configure_file(
+  ${MY_DIR}/install.ps1.in
+  ${CMAKE_BINARY_DIR}/${CMAKE_PROJECT_NAME}-install.ps1 @ONLY
+)
+
 # Creates a DLL that can be used by our MSI for custom actions.
 configure_file(
   ${MY_DIR}/wix-custom.h.in
