@@ -3,13 +3,23 @@
 #
 # Template for Casks/burrow.rb in https://github.com/bunny-holes/homebrew-tap.
 # The tap's update-cask workflow reads this file at the release tag and fills in
-# the version and the DMG checksum from the release's sums.txt.
+# the version and each DMG's checksum from the release's sums.txt.
 
 cask "burrow" do
-  version "@VERSION@"
-  sha256 "@SHA256@"
+  arch arm: "arm64", intel: "x86_64"
 
-  url "https://github.com/bunny-holes/burrow/releases/download/v#{version}/burrow-#{version}-macos-x86_64.dmg"
+  version "@VERSION@"
+  sha256 arm:   "@SHA256_ARM64@",
+         intel: "@SHA256_X86_64@"
+
+  on_arm do
+    depends_on macos: :sonoma
+  end
+  on_intel do
+    depends_on macos: :monterey
+  end
+
+  url "https://github.com/bunny-holes/burrow/releases/download/v#{version}/burrow-#{version}-macos-#{arch}.dmg"
   name "Burrow"
   desc "Share one keyboard, mouse and trackpad between computers"
   homepage "https://github.com/bunny-holes/burrow"
@@ -19,8 +29,6 @@ cask "burrow" do
     strategy :github_latest
   end
 
-  depends_on macos: :monterey
-
   app "Burrow.app"
 
   zap trash: [
@@ -29,13 +37,8 @@ cask "burrow" do
     "~/Library/Saved Application State/io.github.bunny-holes.burrow.savedState",
   ]
 
-  caveats do
-    requires_rosetta
-    <<~EOS
-      Burrow is not notarized by Apple yet, so macOS blocks it the first time it opens.
-      Open it once, then choose Open Anyway in
-        System Settings > Privacy & Security
-      Burrow also needs Accessibility permission to control the keyboard and mouse.
-    EOS
-  end
+  caveats <<~EOS
+    Burrow needs Accessibility permission to control the keyboard and mouse.
+    Allow it in System Settings > Privacy & Security > Accessibility.
+  EOS
 end
