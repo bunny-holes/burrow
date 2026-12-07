@@ -368,7 +368,9 @@ jobs:
             exit 1
           fi
 
+      # The same tests run on macos-x64, and a cross build's binaries can't run here.
       - name: Tests
+        if: ${{ !matrix.target.cross }}
         uses: ./.github/actions/run-tests
         timeout-minutes: 2
         with:
