@@ -38,7 +38,8 @@ cask "burrow" do
   ]
 
   caveats <<~EOS
-    Burrow needs Accessibility permission to control the keyboard and mouse.
-    Allow it in System Settings > Privacy & Security > Accessibility.
+    Burrow is not notarized by Apple yet, so macOS blocks it the first time it opens.
+    Open it once, then choose Open Anyway in System Settings > Privacy & Security.
+    Burrow also needs Accessibility permission to control the keyboard and mouse.
   EOS
 end

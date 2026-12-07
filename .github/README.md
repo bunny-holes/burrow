@@ -48,7 +48,8 @@ brew install --cask bunny-holes/tap/burrow
 ```
 
 Homebrew picks the Apple silicon build (macOS 14 or later) or the Intel build (macOS 12 or later).
-Burrow needs Accessibility permission to control the keyboard and mouse.
+Burrow is not notarized by Apple yet, so macOS blocks it the first time it opens.
+Open it once, then choose **Open Anyway** in **System Settings > Privacy & Security**.
 
 ### Manual download
 
