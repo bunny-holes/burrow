@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: MIT
 #
 # Template for Casks/burrow.rb in https://github.com/bunny-holes/homebrew-tap.
-# The release job in continuous-integration.yml fills in the version and checksum.
+# The tap's update-cask workflow reads this file at the release tag and fills in
+# the version and the DMG checksum from the release's sums.txt.
 
 cask "burrow" do
   version "@VERSION@"
