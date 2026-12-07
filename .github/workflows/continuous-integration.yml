@@ -481,7 +481,9 @@ jobs:
 
   release:
     needs: ci-passed
-    if: (github.ref == 'refs/heads/master') || (contains(github.ref, '/tags/v'))
+    # always() is needed because ci-passed depends on jobs that are turned off. Without it
+    # their skipped result skips this job too.
+    if: always() && needs.ci-passed.result == 'success' && ((github.ref == 'refs/heads/master') || (contains(github.ref, '/tags/v')))
     runs-on: ubuntu-latest
 
     steps:
