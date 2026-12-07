@@ -9,14 +9,16 @@ set(OSX_BUNDLE ${BUILD_OSX_BUNDLE})
 set(OS_STRING "macos-${BUILD_ARCHITECTURE}")
 
 if (OSX_BUNDLE)
-  set(_codesign_identity "-")
+  # The hardened runtime loads only libraries signed by the same team. An ad-hoc signature
+  # has no team, so an unsigned build with it can't load its own Qt frameworks.
+  set(_deployqt_sign_args "-codesign=-")
   if (APPLE_CODESIGN_DEV)
-    set(_codesign_identity "${APPLE_CODESIGN_DEV}")
+    set(_deployqt_sign_args "-hardened-runtime -timestamp \"-codesign=${APPLE_CODESIGN_DEV}\"")
   endif()
   install(CODE "execute_process(COMMAND
     ${DEPLOYQT}
     \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_PROJECT_PROPER_NAME}.app\"
-    -hardened-runtime -timestamp \"-codesign=${_codesign_identity}\"
+    ${_deployqt_sign_args}
   )")
   set(CPACK_PACKAGE_ICON "${MY_DIR}/dmg-volume.icns")
   set(CPACK_DMG_BACKGROUND_IMAGE "${MY_DIR}/dmg-background.tiff")

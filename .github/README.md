@@ -47,7 +47,7 @@ With [Homebrew](https://brew.sh):
 brew install --cask bunny-holes/tap/burrow
 ```
 
-The Mac build is for Intel Macs and runs on Apple silicon through Rosetta 2.
+Homebrew picks the Apple silicon build (macOS 14 or later) or the Intel build (macOS 12 or later).
 Burrow is not notarized by Apple yet, so macOS blocks it the first time it opens.
 Open it once, then choose **Open Anyway** in **System Settings > Privacy & Security**.
 

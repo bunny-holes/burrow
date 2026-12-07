@@ -131,6 +131,10 @@ if (WIN32)
   else()
     set (BUILD_ARCHITECTURE $ENV{VSCMD_ARG_TGT_ARCH})
   endif()
+elseif(APPLE AND CMAKE_OSX_ARCHITECTURES)
+  # CMAKE_SYSTEM_PROCESSOR is the CPU of the machine that builds, so a Mac cross build
+  # (CI builds arm64 on Intel) takes its architecture from CMAKE_OSX_ARCHITECTURES.
+  string(REPLACE ";" "-" BUILD_ARCHITECTURE "${CMAKE_OSX_ARCHITECTURES}")
 else()
   set (BUILD_ARCHITECTURE ${CMAKE_SYSTEM_PROCESSOR})
 endif()
