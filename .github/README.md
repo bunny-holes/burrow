@@ -25,11 +25,35 @@ and adds native trackpad input from macOS to Windows.
 
 Run Burrow on both computers to use the trackpad features.
 
-## Download
+## Install
 
-Burrow has no stable releases yet.
-The [Burrow Windows Build](https://github.com/bunny-holes/burrow/actions/workflows/burrow-windows.yml) workflow
-builds a Windows installer and a portable ZIP.
+### Windows
+
+In PowerShell:
+
+```powershell
+irm https://github.com/bunny-holes/burrow/releases/latest/download/burrow-install.ps1 | iex
+```
+
+The script downloads the latest installer, checks it against `sums.txt`,
+and installs it with the Microsoft Visual C++ runtime it needs.
+Windows asks once for administrator rights because Burrow installs for all users.
+
+### macOS
+
+With [Homebrew](https://brew.sh):
+
+```sh
+brew install --cask bunny-holes/tap/burrow
+```
+
+The Mac build is for Intel Macs and runs on Apple silicon through Rosetta 2.
+Burrow is not notarized by Apple yet, so macOS blocks it the first time it opens.
+Open it once, then choose **Open Anyway** in **System Settings > Privacy & Security**.
+
+### Manual download
+
+Installers for Windows, macOS, and Ubuntu are on the [Releases](https://github.com/bunny-holes/burrow/releases) page.
 To build from source, follow Deskflow's [build guide](https://github.com/deskflow/deskflow/wiki/Building).
 
 ## License

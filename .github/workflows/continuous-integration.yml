@@ -90,6 +90,10 @@ jobs:
     permissions:
       contents: write
     container: ${{ matrix.target.container }}
+    env:
+      # Burrow has no Apple Developer ID yet. Without these secrets the Mac build stays
+      # ad-hoc signed and the signing and notarization steps are skipped.
+      APPLE_SIGNING: ${{ secrets.APPLE_CODESIGN_P12 != '' && secrets.APPLE_NOTARIZE_ID != '' }}
     timeout-minutes: ${{ matrix.target.timeout }}
     strategy:
       # Normally, we want to fail fast, but in this case we shouldn't since one target may
@@ -282,7 +286,7 @@ jobs:
         run: ${{env.CMAKE_CONFIGURE}} ${{ matrix.target.config-args }} ${{ steps.get-deps.outputs.vcpkg-cmake-config }} -DPACKAGE_VERSION_LABEL="${{env.DESKFLOW_PACKAGE_VERSION}}"
 
       - name: Import code-signing certificate
-        if: runner.os == 'macOS' && ((github.ref == 'refs/heads/master') || (contains(github.ref, '/tags/v')))
+        if: runner.os == 'macOS' && env.APPLE_SIGNING == 'true' && ((github.ref == 'refs/heads/master') || (contains(github.ref, '/tags/v')))
         uses: ./.github/actions/codesign-keychain
         with:
           action: import
@@ -326,7 +330,7 @@ jobs:
           fi
 
       - name: Notarize (macOS)
-        if: runner.os == 'macOS' && ((github.ref == 'refs/heads/master') || (contains(github.ref, '/tags/v')))
+        if: runner.os == 'macOS' && env.APPLE_SIGNING == 'true' && ((github.ref == 'refs/heads/master') || (contains(github.ref, '/tags/v')))
         shell: bash
         env:
           APPLE_NOTARIZE_ID: ${{ secrets.APPLE_NOTARIZE_ID }}
@@ -348,7 +352,7 @@ jobs:
           xcrun stapler staple build/burrow[-_]*.dmg
 
       - name: Clean up keychain
-        if: always() && runner.os == 'macOS' && ((github.ref == 'refs/heads/master') || (contains(github.ref, '/tags/v')))
+        if: always() && runner.os == 'macOS' && env.APPLE_SIGNING == 'true' && ((github.ref == 'refs/heads/master') || (contains(github.ref, '/tags/v')))
         uses: ./.github/actions/codesign-keychain
         with:
           action: cleanup
@@ -495,6 +499,7 @@ jobs:
         shell: bash
         run: |
           mv $GITHUB_WORKSPACE/package-*/burrow-* .
+          cp deploy/windows/install.ps1 burrow-install.ps1
           rm -rf $GITHUB_WORKSPACE/package-*
           echo "Build: ${{env.DESKFLOW_VERSION }}" > sums.txt
           sha256sum burrow-* >> sums.txt
@@ -533,15 +538,3 @@ jobs:
           files: |
             burrow-*
             sums.txt
-
-      - name: Update Homebrewtap
-        # Turned off: it notifies the upstream Deskflow Homebrew tap, and Burrow has no tap.
-        if: false
-        shell: bash
-        run: |
-          curl -L -X POST \
-          -H "Accept: application/vnd.github+json" \
-          -H "Authorization: Bearer ${{ secrets.DF_TAP_TOKEN }}" \
-          -H "X-GitHub-Api-Version: 2022-11-28" \
-          https://api.github.com/repos/deskflow/homebrew-tap/dispatches \
-          -d '{"event_type":"update_tap"}'
