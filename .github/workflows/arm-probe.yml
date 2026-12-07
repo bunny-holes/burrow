@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: (C) 2026 Burrow Devs
+# SPDX-License-Identifier: MIT
+# Temporary: checks which macOS arm64 runner labels get picked up.
+name: arm probe
+on: pull_request
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14, macos-15, macos-26, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - run: uname -m; sw_vers
