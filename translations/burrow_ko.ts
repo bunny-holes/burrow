@@ -918,6 +918,26 @@ Additionally, check you are able to %1 the server config file: %2</source>
         <translation>%1이(가) 이미 실행 중입니다</translation>
     </message>
     <message>
+        <source>%1 needs Accessibility permission</source>
+        <translation>%1에 손쉬운 사용 권한이 필요합니다</translation>
+    </message>
+    <message>
+        <source>Turn on %1 in System Settings &gt; Privacy &amp; Security &gt; Accessibility so it can control the keyboard and mouse. If %1 isn&apos;t in the list, add it with the + button. %1 starts as soon as it is on.</source>
+        <translation>키보드와 마우스를 제어할 수 있도록 시스템 설정 &gt; 개인정보 보호 및 보안 &gt; 손쉬운 사용에서 %1을(를) 켜 주세요. 목록에 %1이(가) 없으면 + 버튼으로 추가하세요. 켜는 즉시 %1이(가) 시작됩니다.</translation>
+    </message>
+    <message>
+        <source>Turn on %1 in System Settings &gt; Privacy &amp; Security &gt; Accessibility so it can control the keyboard and mouse. %1 starts as soon as it is on.</source>
+        <translation type="vanished">키보드와 마우스를 제어할 수 있도록 시스템 설정 &gt; 개인정보 보호 및 보안 &gt; 손쉬운 사용에서 %1을(를) 켜 주세요. 켜는 즉시 %1이(가) 시작됩니다.</translation>
+    </message>
+    <message>
+        <source>Open System Settings</source>
+        <translation>시스템 설정 열기</translation>
+    </message>
+    <message>
+        <source>Quit</source>
+        <translation>종료</translation>
+    </message>
+    <message>
         <source>Alt</source>
         <translation type="unfinished">Alt</translation>
     </message>
