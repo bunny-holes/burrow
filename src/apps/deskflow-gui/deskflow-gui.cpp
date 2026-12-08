@@ -169,9 +169,8 @@ bool requestMacAccessibility()
 {
   const void *keys[] = {kAXTrustedCheckOptionPrompt};
   const void *values[] = {kCFBooleanTrue};
-  CFDictionaryRef options = CFDictionaryCreate(
-      nullptr, keys, values, 1, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks
-  );
+  CFDictionaryRef options =
+      CFDictionaryCreate(nullptr, keys, values, 1, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
   const bool trusted = AXIsProcessTrustedWithOptions(options);
   CFRelease(options);
   return trusted;
@@ -191,12 +190,14 @@ bool waitForMacAccessibility()
   box.setIcon(QMessageBox::Information);
   box.setWindowTitle(kAppName);
   box.setText(QObject::tr("%1 needs Accessibility permission").arg(kAppName));
-  box.setInformativeText(QObject::tr(
-                             "Turn on %1 in System Settings > Privacy & Security > Accessibility "
-                             "so it can control the keyboard and mouse. If %1 isn't in the list, add it with the + button. "
-                             "%1 starts as soon as it is on."
-  )
-                             .arg(kAppName));
+  box.setInformativeText(
+      QObject::tr(
+          "Turn on %1 in System Settings > Privacy & Security > Accessibility "
+          "so it can control the keyboard and mouse. If %1 isn't in the list, add it with the + button. "
+          "%1 starts as soon as it is on."
+      )
+          .arg(kAppName)
+  );
   auto *openButton = box.addButton(QObject::tr("Open System Settings"), QMessageBox::AcceptRole);
   box.addButton(QObject::tr("Quit"), QMessageBox::RejectRole);
   box.setDefaultButton(openButton);
@@ -212,9 +213,7 @@ bool waitForMacAccessibility()
 
   // Ask once the box is on screen and Burrow is active, then close the box as soon as the
   // permission is on.
-  QTimer::singleShot(300, &box, [] {
-    requestMacAccessibility();
-  });
+  QTimer::singleShot(300, &box, [] { requestMacAccessibility(); });
   QTimer poll;
   QObject::connect(&poll, &QTimer::timeout, &box, [&box] {
     if (AXIsProcessTrusted()) {
