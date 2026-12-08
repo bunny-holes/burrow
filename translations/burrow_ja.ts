@@ -920,6 +920,22 @@ Additionally, check you are able to %1 the server config file: %2</source>
         <translation>%1 は既に起動中です</translation>
     </message>
     <message>
+        <source>%1 needs Accessibility permission</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Turn on %1 in System Settings &gt; Privacy &amp; Security &gt; Accessibility so it can control the keyboard and mouse. If %1 isn&apos;t in the list, add it with the + button. %1 starts as soon as it is on.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open System Settings</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Quit</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Alt</source>
         <translation type="unfinished">Alt</translation>
     </message>

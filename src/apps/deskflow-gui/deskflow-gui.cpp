@@ -19,10 +19,14 @@
 
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QDesktopServices>
 #include <QLocalSocket>
 #include <QLoggingCategory>
 #include <QMessageBox>
+#include <QPushButton>
 #include <QSharedMemory>
+#include <QTimer>
+#include <QUrl>
 
 #if defined(Q_OS_MACOS)
 #include <Carbon/Carbon.h>
@@ -36,7 +40,7 @@
 using namespace deskflow::gui;
 
 #if defined(Q_OS_MACOS)
-bool checkMacAssistiveDevices();
+bool waitForMacAccessibility();
 #endif
 
 const static auto kHeader = QStringLiteral("%1: %2\n").arg(kAppName, kDisplayVersion);
@@ -140,7 +144,7 @@ int main(int argc, char *argv[])
     return 1;
   }
 
-  if (!checkMacAssistiveDevices()) {
+  if (!waitForMacAccessibility()) {
     return 1;
   }
 #endif
@@ -157,24 +161,68 @@ int main(int argc, char *argv[])
 }
 
 #if defined(Q_OS_MACOS)
-bool checkMacAssistiveDevices()
+namespace {
+// Asks macOS to show its Accessibility prompt, which also adds Burrow to the list in
+// System Settings. macOS 27 doesn't always show it, so the message box also says how to
+// add Burrow by hand.
+bool requestMacAccessibility()
 {
-  // new in mavericks, applications are trusted individually
-  // with use of the accessibility api. this call will show a
-  // prompt which can show the security/privacy/accessibility
-  // tab, with a list of allowed applications. deskflow should
-  // show up there automatically, but will be unchecked.
+  const void *keys[] = {kAXTrustedCheckOptionPrompt};
+  const void *values[] = {kCFBooleanTrue};
+  CFDictionaryRef options =
+      CFDictionaryCreate(nullptr, keys, values, 1, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+  const bool trusted = AXIsProcessTrustedWithOptions(options);
+  CFRelease(options);
+  return trusted;
+}
+} // namespace
 
+// Waits until the user gives Burrow Accessibility permission. Returns false if the user quits
+// instead. Burrow used to ask and quit at once, before macOS could show its prompt, so it never
+// appeared in the Accessibility list and quit with no sign of why.
+bool waitForMacAccessibility()
+{
   if (AXIsProcessTrusted()) {
     return true;
   }
 
-  const void *keys[] = {kAXTrustedCheckOptionPrompt};
-  const void *trueValue[] = {kCFBooleanTrue};
-  CFDictionaryRef options = CFDictionaryCreate(nullptr, keys, trueValue, 1, nullptr, nullptr);
+  QMessageBox box;
+  box.setIcon(QMessageBox::Information);
+  box.setWindowTitle(kAppName);
+  box.setText(QObject::tr("%1 needs Accessibility permission").arg(kAppName));
+  box.setInformativeText(
+      QObject::tr(
+          "Turn on %1 in System Settings > Privacy & Security > Accessibility "
+          "so it can control the keyboard and mouse. If %1 isn't in the list, add it with the + button. "
+          "%1 starts as soon as it is on."
+      )
+          .arg(kAppName)
+  );
+  auto *openButton = box.addButton(QObject::tr("Open System Settings"), QMessageBox::AcceptRole);
+  box.addButton(QObject::tr("Quit"), QMessageBox::RejectRole);
+  box.setDefaultButton(openButton);
 
-  bool result = AXIsProcessTrustedWithOptions(options);
-  CFRelease(options);
-  return result;
+  // Keep the box open when the user opens System Settings; only Quit closes it.
+  openButton->disconnect();
+  QObject::connect(openButton, &QPushButton::clicked, &box, [] {
+    requestMacAccessibility();
+    QDesktopServices::openUrl(
+        QUrl(QStringLiteral("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"))
+    );
+  });
+
+  // Ask once the box is on screen and Burrow is active, then close the box as soon as the
+  // permission is on.
+  QTimer::singleShot(300, &box, [] { requestMacAccessibility(); });
+  QTimer poll;
+  QObject::connect(&poll, &QTimer::timeout, &box, [&box] {
+    if (AXIsProcessTrusted()) {
+      box.done(QDialog::Accepted);
+    }
+  });
+  poll.start(500);
+
+  box.exec();
+  return AXIsProcessTrusted();
 }
 #endif
