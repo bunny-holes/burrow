@@ -5,10 +5,12 @@ use gpui::{App, AppContext, WindowOptions};
 use crate::app::notifier::{self, UiPresenter};
 use crate::app::theme;
 use crate::pages::desk::DeskScreen;
+use crate::shared::assets;
 
-/// Opens the desk window and returns the `Presenter` to give the core. The window's size and frame come with the
-/// window chrome.
+/// Registers the fonts, opens the desk window and returns the `Presenter` to give the core. The window's size and
+/// frame come with the window chrome.
 pub fn open_desk(cx: &mut App) -> UiPresenter {
+    assets::load_fonts(cx);
     let (presenter, from_core) = notifier::channel();
     cx.open_window(WindowOptions::default(), move |window, cx| {
         theme::follow_appearance(window, cx);

@@ -1,9 +1,10 @@
 use burrow_domain::{ComputerId, Os};
 use gpui::{
     App, InteractiveElement, IntoElement, ParentElement, RenderOnce, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, px,
+    StatefulInteractiveElement, Styled, Window, div, px, svg,
 };
 
+use crate::shared::assets::Icon;
 use crate::shared::draw::{Cut, new_ring, plate};
 use crate::shared::theme::{DISPLAY, Theme};
 
@@ -47,6 +48,16 @@ impl RenderOnce for ShelfCardView {
                 Some(theme.accent),
             ))
             .child(
+                svg()
+                    .path(os_icon(os).path())
+                    .absolute()
+                    .top(px(6.))
+                    .left(px(8.))
+                    .size(px(14.))
+                    .flex_none()
+                    .text_color(theme.ink.opacity(0.8)),
+            )
+            .child(
                 div()
                     .absolute()
                     .top(px(4.))
@@ -69,6 +80,14 @@ impl RenderOnce for ShelfCardView {
                     .line_height(px(18.7))
                     .child(name),
             )
+    }
+}
+
+// The draft draws the four panes for every system but macOS, so Linux and the rest share the Windows glyph.
+fn os_icon(os: Os) -> Icon {
+    match os {
+        Os::Mac => Icon::Mac,
+        Os::Windows | Os::Linux | Os::Other => Icon::Windows,
     }
 }
 

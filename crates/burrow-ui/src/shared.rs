@@ -1,4 +1,6 @@
-//! What has no business words: theme tokens and drawing. It has no index; use its parts by full path.
+//! What has no business words: theme tokens, drawing, and the fonts and icons compiled into the binary. It has no
+//! index; use its parts by full path.
 
+pub(crate) mod assets;
 pub(crate) mod draw;
 pub(crate) mod theme;
