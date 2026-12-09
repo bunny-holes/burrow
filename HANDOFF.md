@@ -15,7 +15,8 @@
 
 ## 끝난 것
 
-- 이번 커밋: `burrow-ui` 1a. GPUI 핀(`default-features = false`, 플랫폼 없이)과 deny의 zed git 허용. `pages::desk`가 스냅숏의 선반을 그린다: `api::shelf_state`(순수), `ShelfView`(다섯 칸, 넘치면 가로 스크롤), `ShelfCardView`(새로 찾은 카드 모양), `DeskScreen`. `app::notifier`의 `UiPresenter`는 async-channel로 넘기고 GPUI 전경 작업 하나가 가장 최근 스냅숏만 보인다. `app::theme`이 창의 밝기를 따라 `Theme` 전역을 바꾼다. 공개 입구는 `burrow_ui::open_desk`. 테스트 6개(gpui 테스트 셋 포함).
+- 이번 커밋: `burrow-ui` 1b. 아키텍처 테스트가 `burrow-ui/src`의 파일도 읽는다(`ui_rules.rs`). 경로로 레이어·슬라이스·슬라이스 파일·View·theme을 가리고, 글자를 줄마다 훑어 UI 규칙 다섯을 본다. 규칙마다 그것만 깨는 픽스처, 뷰가 없으면 `CORE_IN_VIEW`가 실패하는 `READ_NO_VIEW`. 매니페스트 픽스처 넷에는 깨끗한 `burrow-ui`를 더했다. 새 의존 없음.
+- `021f851b` `burrow-ui` 1a. GPUI 핀(`default-features = false`, 플랫폼 없이)과 deny의 zed git 허용. `pages::desk`가 스냅숏의 선반을 그린다: `api::shelf_state`(순수), `ShelfView`(다섯 칸, 넘치면 가로 스크롤), `ShelfCardView`(새로 찾은 카드 모양), `DeskScreen`. `app::notifier`의 `UiPresenter`는 async-channel로 넘기고 GPUI 전경 작업 하나가 가장 최근 스냅숏만 보인다. `app::theme`이 창의 밝기를 따라 `Theme` 전역을 바꾼다. 공개 입구는 `burrow_ui::open_desk`. 테스트 6개(gpui 테스트 셋 포함).
 - `7c54b9a2` 1단계의 `burrow-discovery`. mdns-sd 0.22.1로 `MdnsDiscovery`(켤 때 데몬을 만들고, 끌 때 내려서 goodbye를 보냄). 기록 번역은 순수 함수(`record.rs`): TXT `id`·`v`·`os`·`name`, 인스턴스 이름은 `id`의 앞 63바이트, 이름은 250바이트로 자름, 주소는 정렬·중복 제거. testkit의 가짜를 여러 컴퓨터가 나누는 `NearbyNetwork`로 바꾸고, `Discovery` 계약 묶음 넷을 가짜와 진짜(ignore, 이 Mac에서 통과) 모두에 돌린다.
 - `79ced8b2` 1단계의 domain·app. domain은 `ComputerId`(속을 모르는 newtype), `ComputerName`(주장을 정리: 제어 문자 지우기, 63자), 선반(64대, 이 컴퓨터는 안 올림), 알림 규칙(창이 활성이면 창 안, 아니면 OS 알림. 시작하고 5초는 조용히). app은 `State`·`Msg`·`Effect`·`Snapshot`·`update`, 포트 넷(`Discovery`, `Presenter`, `Notifier`, `Clock`), `run`(포트가 바로 돌려준 답은 우편함의 다음 메시지보다 먼저 처리). testkit에 포트마다 가짜와 빌더. 테스트 27개.
 - `d11cd841` 1단계의 워크스페이스와 아키텍처 테스트. 워크스페이스(크레이트 여섯은 아직 빈 껍데기), 린트, domain·app의 `clippy.toml`(시계·파일·네트워크·환경·잠자기 금지, 실제로 막히는 것 확인), `deny.toml`, `scripts/check.sh`, 3 OS CI와 `reuse` 작업. 아키텍처 테스트: 매니페스트 규칙 셋, 규칙마다 깨는 픽스처, 아무것도 읽지 않은 규칙은 실패.
@@ -33,8 +34,7 @@
 
 ## 다음: 1단계, 근처 찾기 (순서대로)
 
-1. `burrow-ui`의 남은 하위 단계(순서대로). 1a는 끝났다.
-   - 1b. UI 아키텍처 규칙 다섯(`LAYER_IMPORT_UPWARD`, `CROSS_SLICE_IMPORT`, `SEGMENT_NOT_PRIVATE`, `CORE_IN_VIEW`, `RAW_COLOR_LITERAL`)과 규칙마다 깨는 픽스처. `design/UI.md`는 첫 UI 코드와 함께 넣으라고 했지만, 1a를 작게 하려고 바로 다음 커밋으로 미뤘다. 지금 규칙은 모두 `cargo metadata`의 크레이트를 도는데, 소스 규칙은 `burrow-ui/src`의 파일을 읽는다. 기존 매니페스트 픽스처와 `READ_NO_MANIFEST`에는 깨끗한 `burrow-ui`를 더해서 "아무것도 읽지 않은 규칙" 검사가 그대로 돌게 한다.
+1. `burrow-ui`의 남은 하위 단계(순서대로). 1a·1b는 끝났다.
    - 1c. 글꼴·아이콘(`shared::assets`, `REUSE.toml`에 새 글꼴 경로), 카드의 OS 아이콘, Library(`app::library`, 디버그 빌드, `--library`: 빈 선반·찬 선반).
    - 1d. 창 안 알림(`Snapshot.notice`), 창 활성을 `Msg::WindowFocus`로 보내기(Outbox 연결), `Notifier` 어댑터(OS 알림은 2번 뒤에 확인).
    - 1e. 창 꾸밈: `app::window`의 크기와 테두리(macOS는 objc2, `unsafe`마다 `SAFETY`), 창을 띄우는 쪽에 `gpui_platform`(font-kit, wayland, x11), Linux CI 시스템 패키지. 시안의 배치판·툴바 중 1단계에 필요한 것과 `page.svelte.spec.ts`에서 옮길 Screen 테스트.
@@ -65,4 +65,6 @@
 - gpui의 `debug_selector`는 테스트(debug + `test-support`)에서만 기록된다. `aria_label`은 `.id(...)`가 있는 요소에만 붙는다.
 - `gh`에는 기본 저장소가 정해져 있지 않아서 upstream(deskflow)을 볼 수 있다. `gh run list` 같은 명령에는 늘 `-R bunny-holes/burrow`를 붙인다.
 - mdns-sd 주소를 `IpAddr`로 바꾸면 IPv6 링크 로컬 주소의 범위(scope id)가 사라진다. 2단계에서 `fe80::`로 연결하려면 범위를 함께 넘겨야 한다.
+- 아키텍처 픽스처를 새로 만들 때는 깨끗한 domain·app·`burrow-ui`를 함께 둔다. 빠지면 그것을 읽는 규칙이 "읽은 것 없음"으로 끼어들어, 픽스처가 제 규칙 하나로만 깨지지 않는다.
+- UI 규칙은 문법이 아니라 글자를 줄마다 훑는다. 코드 뒤 주석이나 문자열 속 `crate::app`·`rgb(`도 위반으로 잡히고, `super::` 경로는 보지 않는다. 오탐이 나면 코드를 돌려 쓰지 말고 `ui_rules.rs`를 고친다.
 - 시제품에 pedantic을 켜면 경고가 153개 나온다. 그래서 pedantic은 허용 목록과 함께 켠다. 목록을 넓히기 전에 코드를 고친다.

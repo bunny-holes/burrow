@@ -1,8 +1,10 @@
 //! The rules from `AGENTS.md` that the manifests can answer: which crate may use which, which outside crates the
-//! domain and the core may use, and that every crate takes the workspace lints.
+//! domain and the core may use, and that every crate takes the workspace lints. The rules of `design/UI.md` that
+//! the source of `burrow-ui` can answer are in `ui_rules`.
 
 use std::fmt;
 
+use crate::ui_rules;
 use crate::workspace::{Crate, Kind, Workspace};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -10,20 +12,49 @@ pub(crate) enum Rule {
     CrateDependencyForbidden,
     ExternalCrateUnlisted,
     LintsNotInherited,
+    LayerImportUpward,
+    CrossSliceImport,
+    SegmentNotPrivate,
+    CoreInView,
+    RawColorLiteral,
 }
 
 impl Rule {
-    pub(crate) const ALL: [Self; 3] = [
+    pub(crate) const ALL: [Self; 8] = [
         Self::CrateDependencyForbidden,
         Self::ExternalCrateUnlisted,
         Self::LintsNotInherited,
+        Self::LayerImportUpward,
+        Self::CrossSliceImport,
+        Self::SegmentNotPrivate,
+        Self::CoreInView,
+        Self::RawColorLiteral,
     ];
+
+    /// What the rule reads, as the report names it when the rule found nothing to read.
+    fn input(self) -> &'static str {
+        match self {
+            Self::CrateDependencyForbidden
+            | Self::ExternalCrateUnlisted
+            | Self::LintsNotInherited => "manifest",
+            Self::LayerImportUpward
+            | Self::CrossSliceImport
+            | Self::SegmentNotPrivate
+            | Self::CoreInView
+            | Self::RawColorLiteral => "file",
+        }
+    }
 
     pub(crate) fn name(self) -> &'static str {
         match self {
             Self::CrateDependencyForbidden => "CRATE_DEPENDENCY_FORBIDDEN",
             Self::ExternalCrateUnlisted => "EXTERNAL_CRATE_UNLISTED",
             Self::LintsNotInherited => "LINTS_NOT_INHERITED",
+            Self::LayerImportUpward => "LAYER_IMPORT_UPWARD",
+            Self::CrossSliceImport => "CROSS_SLICE_IMPORT",
+            Self::SegmentNotPrivate => "SEGMENT_NOT_PRIVATE",
+            Self::CoreInView => "CORE_IN_VIEW",
+            Self::RawColorLiteral => "RAW_COLOR_LITERAL",
         }
     }
 }
@@ -99,13 +130,14 @@ pub(crate) fn check(workspace: &Workspace) -> Vec<Violation> {
             ));
         }
     }
+    ui_rules::check(&workspace.ui_sources, &mut read, &mut violations);
     for (rule, count) in Rule::ALL.into_iter().zip(read) {
         if count == 0 {
             violations.push(Violation {
                 rule,
                 path: "Cargo.toml".to_owned(),
                 line: 1,
-                message: "the rule read no manifest, so it checked nothing".to_owned(),
+                message: format!("the rule read no {}, so it checked nothing", rule.input()),
             });
         }
     }

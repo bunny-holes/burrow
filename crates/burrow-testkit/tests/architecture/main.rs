@@ -1,7 +1,9 @@
-//! The architecture test. It checks the rules of `AGENTS.md` that Cargo can answer on the real workspace, and
-//! shows that each rule bites on a fixture workspace that breaks it.
+//! The architecture test. It checks the rules of `AGENTS.md` that Cargo can answer, and the rules of `design/UI.md`
+//! that the source of `burrow-ui` can answer, on the real workspace, and shows that each rule bites on a fixture
+//! workspace that breaks it.
 
 mod rules;
+mod ui_rules;
 mod workspace;
 
 use std::path::{Path, PathBuf};
@@ -72,6 +74,30 @@ fn a_rule_that_reads_no_manifest_fails() -> anyhow::Result<()> {
     );
     assert!(
         violations[0].message.contains("read no manifest"),
+        "\n{}",
+        report(&violations)
+    );
+    Ok(())
+}
+
+#[test]
+fn a_ui_violation_names_the_file_and_line() -> anyhow::Result<()> {
+    let violations = check(&fixture(Rule::CoreInView.name()))?;
+    assert_eq!(
+        report(&violations),
+        "✗ CORE_IN_VIEW crates/burrow-ui/src/pages/desk/ui/shelf_view.rs:2 — a View draws from plain values: \
+         `burrow_app` belongs in its Screen"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_ui_rule_that_reads_no_file_fails() -> anyhow::Result<()> {
+    let violations = check(&fixture("READ_NO_VIEW"))?;
+    let broken: Vec<Rule> = violations.iter().map(|v| v.rule).collect();
+    assert_eq!(broken, [Rule::CoreInView], "\n{}", report(&violations));
+    assert!(
+        violations[0].message.contains("read no file"),
         "\n{}",
         report(&violations)
     );
