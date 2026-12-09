@@ -85,7 +85,7 @@ The rules are in `design/UI.md`. The short version:
 
 ## Checks
 
-- A change is done when `scripts/check.sh` passes: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo nextest run --workspace`, `cargo deny check`. CI runs only that script, on macOS, Windows and Linux, plus the ignored tests and `reuse lint`.
+- A change is done when `scripts/check.sh` passes: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo nextest run --workspace`, `cargo deny check`. CI runs only that script, on Windows and Linux, plus the ignored tests and `reuse lint`. macOS has no CI runner: run the script and the ignored tests on a Mac before each push.
 - The architecture test in `burrow-testkit` grows with the code. It reports `✗ RULE path:line — message`, every rule has one fixture that breaks it, and a rule that read no file fails. With the workspace: `CRATE_DEPENDENCY_FORBIDDEN`, `EXTERNAL_CRATE_UNLISTED` (domain and app), `LINTS_NOT_INHERITED`, read from `cargo metadata`. With `burrow-ui`: the rules in `design/UI.md`.
 - A violation is fixed, not silenced. If one has to stay, ask the user; a dated exception file comes then.
 - Passing checks don't prove the roles are right. Before committing, read the diff once more: every decision in `burrow-app`, every piece of I/O in an adapter, every bit of state where `design/UI.md` puts it.

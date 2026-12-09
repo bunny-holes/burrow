@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# The one check. A change is done when this passes; CI runs this script and nothing else on macOS, Windows and Linux.
+# The one check. A change is done when this passes; CI runs this script and nothing else on Windows and Linux,
+# and a Mac runs it before each push.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

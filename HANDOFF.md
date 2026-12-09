@@ -15,7 +15,8 @@
 
 ## 끝난 것
 
-- 이번 커밋: `burrow-ui` 1b. 아키텍처 테스트가 `burrow-ui/src`의 파일도 읽는다(`ui_rules.rs`). 경로로 레이어·슬라이스·슬라이스 파일·View·theme을 가리고, 글자를 줄마다 훑어 UI 규칙 다섯을 본다. 규칙마다 그것만 깨는 픽스처, 뷰가 없으면 `CORE_IN_VIEW`가 실패하는 `READ_NO_VIEW`. 매니페스트 픽스처 넷에는 깨끗한 `burrow-ui`를 더했다. 새 의존 없음.
+- 이번 커밋: CI에서 macOS 작업을 뺐다. GitHub가 `bb4fbac6`에 macOS arm64 러너를 세 번 배정하지 못했다. macOS는 푸시 전에 이 Mac에서 `scripts/check.sh`와 ignore 테스트를 돌린다(`AGENTS.md` Checks). `bb4fbac6`도 그렇게 확인했다.
+- `bb4fbac6` `burrow-ui` 1b. 아키텍처 테스트가 `burrow-ui/src`의 파일도 읽는다(`ui_rules.rs`). 경로로 레이어·슬라이스·슬라이스 파일·View·theme을 가리고, 글자를 줄마다 훑어 UI 규칙 다섯을 본다. 규칙마다 그것만 깨는 픽스처, 뷰가 없으면 `CORE_IN_VIEW`가 실패하는 `READ_NO_VIEW`. 매니페스트 픽스처 넷에는 깨끗한 `burrow-ui`를 더했다. 새 의존 없음.
 - `021f851b` `burrow-ui` 1a. GPUI 핀(`default-features = false`, 플랫폼 없이)과 deny의 zed git 허용. `pages::desk`가 스냅숏의 선반을 그린다: `api::shelf_state`(순수), `ShelfView`(다섯 칸, 넘치면 가로 스크롤), `ShelfCardView`(새로 찾은 카드 모양), `DeskScreen`. `app::notifier`의 `UiPresenter`는 async-channel로 넘기고 GPUI 전경 작업 하나가 가장 최근 스냅숏만 보인다. `app::theme`이 창의 밝기를 따라 `Theme` 전역을 바꾼다. 공개 입구는 `burrow_ui::open_desk`. 테스트 6개(gpui 테스트 셋 포함).
 - `7c54b9a2` 1단계의 `burrow-discovery`. mdns-sd 0.22.1로 `MdnsDiscovery`(켤 때 데몬을 만들고, 끌 때 내려서 goodbye를 보냄). 기록 번역은 순수 함수(`record.rs`): TXT `id`·`v`·`os`·`name`, 인스턴스 이름은 `id`의 앞 63바이트, 이름은 250바이트로 자름, 주소는 정렬·중복 제거. testkit의 가짜를 여러 컴퓨터가 나누는 `NearbyNetwork`로 바꾸고, `Discovery` 계약 묶음 넷을 가짜와 진짜(ignore, 이 Mac에서 통과) 모두에 돌린다.
 - `79ced8b2` 1단계의 domain·app. domain은 `ComputerId`(속을 모르는 newtype), `ComputerName`(주장을 정리: 제어 문자 지우기, 63자), 선반(64대, 이 컴퓨터는 안 올림), 알림 규칙(창이 활성이면 창 안, 아니면 OS 알림. 시작하고 5초는 조용히). app은 `State`·`Msg`·`Effect`·`Snapshot`·`update`, 포트 넷(`Discovery`, `Presenter`, `Notifier`, `Clock`), `run`(포트가 바로 돌려준 답은 우편함의 다음 메시지보다 먼저 처리). testkit에 포트마다 가짜와 빌더. 테스트 27개.
@@ -63,6 +64,7 @@
 - 의존은 쓰는 단계에 넣는다. cargo 1.100은 쓰지 않는 의존과 쓰지 않는 `[workspace.dependencies]` 항목을 경고하고, `cargo deny`는 쓰지 않는 git 허용을 경고한다.
 - GPUI를 들이면 `cargo deny`가 중복 버전 경고를 길게 낸다(gpui 아래의 `thiserror` 1·2 등). 경고일 뿐 실패가 아니다. `Cargo.lock`에 `zed-scap` git 항목이 있지만 그래프에 들어오지 않아 `allow-git`에 넣으면 "unmatched" 경고가 난다.
 - gpui의 `debug_selector`는 테스트(debug + `test-support`)에서만 기록된다. `aria_label`은 `.id(...)`가 있는 요소에만 붙는다.
+- CI에는 macOS가 없다. 푸시 전에 이 Mac에서 `scripts/check.sh`와 `cargo nextest run --workspace --locked --run-ignored only --no-tests=pass`를 돌린다. 건너뛰면 macOS는 아무도 확인하지 않는다.
 - `gh`에는 기본 저장소가 정해져 있지 않아서 upstream(deskflow)을 볼 수 있다. `gh run list` 같은 명령에는 늘 `-R bunny-holes/burrow`를 붙인다.
 - mdns-sd 주소를 `IpAddr`로 바꾸면 IPv6 링크 로컬 주소의 범위(scope id)가 사라진다. 2단계에서 `fe80::`로 연결하려면 범위를 함께 넘겨야 한다.
 - 아키텍처 픽스처를 새로 만들 때는 깨끗한 domain·app·`burrow-ui`를 함께 둔다. 빠지면 그것을 읽는 규칙이 "읽은 것 없음"으로 끼어들어, 픽스처가 제 규칙 하나로만 깨지지 않는다.
