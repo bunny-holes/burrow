@@ -1,0 +1,81 @@
+# `burrow-ui`: Feature-Sliced Design 2.1
+
+Read this before touching `burrow-ui`. The rules for the core are in `AGENTS.md`; the reasons are in `ARCHITECTURE.md` §2.
+
+## Layers
+
+FSD v2.1 (https://feature-sliced.design) organises `burrow-ui` only. Its layers are the crate's top-level modules, top to bottom:
+
+| Layer      | Holds                                                                                                                                                                                          |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app`      | Segments named by purpose: `window` (setup and chrome), `theme`, `keymap`, `tray`, `notifier` (the `Presenter` and `Notifier` adapters), `root` (the root view), `library` (debug builds only) |
+| `pages`    | One slice per screen: `desk`, `settings`, `debug` (the user-facing debug window, `PLAN.md` §5)                                                                                                 |
+| `widgets`  | A self-contained block that two or more slices above use                                                                                                                                       |
+| `features` | Something the user does, used by two or more slices above                                                                                                                                      |
+| `entities` | How one business thing looks, where several slices show it                                                                                                                                     |
+| `shared`   | Nothing with business words: theme tokens, fonts, drawing, icons, buttons, fields, switches                                                                                                    |
+
+- `widgets`, `features` and `entities` exist only once the ladder below sends code there.
+- A slice imports only from layers strictly below its own. Slices on the same layer never import each other. `app` and `shared` have no slices, and their segments may use each other.
+- Outside its own slice, code is named by its full `crate::layer::slice` path, never through `super::`.
+- FSD's `entities` layer is not GPUI's `Entity<T>`.
+
+## Slices, segments, files
+
+- A slice is a module file such as `pages/desk.rs`. It declares its segments as private modules and re-exports what other slices or the Library use (`pub(crate) use ui::DeskScreen;`), so Rust privacy blocks reaching inside it. No glob re-exports, and none at a layer's root. `shared` has no index: use its parts by full path (`crate::shared::ui::button::Button`).
+- Segments are named by purpose: `ui` (Views and Screens), `model` (this slice's view state that outlives one view), `api` (presentation transforms and the `Msg` the slice sends), `lib` (pure helpers), `config` (constants). Never `components`, `types`, `utils` or `helpers`.
+- One View or Screen per file, named after it (`shelf_view.rs` holds `ShelfView`). Its State and Actions live in the same file.
+
+## Roles
+
+| Role                   | Is                                                                                                                                                                                                                                                                                                                        | Never                                                                                     |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `…View`                | A GPUI `RenderOnce` that draws from plain values and reports input through callbacks. A View a Screen binds takes them as `…State` and `…Actions`; a `shared` View takes them as its own fields, builder style. It renders with stub values alone. Look-only state (hover, open, focus) may use `window.use_keyed_state`. | Uses `burrow_app` or the slice's `api` (`burrow_domain` value types such as ids are fine) |
+| `…Screen`              | A GPUI `Render` entity that binds one View to the core: it builds the State through `api`, turns the Actions into `Msg`, and owns view-only state and task lifetimes. Only in `app`, `pages` and `widgets`.                                                                                                               | Holds a business rule, or draws anything but its View                                     |
+| Presentation transform | `fn …_state(&Snapshot) -> …State` in `api`, a pure function                                                                                                                                                                                                                                                               | Touches GPUI or I/O                                                                       |
+
+- Wanting a Screen in `entities` means the thing is a widget.
+- When a Screen grows logic, the rule moves to `burrow-app` and the view state to the slice's `model`.
+
+## Where code is born, and when it moves
+
+1. It is born in the page that uses it. Much of it never leaves.
+2. It moves down only when a second slice uses it. How one business thing looks goes to `entities`; something the user does goes to `features`; a self-contained block goes to `widgets`. A part goes to `shared` only when it has no business words (in its name, fields, the types it uses, or default text: its words are required fields) and has two call sites or is a named part of the Svelte draft.
+3. When unsure, it goes to the higher layer (`widgets`).
+4. When its users drop to one, it moves back up in the next change that touches it. Users are distinct slices on higher layers; `app` counts as one, the Library as none.
+
+Before making a View, look in the Library, then `rg`. If one exists, use it; if it falls short, add a variant; make a new one only when neither works. The second hand-made copy of a pattern is the moment to promote it.
+
+## Where state lives
+
+Ask from the top; the first yes decides.
+
+1. Shared with other computers, saved, or decided by a rule: `burrow-app` `State` (saved through `Store`).
+2. A fact only the UI knows that the core decides on (is the window active): sent as a `Msg`, kept in `State`.
+3. The current page and the theme: the `app` layer.
+4. A slice's view state that outlives one view (a panel left open, a scroll position): that slice's `model`.
+5. How one view looks right now (hover, drag ghost, open menu): the Screen's fields or the View's keyed state.
+
+## Look
+
+- Colours, sizes and fonts come from the theme tokens in `shared`. Outside the theme module, gpui colour constructors (`rgb`, `rgba`, `hsla`, `opaque_grey`, `black`, `white`, `red`, `green`, `blue`, `yellow`, `transparent_black`, `transparent_white`) and `Rgba { … }` / `Hsla { … }` literals are violations.
+- Light and dark are switched in `app::theme` only.
+- The Library (`app::library`, debug builds, `--library`) is this app's stories: every `shared` View in all its states, and every slice View in the states it can be in (an empty, a full and an offline shelf).
+- Porting `design/gpui`: theme, draw and assets go to `shared`; chrome to `app::window`; the tray to `app::tray`; the Library to `app::library`; the prototype's part functions become `RenderOnce` Views when ported; everything else starts in the page that uses it.
+
+## Tests
+
+| What                    | Test                                                                                                                                                                                  | Tool                 |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| Presentation transforms | Required: snapshot in, State out                                                                                                                                                      | `#[test]`, no GPUI   |
+| `shared` Views          | Required: every state in the Library, rendered by one test                                                                                                                            | `#[gpui::test]`      |
+| Slice Views             | Their states in the Library                                                                                                                                                           | Library              |
+| Screens                 | No logic, so only: a click sends the right `Msg`, state shows as the right text and accessible name, and nothing moves (`debug_bounds`; port `design/src/routes/page.svelte.spec.ts`) | `VisualTestContext`  |
+| Key screens             | A few pixel screenshots, macOS only, updated on purpose                                                                                                                               | `HeadlessAppContext` |
+
+- `gpui` is a dev-dependency with `test-support`. `debug_bounds` has values only with that feature in a debug build, so a `None` is a failure.
+- The default test platform measures no text. A test that depends on text width builds its context with `TestAppContext::build_with_text_system` and the bundled fonts.
+
+## Architecture test rules for `burrow-ui`
+
+Added with the first `burrow-ui` code: `LAYER_IMPORT_UPWARD`, `CROSS_SLICE_IMPORT`, `SEGMENT_NOT_PRIVATE`, `CORE_IN_VIEW` (files ending `_view.rs`), `RAW_COLOR_LITERAL`. They are prefix matches on paths, which the full-path rule above makes possible. Reaching inside a slice needs no rule: the compiler refuses it.

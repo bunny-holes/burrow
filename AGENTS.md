@@ -11,188 +11,105 @@
 
 # Burrow 2.0: four ideas
 
-Burrow 2.0 is built on four ideas. Each one governs one part of the code and has a check that catches a break. When a choice is unclear, the idea that governs that part decides it.
-
 | Idea | Governs | Checked by |
 |---|---|---|
-| Clean Architecture | Which crate may depend on which: rings that point inward | Cargo, and the architecture test |
-| Hexagonal (ports and adapters) | How the core meets the world: ports in `burrow-app`, one adapter crate per mechanism | The port traits, and one contract suite per port |
-| Feature-Sliced Design 2.1 | The module tree and the roles inside `burrow-ui` | Rust privacy, and the architecture test |
-| Clean Code | Everything inside a module: names, functions, types, errors | rustfmt, clippy (pedantic), the role review |
+| Clean Architecture | Which crate may depend on which: rings that point inward | Cargo, the architecture test |
+| Hexagonal (ports and adapters) | How the core meets the world: ports in `burrow-app`, one adapter crate per mechanism | The port traits, the contract suites |
+| Feature-Sliced Design 2.1 | The module tree and roles inside `burrow-ui` (`design/UI.md`) | Rust privacy, the architecture test |
+| Clean Code | Everything inside a module: names, functions, types, errors | rustfmt, clippy, your review |
 
-Read first: `HANDOFF.md` (where the work stands and what comes next), `design/PLAN.md` (what the app must do) and `design/ARCHITECTURE.md` (why each rule here exists, and the research). The Svelte draft in `design/` specifies the look and behaviour; its browser tests are the spec for "nothing moves". `design/gpui/` proved that GPUI can draw it.
+When a choice is unclear, the idea that governs that part decides it.
 
-This file holds the rules for every session; the state of the work goes in `HANDOFF.md`. Every rule has its reason in `ARCHITECTURE.md`, and a rule whose reason is gone is a candidate for removal.
+Read first: `HANDOFF.md` (where the work stands, what comes next, what failed), `design/PLAN.md` (what the app must do), and `design/UI.md` before touching `burrow-ui`. The reasons for these rules and the research behind the picks are in `design/ARCHITECTURE.md`. The Svelte draft in `design/` specifies the look and behaviour; `design/gpui/` proved GPUI can draw it.
 
 ## Clean Architecture: rings
 
-One binary and one process, a modular monolith: the window, the tray and the core run together, and `--headless` runs the same binary without a window. The boundaries are crates and traits, not processes. The only other process planned is a small Windows service for the sign-in and UAC screens, later.
+One binary and one process: the window, the tray and the core run together. Boundaries are crates and traits, not processes. Later, not now: `--headless` (the same binary without a window) and a small Windows service for the sign-in and UAC screens.
 
-A Cargo workspace at the repo root, with the crates in `crates/`. `design/gpui` stays outside it.
+A Cargo workspace at the repo root, crates in `crates/`; `design/gpui` is excluded from it.
 
-| Ring | Crate | Holds | Workspace crates it may use | Outside crates it may use |
-|---|---|---|---|---|
-| Entities | `burrow-domain` | Desk, shelf, computer, layout rev, control, screen edges, notice rules. Time and ids are arguments. | none | serde, thiserror |
-| Use cases | `burrow-app` | `State`, `Msg`, `Effect`, `update(&mut State, Msg) -> Vec<Effect>`, `Snapshot`, the ports, the core loop | domain | serde, thiserror, tracing |
-| Adapters | `burrow-discovery`, `burrow-net`, `burrow-input`, `burrow-clipboard`, `burrow-store` | One mechanism each, behind its port | app, domain | its mechanism (`ARCHITECTURE.md` §5), thiserror, tracing |
-| Adapters | `burrow-ui` | GPUI views, the tray, OS notifications | app, domain | gpui, gpui_platform, tray-icon, thiserror, tracing |
-| Tests | `burrow-testkit` | A fake for every port, builders, the contract suites, the architecture test | app, domain | test tools |
-| Main | `burrow` (bin) | Picks the adapters, wires them, runs. No logic. | all | anyhow, tokio, tracing-subscriber |
+| Ring | Crate | Holds | Uses |
+|---|---|---|---|
+| Entities | `burrow-domain` | Desk, shelf, computer, layout rev, control, screen edges, notice rules. Time and ids are arguments. | — |
+| Use cases | `burrow-app` | `State`, `Msg`, `Effect`, `Snapshot`, `update`, the ports, the core loop | domain |
+| Adapters | `burrow-discovery`, `burrow-net`, `burrow-input`, `burrow-clipboard`, `burrow-store` | One mechanism each, behind its port | app, domain |
+| Adapters | `burrow-ui` | GPUI views, the tray, the `Presenter` and `Notifier` adapters | app, domain |
+| Tests | `burrow-testkit` | Fakes, builders, contract suites, the architecture test | app, domain |
+| Main | `burrow` (bin) | Picks the adapters, wires them, runs; the system `Clock`. No decisions. | all |
 
 - Dependencies point inward only. Adapters never use each other.
-- The last column is an allow-list for normal dependencies (dev-dependencies are free). The architecture test holds every `crates/*/Cargo.toml` to it. Widening it is a decision about structure: ask the user first.
-- Domain has no I/O, clock, randomness, async runtime, logging, GPUI or OS crate. App adds only the `tracing` facade; the subscriber is set up in the bin.
-- The core loop (`burrow_app::run`) is one plain thread: it takes `Msg` from one channel, calls `update`, and hands each `Effect` to a port. Ports return at once; an adapter that needs async work does it inside. The bin makes one tokio runtime and gives its `Handle` to the adapters that need it. No tokio type appears in a port.
-- The UI loop is GPUI's. It gets a `Snapshot` after each `update` that changed the state, renders the latest one, and sends `Msg`. The pointer never waits for rendering.
+- Outside crates: domain uses only serde and thiserror; app adds the `tracing` facade. Widening either is a decision about structure: ask the user. Their `clippy.toml` disallows clocks, files, network, environment and sleeping. Other crates take what their mechanism needs and record it in `ARCHITECTURE.md` §5.
+
+## The core loop
+
+- `burrow_app::run` is one plain thread. For each `Msg` it reads `Clock` once and calls `update(&mut State, now: Timestamp, Msg, &mut Vec<Effect>) -> Changed`, then hands each `Effect` to a port. The effect buffer is reused, so a pointer event allocates nothing. `Timestamp` is a domain newtype over a monotonic duration.
+- Ports return at once; async work stays inside the adapter. The bin makes one tokio runtime and gives its `Handle` to the adapters that need it. No tokio type appears in a port.
+- Only when `update` returns `Changed` does `run` hand a `Snapshot` to `Presenter`. `burrow-ui` implements `Presenter` and `Notifier` by pushing into one awaitable channel that one GPUI foreground task drains, keeping the latest `Snapshot`. No polling timers.
+- A fact only the UI knows but the core decides on (is the window active) arrives as a `Msg` and is kept in `State`. The UI never routes a notice itself.
+- A panic on any thread ends the process: the panic hook logs it, and release builds use `panic = "abort"`. Quitting is a `Msg`: the loop stops every port, the bin joins it, then GPUI exits.
 
 ## Hexagonal: ports and adapters
 
-- Driving side: everything that happens to the app (a click, a key, a packet, a computer found nearby, a timer) arrives as a `Msg`.
-- Driven side: everything the app wants done is an `Effect`. The core loop turns it into a port call, and the result comes back as a `Msg`.
-- No skipping: every path is UI → `Msg` → `update` → `Effect` → port. The UI never calls a port or an adapter.
-- Ports live in `burrow_app::port`, one module each: `Discovery`, `Transport`, `InputCapture`, `InputEmulation`, `Clipboard`, `Store`, `Notifier`, `Clock`. Name ports and methods after what the app needs (`Transport::send_pointer`), never after the mechanism.
-- A port module holds the trait and the types it speaks, nothing else: no logic, no implementation.
-- Each port has its own error enum. Adapters map their mechanism's errors into it; no mechanism type (quinn, mdns-sd, arboard, OS handles) crosses a port.
+- Everything that happens to the app (a click, a key, a packet, a computer found nearby, a timer) arrives as a `Msg`. Everything it wants done is an `Effect`, which the loop turns into a port call.
+- No skipping: UI → `Msg` → `update` → `Effect` → port. The UI never calls a port or an adapter.
+- Ports live in `burrow_app::port`, one module each: `Discovery`, `Transport`, `InputCapture`, `InputEmulation`, `Clipboard`, `Store`, `Presenter`, `Notifier`, `Clock`. Name them after what the app needs (`Transport::send_pointer`), never after the mechanism. A port module holds the trait and the types it speaks, nothing else.
+- A port that produces events is started with a sink for its own event type (`port::discovery::Event`). Adapters and contract suites never name `Msg`; `run` maps port events into `Msg`.
+- A port whose adapter can fail has its own error enum; no mechanism type (quinn, mdns-sd, arboard, OS handles) crosses a port. Errors tell "a permission is needed" apart from "it failed".
 - Adapters only translate. A decision found in an adapter or in the UI moves into `burrow-app`.
-- The network is a trust boundary. `burrow-net` decodes every frame with a size limit and drops what fails; `burrow-app` acts on input, layout and clipboard only from computers whose fingerprint is trusted.
-- `burrow-testkit` has, per port, one fake and one contract suite. The suite runs against the fake and the real adapter; the real run is `#[ignore]` when it needs an OS or a network, and runs in CI. `Transport`'s fake is in memory, so two or three computers run together in one test.
-- A fake works with no real I/O. The bin and the tests assemble the same `burrow_app::run`, one with real adapters and one with fakes; nothing falls back to a real adapter when a fake is missing.
+- What comes from the network is a claim. `burrow-discovery` cleans every mDNS record and `burrow-net` checks every frame's length before decoding (`PLAN.md` §1, §3). `burrow-app` acts on input, layout and clipboard only from trusted fingerprints.
+- `burrow-testkit` has a fake for every port, and a contract suite for every port whose real adapter CI can drive, run on both (`#[ignore]` when it needs an OS or a network; CI runs those). `Presenter`, `Notifier` and `Clock` are checked by hand before a preview. `Transport`'s fake is in memory, so several computers run in one test.
+- The bin and the tests assemble the same `burrow_app::run`, one with real adapters and one with fakes.
 - The domain is symmetric (`PLAN.md` §0): no server and no client, in names or in code.
 
-## Feature-Sliced Design 2.1: inside `burrow-ui`
+## UI: Feature-Sliced Design 2.1 inside `burrow-ui`
 
-FSD v2.1 (https://feature-sliced.design) organises the UI only; the core follows the rings above. Its layers are the top-level modules of `burrow-ui`, from top to bottom:
+The rules are in `design/UI.md`. The short version:
 
-| Layer | Holds in Burrow |
-|---|---|
-| `app` | Window setup and chrome, theme switching, actions and keymap, the tray, OS notifications, the root view |
-| `pages` | One slice per screen, such as `desk`, `settings`, `debug` |
-| `widgets` | Large self-contained blocks used by two or more slices above |
-| `features` | Things the user does, used by two or more slices above, such as removing a computer |
-| `entities` | How one business thing looks where several slices show it, such as `computer` (card and ring) |
-| `shared` | Nothing with business words: theme tokens, fonts, plate and cut drawing, icons, buttons, fields, switches |
-
-- No `processes` layer: FSD deprecated it. `pages` is open: GPUI has no router to stand in for it.
-- Import rule: a slice imports only from layers strictly below its own. Slices on the same layer never import each other. `app` and `shared` have no slices, and their segments may use each other.
-- Address: a file states its role by where it is and what it is called, layer / slice / segment / file, such as `pages/desk/ui/shelf_view.rs`. One role type per file, and the file is named after that type.
-- Public API: a slice is a module file such as `pages/desk.rs`. It declares its segments as private modules and re-exports what others may use (`pub(crate) use ui::DeskScreen;`), so Rust privacy blocks reaching inside it. Re-export only what another slice uses today. No re-exports at a layer's root and no glob re-exports. `shared` has no public API file: use its parts by full path (`crate::shared::ui::button::Button`).
-- Segments are named by purpose: `ui` (Views and Screens, with the State and Actions they take), `model` (view state that outlives one view), `api` (the bridge to the core: the presentation transform and the `Msg` the slice sends), `lib` (pure helpers), `config` (constants). Never `components`, `types`, `utils` or `helpers`.
-- Cross-references between entities use FSD's `@x`: `entities/a/@x/b` becomes the module `entities::a::x::b`, the only part of `a` that `b` may import. Only on `entities`, and kept small: merging the two entities comes first.
-- FSD's `entities` layer is not GPUI's `Entity<T>`.
-
-### Roles
-
-| Role | Named | What it is | Never |
-|---|---|---|---|
-| View | `…View` | A GPUI `RenderOnce` that draws from its State and reports input through its Actions. It renders with stub props alone. Look-only state (hover, open, focus) may live in GPUI keyed state (`window.use_keyed_state`). | Uses `burrow_app`, the snapshot, `Msg`, the slice's `api` or a Screen (`CORE_IN_VIEW`) |
-| Screen | `…Screen` | A GPUI `Render` entity that binds one View to the core: it builds the View's State from the snapshot through the slice's `api`, turns its Actions into `Msg`, and owns view-only state and task lifetimes. Only in `app`, `pages` and `widgets`. | Holds a business rule, or draws anything but its View |
-| State | `…State` | The plain values a View needs, already prepared for display | Carries handles, channels or snapshot types |
-| Actions | `…Actions` | The callbacks a View takes, one per thing the user can do there | Does the work itself |
-| Presentation transform | `fn …_state(&Snapshot) -> …State`, in `api` | A pure function from the snapshot to a State | Touches GPUI or I/O |
-
-- Wanting a Screen in `entities` means the thing is a widget: entities have Views only.
-- When a Screen grows logic, the rule moves to `burrow-app` and the view state to the slice's `model`.
-
-### Where code is born, and when it moves
-
-1. It is born in the page that uses it. Many things never leave.
-2. It moves down only when a second slice uses it: how one business thing looks goes to `entities`, something the user does to `features`, a self-contained block to `widgets`, and a part with no business words to `shared` if it passes the four tests below.
-3. When unsure, it goes to the higher layer (`widgets`).
-4. When its users drop to one, it moves back up (`INSIGNIFICANT_SLICE`).
-
-- A move, its public API and the rewritten imports go in one commit.
-- `shared`'s four tests, all of which must pass: no business words in its name, fields, default text or the types it uses; it would work in another product with only the theme tokens changed; its shape is owned by the design (the parts in the Svelte draft), not by one screen; it has two call sites, or the design names it as a standard part.
-- A `shared` View has no default text. Its words are required fields, given by the caller.
-- Before making a View, look for one: the Library first, then `rg`. If it exists, use it; if it falls short, add a variant; make a new one only when neither works. The second hand-made copy of a pattern is the moment to promote it.
-
-### Where state lives
-
-Ask from the top; the first yes decides.
-
-| Question | Where | Owner |
-|---|---|---|
-| Must other computers see it? (desk, layout rev, control) | `burrow-app` `State` | app |
-| Must it survive a restart? (settings, trusted fingerprints) | `Store`, through `burrow-app` | app |
-| Is it a business decision? | `burrow-app` `State` | app |
-| Must it outlive one view in this window? (current page, theme) | the `app` layer of `burrow-ui` | `app` layer |
-| Is it only how one view looks right now? (hover, drag ghost, open menu) | the Screen's fields, or the View's keyed state | Screen or View |
-
-### Look
-
-- Colours, sizes and fonts come from the theme tokens in `shared`. A colour literal (`rgb(`, `rgba(`, `hsla(`) anywhere else is a violation (`RAW_COLOR_LITERAL`).
-- Light and dark are switched in one place, the `app` layer.
-- The Library, a page that debug builds open with `--library`, is this app's stories: every `shared` View appears there in all its states, and every slice View in the states it can be in (such as an empty, a full and an offline shelf).
-- Porting `design/gpui`: theme, draw and assets go to `shared`; chrome and tray go to `app`; the Library becomes a debug page; everything else starts in the page that uses it.
+- Layers are top-level modules: `app`, `pages`, then `widgets`, `features`, `entities` (only when code is sent there), then `shared`. Import only from layers below; slices on one layer never import each other.
+- Code is born in the page that uses it and moves down only when a second slice uses it.
+- A `…View` draws from plain values and callbacks and never sees `burrow_app`. A `…Screen` binds one View to the snapshot through a pure `fn …_state(&Snapshot)` and sends `Msg`.
+- Colours come only from the theme tokens in `shared`.
 
 ## Clean Code
 
-- Use the design's glossary: desk, shelf, computer, this computer, in control, notice, toast, layout rev. The same words in types, functions, tests and UI.
-- One thing, one name: before naming, search for the name already used for the same thing (no `Modal` beside `Dialog`).
+- Use the design's glossary: desk, shelf, computer, this computer, in control, notice, toast, layout rev. The same words in types, functions, tests and UI. One thing, one name: look for the name already used before making one up.
 - Small modules and functions, one level of abstraction each. Comments say why, not what.
 - Make wrong states unrepresentable: newtypes for ids, fingerprints, ports and revs; enums instead of flag booleans or pairs of `Option`s.
-- Smallest visibility that works: private, then `pub(crate)`, then `pub`. `unreachable_pub` warns.
-- Every View in `shared` and each of its fields has a doc comment (`#[warn(clippy::missing_docs_in_private_items)]` on `mod shared`).
-- Errors: `thiserror` in libraries, `anyhow` only in the binary and tests. No `unwrap`/`expect` outside tests unless a comment states the invariant.
-- `unsafe` only in adapters that call OS APIs, each block with a `// SAFETY:` comment.
-- Silence a lint only with `#[expect(lint, reason = "…")]`, never `#[allow]`. Clippy's `allow_attributes` and `allow_attributes_without_reason` enforce it, and an `#[expect]` that stops firing warns, so no dead silencer stays.
-- Abstractions are earned: a trait exists because it has two implementations (the real one and the fake, or one per OS). No code for a later slice.
-- Lints in the root `Cargo.toml`: deny `dbg_macro`, `todo`, `print_stdout`, `redundant_clone`; warn `clippy::pedantic` (with a short allow-list), `unreachable_pub`, `clippy::allow_attributes`, `clippy::allow_attributes_without_reason`.
+- Smallest visibility that works: private, then `pub(crate)`, then `pub`.
+- Errors: `thiserror` in libraries, `anyhow` in the binary and tests. No `unwrap` outside tests; `expect("…")` says why it cannot fail.
+- `unsafe` only in adapters that call OS APIs, each block with a `// SAFETY:` comment. Every other crate has `#![forbid(unsafe_code)]`.
+- Silence a lint only with `#[expect(lint, reason = "…")]`, never `#[allow]`. When it fires on some targets or OSes only, scope it with `cfg_attr`.
+- A trait exists because it has two implementations (the real one and the fake, or one per OS). No code for a later slice.
+- Logs never hold typed text, clipboard contents or key material. Key codes and pointer positions appear only at `trace`.
+- Lints are set in the root `Cargo.toml`, and every crate has `[lints] workspace = true`. Deny `dbg_macro`, `todo`, `print_stdout`. Warn `clippy::pedantic` (`priority = -1`) except `cast_precision_loss`, `cast_possible_truncation`, `cast_sign_loss`, `unreadable_literal`, `too_many_lines`, `module_name_repetitions`, `must_use_candidate`, `missing_errors_doc`. Also warn `unreachable_pub`, `clippy::allow_attributes`, `clippy::allow_attributes_without_reason`, `clippy::unwrap_used`, `clippy::undocumented_unsafe_blocks`, `clippy::redundant_clone`.
 
-## Checks, exceptions and review
+## Checks
 
-- A change is done when `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo nextest run --workspace` and `reuse lint` pass. CI runs the same on macOS, Windows and Linux.
-- The architecture test is in `burrow-testkit`. It reads the manifests and parses the sources with `syn`, and reports one line per violation: `✗ RULE path:line — message`. Its rules: `CRATE_DEPENDENCY_FORBIDDEN`, `EXTERNAL_CRATE_UNLISTED`, `LAYER_IMPORT_UPWARD`, `CROSS_SLICE_IMPORT`, `DEEP_IMPORT_INTO_SLICE`, `INSIGNIFICANT_SLICE`, `CORE_IN_VIEW`, `RAW_COLOR_LITERAL`, and the exception rules below.
-- The only way to turn an architecture rule off is one entry in `architecture.toml` at the repo root: `{ rule, path, reason, until }`, where `path` covers the files under it and `until` is a date. An entry that is malformed, names an unknown rule, has expired or no longer covers a violation fails the test (`EXCEPTION_INVALID`, `EXCEPTION_RULE_UNKNOWN`, `EXCEPTION_EXPIRED`, `EXCEPTION_UNUSED`).
-- Passing checks don't prove the roles are right. Before committing, review each changed file against its role: is every decision in `burrow-app`, every piece of I/O in an adapter, every bit of state where the table puts it? Give each finding as path:line, role, rule, evidence, the right owner, and certainty (certain, inferred or unverified). A missing result is not a pass.
+- A change is done when `scripts/check.sh` passes: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo nextest run --workspace`, `cargo deny check`. CI runs only that script, on macOS, Windows and Linux, plus the ignored tests and `reuse lint`.
+- The architecture test in `burrow-testkit` grows with the code. It reports `✗ RULE path:line — message`, every rule has one fixture that breaks it, and a rule that read no file fails. With the workspace: `CRATE_DEPENDENCY_FORBIDDEN`, `EXTERNAL_CRATE_UNLISTED` (domain and app), `LINTS_NOT_INHERITED`, read from `cargo metadata`. With `burrow-ui`: the rules in `design/UI.md`.
+- A violation is fixed, not silenced. If one has to stay, ask the user; a dated exception file comes then.
+- Passing checks don't prove the roles are right. Before committing, read the diff once more: every decision in `burrow-app`, every piece of I/O in an adapter, every bit of state where `design/UI.md` puts it.
 
-## Tests: spend them where they are cheap
+## Tests
 
-| What | Test | Tool |
-|---|---|---|
-| Domain rules and `update` | Required: plain tests and properties, in milliseconds, with no GPUI, I/O or sleeping | `#[test]`, proptest, testkit fakes |
-| Several computers | Symmetric peers, control, a computer leaving | the in-memory `Transport` |
-| Each port | One contract suite, run on the fake and on the real adapter | testkit |
-| Each adapter | Required: its own parsing, mapping and error translation, tested beside it | `#[test]` |
-| Wire protocol, settings file | Snapshots | insta |
-| Presentation transforms | Required: snapshot in, State out | `#[test]` |
-| `shared` Views | Required: every state in the Library, rendered by one test | `#[gpui::test]` |
-| Slice Views | Their states in the Library | Library |
-| Screens | No logic, so only: a click sends the right `Msg`, and nothing moves (`debug_bounds`; port the Svelte tests in `design/src/routes/page.svelte.spec.ts`) | `VisualTestContext` |
-| Key screens | A few pixel screenshots, updated on purpose | `HeadlessAppContext` |
-| End to end | Two real computers, only before a preview tag | by hand |
+- Domain rules and `update` come first: plain `#[test]` and proptest, milliseconds, no GPUI, I/O or sleeping. Time is the `now` argument.
+- Tests that use testkit fakes or builders live in `crates/<crate>/tests/`: inline unit tests in domain or app cannot use testkit (the dev-dependency cycle builds the crate twice).
+- Several computers: the in-memory `Transport`. Each adapter: its own parsing, mapping and error translation, tested beside it. Wire protocol and settings file: insta snapshots, from slice 2. UI: `design/UI.md`.
+- Don't mock our own code when a fake is simpler, don't test GPUI itself, don't sleep. End-to-end runs on two real computers happen before a preview tag.
 
-- Don't mock our own code with mockall when a fake is simpler; don't test GPUI itself; don't sleep: use the fake `Clock` and GPUI's deterministic scheduler.
-- Tools: cargo-nextest, proptest, insta, cargo-llvm-cov, cargo-mutants (on the domain, now and then), criterion for the input hot path.
+## Dependencies and licences
 
-## Rust ecosystem: use it, and check GitHub first
-
-- Before writing something, look for a maintained crate. Judge it on GitHub (last commit, open issues, licence, who depends on it), not only on crates.io. Record each pick with version, date and reason in `design/ARCHITECTURE.md` §5.
-- Current picks: GPUI, tray-icon (+ ksni on Linux), GPUI `show_system_notification`; tokio + quinn with `rustls-aws-lc-rs` (post-quantum X25519MLKEM768 by default) and rcgen; mdns-sd; arboard; lan-mouse's `input-capture` and `input-emulation`, with objc2-core-graphics, windows, ashpd + reis, x11rb and evdev for what they lack; serde + toml_edit + etcetera; postcard on the wire; tracing.
-- Avoid: bincode (unmaintained, RUSTSEC-2025-0141), rdev and rdevin (unmaintained), directories (archived), the ring TLS provider (no post-quantum key exchange), enigo beyond prototypes.
-- Release profile like Zed's: `lto = "thin"`, `codegen-units = 1`, `debug = "limited"`. Measure before optimising; keep the input hot path free of allocations.
-- Reference projects: lan-mouse (GPL-3.0-or-later; reuse with its notices), oink (GPL-3.0-only; see Licences), rkvm, mykvm, zerog and esparrier (MIT; reuse with their notices).
-
-## GPUI
-
-- GitHub main is far ahead of crates.io (`gpui` 0.2.2 from October 2025; `gpui_platform` is not published). Depend on `zed-industries/zed` by full commit SHA in `[workspace.dependencies]` and commit `Cargo.lock`. Start from the pin in `design/gpui/Cargo.toml`.
-- Don't mix the Zed git pin with `gpui-pre` or gpui-kit: they bring a second, incompatible `gpui`.
-- Bump the pin every 2–4 weeks in its own commit: read `git log OLD..NEW -- crates/gpui crates/gpui_platform crates/gpui_macos crates/gpui_windows crates/gpui_linux crates/gpui_wgpu`, build on macOS, Windows and Linux, run the tests, and check the prototype still looks right.
-- `gpui_platform` needs the features `font-kit`, `wayland` and `x11`; without them macOS draws no text and Linux has no backend.
-- Known gaps: macOS always gives windows a titled frame (`design/gpui/src/chrome.rs` resets the style mask); no letter-spacing and no transforms on divs (write a custom element if needed); no pointer hiding (`burrow-input` hides it at OS level); no tray (tray-icon); windows in the background get no animation frames.
-- Watch zed-industries/zed discussion #55271 and zed-industries/gpui for official weekly crates.io releases. When they start, move to exact `=x.y.z` pins and look at gpui-kit again.
-
-## Licences
-
-- Burrow 2.0 is GPL-3.0-or-later. `REUSE.toml` records every file's licence; `reuse lint` must pass.
-- Dependencies must be compatible with GPL-3.0: MIT, Apache-2.0, BSD, ISC, Zlib, MPL-2.0, Unicode, GPL-3.0-or-later. Fonts may be OFL-1.1. cargo-deny enforces the list in CI.
-- Never copy code from Deskflow or from Burrow 1.x (GPL-2.0-only, still in this repo's history). Write from `design/` and `PLAN.md`.
-- Ask before copying GPL-3.0-only code (such as oink): it would take away the "or later".
+- Before writing something, look for a maintained crate and judge it on GitHub. The picks, what to avoid and why are in `ARCHITECTURE.md` §5; record yours there with version, date and reason.
+- GPUI is one `zed-industries/zed` commit pinned in `[workspace.dependencies]`, with `Cargo.lock` committed. Never add `gpui-pre` or gpui-kit beside it. Gaps, workarounds and bumping the pin: `ARCHITECTURE.md` §4.
+- Burrow 2.0 is GPL-3.0-or-later; `REUSE.toml` records every file's licence.
+- Allowed licences, as SPDX ids in `deny.toml`: `MIT`, `Apache-2.0`, `Apache-2.0 WITH LLVM-exception`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Zlib`, `MPL-2.0`, `Unicode-3.0`, `CC0-1.0`, `Unlicense`, `GPL-3.0-or-later`; fonts `OFL-1.1`. A new id is a licence decision: ask the user.
+- Never copy code from Deskflow or Burrow 1.x (GPL-2.0-only, still in this repo's history); write from `design/`. Ask before copying GPL-3.0-only code (such as oink): it would take away the "or later". Reuse lan-mouse (GPL-3.0-or-later) and MIT projects with their notices.
 
 # Don't
 
 - Touch `main`, the upstream Deskflow repository, or any 1.x code.
-- Redo the research. The picks in `ARCHITECTURE.md` §5 stand until one fails in practice; then record why and what replaces it.
-- Build ahead: no crate, port, layer or slice before the slice that needs it, and no UI-only phase on fakes.
-- Redesign. The look and behaviour are fixed by the Svelte draft; port them. Don't reorganise the Svelte draft or grow `design/gpui`, unless the user asks or a GPUI feature must be proven before `burrow-ui` uses it.
-- Commit red, or hide an exit code behind a pipe such as `| tail`. Run the done-checks and read their result.
+- Redo the research. The picks stand until one fails in practice; then record why and what replaces it.
+- Build ahead: no crate, port, layer, slice or check before the slice that needs it, and no UI-only phase on fakes.
+- Redesign. Port the Svelte draft. Don't reorganise it or grow `design/gpui`, unless the user asks or a GPUI feature must be proven first.
+- Hide an exit code behind a pipe such as `| tail`.
 - Put private material in this public repository: chat quotes, content from private repositories, credentials. Write decisions in your own words.
