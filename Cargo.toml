@@ -17,6 +17,12 @@ burrow-domain = { path = "crates/burrow-domain" }
 burrow-app = { path = "crates/burrow-app" }
 burrow-testkit = { path = "crates/burrow-testkit" }
 
+# GPUI is one zed commit; how to bump it is in design/ARCHITECTURE.md §4. The platform comes as `gpui_platform` in the step
+# that opens the window from the bin.
+gpui = { git = "https://github.com/zed-industries/zed", rev = "9c4be0217f90527a842a388200f8ef0bd88dacdd", default-features = false }
+# The channel GPUI already uses: the core thread hands snapshots to a GPUI foreground task through it.
+async-channel = "2"
+
 thiserror = "2"
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 # mDNS runs on its own thread, so no `async`. `logging` lets the bin route its `log` lines into tracing.
