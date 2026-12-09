@@ -1,0 +1,31 @@
+//! Short ways to make test values.
+
+use std::net::{IpAddr, Ipv4Addr};
+use std::time::Duration;
+
+use burrow_domain::{Computer, ComputerId, ComputerName, Nearby, Os, Timestamp};
+
+pub fn id(text: &str) -> ComputerId {
+    ComputerId::from_claim(text).expect("a test id is letters, digits and dashes")
+}
+
+pub fn computer(key: &str, name: &str) -> Computer {
+    Computer {
+        id: id(key),
+        name: ComputerName::from_claim(name).expect("a test name has letters"),
+        os: Os::Mac,
+    }
+}
+
+/// A computer heard nearby on one LAN address.
+pub fn nearby(key: &str, name: &str) -> Nearby {
+    Nearby {
+        computer: computer(key, name),
+        addresses: vec![IpAddr::V4(Ipv4Addr::new(192, 168, 0, 40))],
+    }
+}
+
+/// The moment `secs` seconds after the clock started.
+pub fn at(secs: u64) -> Timestamp {
+    Timestamp::from_start(Duration::from_secs(secs))
+}

@@ -13,8 +13,16 @@ repository = "https://github.com/bunny-holes/burrow"
 publish = false
 
 [workspace.dependencies]
+burrow-domain = { path = "crates/burrow-domain" }
+burrow-app = { path = "crates/burrow-app" }
+burrow-testkit = { path = "crates/burrow-testkit" }
+
+thiserror = "2"
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+
 anyhow = "1"
 cargo_metadata = "0.23"
+proptest = "1"
 toml = "1"
 
 [workspace.lints.rust]

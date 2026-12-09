@@ -1,0 +1,237 @@
+//! The decisions in `update`, one message at a time. No threads, no clock: time is the `now` argument.
+
+use burrow_app::port::discovery;
+use burrow_app::{Changed, DiscoveryStatus, Effect, Msg, State, update};
+use burrow_domain::{Notice, NoticeKind, SHELF_CAPACITY, Timestamp, WindowFocus};
+use burrow_testkit::build::{at, computer, id, nearby};
+
+/// This computer, started at 0 s; returns the state and what starting asked for.
+fn started() -> (State, Vec<Effect>) {
+    let mut state = State::new(computer("studio", "studio-mac"));
+    let mut effects = Vec::new();
+    let changed = update(&mut state, at(0), Msg::Started, &mut effects);
+    assert_eq!(changed, Changed::Yes);
+    (state, effects)
+}
+
+/// Long past the quiet start.
+fn later() -> Timestamp {
+    at(60)
+}
+
+fn found(key: &str, name: &str) -> Notice {
+    Notice {
+        kind: NoticeKind::FoundNearby,
+        computer: computer(key, name),
+    }
+}
+
+#[test]
+fn starting_tells_the_network_about_this_computer() {
+    let (state, effects) = started();
+    assert_eq!(
+        effects,
+        [Effect::StartDiscovery(computer("studio", "studio-mac"))]
+    );
+    assert_eq!(state.snapshot().discovery, DiscoveryStatus::Looking);
+}
+
+#[test]
+fn a_computer_heard_while_the_window_is_active_is_announced_in_the_window() {
+    let (mut state, mut effects) = started();
+    effects.clear();
+    let _ = update(
+        &mut state,
+        later(),
+        Msg::WindowFocus(WindowFocus::Active),
+        &mut effects,
+    );
+    let changed = update(
+        &mut state,
+        later(),
+        Msg::NearbyHeard(nearby("air", "air-13")),
+        &mut effects,
+    );
+
+    assert_eq!(changed, Changed::Yes);
+    assert_eq!(effects, []);
+    let snapshot = state.snapshot();
+    assert_eq!(snapshot.shelf, [nearby("air", "air-13")]);
+    let shown = snapshot.notice.expect("the window shows the notice");
+    assert_eq!(shown.notice, found("air", "air-13"));
+}
+
+#[test]
+fn a_computer_heard_while_the_window_is_inactive_is_an_os_notification() {
+    let (mut state, mut effects) = started();
+    effects.clear();
+    let _ = update(
+        &mut state,
+        later(),
+        Msg::NearbyHeard(nearby("air", "air-13")),
+        &mut effects,
+    );
+
+    assert_eq!(effects, [Effect::Notify(found("air", "air-13"))]);
+    assert_eq!(state.snapshot().notice, None);
+}
+
+#[test]
+fn computers_heard_right_after_starting_go_on_the_shelf_without_a_word() {
+    let (mut state, mut effects) = started();
+    effects.clear();
+    let _ = update(
+        &mut state,
+        at(1),
+        Msg::NearbyHeard(nearby("air", "air-13")),
+        &mut effects,
+    );
+    let _ = update(
+        &mut state,
+        at(4),
+        Msg::NearbyHeard(nearby("pi", "pi-zero")),
+        &mut effects,
+    );
+
+    assert_eq!(effects, []);
+    let snapshot = state.snapshot();
+    assert_eq!(snapshot.shelf.len(), 2);
+    assert_eq!(snapshot.notice, None);
+}
+
+#[test]
+fn hearing_a_computer_again_is_news_only_on_the_screen_and_only_when_it_changed() {
+    let (mut state, mut effects) = started();
+    let _ = update(
+        &mut state,
+        later(),
+        Msg::NearbyHeard(nearby("air", "air-13")),
+        &mut effects,
+    );
+    effects.clear();
+
+    let same = update(
+        &mut state,
+        later(),
+        Msg::NearbyHeard(nearby("air", "air-13")),
+        &mut effects,
+    );
+    let renamed = update(
+        &mut state,
+        later(),
+        Msg::NearbyHeard(nearby("air", "air-15")),
+        &mut effects,
+    );
+
+    assert_eq!((same, renamed), (Changed::No, Changed::Yes));
+    assert_eq!(effects, []);
+    assert_eq!(state.snapshot().shelf, [nearby("air", "air-15")]);
+}
+
+#[test]
+fn this_computer_heard_on_the_network_changes_nothing() {
+    let (mut state, mut effects) = started();
+    effects.clear();
+    let changed = update(
+        &mut state,
+        later(),
+        Msg::NearbyHeard(nearby("studio", "studio-mac")),
+        &mut effects,
+    );
+    assert_eq!(changed, Changed::No);
+    assert_eq!(effects, []);
+    assert_eq!(state.snapshot().shelf, []);
+}
+
+#[test]
+fn a_computer_that_comes_back_is_announced_again_with_a_new_number() {
+    let (mut state, mut effects) = started();
+    let _ = update(
+        &mut state,
+        later(),
+        Msg::WindowFocus(WindowFocus::Active),
+        &mut effects,
+    );
+    let _ = update(
+        &mut state,
+        later(),
+        Msg::NearbyHeard(nearby("air", "air-13")),
+        &mut effects,
+    );
+    let first = state.snapshot().notice.expect("announced").number;
+
+    let gone = update(
+        &mut state,
+        later(),
+        Msg::NearbyGone(id("air")),
+        &mut effects,
+    );
+    assert_eq!(gone, Changed::Yes);
+    assert_eq!(state.snapshot().shelf, []);
+
+    let _ = update(
+        &mut state,
+        later(),
+        Msg::NearbyHeard(nearby("air", "air-13")),
+        &mut effects,
+    );
+    let second = state.snapshot().notice.expect("announced again").number;
+    assert!(second > first);
+}
+
+#[test]
+fn a_full_shelf_leaves_a_new_computer_off_and_says_nothing() {
+    let (mut state, mut effects) = started();
+    for n in 0..SHELF_CAPACITY {
+        let _ = update(
+            &mut state,
+            at(1),
+            Msg::NearbyHeard(nearby(&format!("c{n}"), "pc")),
+            &mut effects,
+        );
+    }
+    effects.clear();
+    let changed = update(
+        &mut state,
+        later(),
+        Msg::NearbyHeard(nearby("late", "late-pc")),
+        &mut effects,
+    );
+    assert_eq!(changed, Changed::No);
+    assert_eq!(effects, []);
+    assert_eq!(state.snapshot().shelf.len(), SHELF_CAPACITY);
+}
+
+#[test]
+fn a_failure_to_look_nearby_shows_why() {
+    let (mut state, mut effects) = started();
+    let error =
+        discovery::Error::PermissionNeeded("System Settings → Privacy → Local Network".to_owned());
+    let changed = update(
+        &mut state,
+        later(),
+        Msg::DiscoveryFailed(error.clone()),
+        &mut effects,
+    );
+    assert_eq!(changed, Changed::Yes);
+    assert_eq!(state.snapshot().discovery, DiscoveryStatus::Failed(error));
+}
+
+#[test]
+fn quitting_takes_this_computer_off_the_network_and_then_nothing_happens() {
+    let (mut state, mut effects) = started();
+    effects.clear();
+    let _ = update(&mut state, later(), Msg::Quit, &mut effects);
+    assert_eq!(effects, [Effect::StopDiscovery]);
+    assert!(state.has_quit());
+
+    effects.clear();
+    let changed = update(
+        &mut state,
+        later(),
+        Msg::NearbyHeard(nearby("air", "air-13")),
+        &mut effects,
+    );
+    assert_eq!(changed, Changed::No);
+    assert_eq!(effects, []);
+}

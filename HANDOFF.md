@@ -15,7 +15,8 @@
 
 ## 끝난 것
 
-- 이번 커밋: 1단계의 워크스페이스와 아키텍처 테스트. 워크스페이스(크레이트 여섯은 아직 빈 껍데기), 린트, domain·app의 `clippy.toml`(시계·파일·네트워크·환경·잠자기 금지, 실제로 막히는 것 확인), `deny.toml`, `scripts/check.sh`, 3 OS CI와 `reuse` 작업. 아키텍처 테스트: 매니페스트 규칙 셋, 규칙마다 깨는 픽스처, 아무것도 읽지 않은 규칙은 실패.
+- 이번 커밋: 1단계의 domain·app. domain은 `ComputerId`(속을 모르는 newtype), `ComputerName`(주장을 정리: 제어 문자 지우기, 63자), 선반(64대, 이 컴퓨터는 안 올림), 알림 규칙(창이 활성이면 창 안, 아니면 OS 알림. 시작하고 5초는 조용히). app은 `State`·`Msg`·`Effect`·`Snapshot`·`update`, 포트 넷(`Discovery`, `Presenter`, `Notifier`, `Clock`), `run`(포트가 바로 돌려준 답은 우편함의 다음 메시지보다 먼저 처리). testkit에 포트마다 가짜와 빌더. 테스트 27개.
+- `d11cd841` 1단계의 워크스페이스와 아키텍처 테스트. 워크스페이스(크레이트 여섯은 아직 빈 껍데기), 린트, domain·app의 `clippy.toml`(시계·파일·네트워크·환경·잠자기 금지, 실제로 막히는 것 확인), `deny.toml`, `scripts/check.sh`, 3 OS CI와 `reuse` 작업. 아키텍처 테스트: 매니페스트 규칙 셋, 규칙마다 깨는 픽스처, 아무것도 읽지 않은 규칙은 실패.
 - `919970e0` 넷째 알림(클립보드가 너무 큼)과 그 스위치.
 - `448a5613` 적대적 검토를 반영했다. UI 규칙을 `design/UI.md`로 옮기고, 위의 덜어 낸 것·넣은 것을 적용하고, GPUI·도구에 대한 틀린 사실을 고쳤다(`ARCHITECTURE.md` §2–§5, `PLAN.md` §0–§5).
 - `b93ced89` `burrow-ui`의 역할, 배치 사다리, 상태 거주지, 이 파일.
@@ -30,10 +31,10 @@
 
 ## 다음: 1단계, 근처 찾기 (순서대로)
 
-1. domain·app을 테스트 먼저, `update(&mut State, now, Msg, &mut Vec<Effect>) -> Changed`로: 근처에서 찾은 컴퓨터는 선반에 오고, 알림은 `PLAN.md` §5 규칙(창 활성 여부는 `Msg`)을 따른다. testkit을 쓰는 테스트는 `crates/<crate>/tests/`에.
-2. mdns-sd로 `burrow-discovery`: `PLAN.md` §3의 서비스 이름·TXT·정리 규칙, 끌 때 내리기. `Discovery` 계약 묶음을 가짜와 진짜 모두 통과.
-3. `burrow-ui`를 `design/UI.md`대로: `app`의 세그먼트와 `pages/desk`(선반을 스냅숏에서 그림), Library. `design/gpui`에서 옮기고 Svelte 시안과 맞춘다. 이때 UI 아키텍처 규칙 다섯을 더하고, GPUI 핀을 `[workspace.dependencies]`에, zed git 허용을 `deny.toml`의 `[sources]`에 넣는다. Linux CI에는 GPUI가 쓰는 시스템 패키지가 필요하다.
-4. macOS 앱 신원: GPUI 앱 시작 전에 `set_app_identity`(번들 ID `io.github.bunny-holes.burrow`). `.app`으로 묶고 고정된 로컬 인증서로 서명하는 스크립트(서명이 바뀌면 권한을 다시 묻는다).
+1. mdns-sd로 `burrow-discovery`: `PLAN.md` §3의 서비스 이름·TXT·정리 규칙, 끌 때 내리기. `Discovery` 계약 묶음을 가짜와 진짜 모두 통과.
+2. `burrow-ui`를 `design/UI.md`대로: `app`의 세그먼트와 `pages/desk`(선반을 스냅숏에서 그림), Library. `design/gpui`에서 옮기고 Svelte 시안과 맞춘다. 이때 UI 아키텍처 규칙 다섯을 더하고, GPUI 핀을 `[workspace.dependencies]`에, zed git 허용을 `deny.toml`의 `[sources]`에 넣는다. Linux CI에는 GPUI가 쓰는 시스템 패키지가 필요하다.
+3. macOS 앱 신원: GPUI 앱 시작 전에 `set_app_identity`(번들 ID `io.github.bunny-holes.burrow`). `.app`으로 묶고 고정된 로컬 인증서로 서명하는 스크립트(서명이 바뀌면 권한을 다시 묻는다).
+4. bin: 어댑터를 고르고 잇는다. 켤 때마다 `ComputerId`를 새로 만들고(난수), 호스트 이름으로 `ComputerName`을 만든다. 시스템 `Clock`, tokio 런타임, 패닉 훅, `tracing` 구독자.
 5. 실제 컴퓨터 두 대에서 `burrow`를 켜면 서로 선반에 보이고 알림이 뜨면 1단계 끝. macOS 로컬 네트워크 권한, Windows 방화벽 허용이 필요할 수 있다.
 
 ## 사람이 정할 것

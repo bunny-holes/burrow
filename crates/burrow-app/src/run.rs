@@ -1,0 +1,65 @@
+use std::collections::VecDeque;
+
+use crate::effect::Effect;
+use crate::mailbox::{Inbox, Outbox};
+use crate::msg::Msg;
+use crate::port::Sink;
+use crate::port::clock::Clock;
+use crate::port::discovery::Discovery;
+use crate::port::notifier::Notifier;
+use crate::port::presenter::Presenter;
+use crate::state::State;
+use crate::update::{Changed, update};
+
+/// The adapters the loop drives: the real ones in the bin, fakes in the tests.
+pub struct Ports {
+    pub discovery: Box<dyn Discovery>,
+    pub presenter: Box<dyn Presenter>,
+    pub notifier: Box<dyn Notifier>,
+    pub clock: Box<dyn Clock>,
+}
+
+/// The core loop, on the thread that calls it. For each message it reads the clock once, calls `update`, hands each
+/// effect to its port and, when something changed, a snapshot to the screen. It returns after `Msg::Quit`, once
+/// every port is stopped.
+pub fn run(mut state: State, mut ports: Ports, inbox: &Inbox) {
+    let mut effects = Vec::new();
+    // What a port answers at once is handled before anything else in the mailbox.
+    let mut replies = VecDeque::new();
+    let mut msg = Msg::Started;
+    loop {
+        let changed = update(&mut state, ports.clock.now(), msg, &mut effects);
+        for effect in effects.drain(..) {
+            replies.extend(perform(effect, &mut ports, &inbox.outbox));
+        }
+        if changed == Changed::Yes {
+            ports.presenter.present(state.snapshot());
+        }
+        if state.has_quit() {
+            return;
+        }
+        msg = replies.pop_front().unwrap_or_else(|| inbox.receive());
+    }
+}
+
+fn perform(effect: Effect, ports: &mut Ports, outbox: &Outbox) -> Option<Msg> {
+    match effect {
+        Effect::StartDiscovery(this_computer) => {
+            let to_core = outbox.clone();
+            let sink = Sink::new(move |event| to_core.send(Msg::from(event)));
+            ports
+                .discovery
+                .start(&this_computer, sink)
+                .err()
+                .map(Msg::DiscoveryFailed)
+        }
+        Effect::StopDiscovery => {
+            ports.discovery.stop();
+            None
+        }
+        Effect::Notify(notice) => {
+            ports.notifier.notify(&notice);
+            None
+        }
+    }
+}
