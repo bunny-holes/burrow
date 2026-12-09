@@ -7,9 +7,12 @@ description = "Burrow interface draft: the HUD components rebuilt in GPUI, for a
 
 [dependencies]
 gpui = { git = "https://github.com/zed-industries/zed", rev = "9c4be0217f90527a842a388200f8ef0bd88dacdd" }
-# font-kit is the real macOS text system; without it GPUI falls back to one that draws no text.
+# font-kit is the real macOS text system; without it GPUI falls back to one that draws no text. The defaults have no
+# Linux backend either, so wayland and x11 are named too.
 gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "9c4be0217f90527a842a388200f8ef0bd88dacdd", features = [
   "font-kit",
+  "wayland",
+  "x11",
 ] }
 anyhow = "1"
 tray-icon = "0.28"
