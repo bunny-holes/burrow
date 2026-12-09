@@ -27,8 +27,11 @@ export interface Found {
   label?: string;
 }
 
-/** The only news the window announces. Control moving and the user's own changes are never announced. */
-export type NoticeKind = "found" | "connected" | "disconnected";
+/**
+ * The only news the window announces: a computer found nearby, connected, disconnected, or a clipboard too big to
+ * share (so pasting here does nothing new). Control moving and the user's own changes are never announced.
+ */
+export type NoticeKind = "found" | "connected" | "disconnected" | "clipboardTooBig";
 
 export interface Notice {
   kind: NoticeKind;
@@ -157,9 +160,14 @@ export class Desk {
   manualPort = $state(24800);
   /** Ports another program already holds here. In the sample an old Barrier keeps the usual 24800. */
   portsTaken = $state<number[]>([24800]);
+  /** Share the clipboard with connected computers. One switch for all of them; there is none per computer. */
+  clipboardShared = $state(true);
+  /** Say when a clipboard was too big to share. It is the one notice that can repeat, so it is the one with a switch. */
+  clipboardTooBigNotice = $state(true);
   removed = $state<Machine | null>(null);
   /**
-   * News from outside that the window is announcing, or null: a computer found nearby, connected or disconnected.
+   * News from outside that the window is announcing, or null: a computer found nearby, connected, disconnected, or
+   * a clipboard too big to share.
    * A new object each time, so the same news again starts the notice over. The window clears it when the notice goes.
    * The cursor crossing to another computer happens all the time, so control moving is never news.
    */
@@ -405,6 +413,18 @@ export class Desk {
     m.status = "offline";
     if (this.leadId === id) this.leadId = this.meId;
     this.#announce("disconnected", m);
+    return true;
+  }
+
+  /**
+   * A connected computer copied more than Burrow's clipboard limit, so it did not come over and pasting here still
+   * gives the last thing that did. The window says so, unless sharing or this notice is switched off.
+   */
+  clipboardTooBig(id: string): boolean {
+    const m = this.machines.find((x) => x.id === id);
+    if (!m || m.status !== "connected" || !this.clipboardShared || !this.clipboardTooBigNotice)
+      return false;
+    this.#announce("clipboardTooBig", m);
     return true;
   }
 

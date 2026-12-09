@@ -316,6 +316,14 @@ for (const width of [1440, 900]) {
       await expect.element(button("Save")).not.toBeInTheDocument();
     });
 
+    it("the switch for the clipboard notice works only while the clipboard is shared", async () => {
+      await page.getByRole("tab", { name: /Settings/ }).click();
+      const notice = page.getByRole("switch", { name: "Tell me when it is too big to share" });
+      await expect.element(notice).toBeEnabled();
+      await still(() => page.getByRole("switch", { name: "Share the clipboard" }).click());
+      await expect.element(notice).toBeDisabled();
+    });
+
     it("changing the port asks first, then applies at once", async () => {
       await page.getByRole("tab", { name: /Settings/ }).click();
       await expect.element(page.getByText(/^24800–24809/)).toBeVisible();
@@ -335,7 +343,8 @@ for (const width of [1440, 900]) {
         .toBeInTheDocument();
     });
 
-    // News from outside (found nearby, connected, disconnected) is said inside the window, not in a popup of its own.
+    // News from outside (found nearby, connected, disconnected, a clipboard too big) is said inside the window, not in
+    // a popup of its own.
     const noticeEl = () => document.querySelector<HTMLElement>("[data-notice] button")!;
     const seen = (el: Element | null) => !!el?.checkVisibility({ visibilityProperty: true });
     const box = (anchor: string) =>
@@ -427,6 +436,26 @@ for (const width of [1440, 900]) {
         .element(page.getByRole("tab", { name: /Desk/ }))
         .toHaveAttribute("aria-selected", "true");
       const card = page.getByRole("button", { name: /^desk-pc, .*offline/ });
+      await expect.element(card).toHaveAttribute("aria-pressed", "true");
+      await expect.element(card).toHaveFocus();
+    });
+
+    it("a clipboard too big to share is announced, and pressing the notice selects its computer on the Desk", async () => {
+      await page.getByRole("button", { name: /^studio-mac,/ }).click();
+      await page.getByRole("tab", { name: /Log/ }).click();
+      await button("클립보드 너무 큼").click();
+      await expect
+        .element(
+          page
+            .getByRole("status")
+            .filter({ hasText: "desk-pc copied something too big to share." }),
+        )
+        .toBeInTheDocument();
+      await button("desk-pc copied something too big to share. Show it on the desk").click();
+      await expect
+        .element(page.getByRole("tab", { name: /Desk/ }))
+        .toHaveAttribute("aria-selected", "true");
+      const card = page.getByRole("button", { name: /^desk-pc, .*connected/ });
       await expect.element(card).toHaveAttribute("aria-pressed", "true");
       await expect.element(card).toHaveFocus();
     });

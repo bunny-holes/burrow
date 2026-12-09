@@ -11,7 +11,6 @@
 
 	// Every control is its own action: a switch applies when it flips, a number when you leave its field. There is no Save.
 	let s = $state({
-		clip: true,
 		delay: 250,
 		tap: 0,
 		relative: false,
@@ -92,6 +91,7 @@
 		<div class="relative flex flex-col gap-5 border border-hair bg-panel p-5 cut-tr-14">
 			{@render panel()}
 			{@render group('clipboard', 'Clipboard')}
-			<Option bind:checked={s.clip} icon="clipboard" title="Share the clipboard" />
+			<Option bind:checked={desk.clipboardShared} icon="clipboard" title="Share the clipboard" />
+			<Option bind:checked={desk.clipboardTooBigNotice} icon="warn" title="Tell me when it is too big to share" disabled={!desk.clipboardShared} />
 		</div>
 	</div>

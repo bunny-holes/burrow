@@ -87,6 +87,22 @@ describe("Desk", () => {
     expect(d.linkDown("studio")).toBe(false);
   });
 
+  it("announces a clipboard too big to share, unless sharing or that notice is off", () => {
+    const d = new Desk();
+    expect(d.clipboardTooBig("desk")).toBe(true);
+    expect(d.notice).toEqual({ kind: "clipboardTooBig", id: "desk", name: "desk-pc" });
+    expect(d.clipboardTooBig("thinkpad")).toBe(false);
+    expect(d.clipboardTooBig("studio")).toBe(false);
+
+    d.notice = null;
+    d.clipboardTooBigNotice = false;
+    expect(d.clipboardTooBig("desk")).toBe(false);
+    d.clipboardTooBigNotice = true;
+    d.clipboardShared = false;
+    expect(d.clipboardTooBig("desk")).toBe(false);
+    expect(d.notice).toBeNull();
+  });
+
   it("never announces control moving or a change the user made", () => {
     const d = new Desk();
     d.takeControl("desk");
