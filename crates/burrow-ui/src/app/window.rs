@@ -10,6 +10,7 @@ use gpui::{
     WindowOptions, px, size,
 };
 
+use crate::app::keymap;
 use crate::app::notifier::{self, UiAdapters};
 use crate::app::root::Root;
 use crate::app::theme;
@@ -45,11 +46,12 @@ fn desk_window_options(cx: &App) -> WindowOptions {
 /// forward and puts the keyboard focus where the news is (`notifier::answer_presses`).
 pub fn open_desk(cx: &mut App, to_core: Outbox) -> UiAdapters {
     assets::load_fonts(cx);
+    keymap::bind(cx, to_core.clone());
     let (adapters, from_core) = notifier::channel();
     cx.open_window(desk_window_options(cx), move |window, cx| {
         chrome::frameless(window);
         theme::follow_appearance(window, cx);
-        let desk = cx.new(DeskScreen::new);
+        let desk = cx.new(|cx| DeskScreen::new(window, cx));
         notifier::deliver(from_core, desk.downgrade(), cx);
         notifier::answer_presses(window.window_handle(), desk.downgrade(), cx);
         cx.new(|cx| {
@@ -99,8 +101,8 @@ mod tests {
         ManualClock, NearbyNetwork, RecordingNotifier, RecordingPresenter, fake_discovery,
     };
     use gpui::{
-        Bounds, Modifiers, Pixels, SystemNotification, SystemNotificationResponse, TestAppContext,
-        VisualTestContext, WindowHandle, point, px,
+        Bounds, InputEvent, KeyUpEvent, Keystroke, Modifiers, Pixels, SystemNotification,
+        SystemNotificationResponse, TestAppContext, VisualTestContext, WindowHandle, point, px,
     };
     use std::time::Duration;
 
@@ -826,5 +828,152 @@ mod tests {
 
         assert!(notice_bounds(&mut window).is_some(), "the notice is drawn");
         assert_eq!(window.debug_bounds("shelf-card-air"), before);
+    }
+
+    fn notice_is_focused(cx: &mut TestAppContext) -> bool {
+        the_desk_window(cx)
+            .update(cx, |root, window, cx| root.notice_is_focused(window, cx))
+            .expect("the window is open")
+    }
+
+    fn a_desk_telling_pi_zero(cx: &mut TestAppContext) -> (UiPresenter, VisualTestContext) {
+        let (mut presenter, window) = the_desk(cx);
+        activate(cx);
+        presenter.present(snapshot_telling(
+            1,
+            "pi",
+            "pi-zero",
+            vec![nearby("pi", "pi-zero")],
+        ));
+        cx.run_until_parked();
+        (presenter, window)
+    }
+
+    fn press_keys(cx: &mut TestAppContext, window: &mut VisualTestContext, keys: &str) {
+        window.simulate_keystrokes(keys);
+        cx.run_until_parked();
+    }
+
+    /// Lets go of a key that `press_keys` pressed, which is what a press on a focused control waits for.
+    fn release_key(cx: &mut TestAppContext, window: &mut VisualTestContext, key: &'static str) {
+        let keystroke = Keystroke::parse(key).expect("a key GPUI knows");
+        window.update(|window, cx| {
+            window.dispatch_event(KeyUpEvent { keystroke }.to_platform_input(), cx);
+        });
+        cx.run_until_parked();
+    }
+
+    #[gpui::test]
+    fn tab_goes_to_the_shelf_then_to_the_notice_and_shift_tab_comes_back(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = a_desk_telling_pi_zero(cx);
+
+        press_keys(cx, &mut window, "tab");
+        assert!(shelf_is_focused(cx), "the first tab reaches the shelf");
+
+        press_keys(cx, &mut window, "tab");
+        assert!(notice_is_focused(cx), "the second tab reaches the notice");
+        assert!(!shelf_is_focused(cx));
+
+        press_keys(cx, &mut window, "shift-tab");
+        assert!(shelf_is_focused(cx), "shift-tab comes back to the shelf");
+    }
+
+    #[gpui::test]
+    fn a_notice_stays_while_the_keyboard_focus_is_on_it(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = a_desk_telling_pi_zero(cx);
+        press_keys(cx, &mut window, "tab");
+        press_keys(cx, &mut window, "tab");
+
+        pass(cx, secs(4.1));
+        pass(cx, NOTICE_FADE);
+        assert!(
+            notice_bounds(&mut window).is_some(),
+            "it stays under the focus"
+        );
+
+        press_keys(cx, &mut window, "shift-tab");
+        pass(cx, secs(4.1));
+        pass(cx, NOTICE_FADE);
+        assert_eq!(notice_bounds(&mut window), None, "four seconds start over");
+    }
+
+    #[gpui::test]
+    fn enter_on_the_notice_presses_it(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = a_desk_telling_pi_zero(cx);
+        press_keys(cx, &mut window, "tab");
+        press_keys(cx, &mut window, "tab");
+
+        press_keys(cx, &mut window, "enter");
+        release_key(cx, &mut window, "enter");
+
+        assert!(shelf_is_focused(cx), "the shelf has the focus");
+        pass(cx, NOTICE_FADE);
+        assert_eq!(notice_bounds(&mut window), None, "the notice is gone");
+    }
+
+    #[gpui::test]
+    fn the_focus_ring_shows_after_the_keyboard_and_not_after_the_pointer(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = a_desk_telling_pi_zero(cx);
+        assert!(
+            window.debug_bounds("focus-ring").is_none(),
+            "nothing is focused"
+        );
+
+        press_keys(cx, &mut window, "tab");
+        assert!(
+            window.debug_bounds("focus-ring").is_some(),
+            "the shelf has a ring"
+        );
+
+        press_keys(cx, &mut window, "tab");
+        assert!(
+            window.debug_bounds("focus-ring").is_some(),
+            "the notice has a ring"
+        );
+
+        let center = notice_bounds(&mut window)
+            .expect("the notice is drawn")
+            .center();
+        window.simulate_click(center, Modifiers::none());
+        cx.run_until_parked();
+        assert!(
+            shelf_is_focused(cx),
+            "the press sent the focus to the shelf"
+        );
+        assert!(
+            window.debug_bounds("focus-ring").is_none(),
+            "a pointer does not draw a ring"
+        );
+    }
+
+    #[gpui::test]
+    fn quit_ends_the_core(cx: &mut TestAppContext) {
+        let (to_core, inbox) = mailbox();
+        let core = start_core(inbox);
+        let _ui = cx.update(|cx| open_desk(cx, to_core));
+        cx.run_until_parked();
+
+        cx.dispatch_action(the_desk_window(cx).into(), keymap::Quit);
+
+        // Nothing else sends Quit, so the join returns only if the action did.
+        core.thread
+            .join()
+            .expect("the core loop ends when Quit is run");
+    }
+
+    #[cfg(target_os = "macos")]
+    #[gpui::test]
+    fn cmd_q_ends_the_core(cx: &mut TestAppContext) {
+        let (to_core, inbox) = mailbox();
+        let core = start_core(inbox);
+        let _ui = cx.update(|cx| open_desk(cx, to_core));
+        cx.run_until_parked();
+        let mut window = VisualTestContext::from_window(the_desk_window(cx).into(), cx);
+
+        window.simulate_keystrokes("cmd-q");
+
+        core.thread
+            .join()
+            .expect("the core loop ends when Cmd-Q is pressed");
     }
 }

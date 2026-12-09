@@ -2,14 +2,14 @@ use std::time::Duration;
 
 use burrow_domain::NoticeKind;
 use gpui::{
-    Animation, AnimationExt, App, BoxShadow, ClickEvent, InteractiveElement, IntoElement,
-    ParentElement, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, div,
-    point, prelude::FluentBuilder, px, svg,
+    Animation, AnimationExt, App, BoxShadow, ClickEvent, FocusHandle, InteractiveElement,
+    IntoElement, ParentElement, RenderOnce, SharedString, StatefulInteractiveElement, Styled,
+    Window, div, point, prelude::FluentBuilder, px, svg,
 };
 
 use crate::shared::assets::Icon;
 use crate::shared::callback::Callback;
-use crate::shared::draw::{Cut, new_ring, plate};
+use crate::shared::draw::{Cut, focus_ring, focus_visible, new_ring, plate};
 use crate::shared::motion;
 use crate::shared::text::micro;
 use crate::shared::theme::{DISPLAY, Theme};
@@ -47,7 +47,11 @@ pub(crate) struct NoticeCardView {
     state: NoticeCardState,
     motion: NoticeMotion,
     actions: NoticeCardActions,
+    focus: Option<FocusHandle>,
 }
+
+/// The notice's corner is cut this much; its focus ring follows.
+const CUT: f32 = 9.;
 
 impl NoticeCardView {
     pub(crate) fn new(
@@ -59,18 +63,26 @@ impl NoticeCardView {
             state,
             motion,
             actions,
+            focus: None,
         }
+    }
+
+    /// Lets the keyboard focus rest on the notice through `handle`. A notice that is leaving takes no focus.
+    pub(crate) fn focus(mut self, handle: &FocusHandle) -> Self {
+        self.focus = Some(handle.clone());
+        self
     }
 }
 
 impl RenderOnce for NoticeCardView {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
         let NoticeCardState { name, kind, number } = self.state;
         let motion = self.motion;
         let live = motion == NoticeMotion::Arriving;
         let NoticeCardActions { on_press, on_hover } = self.actions;
         let label = SharedString::from(say(kind, &name));
+        let focus = self.focus.filter(|_| live);
         div()
             .id("notice")
             .relative()
@@ -92,6 +104,12 @@ impl RenderOnce for NoticeCardView {
             .debug_selector(|| "notice".into())
             .text_color(theme.onplate)
             // A leaving notice is inert, as in the draft: it cannot be pressed, hovered or hit.
+            .when_some(focus, |card, handle| {
+                card.track_focus(&handle)
+                    .when(focus_visible(&handle, window), |card| {
+                        card.child(focus_ring(Cut::bottom_right(CUT), theme.accent))
+                    })
+            })
             .when(live, |card| {
                 card.occlude()
                     .cursor_pointer()
@@ -101,7 +119,7 @@ impl RenderOnce for NoticeCardView {
                     .on_click(move |event, window, cx| on_press(event, window, cx))
                     .on_hover(move |over, window, cx| on_hover(over, window, cx))
             })
-            .child(plate(Cut::bottom_right(9.), Some(theme.plate), None))
+            .child(plate(Cut::bottom_right(CUT), Some(theme.plate), None))
             .child(
                 div()
                     .absolute()
@@ -111,7 +129,7 @@ impl RenderOnce for NoticeCardView {
                     .opacity(0.)
                     .group_hover("notice", |hovered| hovered.opacity(1.))
                     .child(plate(
-                        Cut::bottom_right(9.),
+                        Cut::bottom_right(CUT),
                         Some(theme.hover(theme.plate)),
                         None,
                     )),

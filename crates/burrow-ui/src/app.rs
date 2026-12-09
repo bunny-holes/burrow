@@ -1,5 +1,6 @@
 //! The top layer: segments named by purpose, no slices.
 
+mod keymap;
 #[cfg(debug_assertions)]
 pub(crate) mod library;
 pub(crate) mod notifier;
