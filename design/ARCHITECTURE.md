@@ -4,12 +4,13 @@
 
 ## 1. 방향
 
+- **네 가지 원칙.** 클린 아키텍처(크레이트를 고리로, 의존은 안쪽으로), 헥사고날(포트와 어댑터), Feature-Sliced Design 2.1(`burrow-ui` 안), 클린 코드(모듈 안). 원칙마다 맡는 곳과 깨지면 잡는 검사가 따로 있다(`AGENTS.md` 첫 표). 어느 쪽인지 애매하면 그 부분을 맡은 원칙이 정한다.
 - **Deskflow와 갈라선 새 Rust 앱.** 1.x(Deskflow 포크)를 고쳐 쓰지 않는다. C++ 코어를 어댑터로 부리는 중간 단계도 두지 않는다. 버릴 코드를 만들지 않기 위해서다.
 - **모듈러 모놀리스.** 실행 파일 하나, 프로세스 하나. 창·트레이·코어가 같이 돈다. 경계는 프로세스가 아니라 크레이트와 트레이트다. 그래서 IPC 프로토콜도, 권한을 두 번 받는 일도 없다. 예외는 나중에 둘: Windows 로그인 화면·UAC용 작은 서비스, 창 없는 `--headless` 모드(같은 바이너리).
 - **GPL-3.0-or-later.** GPUI(Apache-2.0), rustls·aws-lc, lan-mouse 크레이트(GPL-3.0-or-later)를 모두 함께 쓸 수 있다(§7).
 - **진짜로 도는 조각으로 키운다.** 1. 근처 찾기 → 2. 연결 → 3. 마우스·키보드 → 4. 클립보드. 조각마다 같은 앱이 실제로 동작한다. 4까지 되면 첫 미리보기.
 
-## 2. 구조: 헥사고날 + 순수한 중심
+## 2. 구조: 클린 아키텍처 고리 + 헥사고날
 
 ```
 burrow (bin): 조립만 한다
@@ -28,7 +29,7 @@ burrow (bin): 조립만 한다
 - **UI (burrow-ui)**: 상태를 그리고 메시지를 보낸다.
 - **조립 (burrow)**: 어떤 어댑터를 쓸지 고르고 잇는다.
 
-의존은 안쪽으로만: domain ← app ← adapters, ui ← bin. Cargo 의존성이 강제한다.
+의존은 안쪽으로만: domain ← app ← adapters, ui ← bin. Cargo 의존성이 강제한다. 아키텍처 테스트(`burrow-testkit`)가 모든 `crates/*/Cargo.toml`을 읽어 표에 없는 의존을 막는다. domain·app에는 I/O, 시계, 난수, 비동기 런타임, GPUI, OS 크레이트가 없다.
 
 ### 포트
 
@@ -45,9 +46,21 @@ burrow (bin): 조립만 한다
 
 ### 두 개의 루프
 
-- **코어 루프** (tokio 스레드): 입력 라우팅과 네트워크를 쥔다. 포인터는 렌더링을 기다리지 않는다. 핫 패스(잡기 → 가장자리 판정 → 보내기 → 넣기)는 할당 없이 짜고 criterion으로 잰다.
-- **UI 루프** (GPUI): 스냅숏을 그리고 `Msg`를 보낸다.
-- 둘은 채널로 이어진다. 포트 시그니처에 tokio 타입을 넣지 않는다. mdns-sd는 자기 스레드와 flume 채널로 돌아서 그대로 맞는다. 입력 잡기는 OS마다 자기 스레드가 필요하다(macOS 이벤트 탭 런루프, Windows 저수준 훅의 메시지 루프: 1초 안에 돌려주지 않으면 Windows가 훅을 조용히 뗀다).
+- **코어 루프** (`burrow_app::run`, 보통 스레드 하나): `Msg` 채널 하나에서 받아 `update`를 부르고, 나온 `Effect`를 포트에 넘긴다. 포트는 바로 돌아온다. 비동기 일이 필요한 어댑터(burrow-net)는 그 일을 자기 안에서 한다. bin이 tokio 런타임 하나를 만들어 `Handle`을 그 어댑터들에 넘긴다. 그래서 domain·app에 비동기 런타임이 없고, 포트 시그니처에도 tokio 타입이 없다.
+- **UI 루프** (GPUI): `update`가 상태를 바꿀 때마다 `Snapshot`을 받아 마지막 것을 그리고, `Msg`를 보낸다. 포인터는 렌더링을 기다리지 않는다.
+- 핫 패스(잡기 → 가장자리 판정 → 보내기 → 넣기)는 할당 없이 짜고 criterion으로 잰다. 코어 스레드를 한 번 건너는 비용이 재어서 문제가 되면 그때 핫 패스만 따로 뺀다.
+- mdns-sd는 자기 스레드와 flume 채널로 돌아서 그대로 맞는다. 입력 잡기는 OS마다 자기 스레드가 필요하다(macOS 이벤트 탭 런루프, Windows 저수준 훅의 메시지 루프: 1초 안에 돌려주지 않으면 Windows가 훅을 조용히 뗀다).
+
+### UI 안: Feature-Sliced Design 2.1
+
+코어는 포트로 바깥과 만나지만, UI는 화면 단위로 자란다. 그래서 `burrow-ui`의 모듈은 FSD 2.1로 나눈다.
+
+- 층(위 → 아래): `app`(창, 테마, 단축키, 트레이, OS 알림, 루트 뷰) → `pages`(화면마다 하나: `desk`, `settings`, `debug`) → `widgets` → `features` → `entities`(예: `computer`의 카드와 고리) → `shared`(업무 낱말이 없는 것: 테마 값, 글꼴, 판·모서리 그리기, 아이콘, 버튼·칸·스위치). `processes`는 FSD가 폐기했다.
+- 아래 층만 가져다 쓴다. 같은 층의 조각끼리는 서로 쓰지 않는다. entities끼리 꼭 필요하면 FSD의 `@x`를 `entities::a::x::b` 모듈로 쓴다.
+- **페이지 먼저**(2.1에서 바뀐 점): 새 코드는 그것을 쓰는 페이지에 두고 거기서 멈춘다. 두 번째로 쓰는 곳이 생길 때만 아래 층으로 내린다. 우리 "도는 조각으로 키우기"와 같은 생각이다.
+- 공개 API: 조각 모듈(`pages/desk.rs`)이 세그먼트(`ui`, `model`, `api`, `lib`, `config`)를 비공개로 두고 필요한 것만 다시 내보낸다. 그러면 조각 안으로 파고드는 걸 Rust 컴파일러가 막는다. 층 방향, 같은 층 금지, "아래 층 조각은 쓰는 곳이 둘 이상"은 아키텍처 테스트가 본다(FSD 린터 Steiger의 규칙을 옮긴 것).
+- `model` 세그먼트는 화면 상태(호버, 끌기, 열린 패널)만 쥔다. 배치판·조종·알림 규칙은 `burrow-app`이 스냅숏으로 준다.
+- 시제품 옮기기: theme·draw·assets → `shared`, chrome·tray → `app`, 나머지는 쓰는 페이지에서 시작. Library(부품 모음)는 시제품에만 둔다. Svelte 시안은 명세라서 재배치하지 않는다.
 
 ## 3. 테스트: 싼 곳에 몰아서
 
@@ -123,5 +136,6 @@ burrow (bin): 조립만 한다
 
 - GPUI: https://github.com/zed-industries/zed (main `c6e642c`, 2026-12-09), https://crates.io/crates/gpui, https://github.com/zed-industries/zed/discussions/55271, https://github.com/zed-industries/gpui, https://github.com/longbridge/gpui-kit, https://crates.io/crates/gpui-pre, https://github.com/zed-industries/awesome-gpui
 - Rust 크레이트: crates.io API와 각 GitHub 저장소(버전·날짜는 2026-12-09 기준), https://rustsec.org/advisories/RUSTSEC-2025-0141, https://github.com/rustls/rustls/releases
+- Feature-Sliced Design 2.1: https://feature-sliced.design/docs/reference/layers, https://feature-sliced.design/docs/reference/public-api, https://feature-sliced.design/docs/guides/migration/from-v2-0, https://github.com/feature-sliced/documentation/releases/tag/v2.1, https://github.com/feature-sliced/steiger
 - KVM 프로젝트: https://github.com/feschber/lan-mouse (이슈 #105, #459, PR #544, #555), https://github.com/oinkvm/oink, https://github.com/htrefil/rkvm, https://github.com/windoze/esparrier
 - 라이선스: https://www.gnu.org/licenses/license-list.html#apache2, https://www.apache.org/licenses/GPL-compatibility.html, https://www.gnu.org/licenses/gpl-faq.html#v2v3Compatibility
