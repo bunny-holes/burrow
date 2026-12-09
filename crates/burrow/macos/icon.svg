@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The app icon: the logo of design/src/lib/components/Logo.svelte in its light colours, on Apple's 824-unit grid
+     of a 1024 canvas. scripts/bundle-macos.sh renders it into the bundle's icon. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+	<g transform="translate(100 100) scale(25.75)">
+		<path d="M.5 .5H25L31.5 7V31.5H.5Z" fill="#f16222" stroke="#0d0d0f" />
+		<ellipse cx="16" cy="24" rx="10" ry="3.4" fill="#2a1a12" />
+		<g stroke="#1a0b06" stroke-width="1">
+			<ellipse cx="12" cy="14.5" rx="2.8" ry="8.3" transform="rotate(-12 12 14.5)" fill="#fff" />
+			<ellipse cx="20" cy="14.5" rx="2.8" ry="8.3" transform="rotate(12 20 14.5)" fill="#fff" />
+		</g>
+		<ellipse cx="12" cy="14.5" rx="1.2" ry="5.8" transform="rotate(-12 12 14.5)" fill="#f6a5bb" />
+		<ellipse cx="20" cy="14.5" rx="1.2" ry="5.8" transform="rotate(12 20 14.5)" fill="#f6a5bb" />
+		<path d="M6 24a10 3.4 0 0 0 20 0" fill="#2a1a12" />
+	</g>
+</svg>

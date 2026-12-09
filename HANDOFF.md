@@ -9,13 +9,18 @@
 - 규칙은 둘로 나눴다. `AGENTS.md`는 매 세션 읽는 것(고리, 코어 루프, 포트, 클린 코드, 검사)만, `design/UI.md`는 UI 작업 때 읽는 것(레이어, 역할, 배치 사다리, 상태 거주지, UI 테스트)이다.
 - 적대적 검토로 덜어 낸 것: 기한 있는 예외 파일과 그 규칙(위반을 남겨야 할 때 사람이 정하고 그때 만든다), `@x`·작은 슬라이스의 기계 검사, 크레이트마다 바깥 의존 허용 목록(domain·app만 남김), `missing_docs` 계열 린트, 공유 View마다 테스트 네 개.
 - 넣은 것: 코어 루프의 모양(`update` 서명, 효과 버퍼 재사용, `Changed`일 때만 `Presenter`), 패닉과 종료, 네트워크 신뢰 경계와 mDNS 정리, ALPN 버전, 입력 안전(눌린 키 떼기, 탈출 키), 저장(설정과 신원 분리, 원자적 쓰기), OS 권한, 로그.
-- 앱 번들 ID는 `io.github.bunny-holes.burrow`, 선반 상한은 64대(2026-12-09 정함).
+- 앱 번들 ID는 `io.github.bunny-holes.burrow`, 선반 상한은 64대(2026-12-09 정함). 디버그 빌드는 다른 앱으로 `io.github.bunny-holes.burrow.dev`, 이름 "Burrow Dev"(1.x·릴리스와 권한·알림 설정이 섞이지 않게). 앱 아이콘은 시안의 로고를 밝은 색으로(2026-12-10 정함).
 - 저장소는 포크 관계를 끊었다(2026-12-09, GitHub API에서 `fork: false`). 1.x 릴리스, `v1.*` 태그, `main`은 그대로다.
 - 알림은 넷뿐이다: 근처에서 찾음, 연결됨, 끊김, 클립보드가 너무 커서 안 넘어옴. 넷째만 설정에서 끌 수 있다(기본 켬). 창이 활성이면 창 안, 아니면 OS 알림(내용만). 커서가 넘어가는 것은 알리지 않는다.
 
 ## 끝난 것
 
-- 이번 커밋: 이 Mac에서 번들 앱을 켜고 사람이 보는 가운데 눈으로 확인했고(예전 다음 1번), 거기서 찾은 버그 둘을 고쳤다.
+- 이번 커밋: 실제 컴퓨터 두 대(이 Mac과 같은 LAN의 Windows 11 PC)에서 1단계를 확인했고, 디버그 번들을 따로 떼고 앱 아이콘을 넣었다.
+  - 두 대: 서로의 선반에 OS 아이콘과 이름으로 보인다. 창이 활성이면 창 안 알림, 아니면 OS 알림(macOS 배너 "Found nearby, waiting on the shelf.", Windows 토스트)이 양쪽에서 떴다. Windows 창을 닫으면(WM_CLOSE) 0.5초 안에 끝나며 mDNS에서 내리고, Mac 선반에서 몇 초 안에 빠졌다. Windows 빌드는 그 PC에서 `cargo build -p burrow --locked`로 했다.
+  - 디버그 번들: `scripts/bundle-macos.sh`가 디버그면 `io.github.bunny-holes.burrow.dev`·"Burrow Dev", `--release`면 `io.github.bunny-holes.burrow`·"Burrow"를 `Info.plist`의 `@APP_ID@`·`@APP_NAME@`에 넣는다. bin의 `set_app_identity`(Windows AUMID, Linux 앱 id)도 `cfg!(debug_assertions)`로 같게 한다. 새 ID라서 로컬 네트워크·알림 권한 창이 다시 떴고, 둘 다 허용했다.
+  - 서명: 키체인의 Apple Development 신원을 `BURROW_SIGN_IDENTITY`로 주어 서명했다(`codesign --verify --strict` 통과). 신원 이름과 해시는 저장소에 적지 않는다.
+  - 아이콘: `crates/burrow/macos/icon.svg`(시안 `Logo.svelte`를 밝은 색으로, Apple의 1024 캔버스에 824 격자)를 번들 스크립트가 `sips`로 열 가지 크기로 그려 `iconutil`로 `Contents/Resources/Burrow.icns`를 만든다. 설치할 도구는 없다. Windows 실행 파일의 아이콘은 아직이다(리소스를 넣을 크레이트가 필요하다).
+- `b59a799b` 이 Mac에서 번들 앱을 켜고 사람이 보는 가운데 눈으로 확인했고(예전 다음 1번), 거기서 찾은 버그 둘을 고쳤다.
   - 키보드: style mask를 바꾸면 AppKit이 창 자신을 first responder로 둔다. 그러면 키 누름은 key equivalent로만 GPUI에 닿고 뗌은 닿지 않아, 포커스된 알림에서 Enter·Space가 아무것도 하지 않았다. `chrome::frameless`가 style mask를 바꾼 뒤 GPUI 뷰를 `makeFirstResponder:`로 되돌린다. gpui 테스트는 AppKit을 거치지 않아 이것을 못 본다. 번들에서 손으로 확인했다.
   - 글꼴: 예전 Chakra Petch 600 파일에는 typographic family(nameID 16)가 없어 OS가 family를 "Chakra Petch SemiBold"로 읽었고, GPUI는 말없이 다른 글꼴로 카드 이름을 그렸다. google/fonts의 `ChakraPetch-SemiBold.ttf`(v1.000)로 바꿨다. 글꼴 테스트는 이제 OS가 읽는 family(16, 없으면 1)와 굵기를 skrifa로 읽어 `DISPLAY`·`MONO`와 맞춘다(옛 파일에서 실패하는 것을 봤다). 새 개발 의존 skrifa 0.44(MIT OR Apache-2.0, GPUI가 usvg로 이미 들여온다).
   - 확인한 것: 깎인 창·그림자·단추 셋, Minimize·Zoom, 제목 줄 끌기, 알림 권한 창의 이름과 문구, 실제 배너(제목은 컴퓨터 이름, 본문은 한 줄), 배너를 누르면 최소화된 창이 앞으로 온다, 창 안 알림(4초, 포커스가 있는 동안 머묾), Tab·Shift-Tab과 포커스 링, Enter, Cmd-Q(한글 입력 상태에서도), 앱 메뉴의 Quit, Close, Dock의 Quit(약 0.5초에 끝나고 같은 Mac의 다른 인스턴스 선반에서 1–6초 안에 빠짐), 로고 20px, Library. 테스트 1개를 바꿨다.
@@ -49,28 +54,26 @@
 
 - 없음.
 
-## 다음: 1단계, 근처 찾기 (순서대로)
+## 다음: 1단계 마무리, 그다음 2단계 연결
 
-`burrow-ui`의 1단계 하위 단계 1a–1l, bin(2a), macOS 앱 번들, 이 Mac에서 눈으로 보기는 끝났다. 남은 것은 사람과 함께 할 일이다. 1단계에 넣지 않는 것: 툴바·탭·발밑 줄은 그것을 채울 단계(2단계 연결, 설정 화면)와 함께 오고, 그때 `page.svelte.spec.ts`의 Screen 테스트를 옮긴다. tokio 런타임은 그것을 쓰는 첫 어댑터(2단계 `burrow-net`)와 함께 bin에 넣는다.
+1단계(근처 찾기)는 실제 컴퓨터 두 대에서 끝났다(이번 커밋). 1단계에 넣지 않는 것: 툴바·탭·발밑 줄은 그것을 채울 단계(2단계 연결, 설정 화면)와 함께 오고, 그때 `page.svelte.spec.ts`의 Screen 테스트를 옮긴다. tokio 런타임은 그것을 쓰는 첫 어댑터(2단계 `burrow-net`)와 함께 bin에 넣는다.
 
-1. 실제 컴퓨터 두 대에서 `burrow`를 켜면 서로 선반에 보이고 알림이 뜨면 1단계 끝. macOS 로컬 네트워크 권한, Windows 방화벽 허용이 필요할 수 있다. 막혔을 때 `Discovery`가 `PermissionNeeded`를 돌려주게 한다: 지금은 모든 실패가 `Failed`이고, macOS 권한 거부는 데몬 안의 전송 오류로만 보인다(mdns-sd `monitor()`의 `DaemonEvent::Error`에서 가려낼 수 있는지 확인).
-2. 이 Mac에서 남은 작은 것(번들을 켜야 보이니 사람이 볼 때 한다):
-   - 로컬 네트워크 권한 창은 뜨지 않았다. 개발 번들이 설치된 1.x와 번들 ID가 같아 이미 허락된 것으로 보인다. 번들 ID를 나누면(사람이 정할 것) 다시 본다.
-   - `BURROW_SIGN_IDENTITY`로 고정 서명한 번들은 아직 만들어 보지 않았다(ad-hoc만).
-   - 켤 때 GPUI가 "RefCell already borrowed" 오류를 한 줄 남긴다. `open_window` 안에서 style mask를 바꾸면 AppKit이 그 자리에서 크기 바뀜을 보내는데, 그때 GPUI가 App을 빌리고 있다. 그 크기 바뀜 하나만 버려지고 창은 맞게 그려진다. App을 빌리지 않은 때로 옮기면 첫 프레임에 제목 줄이 비칠 수 있어 그대로 뒀다.
-   - AccessKit이 선반의 포커스 요소에 역할이 없다고 info 로그를 남긴다. 시안의 선반에 맞는 역할을 준다.
+1. 막혔을 때 `Discovery`가 `PermissionNeeded`를 돌려주게 한다. 지금은 모든 실패가 `Failed`이고, macOS 권한 거부는 데몬 안의 전송 오류로만 보인다(mdns-sd `monitor()`의 `DaemonEvent::Error`에서 가려낼 수 있는지 먼저 확인). 진짜 거부로 확인하려면 사람이 시스템 설정에서 Burrow Dev의 로컬 네트워크를 껐다 켠다.
+2. AccessKit이 선반의 포커스 요소에 역할이 없다고 info 로그를 남긴다. 시안의 선반에 맞는 역할을 준다.
+3. 2단계 연결(`PLAN.md` §0, §1, §3): 커밋 하나 크기의 하위 단계로 나누는 것부터 한다.
+
+남겨 둔 것: 켤 때 GPUI가 "RefCell already borrowed" 오류를 한 줄 남긴다. `open_window` 안에서 style mask를 바꾸면 AppKit이 그 자리에서 크기 바뀜을 보내는데, 그때 GPUI가 App을 빌리고 있다. 그 크기 바뀜 하나만 버려지고 창은 맞게 그려진다. App을 빌리지 않은 때로 옮기면 첫 프레임에 제목 줄이 비칠 수 있어 그대로 뒀다.
 
 ## 사람이 정할 것
 
-- 배포용 macOS 서명과 공증. 개발 중에 쓸 고정 서명 신원(키체인에 있는 것을 `BURROW_SIGN_IDENTITY`로 고른다. 이름은 저장소에 적지 않는다).
-- 앱 아이콘(Dock·작업 표시줄). 시안에 없다(`design/src/lib/assets/favicon.svg`는 Svelte 기본 그림). 로고로 만들지.
+- 배포용 macOS 서명과 공증. 개발 번들은 키체인의 Apple Development 신원으로 서명한다(`security find-identity -v -p codesigning`에서 골라 `BURROW_SIGN_IDENTITY`에 준다. 이름과 해시는 저장소에 적지 않는다).
+- Dock 아이콘은 로고 그대로라서 macOS가 둥근 사각 회색 판 안에 넣어 보인다. 판까지 채운 아이콘을 따로 그릴지. Windows 작업 표시줄 아이콘을 언제 넣을지.
 - 상대만 나를 배치판에 올렸을 때 이 컴퓨터에 무엇을 보여 줄지, 지문을 눈으로 맞춰 보게 할지(`PLAN.md` §1).
 - OS 권한이 막혔을 때의 화면, Linux 트레이 아이콘.
 - `--headless`일 때 알림을 어디로 보낼지.
 - Svelte 시안(`design/`)도 FSD 구조로 옮길지. 지금은 명세라서 그대로 둔다.
 - 1.x 기능 중 무엇을 2.0에 넣을지, Windows 로그인·UAC 서비스를 언제 넣을지(`PLAN.md` §6).
 - 입력 지연 목표치.
-- 개발 번들의 ID. 지금은 설치된 1.x와 같은 `io.github.bunny-holes.burrow`라서 권한(로컬 네트워크·알림)과 Dock 아이콘이 1.x와 섞인다. 디버그 번들만 다른 ID(예: 끝에 `.dev`)로 할지.
 - Linux와 다른 시스템의 OS 아이콘. 시안(`design/src/lib/os.ts`)은 macOS가 아니면 모두 Windows의 네 칸을 그리고, 1c는 그대로 옮겼다.
 
 ## 하지 말 것 (해 봤다가 안 된 것)
@@ -109,4 +112,9 @@
 - 글꼴은 부분 문자열로 맞춰 보지 않는다. OS는 typographic family(nameID 16)로, 없으면 nameID 1로 찾는다. 굵은 판 파일에 16이 없으면 family가 "Chakra Petch SemiBold"가 되고 GPUI는 말없이 다른 글꼴을 쓴다.
 - ttf-parser는 유지보수가 끝나 `cargo deny`가 막는다(RUSTSEC-2026-0192). 글꼴을 읽을 때는 skrifa를 쓴다.
 - 알림 센터를 찍으면 사람의 위젯(일정 같은 것)까지 찍힌다. 배너는 접근성 트리로 확인하고, 찍어야 하면 그 창만 찍는다.
+- Windows PC에 ssh로 들어가면 세션 0이라 GUI 앱이 사람의 화면에 뜨지 않는다. `schtasks /Create … /IT`로 작업을 만들고 `/Run`으로 사람의 세션에서 켠다. 세션 0의 `taskkill`(/F 없이)은 그 창을 닫지 못하니, 닫기도 같은 방법으로 세션 안에서 `CloseMainWindow()`를 부른다. 작업 스케줄러에는 `pwsh`가 PATH에 없어서 `powershell.exe`를 쓴다. 시험이 끝나면 만든 작업, 방화벽 규칙, 보조 파일을 지운다.
+- Windows 토스트가 떴는지는 사람의 세션에서 `ToastNotificationManager.History.GetHistory(<AUMID>)`로 Burrow 것만 읽는다. 다른 앱의 알림은 읽지 않는다. 창을 찍을 때도 Burrow 창의 사각형만 찍는다.
+- 그 PC의 LAN 어댑터는 Public 프로필이라 방화벽이 새 실행 파일의 들어오는 UDP를 막는다. 시험 동안 그 실행 파일만 허용하는 규칙을 넣고 끝나면 지웠다. 규칙 없이 어떻게 되는지(허용 창, `PermissionNeeded`)는 아직 보지 않았다.
+- Windows 디버그 빌드는 켤 때 `gpui_d3d11`이 DXGI 디버그 인터페이스가 없다는 ERROR·WARN을 남긴다. SDK 디버그 계층이 없을 때 나는 것이라 무시한다.
+- macOS 로컬 네트워크 권한 창은 앱 이름으로 `CFBundleName`이 아니라 번들 파일 이름("Burrow")을 쓴다. 디버그 번들도 그 창에서는 "Burrow"로 보인다.
 - 시제품에 pedantic을 켜면 경고가 153개 나온다. 그래서 pedantic은 허용 목록과 함께 켠다. 목록을 넓히기 전에 코드를 고친다.

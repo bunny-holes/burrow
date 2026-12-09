@@ -6,8 +6,6 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-readonly APP_ID="io.github.bunny-holes.burrow"
-
 usage() {
     echo "usage: scripts/bundle-macos.sh [--release]" >&2
 }
@@ -31,6 +29,16 @@ case "$#" in
         ;;
 esac
 
+# A debug bundle is another app to macOS, with its own permissions, notification settings and Dock entry, so it never
+# mixes with an installed release or with Burrow 1.x, which used the release id. Keep equal to APP_ID in desk.rs.
+if [[ "$profile" == "release" ]]; then
+    app_id="io.github.bunny-holes.burrow"
+    app_name="Burrow"
+else
+    app_id="io.github.bunny-holes.burrow.dev"
+    app_name="Burrow Dev"
+fi
+
 if [[ "$(uname -s)" != "Darwin" ]]; then
     echo "bundle-macos.sh only runs on macOS." >&2
     exit 1
@@ -52,8 +60,22 @@ bundle="target/$profile/Burrow.app"
 rm -rf "$bundle"
 mkdir -p "$bundle/Contents/MacOS"
 cp "target/$profile/burrow" "$bundle/Contents/MacOS/burrow"
-sed "s/@VERSION@/$version/g" crates/burrow/macos/Info.plist > "$bundle/Contents/Info.plist"
+sed -e "s/@VERSION@/$version/g" -e "s/@APP_ID@/$app_id/g" -e "s/@APP_NAME@/$app_name/g" \
+    crates/burrow/macos/Info.plist > "$bundle/Contents/Info.plist"
 printf 'APPL????' > "$bundle/Contents/PkgInfo"
+
+# The icon file holds the SVG rendered at every size the Dock and Finder ask for. sips reads SVG, so no tool is needed.
+iconset="target/$profile/Burrow.iconset"
+rm -rf "$iconset"
+mkdir -p "$iconset" "$bundle/Contents/Resources"
+for size in 16 32 128 256 512; do
+    double=$((size * 2))
+    sips -s format png -z "$size" "$size" crates/burrow/macos/icon.svg --out "$iconset/icon_${size}x${size}.png" > /dev/null
+    sips -s format png -z "$double" "$double" crates/burrow/macos/icon.svg \
+        --out "$iconset/icon_${size}x${size}@2x.png" > /dev/null
+done
+iconutil --convert icns "$iconset" --output "$bundle/Contents/Resources/Burrow.icns"
+rm -rf "$iconset"
 plutil -lint "$bundle/Contents/Info.plist" >&2
 
 if [[ -n "${BURROW_SIGN_IDENTITY:-}" ]]; then
@@ -63,7 +85,7 @@ else
     echo "Signing ad-hoc: the signature changes with every build, so macOS asks for permissions again." >&2
     echo "To keep it fixed, set BURROW_SIGN_IDENTITY to an identity from 'security find-identity -v -p codesigning'." >&2
 fi
-codesign --force --sign "$sign_identity" --identifier "$APP_ID" --timestamp=none "$bundle" >&2
+codesign --force --sign "$sign_identity" --identifier "$app_id" --timestamp=none "$bundle" >&2
 codesign --verify --strict --verbose=2 "$bundle" >&2
 
 echo "$PWD/$bundle"

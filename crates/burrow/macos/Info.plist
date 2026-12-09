@@ -1,15 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- The Info.plist of Burrow.app. scripts/bundle-macos.sh replaces @VERSION@ with the numeric version.
+<!-- The Info.plist of Burrow.app. scripts/bundle-macos.sh replaces @VERSION@ with the numeric version, and @APP_ID@ and
+     @APP_NAME@ with the release's or the debug bundle's.
      GPUI on macOS ignores set_app_identity and reads the bundle's identifier, so OS notifications only work from a bundle. -->
 <plist version="1.0">
 <dict>
-	<!-- Keep equal to APP_ID in crates/burrow/src/desk.rs. -->
 	<key>CFBundleIdentifier</key>
-	<string>io.github.bunny-holes.burrow</string>
+	<string>@APP_ID@</string>
 	<key>CFBundleName</key>
-	<string>Burrow</string>
+	<string>@APP_NAME@</string>
 	<key>CFBundleDisplayName</key>
+	<string>@APP_NAME@</string>
+	<!-- Contents/Resources/Burrow.icns, which scripts/bundle-macos.sh renders from icon.svg. -->
+	<key>CFBundleIconFile</key>
 	<string>Burrow</string>
 	<key>CFBundleExecutable</key>
 	<string>burrow</string>

@@ -10,12 +10,23 @@ use gpui::{App, AsyncApp};
 
 use crate::clock::SystemClock;
 
-/// What the OS calls this app: the Windows AUMID, the Linux application id. macOS reads the bundle's own.
-const APP_ID: &str = "io.github.bunny-holes.burrow";
+/// What the OS calls this app: the Windows AUMID, the Linux application id. macOS reads the bundle's own, which
+/// `scripts/bundle-macos.sh` sets the same way. A debug build is another app, so its notification settings and
+/// permissions never mix with a release's or with Burrow 1.x's, which used the release id.
+const APP_ID: &str = if cfg!(debug_assertions) {
+    "io.github.bunny-holes.burrow.dev"
+} else {
+    "io.github.bunny-holes.burrow"
+};
+const APP_NAME: &str = if cfg!(debug_assertions) {
+    "Burrow Dev"
+} else {
+    "Burrow"
+};
 
 /// Opens the desk window and starts the core on its own thread. When the core ends, this ends GPUI.
 pub(crate) fn open(cx: &mut App, this_computer: Computer) {
-    cx.set_app_identity(APP_ID, "Burrow");
+    cx.set_app_identity(APP_ID, APP_NAME);
     let (to_core, inbox) = mailbox();
     let ui = burrow_ui::open_desk(cx, to_core.clone());
     let ports = Ports {
