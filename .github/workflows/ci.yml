@@ -31,6 +31,11 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest,cargo-deny
+      - name: Install the system libraries GPUI links on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libfontconfig-dev
       - name: scripts/check.sh
         shell: bash
         run: scripts/check.sh

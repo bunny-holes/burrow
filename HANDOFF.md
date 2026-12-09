@@ -15,7 +15,8 @@
 
 ## 끝난 것
 
-- 이번 커밋: `burrow-ui` 1l. 키보드: `app::keymap`이 Tab·Shift-Tab을 `window.focus_next/prev`에 묶는다(선반, 그다음 알림). 키보드로 닿은 곳에는 시안의 `:focus-visible`처럼 3px 밖에 1.5px accent 링을 그린다(`shared::draw::focus_ring`, 깎인 모서리와 평행하게, `focus_visible`이 포인터로 닿은 곳은 거른다). 선반의 링은 스크롤 상자 바깥에 있다. 알림은 포인터나 키보드 포커스가 있는 동안 머물고(`NoticeHolds`), 포커스된 알림은 Enter·Space로 눌린다. `Quit` 동작은 `Msg::Quit`을 보낸다: macOS의 Cmd-Q, 앱 메뉴 "Quit Burrow". gpui 테스트 6개(macOS만 하나), 단위 테스트 1개.
+- 이번 커밋: bin 2a. `burrow`를 켜면 desk 창이 진짜 코어와 함께 뜬다. `gpui_platform::application()`(font-kit·wayland·x11)에 `burrow_ui::Assets`, `set_app_identity`, `open_desk`, 코어는 `core` 스레드에서 `MdnsDiscovery`·UI 어댑터·`SystemClock`으로 돈다. 코어가 끝나면(Close·Cmd-Q의 `Msg::Quit`) bin이 join하고 `cx.quit()`, GPUI가 먼저 끝나면(Dock의 Quit, 로그아웃) `on_app_quit`이 `Msg::Quit`을 보내고 GPUI가 허락하는 200ms까지 기다린다. 이 컴퓨터는 켤 때마다 새 id(OS 난수 hex 32자), 호스트 이름 그대로, 빌드의 OS. 로그는 stderr(`BURROW_LOG`, 기본 `info`), 패닉 훅이 패닉을 남긴다. 디버그 빌드의 `--library`는 Library만 연다. Linux CI에 GPUI가 링크하는 라이브러리 넷, `deny.toml`에 zed-industries 포크 둘(font-kit, xim-rs). 이 Mac에서 띄워 깎인 창이 뜨고 mDNS가 이 컴퓨터를 알리고 듣는 것을 봤다. 끝내기 길은 아직 손으로 밟지 않았다(2번). 테스트 5개.
+- `4859b971` `burrow-ui` 1l. 키보드: `app::keymap`이 Tab·Shift-Tab을 `window.focus_next/prev`에 묶는다(선반, 그다음 알림). 키보드로 닿은 곳에는 시안의 `:focus-visible`처럼 3px 밖에 1.5px accent 링을 그린다(`shared::draw::focus_ring`, 깎인 모서리와 평행하게, `focus_visible`이 포인터로 닿은 곳은 거른다). 선반의 링은 스크롤 상자 바깥에 있다. 알림은 포인터나 키보드 포커스가 있는 동안 머물고(`NoticeHolds`), 포커스된 알림은 Enter·Space로 눌린다. `Quit` 동작은 `Msg::Quit`을 보낸다: macOS의 Cmd-Q, 앱 메뉴 "Quit Burrow". gpui 테스트 6개(macOS만 하나), 단위 테스트 1개.
 - `3f162bb1` `burrow-ui` 1k. 제목 줄의 로고: 시안의 `Logo.svelte`(32단위)를 `shared::logo`가 경로로 그린다(깎인 판, 굴, 기운 귀 둘과 그 안쪽, 귀 아래를 덮는 굴의 앞쪽 반). 색은 테마를 따르고, 로고만의 세 색(`logo_hole`·`logo_ear`·`logo_ear_inside`)은 밝음·어둠이 같다. 제목 줄의 "BURROW" 앞에 20px, Library에 `logo` 이야기. 테스트 3개.
 - `625eea17` `burrow-ui` 1j. 창 안 알림의 움직임과 그림자: 오른쪽 12px에서 180ms 동안 스며들며 오고(`NoticeMotion::Arriving`), 닫힐 때 같은 길로 사라진다(`Leaving`, 그동안은 누를 수 없고 `NOTICE_FADE` 뒤에 지운다). 이징은 시안의 CSS `ease`를 `shared::motion::ease`(cubic-bezier를 이분법으로 풂)로. `reduce_motion`이면 바로 지운다. 그림자는 `theme.shadow`(검정 25%)의 상자 그림자라 깎인 모서리는 따르지 않는다. gpui 테스트 4개, 단위 테스트 2개.
 - `bc1b767a` `burrow-ui` 1i. 알림을 누르면 선반으로: 창 안 알림을 누르면 알림이 닫히고 키보드 포커스가 선반(`DeskScreen.shelf_focus`, `ShelfView::focus`)으로 간다. OS 배너를 누르면 `notifier::answer_presses`가 tag에서 종류를 다시 읽어(`kind_of`, `kind_tag`의 짝) 앱과 desk 창을 앞으로 가져오고 선반에 포커스를 준다. 읽을 수 없는 tag와 닫힌 창에는 아무것도 하지 않는다. gpui 테스트 4개, 단위 테스트 2개.
@@ -45,10 +46,10 @@
 
 ## 다음: 1단계, 근처 찾기 (순서대로)
 
-`burrow-ui`의 1단계 하위 단계 1a–1l은 끝났다. Library와 테두리 없는 창은 bin(2번)이 생긴 뒤에 눈으로 본다. 1단계에 넣지 않는 것: 툴바·탭·발밑 줄은 그것을 채울 단계(2단계 연결, 설정 화면)와 함께 오고, 그때 `page.svelte.spec.ts`의 Screen 테스트를 옮긴다.
+`burrow-ui`의 1단계 하위 단계 1a–1l과 bin(2a)은 끝났다. 1단계에 넣지 않는 것: 툴바·탭·발밑 줄은 그것을 채울 단계(2단계 연결, 설정 화면)와 함께 오고, 그때 `page.svelte.spec.ts`의 Screen 테스트를 옮긴다. tokio 런타임은 그것을 쓰는 첫 어댑터(2단계 `burrow-net`)와 함께 bin에 넣는다.
 
-1. macOS 앱 신원: GPUI 앱 시작 전에 `set_app_identity`(번들 ID `io.github.bunny-holes.burrow`). `.app`으로 묶고 고정된 로컬 인증서로 서명하는 스크립트(서명이 바뀌면 권한을 다시 묻는다).
-2. bin: 어댑터를 고르고 잇는다(`MdnsDiscovery::new()`를 `Ports.discovery`로). 켤 때마다 `ComputerId`를 새로 만들고(난수), 호스트 이름으로 `ComputerName`을 만든다. 시스템 `Clock`, tokio 런타임, 패닉 훅, `tracing` 구독자. GPUI 앱을 만들 때 `with_assets(burrow_ui::Assets)`(애셋 소스는 앱을 만들 때만 정해진다). `mailbox()`의 `Outbox`를 `open_desk`에, 돌려받은 `UiAdapters`의 `presenter`·`notifier`를 `Ports`에. 앱은 `gpui_platform::application()`(font-kit, wayland, x11: `ARCHITECTURE.md` §4)으로 만들고, Linux CI에 그 시스템 패키지를 넣는다. Close·Cmd-Q·"Quit Burrow"는 `Msg::Quit`만 보내니, 코어 스레드가 끝나면 bin이 join하고 GPUI를 끝낸다(`cx.quit()`). 그다음 이 Mac에서 눈으로 본다: 실제 배너(테스트 플랫폼은 앱 신원이 있어야 알림을 기록할 뿐이다), 테두리 없는 창(깎인 모서리, 그림자, 끌기, 단추 셋), 배너를 누르면 창이 앞으로 오고 선반에 포커스, 알림의 움직임, 키보드(Tab, 포커스 링, Enter, Cmd-Q, 앱 메뉴), 로고(굴의 앞쪽 반이 귀 아래를 덮는지, 20px에서 귀 테두리가 흐리지 않은지), Library.
+1. macOS 앱 번들: `target/<profile>/burrow`를 `Burrow.app`으로 묶는 스크립트(`scripts/`). Info.plist에 번들 ID `io.github.bunny-holes.burrow`, 이름 Burrow. macOS GPUI는 `set_app_identity`를 무시하고 번들의 identifier를 읽으니, OS 알림은 번들로 켤 때만 뜬다. 로컬 네트워크 권한에 필요한 키를 확인한다(`NSLocalNetworkUsageDescription`, mdns-sd는 Bonjour API가 아니라 멀티캐스트 소켓을 직접 쓰니 `NSBonjourServices`가 필요한지). 서명은 고정된 로컬 인증서로(서명이 바뀌면 권한을 다시 묻는다). 인증서를 키체인에 만들고 코드 서명용으로 믿게 하는 것은 사람이 한 번 한다(키체인 암호 창). 인증서가 없으면 스크립트는 ad-hoc으로 서명하고 그렇다고 알린다.
+2. 이 Mac에서 사람과 함께 눈으로 본다(창을 누르고 끌어야 한다): 실제 배너(번들로 켤 때), 테두리 없는 창(깎인 모서리, 그림자, 끌기, 단추 셋), 배너를 누르면 창이 앞으로 오고 선반에 포커스, 알림의 움직임, 키보드(Tab, 포커스 링, Enter, Cmd-Q, 앱 메뉴), Close·Cmd-Q로 코어가 멈추고 앱이 닫히는지, Dock의 Quit, 로고(굴의 앞쪽 반이 귀 아래를 덮는지, 20px에서 귀 테두리가 흐리지 않은지), Library(`cargo run -p burrow -- --library`).
 3. 실제 컴퓨터 두 대에서 `burrow`를 켜면 서로 선반에 보이고 알림이 뜨면 1단계 끝. macOS 로컬 네트워크 권한, Windows 방화벽 허용이 필요할 수 있다. 막혔을 때 `Discovery`가 `PermissionNeeded`를 돌려주게 한다: 지금은 모든 실패가 `Failed`이고, macOS 권한 거부는 데몬 안의 전송 오류로만 보인다(mdns-sd `monitor()`의 `DaemonEvent::Error`에서 가려낼 수 있는지 확인).
 
 ## 사람이 정할 것
@@ -83,9 +84,12 @@
 - GPUI 테스트에서 다른 스레드(진짜 코어 루프)가 채널로 전경 작업을 깨우면 먼저 `cx.executor().allow_parking()`을 부른다. 테스트 스케줄러는 기본이 결정적이어서 바깥 스레드를 기다려 주지 않는다.
 - `burrow-ui`는 `#![deny(unsafe_code)]`다. `forbid`는 `#[expect]`로 열 수 없어서, OS를 부르는 함수 하나에만 `#[expect(unsafe_code, reason = …)]`를 단다.
 - 코어 스레드를 `join`하는 gpui 테스트(`pressing_close_ends_the_core`)는 실패하면 끝나지 않는다. nextest 시간 제한은 두지 않았다. 테스트가 멈추면 그것부터 본다.
-- 이 Mac은 디스크가 거의 찼다(2026-12-10, 여유 수 GB). 빌드가 `ENOSPC`로 멈추면 이 저장소의 빌드 산출물(`target`, `design/gpui/target`)만 `cargo clean`으로 비운다. 다른 세션의 scratchpad나 `~/Library/Caches`는 건드리지 않고 사람에게 알린다. 1j 때 `design/gpui/target`을 비웠으니 시제품은 다시 빌드해야 한다.
+- 이 Mac은 디스크가 거의 찼다(2026-12-10, bin이 들어온 뒤 여유 약 5GiB). 빌드가 `ENOSPC`로 멈추면 이 저장소의 빌드 산출물(`target`, `design/gpui/target`)만 `cargo clean`으로 비운다. 다른 세션의 scratchpad나 `~/Library/Caches`는 건드리지 않고 사람에게 알린다. 1j 때 `design/gpui/target`을 비웠으니 시제품은 다시 빌드해야 한다.
 - GPUI 애니메이션은 `background_executor().now()`로 시간을 잰다. 테스트에서 `advance_clock`으로 중간 값까지 볼 수 있다.
 - GPUI에는 Tab 기본 묶음이 없다. 포커스를 옮기는 동작은 전역(`cx.on_action`)으로 두고 `cx.active_window()`에 `cx.defer`로 돌린다: 아무것도 포커스되지 않은 창에서는 뿌리 뷰의 `on_action`까지 동작이 오지 않고, 동작이 도는 동안에는 그 창을 `update`할 수 없다.
 - 포커스된 요소의 `on_click`(`ClickEvent::Keyboard`)은 Enter·Space를 뗄 때 불린다. 테스트는 `simulate_keystrokes` 뒤에 `KeyUpEvent`를 따로 보낸다.
 - 알림을 누르면 닫히는 중(`Leaving`)에 포커스가 선반으로 옮겨 가 알림의 focus-out이 뒤늦게 온다. 그 때문에 떠나는 타이머를 지우지 않게 `wait_to_close_notice`는 `Arriving`일 때만 손댄다.
+- 터미널에서 띄운 bin은 활성이 되지 않아 다른 창 뒤에 뜬다. 눈으로 볼 때는 창을 앞으로 가져온다.
+- `screencapture`는 화면 전체(사람의 다른 창까지)를 찍는다. 찍었으면 보고 바로 지우고, 저장소나 바깥에 내보내지 않는다.
+- `gpui_platform`의 기본 기능 `multithreaded`는 wasm용이라 껐다. 켜면 `wasm_thread` git 포크가 lock에 들어와 `deny.toml`의 `allow-git`에 더해야 한다.
 - 시제품에 pedantic을 켜면 경고가 153개 나온다. 그래서 pedantic은 허용 목록과 함께 켠다. 목록을 넓히기 전에 코드를 고친다.

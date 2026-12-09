@@ -8,5 +8,19 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+[dependencies]
+burrow-domain.workspace = true
+burrow-app.workspace = true
+burrow-discovery.workspace = true
+burrow-ui.workspace = true
+gpui.workspace = true
+gpui_platform.workspace = true
+async-channel.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+getrandom.workspace = true
+gethostname.workspace = true
+
 [lints]
 workspace = true

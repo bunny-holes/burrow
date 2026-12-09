@@ -15,11 +15,15 @@ publish = false
 [workspace.dependencies]
 burrow-domain = { path = "crates/burrow-domain" }
 burrow-app = { path = "crates/burrow-app" }
+burrow-discovery = { path = "crates/burrow-discovery" }
+burrow-ui = { path = "crates/burrow-ui" }
 burrow-testkit = { path = "crates/burrow-testkit" }
 
-# GPUI is one zed commit; how to bump it is in design/ARCHITECTURE.md §4. The platform comes as `gpui_platform` in the step
-# that opens the window from the bin.
+# GPUI is one zed commit; how to bump it is in design/ARCHITECTURE.md §4.
 gpui = { git = "https://github.com/zed-industries/zed", rev = "9c4be0217f90527a842a388200f8ef0bd88dacdd", default-features = false }
+# The platform the bin runs GPUI on. `font-kit` is the real macOS text system (without it no text is drawn); `wayland` and
+# `x11` are the Linux backends (the defaults have none); the default `multithreaded` is for wasm only.
+gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "9c4be0217f90527a842a388200f8ef0bd88dacdd", default-features = false, features = ["font-kit", "wayland", "x11"] }
 # The channel GPUI already uses: the core thread hands snapshots to a GPUI foreground task through it.
 async-channel = "2"
 # GPUI gives every macOS window a titled frame; the window module takes it off through the AppKit window.
@@ -32,6 +36,12 @@ tracing = { version = "0.1", default-features = false, features = ["std"] }
 mdns-sd = { version = "0.22", default-features = false, features = ["logging"] }
 
 anyhow = "1"
+# The random bytes of this computer's id: the OS's generator, no thread-local state.
+getrandom = "0.4"
+# The name this computer goes by on the desk.
+gethostname = "1"
+# Prints the tracing lines to stderr; its `log` bridge also takes the lines GPUI and mdns-sd write.
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 cargo_metadata = "0.23"
 proptest = "1"
 toml = "1"
