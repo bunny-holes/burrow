@@ -39,9 +39,10 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# Fallback for when git can not be found
-set(DESKFLOW_VERSION_MAJOR 1)
-set(DESKFLOW_VERSION_MINOR 27)
+# Fallback for when git can not be found. 2.0 is the new interface and the symmetric peers (design/PLAN.md);
+# previews are tagged v2.0.0-next.N on the next branch, and the parsing below skips the suffix.
+set(DESKFLOW_VERSION_MAJOR 2)
+set(DESKFLOW_VERSION_MINOR 0)
 set(DESKFLOW_VERSION_PATCH 0)
 set(DESKFLOW_VERSION_TWEAK 0)
 

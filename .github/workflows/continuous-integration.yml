@@ -559,8 +559,10 @@ jobs:
         with:
           token: "${{ secrets.GITHUB_TOKEN }}"
           generate_release_notes: true
-          make_latest: true
-          prerelease: false
+          # A tag with a suffix, such as v2.0.0-next.1, is a preview from the next branch. It is a pre-release and
+          # never the latest, so the install commands, winget and the Homebrew tap keep giving the stable version.
+          make_latest: ${{ !contains(github.ref_name, '-') }}
+          prerelease: ${{ contains(github.ref_name, '-') }}
           files: |
             burrow-*
             sums.txt
@@ -570,7 +572,8 @@ jobs:
     # WINGET_TOKEN secret holds a classic token with the public_repo scope; the pull request
     # comes from that token's account and its fork of winget-pkgs.
     needs: release
-    if: always() && needs.release.result == 'success' && contains(github.ref, '/tags/v')
+    # Previews (v2.0.0-next.1) are not submitted: winget gets stable versions only.
+    if: always() && needs.release.result == 'success' && contains(github.ref, '/tags/v') && !contains(github.ref_name, '-')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
