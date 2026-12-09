@@ -1,81 +1,11 @@
-# SPDX-FileCopyrightText: 2025 Chris Rizzitello <sithlord48@gmail.com>
-# SPDX-License-Identifier: MIT
-
 version = 1
-SPDX-PackageName = "burrow"
-SPDX-PackageSupplier = "Burrow Devs"
+SPDX-PackageName = "Burrow"
 SPDX-PackageDownloadLocation = "https://github.com/bunny-holes/burrow"
 
 [[annotations]]
-path = [
-   ".github/**"
- , ".clang-format"
- , ".editorconfig"
- , ".gitattributes"
- , ".gitignore"
- , "cspell.json"
- , "sonar-project.properties"
- , "cmake/vcpkg.json.in"
- , "**/*.md"
- , "docs/**"
- , "deploy/linux/flatpak/**"
- , "deploy/linux/io.github.bunny-holes.burrow.metainfo.xml"
- , "deploy/windows/wix-patch.xml.in"
- , "src/apps/deskflow-client/deskflow-client.exe.manifest"
- , "src/apps/deskflow-core/deskflow-core.exe.manifest"
- , "src/apps/deskflow-server/deskflow-server.exe.manifest"
- , "src/apps/res/manpage.txt"
- , "src/apps/res/deskflow.plist.in"
- , "src/apps/res/entitlements-dev.plist"
- , "translations/*.ts"
-]
-SPDX-FileCopyrightText = "Deskflow Developers"
-SPDX-License-Identifier = "MIT"
-
-[[annotations]]
-path = [
-   "src/apps/res/image/welcome.png"
- , "src/apps/res/deskflow.qrc"
-]
-SPDX-FileCopyrightText = "Deskflow Developers"
-SPDX-License-Identifier = "GPL-2.0-only"
-
-[[annotations]]
-path = "src/apps/res/icons/burrow-**/**/**/**.svg"
-SPDX-FileCopyrightText = "Kde Breeze Icons"
-SPDX-License-Identifier = "LGPL-2.1-only"
-
-[[annotations]]
-path = "src/apps/res/icons/burrow-**/index.theme"
-SPDX-FileCopyrightText = "Chris Rizzitello <sithlord48@gmail.com>"
-SPDX-License-Identifier = "LGPL-2.1-only"
-
-[[annotations]]
-path = [
-   "src/lib/gui/MainWindow.ui"
- , "src/lib/gui/dialogs/*.ui"
-]
-SPDX-FileCopyrightText = "Deskflow Developers"
-SPDX-License-Identifier = "GPL-2.0-only WITH LicenseRef-OpenSSL-Exception"
-
-[[annotations]]
-path = [
-   "deploy/mac/dmg-background.tiff"
- , "deploy/mac/dmg-volume.icns"
- , "deploy/linux/io.github.bunny-holes.burrow.png"
- , "deploy/windows/wix-banner.png"
- , "deploy/windows/wix-dialog.png"
- , "src/apps/res/Burrow.icns"
- , "src/apps/res/burrow.ico"
- , "src/apps/res/icons/burrow-**/apps/64/io.github.bunny-holes.burrow*.svg"
-]
+path = "**"
 SPDX-FileCopyrightText = "2026 Burrow Devs"
-SPDX-License-Identifier = "GPL-2.0-only"
-
-[[annotations]]
-path = "design/**"
-SPDX-FileCopyrightText = "2026 Burrow Devs"
-SPDX-License-Identifier = "GPL-2.0-only WITH LicenseRef-OpenSSL-Exception"
+SPDX-License-Identifier = "GPL-3.0-or-later"
 
 # The fonts compiled into the GPUI prototype keep their own licence.
 [[annotations]]

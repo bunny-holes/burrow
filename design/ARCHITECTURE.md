@@ -1,81 +1,67 @@
 # Burrow 2.0 아키텍처
 
-`AGENTS.md`의 규칙이 왜 그런지, 무엇을 조사해서 정했는지 적는다. 화면은 `design/`의 Svelte 시안이 명세이고 `design/gpui/`가 GPUI로 된다는 증거다. 엔진이 할 일은 `PLAN.md`에 있다. 조사일: 2026-12-09.
+`AGENTS.md`의 규칙이 왜 그런지, 무엇을 조사해서 정했는지 적는다. 화면은 `design/`의 Svelte 시안이 명세이고 `design/gpui/`가 GPUI로 된다는 증거다. 앱이 할 일은 `PLAN.md`에 있다. 조사일: 2026-12-09.
 
-## 1. 순서
+## 1. 방향
 
-1. **새 UI (Rust + GPUI)** 가 지금의 C++ 코어(`burrow-core`)를 어댑터로 부린다. 첫 미리보기 `v2.0.0-next.1`은 여기서 나온다.
-2. **Rust 코어**가 같은 포트 뒤에서 C++ 코어를 갈아낀다. UI와 도메인은 한 줄도 안 바뀐다.
+- **Deskflow와 갈라선 새 Rust 앱.** 1.x(Deskflow 포크)를 고쳐 쓰지 않는다. C++ 코어를 어댑터로 부리는 중간 단계도 두지 않는다. 버릴 코드를 만들지 않기 위해서다.
+- **모듈러 모놀리스.** 실행 파일 하나, 프로세스 하나. 창·트레이·코어가 같이 돈다. 경계는 프로세스가 아니라 크레이트와 트레이트다. 그래서 IPC 프로토콜도, 권한을 두 번 받는 일도 없다. 예외는 나중에 둘: Windows 로그인 화면·UAC용 작은 서비스, 창 없는 `--headless` 모드(같은 바이너리).
+- **GPL-3.0-or-later.** GPUI(Apache-2.0), rustls·aws-lc, lan-mouse 크레이트(GPL-3.0-or-later)를 모두 함께 쓸 수 있다(§7).
+- **진짜로 도는 조각으로 키운다.** 1. 근처 찾기 → 2. 연결 → 3. 마우스·키보드 → 4. 클립보드. 조각마다 같은 앱이 실제로 동작한다. 4까지 되면 첫 미리보기.
 
 ## 2. 구조: 헥사고날 + 순수한 중심
 
 ```
-            ┌──────────── burrow (bin): 조립만 한다 ────────────┐
-            │                                                   │
-  burrow-ui (GPUI) ──메시지──▶ burrow-app ◀──이벤트── 어댑터들 (legacy core, mdns, store, notifier)
-     ▲   주도 어댑터            update(state, msg) → effects        피주도 어댑터
-     └──── 상태 스냅숏 ────────   포트 트레이트                      │
-                                      │                              │
-                                 burrow-domain (순수)                 └─ burrow-testkit: 모든 포트의 가짜 + 계약 테스트
+burrow (bin): 조립만 한다
+│
+├─ burrow-ui (GPUI, 트레이) ──Msg──▶ burrow-app ◀──결과── 어댑터들: burrow-net, -discovery, -input, -clipboard, -store
+│        ▲                        update(state, msg) → effects
+│        └──── 상태 스냅숏 ────────  포트 트레이트
+│                                     │
+│                                burrow-domain (순수)
+└─ burrow-testkit: 모든 포트의 가짜 + 계약 테스트
 ```
 
-- **도메인 (burrow-domain)**: 배치판, 선반, 컴퓨터, 레이아웃 rev, 조종, 알림 규칙. I/O, 시계, 난수, 비동기 런타임, GPUI 없음. 시각과 id는 인자로 받는다.
-- **애플리케이션 (burrow-app)**: `State`, `Msg`, `update(&mut State, Msg) -> Vec<Effect>`. 결정은 전부 여기서, 순수 함수로. `Effect`는 "코어에 레이아웃 적용", "OS 알림" 같은 할 일 목록이고, 실행기가 포트를 불러 처리한 결과를 다시 `Msg`로 넣는다. 포트 트레이트도 여기 있다.
-- **어댑터**: 번역만 한다. 결정이 들어가면 그건 앱 계층으로 옮긴다.
-- **UI (burrow-ui)**: 상태를 그리고 메시지를 보낸다. 도메인을 직접 바꾸지 않는다.
-- **조립 (burrow)**: 어떤 어댑터를 쓸지 고르고 잇는다. 로직 없음.
+- **도메인 (burrow-domain)**: 배치판, 선반, 컴퓨터, 레이아웃 rev, 조종권, 화면 가장자리 판정, 알림 규칙. I/O, 시계, 난수, 비동기 런타임, GPUI 없음. 시각과 id는 인자로 받는다.
+- **애플리케이션 (burrow-app)**: `State`, `Msg`, `update(&mut State, Msg) -> Vec<Effect>`. 결정은 전부 여기서, 순수 함수로. `Effect`는 "이 컴퓨터에 포인터 보내기", "OS 알림" 같은 할 일 목록이고, 실행기가 포트를 불러 처리한 결과를 다시 `Msg`로 넣는다. 포트 트레이트도 여기 있다.
+- **어댑터**: 번역만 한다. 결정이 들어가면 앱 계층으로 옮긴다.
+- **UI (burrow-ui)**: 상태를 그리고 메시지를 보낸다.
+- **조립 (burrow)**: 어떤 어댑터를 쓸지 고르고 잇는다.
 
-의존은 안쪽으로만: domain ← app ← adapters, ui ← bin. Cargo 의존성으로 강제된다(의존하지 않은 크레이트는 import할 수 없다).
+의존은 안쪽으로만: domain ← app ← adapters, ui ← bin. Cargo 의존성이 강제한다.
 
-### 포트 (UI 단계)
+### 포트
 
-| 포트        | 하는 일                                               | 지금 어댑터                       | 나중 어댑터             |
-| ----------- | ----------------------------------------------------- | --------------------------------- | ----------------------- |
-| `Core`      | 시작·정지, 설정·레이아웃 적용, 지문·신뢰, 이벤트 흐름 | legacy: C++ `burrow-core`         | ipc: Rust 코어 프로세스 |
-| `Discovery` | 근처 컴퓨터 찾기·알리기                               | mdns-sd (지금은 Qt GUI가 하던 일) | 같음                    |
-| `Store`     | UI 쪽 설정·창 상태 저장                               | toml_edit + etcetera              | 같음                    |
-| `Notifier`  | 창이 뒤에 있을 때 OS 알림                             | GPUI `show_system_notification`   | 같음                    |
-| `Clock`     | 지금 시각, 타이머                                     | 시스템 시계                       | 같음                    |
+| 포트             | 하는 일                                               | 어댑터 크레이트                                   | 가짜                                       |
+| ---------------- | ----------------------------------------------------- | ------------------------------------------------- | ------------------------------------------ |
+| `Discovery`      | 근처 컴퓨터 찾기·알리기                               | burrow-discovery (mdns-sd)                        | 목록을 손으로 넣는 가짜                    |
+| `Transport`      | 연결, 핸드셰이크, 지문, 입력·배치판·클립보드 주고받기 | burrow-net (quinn + rustls)                       | 메모리 안 연결: 한 테스트에 컴퓨터 여러 대 |
+| `InputCapture`   | 이 컴퓨터의 마우스·키보드 잡기, 가장자리에서 가두기   | burrow-input (lan-mouse `input-capture` + 보강)   | 이벤트를 주입하는 가짜                     |
+| `InputEmulation` | 넘어온 입력을 이 컴퓨터에 넣기, 커서 숨기기           | burrow-input (lan-mouse `input-emulation` + 보강) | 받은 이벤트를 기록하는 가짜                |
+| `Clipboard`      | 읽기·쓰기·바뀜 감지                                   | burrow-clipboard (arboard)                        | 메모리                                     |
+| `Store`          | 설정·배치판·믿은 지문 저장                            | burrow-store (toml_edit + etcetera)               | 메모리                                     |
+| `Notifier`       | 창이 뒤에 있을 때 OS 알림                             | burrow-ui (GPUI `show_system_notification`)       | 기록                                       |
+| `Clock`          | 지금 시각, 타이머                                     | 시스템 시계                                       | 손으로 돌리는 시계                         |
 
-UI와 코어는 **다른 프로세스**다. 코어는 UI 없이 돌아야 하고(트레이, 로그인 전), OS 권한(macOS 손쉬운 사용, Windows 서비스)이 바이너리 단위로 붙고, 라이선스(§7)도 그걸 요구한다. Rust 코어도 별도 바이너리로 내고 안에서 다시 헥사고날로 짠다(InputCapture, InputEmulation, Transport, Clipboard 포트).
+### 두 개의 루프
 
-### Core 포트의 최소 계약 (C++ 코어 조사 결과)
-
-```rust
-pub trait Core {
-    fn start(&mut self, role: Role) -> Result<(), CoreError>;     // 설정 파일 쓰기, burrow-core <role> 띄우기 | Windows는 daemon에 configFile + start
-    fn stop(&mut self) -> Result<(), CoreError>;                  // IPC "stop", bye/종료 기다림, 1초 뒤 강제 종료
-    fn apply(&mut self, cfg: &CoreConfig) -> Result<(), CoreError>; // 설정 키 + burrow-server.conf, 돌고 있으면 재시작
-    fn local_fingerprint(&mut self) -> Result<Fingerprint, CoreError>;
-    fn trust(&mut self, fp: Fingerprint, peer: PeerRole) -> Result<(), CoreError>;
-    fn events(&self) -> EventStream<CoreEvent>;  // 실행기 중립 (채널)
-}
-```
-
-C++ 코어와 Qt GUI 사이에서 실제로 오가는 것 (`src/` 기준):
-
-- **설정**: Qt INI 설정 파일(`lib/common/Settings.h:37-149`, 모드는 정수)과 `burrow-server.conf`(`gui/config/ServerConfig.cpp:158-184`). 코어는 시작할 때 한 번 읽는다. 설정을 바꾸면 GUI가 코어를 재시작한다.
-- **IPC**: 로컬 소켓 `burrow-core`, UTF-8 한 줄에 `cmd=arg` 하나(`deskflow/ipc/IpcServer.cpp`). GUI→코어는 `stop`, `noop`뿐. 코어→GUI는 `connectionState`, `connectedClients`, `secureSocket`, `peerFingerprint`, `unrecognisedClient`, `connectionRefused`, `retryIn`, `missingKeyboardLayouts`, `bye`.
-- **TLS**: 인증서 `tls/burrow.pem`은 GUI가 만든다. 신뢰 목록 `tls/trusted-servers`·`trusted-clients`에 `v2:sha256:<hex>` 한 줄씩.
-- **mDNS**: GUI에만 있다(`gui/discovery/DiscoveryController.cpp`). 새 UI가 직접 해야 한다.
-- **로그**: 화면에 보여 주기만 한다. 상태를 로그에서 읽지 않는다(지금 GUI도 안 한다).
-- **취약한 점**: IPC 핸드셰이크가 `버전+gitSha` 정확히 일치를 요구한다. 줄 끝 없는 읽기는 버려진다(한 번에 한 줄씩 써야 한다). 조회 명령이 없어 늦게 붙으면 스냅숏을 못 받는다.
-- **지금은 못 보는 것**: 누가 커서를 가졌는지(로그 한 줄뿐, `server/Server.cpp:473`), 클립보드가 어디서 왔는지(`Server.cpp:1507`). → `PLAN.md` §8의 C++ 변경 네 가지로 푼다.
-
-대칭 피어(`PLAN.md` §0)는 C++ 코어가 아직 서버/클라이언트라서, legacy 어댑터가 역할을 정해 숨긴다. 도메인과 UI는 처음부터 대칭으로 짠다.
+- **코어 루프** (tokio 스레드): 입력 라우팅과 네트워크를 쥔다. 포인터는 렌더링을 기다리지 않는다. 핫 패스(잡기 → 가장자리 판정 → 보내기 → 넣기)는 할당 없이 짜고 criterion으로 잰다.
+- **UI 루프** (GPUI): 스냅숏을 그리고 `Msg`를 보낸다.
+- 둘은 채널로 이어진다. 포트 시그니처에 tokio 타입을 넣지 않는다. mdns-sd는 자기 스레드와 flume 채널로 돌아서 그대로 맞는다. 입력 잡기는 OS마다 자기 스레드가 필요하다(macOS 이벤트 탭 런루프, Windows 저수준 훅의 메시지 루프: 1초 안에 돌려주지 않으면 Windows가 훅을 조용히 뗀다).
 
 ## 3. 테스트: 싼 곳에 몰아서
 
-| 층               | 무엇을                                                         | 도구                                                                 | 비중                                                         |
-| ---------------- | -------------------------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------ |
-| domain, app      | 규칙, `update`, 효과 목록                                      | `#[test]`, proptest, testkit 가짜                                    | 대부분. 밀리초, GPUI·I/O 없음                                |
-| 포트 계약        | 같은 테스트 묶음을 가짜와 실제 어댑터에 모두 돌림              | testkit 계약 묶음                                                    | 포트마다 하나. 실제 어댑터는 `#[ignore]`로, CI에서 한 OS     |
-| 와이어·파일 형식 | IPC 줄, INI, TOML, 이후 Rust 코어 프로토콜                     | insta 스냅숏                                                         | 형식마다 몇 개                                               |
-| UI               | 클릭 → 메시지, 상태 → 글자·접근성 이름, **아무것도 안 움직임** | `#[gpui::test]`, `TestAppContext`, `VisualTestContext::debug_bounds` | 화면마다 몇 개. Svelte 쪽 "nothing moves" 테스트를 옮겨 온다 |
-| 픽셀             | 주요 화면 몇 장                                                | `HeadlessAppContext::capture_screenshot` + 우리 비교                 | 아주 적게, 일부러 갱신                                       |
-| 끝에서 끝        | 실제 두 대                                                     | 수동                                                                 | 미리보기 태그 전에만                                         |
+| 층               | 무엇을                                                         | 도구                                                                 | 비중                                                       |
+| ---------------- | -------------------------------------------------------------- | -------------------------------------------------------------------- | ---------------------------------------------------------- |
+| domain, app      | 규칙, `update`, 효과 목록, 가장자리 판정, rev 병합             | `#[test]`, proptest, testkit 가짜                                    | 대부분. 밀리초, GPUI·I/O 없음                              |
+| 여러 대          | 컴퓨터 2–3대를 메모리 `Transport`로 한 프로세스에서            | testkit                                                              | 대칭 피어·조종권·끊김 시나리오                             |
+| 포트 계약        | 같은 테스트 묶음을 가짜와 실제 어댑터에 모두                   | testkit 계약 묶음                                                    | 포트마다 하나. OS·네트워크가 필요한 건 `#[ignore]`, CI에서 |
+| 와이어·파일 형식 | 프로토콜 메시지, 설정 TOML                                     | insta 스냅숏                                                         | 형식마다 몇 개                                             |
+| UI               | 클릭 → 메시지, 상태 → 글자·접근성 이름, **아무것도 안 움직임** | `#[gpui::test]`, `TestAppContext`, `VisualTestContext::debug_bounds` | 화면마다 몇 개. Svelte "nothing moves" 테스트를 옮겨 온다  |
+| 픽셀             | 주요 화면 몇 장                                                | `HeadlessAppContext::capture_screenshot` + 우리 비교                 | 아주 적게, 일부러 갱신                                     |
+| 끝에서 끝        | 실제 두 대                                                     | 수동                                                                 | 미리보기 태그 전에만                                       |
 
-- 하지 않는다: 우리 코드를 mockall로 흉내(가짜가 더 단순하면 가짜), GPUI 자체 테스트, `sleep` (가짜 `Clock`과 GPUI의 결정적 스케줄러를 쓴다).
+- 하지 않는다: 우리 코드를 mockall로 흉내(가짜가 더 단순하면 가짜), GPUI 자체 테스트, `sleep`.
 - 가끔: cargo-mutants를 domain에. 커버리지는 cargo-llvm-cov.
 - GPUI 테스트 API는 git main에 있다(crates.io 0.2.2에는 대부분 없다): `crates/gpui/src/app/test_context.rs`, `headless_app_context.rs`, `examples/testing.rs`.
 
@@ -89,7 +75,7 @@ C++ 코어와 Qt GUI 사이에서 실제로 오가는 것 (`src/` 기준):
 - **빈 곳과 우회**:
   - macOS가 늘 Titled 창을 만든다 → objc2로 style mask (`gpui/src/chrome.rs`).
   - 글자 간격 없음, div 변형 없음 → 필요하면 직접 엘리먼트.
-  - 포인터 숨기기 없음(타이핑 중 숨기기만) → 코어가 OS 수준에서 숨긴다.
+  - 포인터 숨기기 없음(타이핑 중 숨기기만) → `burrow-input`이 OS 수준에서 숨긴다.
   - 트레이 없음 → `tray-icon` (Linux는 `ksni`도).
   - 뒤에 있는 창은 애니메이션 프레임을 안 그린다.
   - `AnchoredPopup`은 Wayland 전용.
@@ -97,40 +83,45 @@ C++ 코어와 Qt GUI 사이에서 실제로 오가는 것 (`src/` 기준):
 - **대안 비교** (요약): iced(MIT, 접근성 없음, 연 1회), Slint(GPL-3/상용, AccessKit), egui(MIT/Apache, 즉시 모드, kittest), Floem(정체), Makepad(드묾), Dioxus Native(알파), Xilem(Apache-2.0, 연 1회). 그림 자유도·다중 창·테스트·접근성을 다 갖춘 건 GPUI뿐이다.
 - **결정**: Zed git rev를 전체 SHA로 고정하고 `Cargo.lock`을 커밋한다. 2–4주마다 따로 올린다. gpui-kit은 공식 crates.io 배포가 시작되고 gpui-kit이 그걸 따를 때 다시 본다.
 
-## 5. 라이브러리 (UI 단계와 코어 단계)
+## 5. 라이브러리
 
-| 용도            | 고른 것                                                                    | 이유                                                        | 피할 것                                            |
-| --------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------- | -------------------------------------------------- |
-| 근처 찾기       | mdns-sd 0.22                                                               | 순수 Rust, Avahi·Bonjour 없이 3 OS, 런타임 중립, Apache/MIT | zeroconf(시스템 데몬 필요)                         |
-| 설정 저장       | serde + toml_edit 0.25 + etcetera 0.11                                     | 주석 보존, OS 경로                                          | directories(보관됨)                                |
-| UI↔코어 IPC     | interprocess 2.4 + tokio-util LengthDelimitedCodec + serde_json, 버전 봉투 | 3 OS 로컬 소켓, 디버깅 쉬움                                 | bincode(RUSTSEC-2025-0141, 관리 중단)              |
-| 로그            | tracing, tracing-subscriber, tracing-appender                              | 표준                                                        |                                                    |
-| 트레이          | tray-icon (+ ksni)                                                         | GPUI에 없음                                                 |                                                    |
-| OS 알림         | GPUI `show_system_notification`                                            | 3 OS 내장                                                   |                                                    |
-| 클립보드 (코어) | arboard 3.7 (+`wayland-data-control`)                                      | 가장 널리 씀                                                |                                                    |
-| 전송 (코어)     | tokio + quinn 0.11 (`rustls-aws-lc-rs`) + rcgen, 지문 고정                 | X25519MLKEM768 기본, 포인터는 데이터그램                    | quinn 기본값(ring, 양자 내성 없음)                 |
-| 입력 (코어)     | objc2-core-graphics, windows 0.101, ashpd + reis, x11rb, evdev             | 관리됨, 관대한 라이선스                                     | rdev(3년 무배포), rdevin(버려짐), enigo는 시제품만 |
-| 테스트          | cargo-nextest, proptest, insta, cargo-llvm-cov, cargo-mutants              |                                                             |                                                    |
-| 품질            | cargo-deny(라이선스 허용 목록), cargo-shear, clippy                        | Zed·uv 설정 참고                                            |                                                    |
+| 용도      | 고른 것 (2026-12-09)                                                                                             | 이유                                                                                              | 피할 것                                            |
+| --------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| UI        | GPUI (zed git 핀)                                                                                                | §4                                                                                                | gpui-pre·gpui-kit과 섞기                           |
+| 트레이    | tray-icon (+ ksni)                                                                                               | GPUI에 없음                                                                                       |                                                    |
+| OS 알림   | GPUI `show_system_notification`                                                                                  | 3 OS 내장                                                                                         |                                                    |
+| 전송      | tokio 1.54 + quinn 0.11 (`rustls-aws-lc-rs`) + rustls 0.23 + rcgen 0.14, 지문 고정                               | X25519MLKEM768 기본. 포인터는 QUIC 데이터그램, 키·버튼·넘김은 신뢰 스트림, 클립보드는 따로 스트림 | quinn 기본값(ring, 양자 내성 없음)                 |
+| 근처 찾기 | mdns-sd 0.22                                                                                                     | 순수 Rust, Avahi·Bonjour 없이 3 OS, 런타임 중립                                                   | zeroconf(시스템 데몬 필요)                         |
+| 입력      | lan-mouse `input-capture`·`input-emulation` 0.4 + objc2-core-graphics, windows 0.101, ashpd + reis, x11rb, evdev | Wayland(GNOME·KDE·wlroots)까지 되는 부분은 가져오고, 빈 곳(X11 잡기, Windows 로그인 화면)은 직접  | rdev(3년 무배포), rdevin(버려짐), enigo는 시제품만 |
+| 클립보드  | arboard 3.7 (+`wayland-data-control`)                                                                            | 가장 널리 씀                                                                                      |                                                    |
+| 저장      | serde + toml_edit 0.25 + etcetera 0.11                                                                           | 주석 보존, OS 경로                                                                                | directories(보관됨)                                |
+| 직렬화    | 와이어는 postcard + 버전 핸드셰이크, 설정은 TOML                                                                 | 작고 빠름                                                                                         | bincode(RUSTSEC-2025-0141)                         |
+| 로그      | tracing, tracing-subscriber, tracing-appender                                                                    | 표준                                                                                              |                                                    |
+| 테스트    | cargo-nextest, proptest, insta, cargo-llvm-cov, cargo-mutants, criterion                                         |                                                                                                   |                                                    |
+| 품질      | cargo-deny(라이선스 허용 목록), cargo-shear, clippy                                                              | Zed·uv 설정 참고                                                                                  |                                                    |
 
-**릴리스 프로필**: Zed처럼 `lto = "thin"`, `codegen-units = 1`, `debug = "limited"`로 시작한다. 할당기는 시스템 것부터, 재 보고 바꾼다. 입력 경로는 OS와 네트워크가 지연을 정하므로 PGO는 나중이다. 핫 패스(이벤트 인코딩, 포인터)는 할당 없이 짜고 criterion으로 잰다.
+**lan-mouse 크레이트의 빈 곳** (2026-12-09 확인): 클립보드 공유가 없다(이슈 #105, #459, PR #544 미병합). X11에서는 잡기가 안 되고 넣기만 된다. Windows 로그인 화면·UAC를 못 다룬다(PR #555 미병합). 이 부분은 우리 어댑터가 채운다.
 
-**참고할 Rust KVM 프로젝트**: lan-mouse(GPL-3.0-or-later, 5.6k★, UDP+DTLS, 입력 크레이트 분리), oink(GPL-3.0-only, quinn+rustls, SPAKE2 페어링), rkvm·mykvm·zerog·HomeKVM(MIT), esparrier(MIT, 지금 Deskflow 와이어 프로토콜의 Rust 구현). MIT는 고지를 남기고 가져다 쓸 수 있다. GPL-3 코드는 §7이 정해지기 전에는 생각만 빌린다.
+**릴리스 프로필**: Zed처럼 `lto = "thin"`, `codegen-units = 1`, `debug = "limited"`로 시작한다. 할당기는 시스템 것부터, 재 보고 바꾼다. PGO는 나중이다(지연은 OS와 네트워크가 정한다).
 
-## 6. 비동기
+**참고할 Rust KVM 프로젝트**: lan-mouse(GPL-3.0-or-later, 5.6k★, UDP+DTLS), oink(GPL-3.0-only, quinn+rustls, SPAKE2 페어링, macOS·Windows), rkvm·mykvm·zerog·HomeKVM(MIT), esparrier(MIT, Deskflow 와이어 프로토콜의 Rust 구현: 1.x와 호환이 필요해지면 참고).
 
-GPUI는 자기 실행기를 쓴다. tokio가 필요한 어댑터(IPC, 나중의 전송)는 자기 스레드에서 런타임을 돌리고 채널로 앱과 이어진다. 포트 시그니처에 tokio 타입을 넣지 않는다. mdns-sd는 자기 스레드와 flume 채널로 돌아서 그대로 맞는다.
+## 6. 1.x와의 관계
 
-## 7. 라이선스 (결정 필요)
+- 프로토콜이 다르고 대칭 구조라서 1.x·Deskflow·Input Leap과 섞어 쓸 수 없다. 필요해지면 호환 어댑터를 따로 둔다(esparrier 참고).
+- 1.x에서 Burrow가 고친 동작(한글 키, macOS 커서 숨김)은 `PLAN.md` §5에 요구 사항으로 옮겼다. 코드는 옮기지 않는다.
 
-- Burrow는 지금 **GPL-2.0-only + OpenSSL 예외**다. GPUI의 모든 `gpui*` 크레이트는 **Apache-2.0**이고, Rust TLS 쪽 ring과 aws-lc도 Apache-2.0을 포함한다. FSF와 Apache 재단 모두 Apache-2.0은 GPLv2와 함께 쓸 수 없고 GPLv3와는 된다고 본다(gnu.org/licenses/license-list.html#apache2, apache.org/licenses/GPL-compatibility.html).
-- 그래서 지금 정한 것: 새 Rust UI와 C++ 코어는 한 바이너리로 링크하지 않는다(별도 프로세스, IPC). 새 Rust 코드는 Deskflow C++을 옮겨 쓰지 않고 `design/`과 `PLAN.md`로부터 새로 짠다.
-- 남은 결정: 새 Rust 크레이트의 라이선스. 추천은 **GPL-3.0-or-later**: 카피레프트를 유지하고, GPUI·rustls·aws-lc와 맞고, lan-mouse·oink 코드도 쓸 수 있다. 출시 전에 법률 검토를 받는다.
-- `design/gpui` 프로토타입은 지금 `REUSE.toml`에서 GPL-2.0-only로 표시돼 있어 GPUI와 맞지 않는다. 위 결정과 함께 고친다(배포하는 바이너리는 아니다).
+## 7. 라이선스
+
+- **2.0은 GPL-3.0-or-later.** Deskflow 코드가 없는 새 코드라서 저작권자가 정할 수 있다. Burrow 자체 커밋은 모두 본인 계정이다.
+- **함께 쓸 수 있는 것**: Apache-2.0은 GPLv3와 맞는다(gnu.org/licenses/license-list.html#apache2, apache.org/licenses/GPL-compatibility.html). 그래서 GPUI, rustls, aws-lc, ring을 쓸 수 있다. MIT, BSD, ISC, Zlib, MPL-2.0, GPL-3.0-or-later(lan-mouse)도 된다. 폰트는 OFL-1.1.
+- **안 되는 것**: GPL-2.0-only 코드(Deskflow, 1.x 이력). GPL-3.0-only 코드(oink)는 넣으면 "or later"가 사라지므로 물어보고 쓴다.
+- 1.x 릴리스는 GPL-2.0-only 그대로이고, `v1.*` 태그가 그 소스다.
+- 2.0 정식 출시 전에 법률 검토를 받는다.
 
 ## 출처
 
 - GPUI: https://github.com/zed-industries/zed (main `c6e642c`, 2026-12-09), https://crates.io/crates/gpui, https://github.com/zed-industries/zed/discussions/55271, https://github.com/zed-industries/gpui, https://github.com/longbridge/gpui-kit, https://crates.io/crates/gpui-pre, https://github.com/zed-industries/awesome-gpui
 - Rust 크레이트: crates.io API와 각 GitHub 저장소(버전·날짜는 2026-12-09 기준), https://rustsec.org/advisories/RUSTSEC-2025-0141, https://github.com/rustls/rustls/releases
-- KVM 프로젝트: https://github.com/feschber/lan-mouse, https://github.com/oinkvm/oink, https://github.com/htrefil/rkvm, https://github.com/windoze/esparrier
+- KVM 프로젝트: https://github.com/feschber/lan-mouse (이슈 #105, #459, PR #544, #555), https://github.com/oinkvm/oink, https://github.com/htrefil/rkvm, https://github.com/windoze/esparrier
 - 라이선스: https://www.gnu.org/licenses/license-list.html#apache2, https://www.apache.org/licenses/GPL-compatibility.html, https://www.gnu.org/licenses/gpl-faq.html#v2v3Compatibility

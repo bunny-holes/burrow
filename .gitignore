@@ -1,51 +1,13 @@
-# SPDX-FileCopyrightText: Copyright (C) 2024 Chris Rizzitello <sithlord48@gmail.com>
-# SPDX-FileCopyrightText: Copyright (C) 2011 Synergy App Ltd
-# SPDX-FileCopyrightText: Copyright (C) 2010 Jason Axelson <BostonVaulter@gmail.com>
-# SPDX-License-Identifier: MIT
+# Rust
+/target
 
-# temp dirs created during build
-/build
-/dist
-/deps
-/tmp
-/vcpkg
-/vcpkg_installed
-/.cache
-/.venv
-aqtinstall.log
-Brewfile.lock.json
-
-# typical developer-created files
-deskflow-config.toml
-.vscode
+# Editors and OS
 .DS_Store
+.vscode
+.idea
 *.code-workspace
 .env*
-/scripts/*.egg-info
-/*.user
-*.ui.autosave
 
-#Qt creator 18 user files
-/.qtcreator
-
-# generated vcpkg file
-vcpkg.json
-
-#Generic linux files
-**/*.directory
-
-#CMake ignores
-CMakeLists.txt.user
-CMakeCache.txt
-CMakeUserPresets.json
-CMakeFiles/*
-
-# vscode folder
-/.vscode
-
-# scripts folder
-/scripts
-
-# Ai helperfilers
+# AI helper files
 **/[cC]laude.[mM][dD]
 **/CLAUDE.[mM][dD]

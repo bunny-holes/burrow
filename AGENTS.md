@@ -5,40 +5,38 @@
 
 # Branches
 
- - Burrow 2.0 (the new interface in `design/` and the symmetric peers in `design/PLAN.md`) is built on the `next` branch. New work goes there unless the user says otherwise.
- - `main` takes 1.28.x fixes only. `next` is merged into `main` when 2.0.0 is released.
- - Previews are tagged `v2.0.0-next.N` from `next`; CI releases them as pre-releases that never become the latest.
+ - Burrow 2.0 is a new Rust app, built on the `next` branch. It shares no code, protocol or licence with Deskflow. New work goes there unless the user says otherwise.
+ - `main` holds Burrow 1.x, the Deskflow fork (GPL-2.0-only). It gets no more changes. Its releases and `v1.*` tags stay, so their source remains available. `next` becomes `main` when 2.0.0 is released.
+ - Previews are tagged `v2.0.0-next.N` and released as pre-releases that never become the latest, so the install commands, winget and Homebrew keep giving the stable version.
 
 # Burrow 2.0: how to build it
 
-Read `design/ARCHITECTURE.md` (the reasons, the research and its sources) and `design/PLAN.md` (what the engine needs) before writing 2.0 code. The look and behaviour are specified by the Svelte draft in `design/`; its browser tests are the spec for "nothing moves". `design/gpui/` is the proof that GPUI can draw it.
+Read `design/ARCHITECTURE.md` (the reasons, the research and its sources) and `design/PLAN.md` (what the app must do) before writing 2.0 code. The look and behaviour are specified by the Svelte draft in `design/`; its browser tests are the spec for "nothing moves". `design/gpui/` is the proof that GPUI can draw it.
 
-## Order
+## Shape: one app, hexagons inside
 
-1. A new UI in Rust with GPUI drives today's C++ core (`burrow-core`) through an adapter. The first preview tag comes from this.
-2. A Rust core then replaces the C++ core behind the same port. Neither the UI nor the domain changes when it does.
-
-## Architecture: hexagonal, with a pure centre
-
-- Cargo workspace at the repo root (exclude `design/gpui`, which stays a prototype):
+- One binary and one process, a modular monolith: the window, the tray and the core run together. A `--headless` mode runs the same binary without a window. The only other process planned is a small Windows service for the sign-in and UAC screens, later.
+- A Cargo workspace at the repo root. `design/gpui` stays a prototype outside it.
 
   | Crate | Role | Depends on |
   |---|---|---|
-  | `burrow-domain` | Desk, shelf, computers, layout rev, control, notice rules. No I/O, clock, randomness, async runtime or GPUI. Time and ids are arguments. | std, serde |
-  | `burrow-app` | `State`, `Msg`, `update(&mut State, Msg) -> Vec<Effect>`, and the port traits. Every decision lives here, as pure code. An effect runner calls ports and feeds results back as `Msg`. | domain |
-  | `burrow-ui` | GPUI views. Renders state snapshots and sends `Msg`. Never changes the domain directly. | app, gpui |
-  | `burrow-legacy` | `Core` port over the C++ `burrow-core`: settings INI, `burrow-server.conf`, process, IPC lines, trust files. | app |
-  | `burrow-adapters` | `Discovery` (mdns-sd), `Store` (toml_edit), `Notifier` (GPUI system notifications), `Clock`. | app |
+  | `burrow-domain` | Desk, shelf, computers, layout rev, control, screen edges, notice rules. No I/O, clock, randomness, async runtime or GPUI. Time and ids are arguments. | std, serde |
+  | `burrow-app` | `State`, `Msg`, `update(&mut State, Msg) -> Vec<Effect>`, and the port traits. Every decision lives here, as pure code. | domain |
+  | `burrow-ui` | GPUI views and the tray. Renders state snapshots and sends `Msg`. | app, gpui |
+  | `burrow-net` | `Transport`: quinn + rustls, the wire protocol, fingerprints. | app |
+  | `burrow-discovery` | `Discovery`: mdns-sd. | app |
+  | `burrow-input` | `InputCapture` and `InputEmulation`: lan-mouse's crates plus our own fixes per OS. | app |
+  | `burrow-clipboard` | `Clipboard`: arboard. | app |
+  | `burrow-store` | `Store`: toml_edit + etcetera. | app |
   | `burrow-testkit` | A fake for every port, builders, and one contract test suite per port. | app, domain |
-  | `burrow` (bin) | Composition root: picks adapters and wires them. No logic. | all |
+  | `burrow` (bin) | Composition root: picks adapters, wires them, runs. No logic. | all |
 
-- Dependencies point inward only: domain ← app ← adapters and ui ← bin.
-- Ports are small and named after what the app needs (`Core::events`), never after the mechanism (`parse_ipc_line`).
-- Adapters translate. A decision found in an adapter moves into `burrow-app`.
-- The UI and the core are separate processes, now and after the Rust core: the core must run without the UI, OS permissions attach to binaries, and the licence requires it (below). The Rust core is hexagonal inside too (InputCapture, InputEmulation, Transport, Clipboard ports).
-- Async: GPUI uses its own executor. Adapters that need tokio run it on their own thread and talk through channels. No tokio types in port signatures.
-- The domain is symmetric (`PLAN.md` §0) from the start. While the C++ core is still server/client, `burrow-legacy` picks the role and hides it.
-- Never derive state from log text. If the C++ core does not say something over IPC, add the message in C++ (`PLAN.md` §8).
+- Dependencies point inward only: domain ← app ← adapters and ui ← bin. Cargo enforces it: a crate cannot import what it does not depend on.
+- An effect runner calls the ports and feeds their results back as `Msg`. Adapters translate; a decision found in an adapter moves into `burrow-app`.
+- Ports are small and named after what the app needs (`Transport::send_pointer`), never after the mechanism.
+- Two loops, joined by channels. The core loop runs on tokio threads and owns input routing and the network, so the pointer never waits for rendering. The UI loop is GPUI's: it renders snapshots and sends `Msg`. No tokio types in port signatures.
+- The domain is symmetric from the start (`PLAN.md` §0): no server, no client.
+- Grow the app in working slices, each wired into the real app: 1. discovery, 2. connection, 3. mouse and keyboard, 4. clipboard. The first preview comes after 4. Fakes are for tests, not for a separate UI-only phase.
 
 ## Clean code
 
@@ -51,20 +49,21 @@ Read `design/ARCHITECTURE.md` (the reasons, the research and its sources) and `d
 ## Tests: spend them where they are cheap
 
 - Most tests are plain `#[test]` and proptest on `burrow-domain` and `burrow-app`, with fakes from `burrow-testkit`. They run in milliseconds with no GPUI, I/O or sleeping.
-- Each port has one contract suite in `burrow-testkit`, run against its fake and its real adapter. Real adapters run behind `#[ignore]`, in CI on one OS.
-- Wire and file formats (IPC lines, INI, TOML, later the core protocol) get insta snapshots.
+- Each port has one contract suite in `burrow-testkit`, run against its fake and its real adapter. Real adapters that need an OS or a network run behind `#[ignore]`, in CI.
+- `Transport` has an in-memory fake, so two or three computers run together in one test process.
+- The wire protocol and the settings file get insta snapshots.
 - UI tests use `#[gpui::test]`, `TestAppContext` and `VisualTestContext`: a click sends the right `Msg`, state shows as the right text and accessible name, and `debug_bounds` shows that nothing moves (port the Svelte "nothing moves" tests). Pixel checks are a few `HeadlessAppContext` screenshots of key screens, updated on purpose.
 - End-to-end runs on two real computers happen only before a preview tag.
 - Don't mock our own code with mockall when a fake is simpler; don't test GPUI itself; don't sleep: use the fake `Clock` and GPUI's deterministic scheduler.
-- Tools: cargo-nextest, proptest, insta, cargo-llvm-cov, cargo-mutants (on the domain, now and then).
+- Tools: cargo-nextest, proptest, insta, cargo-llvm-cov, cargo-mutants (on the domain, now and then), criterion for the input hot path.
 
 ## Rust ecosystem: use it, and check GitHub first
 
 - Before writing something, look for a maintained crate. Judge it on GitHub (last commit, open issues, licence, who depends on it), not only on crates.io. Record each pick with version, date and reason in `design/ARCHITECTURE.md` §5.
-- Current picks: mdns-sd, serde + toml_edit + etcetera, interprocess + tokio-util `LengthDelimitedCodec` + serde_json with a version envelope, tracing, tray-icon (+ ksni on Linux), GPUI `show_system_notification`; for the core later, tokio + quinn with `rustls-aws-lc-rs` (post-quantum X25519MLKEM768), rcgen, arboard, objc2-core-graphics, windows, ashpd + reis, x11rb, evdev.
+- Current picks: GPUI, tray-icon (+ ksni on Linux), GPUI `show_system_notification`; tokio + quinn with `rustls-aws-lc-rs` (post-quantum X25519MLKEM768 by default) and rcgen; mdns-sd; arboard; lan-mouse's `input-capture` and `input-emulation`, with objc2-core-graphics, windows, ashpd + reis, x11rb and evdev for what they lack; serde + toml_edit + etcetera; tracing.
 - Avoid: bincode (unmaintained, RUSTSEC-2025-0141), rdev and rdevin (unmaintained), directories (archived), the ring TLS provider (no post-quantum key exchange), enigo beyond prototypes.
-- Release profile like Zed's: `lto = "thin"`, `codegen-units = 1`, `debug = "limited"`. Measure before optimising; keep the input hot path free of allocations and benchmark it with criterion.
-- Reference projects: lan-mouse and oink are GPL-3 (ideas only until the licence below is decided); rkvm, mykvm, zerog and esparrier are MIT (code may be reused with its notice).
+- Release profile like Zed's: `lto = "thin"`, `codegen-units = 1`, `debug = "limited"`. Measure before optimising; keep the input hot path free of allocations.
+- Reference projects: lan-mouse (GPL-3.0-or-later; reuse with its notices), oink (GPL-3.0-only; see Licences), rkvm, mykvm, zerog and esparrier (MIT; reuse with their notices).
 
 ## GPUI
 
@@ -72,13 +71,12 @@ Read `design/ARCHITECTURE.md` (the reasons, the research and its sources) and `d
 - Don't mix the Zed git pin with `gpui-pre` or gpui-kit: they bring a second, incompatible `gpui`.
 - Bump the pin every 2–4 weeks in its own commit: read `git log OLD..NEW -- crates/gpui crates/gpui_platform crates/gpui_macos crates/gpui_windows crates/gpui_linux crates/gpui_wgpu`, build on macOS, Windows and Linux, run the tests, and check the prototype still looks right.
 - `gpui_platform` needs the features `font-kit`, `wayland` and `x11`; without them macOS draws no text and Linux has no backend.
-- Known gaps: macOS always gives windows a titled frame (`design/gpui/src/chrome.rs` resets the style mask); no letter-spacing and no transforms on divs (write a custom element if needed); no pointer hiding (the core hides it at OS level); no tray (tray-icon); windows in the background get no animation frames.
+- Known gaps: macOS always gives windows a titled frame (`design/gpui/src/chrome.rs` resets the style mask); no letter-spacing and no transforms on divs (write a custom element if needed); no pointer hiding (`burrow-input` hides it at OS level); no tray (tray-icon); windows in the background get no animation frames.
 - Watch zed-industries/zed discussion #55271 and zed-industries/gpui for official weekly crates.io releases. When they start, move to exact `=x.y.z` pins and look at gpui-kit again.
 
 ## Licences
 
-- Burrow is GPL-2.0-only with the OpenSSL exception. GPUI, and ring and aws-lc in the Rust TLS stack, are Apache-2.0, which cannot be combined with GPL-2.0-only.
-- So the Rust UI and the C++ core are never linked into one binary; they are separate programs talking over IPC.
-- Write new Rust code from `design/` and `PLAN.md`; never translate Deskflow's C++ into it.
-- The licence of the new Rust crates is the maintainer's decision and is still open (`design/ARCHITECTURE.md` §7). Until it is made, don't copy GPL-3 code into Burrow.
-- cargo-deny enforces a licence allow-list in CI.
+- Burrow 2.0 is GPL-3.0-or-later. `REUSE.toml` records every file's licence; `reuse lint` must pass.
+- Dependencies must be compatible with GPL-3.0: MIT, Apache-2.0, BSD, ISC, Zlib, MPL-2.0, Unicode, GPL-3.0-or-later. Fonts may be OFL-1.1. cargo-deny enforces the list in CI.
+- Never copy code from Deskflow or from Burrow 1.x (GPL-2.0-only, still in this repo's history). Write from `design/` and `PLAN.md`.
+- Ask before copying GPL-3.0-only code (such as oink): it would take away the "or later".
