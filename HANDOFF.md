@@ -45,8 +45,8 @@
 ## 다음: 1단계, 근처 찾기 (순서대로)
 
 1. `burrow-ui`의 남은 하위 단계(순서대로). 1a–1k는 끝났다. Library와 테두리 없는 창은 bin(3번)이 생긴 뒤에 눈으로 본다.
-   - 툴바·탭·발밑 줄은 그것을 채울 단계(2단계 연결, 설정 화면)와 함께 오고, 그때 `page.svelte.spec.ts`의 Screen 테스트를 옮긴다.
-   - 1l. 키보드(`app::keymap`): Tab으로 알림과 선반에 닿고 포커스가 보이게(시안의 포커스 링), 키보드 포커스가 있는 동안 알림이 머물고, Enter·Space로 누른다. macOS의 Cmd-Q와 앱 메뉴 "Quit Burrow"는 `Msg::Quit`을 보낸다. 툴바·탭·발밑 줄은 그것을 채울 단계(2단계 연결, 설정 화면)와 함께 오고, 그때 `page.svelte.spec.ts`의 Screen 테스트를 옮긴다.
+   - 1l. 키보드(`app::keymap`): Tab으로 알림과 선반에 닿고 포커스가 보이게(시안의 포커스 링), 키보드 포커스가 있는 동안 알림이 머물고, Enter·Space로 누른다. macOS의 Cmd-Q와 앱 메뉴 "Quit Burrow"는 `Msg::Quit`을 보낸다.
+   - 1단계에 넣지 않는 것: 툴바·탭·발밑 줄은 그것을 채울 단계(2단계 연결, 설정 화면)와 함께 오고, 그때 `page.svelte.spec.ts`의 Screen 테스트를 옮긴다.
 2. macOS 앱 신원: GPUI 앱 시작 전에 `set_app_identity`(번들 ID `io.github.bunny-holes.burrow`). `.app`으로 묶고 고정된 로컬 인증서로 서명하는 스크립트(서명이 바뀌면 권한을 다시 묻는다).
 3. bin: 어댑터를 고르고 잇는다(`MdnsDiscovery::new()`를 `Ports.discovery`로). 켤 때마다 `ComputerId`를 새로 만들고(난수), 호스트 이름으로 `ComputerName`을 만든다. 시스템 `Clock`, tokio 런타임, 패닉 훅, `tracing` 구독자. GPUI 앱을 만들 때 `with_assets(burrow_ui::Assets)`(애셋 소스는 앱을 만들 때만 정해진다). `mailbox()`의 `Outbox`를 `open_desk`에, 돌려받은 `UiAdapters`의 `presenter`·`notifier`를 `Ports`에. 앱은 `gpui_platform::application()`(font-kit, wayland, x11: `ARCHITECTURE.md` §4)으로 만들고, Linux CI에 그 시스템 패키지를 넣는다. Close는 `Msg::Quit`만 보내니, 코어 스레드가 끝나면 bin이 join하고 GPUI를 끝낸다(`cx.quit()`). 그다음 이 Mac에서 눈으로 본다: 실제 배너(테스트 플랫폼은 앱 신원이 있어야 알림을 기록할 뿐이다), 테두리 없는 창(깎인 모서리, 그림자, 끌기, 단추 셋), 배너를 누르면 창이 앞으로 오고 선반에 포커스, 알림의 움직임, 로고(굴의 앞쪽 반이 귀 아래를 덮는지, 20px에서 귀 테두리가 흐리지 않은지), Library.
 4. 실제 컴퓨터 두 대에서 `burrow`를 켜면 서로 선반에 보이고 알림이 뜨면 1단계 끝. macOS 로컬 네트워크 권한, Windows 방화벽 허용이 필요할 수 있다. 막혔을 때 `Discovery`가 `PermissionNeeded`를 돌려주게 한다: 지금은 모든 실패가 `Failed`이고, macOS 권한 거부는 데몬 안의 전송 오류로만 보인다(mdns-sd `monitor()`의 `DaemonEvent::Error`에서 가려낼 수 있는지 확인).
