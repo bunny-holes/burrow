@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The Info.plist of Burrow.app. scripts/bundle-macos.sh replaces @VERSION@ with the numeric version.
+     GPUI on macOS ignores set_app_identity and reads the bundle's identifier, so OS notifications only work from a bundle. -->
+<plist version="1.0">
+<dict>
+	<!-- Keep equal to APP_ID in crates/burrow/src/desk.rs. -->
+	<key>CFBundleIdentifier</key>
+	<string>io.github.bunny-holes.burrow</string>
+	<key>CFBundleName</key>
+	<string>Burrow</string>
+	<key>CFBundleDisplayName</key>
+	<string>Burrow</string>
+	<key>CFBundleExecutable</key>
+	<string>burrow</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleShortVersionString</key>
+	<string>@VERSION@</string>
+	<key>CFBundleVersion</key>
+	<string>@VERSION@</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>12.0</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.utilities</string>
+	<!-- The local network prompt shows the first; the second names the service Burrow advertises and browses. -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Burrow finds your other computers on this network.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_burrow._udp</string>
+	</array>
+</dict>
+</plist>

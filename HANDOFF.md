@@ -15,7 +15,8 @@
 
 ## 끝난 것
 
-- 이번 커밋: bin 2a. `burrow`를 켜면 desk 창이 진짜 코어와 함께 뜬다. `gpui_platform::application()`(font-kit·wayland·x11)에 `burrow_ui::Assets`, `set_app_identity`, `open_desk`, 코어는 `core` 스레드에서 `MdnsDiscovery`·UI 어댑터·`SystemClock`으로 돈다. 코어가 끝나면(Close·Cmd-Q의 `Msg::Quit`) bin이 join하고 `cx.quit()`, GPUI가 먼저 끝나면(Dock의 Quit, 로그아웃) `on_app_quit`이 `Msg::Quit`을 보내고 GPUI가 허락하는 200ms까지 기다린다. 이 컴퓨터는 켤 때마다 새 id(OS 난수 hex 32자), 호스트 이름 그대로, 빌드의 OS. 로그는 stderr(`BURROW_LOG`, 기본 `info`), 패닉 훅이 패닉을 남긴다. 디버그 빌드의 `--library`는 Library만 연다. Linux CI에 GPUI가 링크하는 라이브러리 넷, `deny.toml`에 zed-industries 포크 둘(font-kit, xim-rs). 이 Mac에서 띄워 깎인 창이 뜨고 mDNS가 이 컴퓨터를 알리고 듣는 것을 봤다. 끝내기 길은 아직 손으로 밟지 않았다(2번). 테스트 5개.
+- 이번 커밋: macOS 앱 번들. `scripts/bundle-macos.sh [--release]`가 `burrow`를 빌드해 `target/<profile>/Burrow.app`으로 묶는다: 틀 `crates/burrow/macos/Info.plist`(번들 ID, 숫자 버전 `2.0.0`, macOS 12 이상, 로컬 네트워크 문구와 `_burrow._udp`), `PkgInfo`. 서명은 `BURROW_SIGN_IDENTITY`의 키체인 신원으로, 없으면 ad-hoc으로 하고 그렇다고 알린다. stdout에는 번들 경로 한 줄. shellcheck, ad-hoc 서명 확인(`codesign --verify --strict`), 잘못된 인자는 종료 코드 2. 앱은 켜지 않았다(권한 창이 사람의 화면에 뜬다).
+- `6f413e40` bin 2a. `burrow`를 켜면 desk 창이 진짜 코어와 함께 뜬다. `gpui_platform::application()`(font-kit·wayland·x11)에 `burrow_ui::Assets`, `set_app_identity`, `open_desk`, 코어는 `core` 스레드에서 `MdnsDiscovery`·UI 어댑터·`SystemClock`으로 돈다. 코어가 끝나면(Close·Cmd-Q의 `Msg::Quit`) bin이 join하고 `cx.quit()`, GPUI가 먼저 끝나면(Dock의 Quit, 로그아웃) `on_app_quit`이 `Msg::Quit`을 보내고 GPUI가 허락하는 200ms까지 기다린다. 이 컴퓨터는 켤 때마다 새 id(OS 난수 hex 32자), 호스트 이름 그대로, 빌드의 OS. 로그는 stderr(`BURROW_LOG`, 기본 `info`), 패닉 훅이 패닉을 남긴다. 디버그 빌드의 `--library`는 Library만 연다. Linux CI에 GPUI가 링크하는 라이브러리 넷, `deny.toml`에 zed-industries 포크 둘(font-kit, xim-rs). 이 Mac에서 띄워 깎인 창이 뜨고 mDNS가 이 컴퓨터를 알리고 듣는 것을 봤다. 끝내기 길은 아직 손으로 밟지 않았다(2번). 테스트 5개.
 - `4859b971` `burrow-ui` 1l. 키보드: `app::keymap`이 Tab·Shift-Tab을 `window.focus_next/prev`에 묶는다(선반, 그다음 알림). 키보드로 닿은 곳에는 시안의 `:focus-visible`처럼 3px 밖에 1.5px accent 링을 그린다(`shared::draw::focus_ring`, 깎인 모서리와 평행하게, `focus_visible`이 포인터로 닿은 곳은 거른다). 선반의 링은 스크롤 상자 바깥에 있다. 알림은 포인터나 키보드 포커스가 있는 동안 머물고(`NoticeHolds`), 포커스된 알림은 Enter·Space로 눌린다. `Quit` 동작은 `Msg::Quit`을 보낸다: macOS의 Cmd-Q, 앱 메뉴 "Quit Burrow". gpui 테스트 6개(macOS만 하나), 단위 테스트 1개.
 - `3f162bb1` `burrow-ui` 1k. 제목 줄의 로고: 시안의 `Logo.svelte`(32단위)를 `shared::logo`가 경로로 그린다(깎인 판, 굴, 기운 귀 둘과 그 안쪽, 귀 아래를 덮는 굴의 앞쪽 반). 색은 테마를 따르고, 로고만의 세 색(`logo_hole`·`logo_ear`·`logo_ear_inside`)은 밝음·어둠이 같다. 제목 줄의 "BURROW" 앞에 20px, Library에 `logo` 이야기. 테스트 3개.
 - `625eea17` `burrow-ui` 1j. 창 안 알림의 움직임과 그림자: 오른쪽 12px에서 180ms 동안 스며들며 오고(`NoticeMotion::Arriving`), 닫힐 때 같은 길로 사라진다(`Leaving`, 그동안은 누를 수 없고 `NOTICE_FADE` 뒤에 지운다). 이징은 시안의 CSS `ease`를 `shared::motion::ease`(cubic-bezier를 이분법으로 풂)로. `reduce_motion`이면 바로 지운다. 그림자는 `theme.shadow`(검정 25%)의 상자 그림자라 깎인 모서리는 따르지 않는다. gpui 테스트 4개, 단위 테스트 2개.
@@ -46,15 +47,15 @@
 
 ## 다음: 1단계, 근처 찾기 (순서대로)
 
-`burrow-ui`의 1단계 하위 단계 1a–1l과 bin(2a)은 끝났다. 1단계에 넣지 않는 것: 툴바·탭·발밑 줄은 그것을 채울 단계(2단계 연결, 설정 화면)와 함께 오고, 그때 `page.svelte.spec.ts`의 Screen 테스트를 옮긴다. tokio 런타임은 그것을 쓰는 첫 어댑터(2단계 `burrow-net`)와 함께 bin에 넣는다.
+`burrow-ui`의 1단계 하위 단계 1a–1l, bin(2a), macOS 앱 번들은 끝났다. 남은 것은 사람과 함께 할 일이다. 1단계에 넣지 않는 것: 툴바·탭·발밑 줄은 그것을 채울 단계(2단계 연결, 설정 화면)와 함께 오고, 그때 `page.svelte.spec.ts`의 Screen 테스트를 옮긴다. tokio 런타임은 그것을 쓰는 첫 어댑터(2단계 `burrow-net`)와 함께 bin에 넣는다.
 
-1. macOS 앱 번들: `target/<profile>/burrow`를 `Burrow.app`으로 묶는 스크립트(`scripts/`). Info.plist에 번들 ID `io.github.bunny-holes.burrow`, 이름 Burrow. macOS GPUI는 `set_app_identity`를 무시하고 번들의 identifier를 읽으니, OS 알림은 번들로 켤 때만 뜬다. 로컬 네트워크 권한에 필요한 키를 확인한다(`NSLocalNetworkUsageDescription`, mdns-sd는 Bonjour API가 아니라 멀티캐스트 소켓을 직접 쓰니 `NSBonjourServices`가 필요한지). 서명은 고정된 로컬 인증서로(서명이 바뀌면 권한을 다시 묻는다). 인증서를 키체인에 만들고 코드 서명용으로 믿게 하는 것은 사람이 한 번 한다(키체인 암호 창). 인증서가 없으면 스크립트는 ad-hoc으로 서명하고 그렇다고 알린다.
-2. 이 Mac에서 사람과 함께 눈으로 본다(창을 누르고 끌어야 한다): 실제 배너(번들로 켤 때), 테두리 없는 창(깎인 모서리, 그림자, 끌기, 단추 셋), 배너를 누르면 창이 앞으로 오고 선반에 포커스, 알림의 움직임, 키보드(Tab, 포커스 링, Enter, Cmd-Q, 앱 메뉴), Close·Cmd-Q로 코어가 멈추고 앱이 닫히는지, Dock의 Quit, 로고(굴의 앞쪽 반이 귀 아래를 덮는지, 20px에서 귀 테두리가 흐리지 않은지), Library(`cargo run -p burrow -- --library`).
-3. 실제 컴퓨터 두 대에서 `burrow`를 켜면 서로 선반에 보이고 알림이 뜨면 1단계 끝. macOS 로컬 네트워크 권한, Windows 방화벽 허용이 필요할 수 있다. 막혔을 때 `Discovery`가 `PermissionNeeded`를 돌려주게 한다: 지금은 모든 실패가 `Failed`이고, macOS 권한 거부는 데몬 안의 전송 오류로만 보인다(mdns-sd `monitor()`의 `DaemonEvent::Error`에서 가려낼 수 있는지 확인).
+1. 이 Mac에서 사람과 함께 눈으로 본다(창을 누르고 끌고, 권한 창에 답해야 한다). 번들로 켠다: `scripts/bundle-macos.sh` 다음 `open target/debug/Burrow.app`(서명을 고정하려면 키체인의 코드 서명 신원을 `BURROW_SIGN_IDENTITY`에 둔다). 볼 것: 로컬 네트워크·알림 권한 창의 이름과 문구, 실제 배너, 테두리 없는 창(깎인 모서리, 그림자, 끌기, 단추 셋), 배너를 누르면 창이 앞으로 오고 선반에 포커스, 알림의 움직임, 키보드(Tab, 포커스 링, Enter, Cmd-Q, 앱 메뉴), Close·Cmd-Q로 코어가 멈추고 앱이 닫히는지, Dock의 Quit(mDNS goodbye가 GPUI의 200ms 안에 끝나는지: 다른 컴퓨터의 선반에서 바로 빠지는지는 2번에서), 로고(굴의 앞쪽 반이 귀 아래를 덮는지, 20px에서 귀 테두리가 흐리지 않은지), Library(`cargo run -p burrow -- --library`).
+2. 실제 컴퓨터 두 대에서 `burrow`를 켜면 서로 선반에 보이고 알림이 뜨면 1단계 끝. macOS 로컬 네트워크 권한, Windows 방화벽 허용이 필요할 수 있다. 막혔을 때 `Discovery`가 `PermissionNeeded`를 돌려주게 한다: 지금은 모든 실패가 `Failed`이고, macOS 권한 거부는 데몬 안의 전송 오류로만 보인다(mdns-sd `monitor()`의 `DaemonEvent::Error`에서 가려낼 수 있는지 확인).
 
 ## 사람이 정할 것
 
-- 배포용 macOS 서명 인증서(개발 중에는 고정된 로컬 인증서).
+- 배포용 macOS 서명과 공증. 개발 중에 쓸 고정 서명 신원(키체인에 있는 것을 `BURROW_SIGN_IDENTITY`로 고른다. 이름은 저장소에 적지 않는다).
+- 앱 아이콘(Dock·작업 표시줄). 시안에 없다(`design/src/lib/assets/favicon.svg`는 Svelte 기본 그림). 로고로 만들지.
 - 상대만 나를 배치판에 올렸을 때 이 컴퓨터에 무엇을 보여 줄지, 지문을 눈으로 맞춰 보게 할지(`PLAN.md` §1).
 - OS 권한이 막혔을 때의 화면, Linux 트레이 아이콘.
 - `--headless`일 때 알림을 어디로 보낼지.
@@ -92,4 +93,6 @@
 - 터미널에서 띄운 bin은 활성이 되지 않아 다른 창 뒤에 뜬다. 눈으로 볼 때는 창을 앞으로 가져온다.
 - `screencapture`는 화면 전체(사람의 다른 창까지)를 찍는다. 찍었으면 보고 바로 지우고, 저장소나 바깥에 내보내지 않는다.
 - `gpui_platform`의 기본 기능 `multithreaded`는 wasm용이라 껐다. 켜면 `wasm_thread` git 포크가 lock에 들어와 `deny.toml`의 `allow-git`에 더해야 한다.
+- macOS의 bash는 3.2다. `set -u`에서 빈 배열을 펼치면 오류라서 `${a[@]+"${a[@]}"}` 꼴로 쓴다. `scripts/bundle-macos.sh`는 CI가 돌리지 않으니 고쳤으면 이 Mac에서 `shellcheck`와 한 번 돌리기로 확인한다.
+- 루프 안에서는 번들 앱을 켜지 않는다. 로컬 네트워크·알림 권한 창이 사람의 화면에 뜬다.
 - 시제품에 pedantic을 켜면 경고가 153개 나온다. 그래서 pedantic은 허용 목록과 함께 켠다. 목록을 넓히기 전에 코드를 고친다.
