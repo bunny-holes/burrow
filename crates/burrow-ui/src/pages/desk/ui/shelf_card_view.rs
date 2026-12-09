@@ -9,10 +9,10 @@ use crate::shared::draw::{Cut, new_ring, plate};
 use crate::shared::theme::{DISPLAY, Theme};
 
 #[derive(Clone, PartialEq, Debug)]
-pub(in crate::pages::desk) struct ShelfCardState {
-    pub(in crate::pages::desk) id: ComputerId,
-    pub(in crate::pages::desk) name: SharedString,
-    pub(in crate::pages::desk) os: Os,
+pub(crate) struct ShelfCardState {
+    pub(crate) id: ComputerId,
+    pub(crate) name: SharedString,
+    pub(crate) os: Os,
 }
 
 /// A computer heard nearby, waiting on the shelf.

@@ -4,3 +4,6 @@ mod api;
 mod ui;
 
 pub(crate) use ui::DeskScreen;
+// For the Library, which draws the shelf in every state it can be in.
+#[cfg(debug_assertions)]
+pub(crate) use ui::{ShelfCardState, ShelfState, ShelfView};

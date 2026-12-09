@@ -5,5 +5,7 @@ mod shelf_card_view;
 mod shelf_view;
 
 pub(crate) use desk_screen::DeskScreen;
-pub(super) use shelf_card_view::ShelfCardState;
-pub(super) use shelf_view::ShelfState;
+pub(crate) use shelf_card_view::ShelfCardState;
+pub(crate) use shelf_view::ShelfState;
+#[cfg(debug_assertions)]
+pub(crate) use shelf_view::ShelfView;

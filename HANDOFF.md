@@ -15,7 +15,8 @@
 
 ## 끝난 것
 
-- 이번 커밋: `burrow-ui` 1c. `shared::assets`가 글꼴과 아이콘을 바이너리에 넣는다: `Icon`(지금은 Mac·Windows), `Assets`(`AssetSource`, `burrow_ui::Assets`로 공개), `load_fonts`(`open_desk`가 부름). 글꼴은 카드 이름이 쓰는 Chakra Petch 600 하나, `REUSE.toml`에 OFL-1.1로. 선반 카드가 왼쪽 위에 OS 아이콘을 그린다. 테스트 4개(아이콘 읽기·목록, 글꼴 이름표가 `DISPLAY`와 같은지).
+- 이번 커밋: `burrow-ui` 1d. `app::library`(디버그 빌드에만): 선반을 빈 것, 시스템마다 한 대씩 세 대, 칸을 넘는 일곱 대로 한 창에 그린다. 공개 입구는 `burrow_ui::open_library`(bin이 `--library`일 때 부른다). Library가 쓰는 선반 타입은 `pages::desk`가 `cfg(debug_assertions)`로만 다시 내보낸다. 테스트 3개(이야기마다, 표본 카드마다 그려지는지).
+- `12ab2de8` `burrow-ui` 1c. `shared::assets`가 글꼴과 아이콘을 바이너리에 넣는다: `Icon`(지금은 Mac·Windows), `Assets`(`AssetSource`, `burrow_ui::Assets`로 공개), `load_fonts`(`open_desk`가 부름). 글꼴은 카드 이름이 쓰는 Chakra Petch 600 하나, `REUSE.toml`에 OFL-1.1로. 선반 카드가 왼쪽 위에 OS 아이콘을 그린다. 테스트 4개(아이콘 읽기·목록, 글꼴 이름표가 `DISPLAY`와 같은지).
 - `683b12c4` CI에서 macOS 작업을 뺐다. GitHub가 `bb4fbac6`에 macOS arm64 러너를 세 번 배정하지 못했다. macOS는 푸시 전에 이 Mac에서 `scripts/check.sh`와 ignore 테스트를 돌린다(`AGENTS.md` Checks). `bb4fbac6`도 그렇게 확인했다.
 - `bb4fbac6` `burrow-ui` 1b. 아키텍처 테스트가 `burrow-ui/src`의 파일도 읽는다(`ui_rules.rs`). 경로로 레이어·슬라이스·슬라이스 파일·View·theme을 가리고, 글자를 줄마다 훑어 UI 규칙 다섯을 본다. 규칙마다 그것만 깨는 픽스처, 뷰가 없으면 `CORE_IN_VIEW`가 실패하는 `READ_NO_VIEW`. 매니페스트 픽스처 넷에는 깨끗한 `burrow-ui`를 더했다. 새 의존 없음.
 - `021f851b` `burrow-ui` 1a. GPUI 핀(`default-features = false`, 플랫폼 없이)과 deny의 zed git 허용. `pages::desk`가 스냅숏의 선반을 그린다: `api::shelf_state`(순수), `ShelfView`(다섯 칸, 넘치면 가로 스크롤), `ShelfCardView`(새로 찾은 카드 모양), `DeskScreen`. `app::notifier`의 `UiPresenter`는 async-channel로 넘기고 GPUI 전경 작업 하나가 가장 최근 스냅숏만 보인다. `app::theme`이 창의 밝기를 따라 `Theme` 전역을 바꾼다. 공개 입구는 `burrow_ui::open_desk`. 테스트 6개(gpui 테스트 셋 포함).
@@ -36,8 +37,7 @@
 
 ## 다음: 1단계, 근처 찾기 (순서대로)
 
-1. `burrow-ui`의 남은 하위 단계(순서대로). 1a·1b·1c는 끝났다.
-   - 1d. Library(`app::library`, 디버그 빌드에만): 빈 선반·찬 선반을 그리는 창과 그것을 그리는 테스트. `--library`를 읽는 것은 bin(3번)이다.
+1. `burrow-ui`의 남은 하위 단계(순서대로). 1a–1d는 끝났다. Library는 창을 띄울 플랫폼(1f)과 bin(3번)이 생긴 뒤에 눈으로 본다.
    - 1e. 창 안 알림(`Snapshot.notice`), 창 활성을 `Msg::WindowFocus`로 보내기(Outbox 연결), `Notifier` 어댑터(OS 알림은 2번 뒤에 확인).
    - 1f. 창 꾸밈: `app::window`의 크기와 테두리(macOS는 objc2, `unsafe`마다 `SAFETY`), 창을 띄우는 쪽에 `gpui_platform`(font-kit, wayland, x11), Linux CI 시스템 패키지. 시안의 배치판·툴바 중 1단계에 필요한 것과 `page.svelte.spec.ts`에서 옮길 Screen 테스트.
 2. macOS 앱 신원: GPUI 앱 시작 전에 `set_app_identity`(번들 ID `io.github.bunny-holes.burrow`). `.app`으로 묶고 고정된 로컬 인증서로 서명하는 스크립트(서명이 바뀌면 권한을 다시 묻는다).
@@ -65,6 +65,7 @@
 - 시안 밖에서 Playwright 스크립트를 돌릴 때는 `NODE_PATH=design/node_modules`.
 - 의존은 쓰는 단계에 넣는다. cargo 1.100은 쓰지 않는 의존과 쓰지 않는 `[workspace.dependencies]` 항목을 경고하고, `cargo deny`는 쓰지 않는 git 허용을 경고한다.
 - GPUI를 들이면 `cargo deny`가 중복 버전 경고를 길게 낸다(gpui 아래의 `thiserror` 1·2 등). 경고일 뿐 실패가 아니다. `Cargo.lock`에 `zed-scap` git 항목이 있지만 그래프에 들어오지 않아 `allow-git`에 넣으면 "unmatched" 경고가 난다.
+- 디버그 빌드에만 쓰는 것(Library와 그것이 쓰는 다시 내보내기)은 `#[cfg(debug_assertions)]`로 감싼다. 안 그러면 릴리스 빌드만 경고를 내는데, `check.sh`는 릴리스를 빌드하지 않아 모른다. 그런 것을 고쳤으면 `cargo build -p burrow-ui --release`로 확인한다.
 - `#[gpui::test]`의 애셋 소스는 `()`라서 아이콘이 그려지는지는 테스트가 보지 못한다. 아이콘 파일은 `Assets.load` 테스트로, 모습은 Library에서 눈으로 본다.
 - gpui의 `debug_selector`는 테스트(debug + `test-support`)에서만 기록된다. `aria_label`은 `.id(...)`가 있는 요소에만 붙는다.
 - CI에는 macOS가 없다. 푸시 전에 이 Mac에서 `scripts/check.sh`와 `cargo nextest run --workspace --locked --run-ignored only --no-tests=pass`를 돌린다. 건너뛰면 macOS는 아무도 확인하지 않는다.

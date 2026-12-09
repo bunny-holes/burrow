@@ -12,8 +12,8 @@ const CELL_WIDTH: f32 = 200.;
 const CELL_PADDING: f32 = 18.;
 
 #[derive(Clone, PartialEq, Default, Debug)]
-pub(in crate::pages::desk) struct ShelfState {
-    pub(in crate::pages::desk) cards: Vec<ShelfCardState>,
+pub(crate) struct ShelfState {
+    pub(crate) cards: Vec<ShelfCardState>,
 }
 
 impl ShelfState {
@@ -28,12 +28,12 @@ impl ShelfState {
 
 /// The computers heard nearby, one in each cell.
 #[derive(IntoElement)]
-pub(super) struct ShelfView {
+pub(crate) struct ShelfView {
     state: ShelfState,
 }
 
 impl ShelfView {
-    pub(super) fn new(state: ShelfState) -> Self {
+    pub(crate) fn new(state: ShelfState) -> Self {
         Self { state }
     }
 }
