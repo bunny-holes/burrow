@@ -5,7 +5,7 @@ use std::thread;
 use burrow_app::port::discovery;
 use burrow_app::{DiscoveryStatus, Msg, Ports, State, mailbox, run};
 use burrow_domain::{Notice, NoticeKind};
-use burrow_testkit::build::{at, computer, nearby};
+use burrow_testkit::build::{at, computer, id, nearby};
 use burrow_testkit::{
     FakeDiscovery, ManualClock, RecordingNotifier, RecordingPresenter, fake_discovery,
 };
@@ -33,7 +33,7 @@ fn ports(discovery: FakeDiscovery) -> (Ports, Fakes) {
 
 #[test]
 fn the_loop_puts_what_it_hears_on_the_shelf_and_leaves_the_network_on_quit() {
-    let (discovery, mut network) = fake_discovery();
+    let (discovery, network) = fake_discovery();
     let (ports, fakes) = ports(discovery);
     let (outbox, inbox) = mailbox();
     let core =
@@ -44,7 +44,7 @@ fn the_loop_puts_what_it_hears_on_the_shelf_and_leaves_the_network_on_quit() {
         computer("studio", "studio-mac")
     );
     fakes.clock.set(at(60));
-    network.hear(nearby("air", "air-13"));
+    network.hear(&nearby("air", "air-13"));
     outbox.send(Msg::Quit);
     core.join().expect("the core loop ends on Quit");
 
@@ -58,7 +58,7 @@ fn the_loop_puts_what_it_hears_on_the_shelf_and_leaves_the_network_on_quit() {
         computer: computer("air", "air-13"),
     };
     assert_eq!(fakes.notifier.notices(), [found]);
-    assert!(network.is_stopped());
+    assert!(!network.is_on_air(&id("studio")));
 }
 
 #[test]

@@ -8,7 +8,13 @@
 )]
 
 pub mod build;
+pub mod contract;
 mod fake;
+
+use std::time::Duration;
+
+/// Long enough for any machine CI runs on; a test that waits longer has hung.
+pub(crate) const PATIENCE: Duration = Duration::from_secs(10);
 
 pub use fake::{
     FakeDiscovery, ManualClock, NearbyNetwork, RecordingNotifier, RecordingPresenter,

@@ -1,8 +1,8 @@
 //! A fake for every port. Each is cheap to clone, and a clone the test keeps sees what the core did to the other.
 
+use std::net::{IpAddr, Ipv4Addr};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
 
 use burrow_app::Snapshot;
 use burrow_app::port::Sink;
@@ -12,37 +12,39 @@ use burrow_app::port::notifier::Notifier;
 use burrow_app::port::presenter::Presenter;
 use burrow_domain::{Computer, ComputerId, Nearby, Notice, Timestamp};
 
-/// Long enough for any machine CI runs on; a test that waits longer has hung.
-const PATIENCE: Duration = Duration::from_secs(10);
+use crate::PATIENCE;
 
-/// A `Discovery` the test plays the network for, through the `NearbyNetwork` that comes with it.
+/// The air a set of `FakeDiscovery` share: who is on it, and the addresses handed out.
+struct Air {
+    on_air: Vec<OnAir>,
+    next_host: u8,
+}
+
+struct OnAir {
+    nearby: Nearby,
+    sink: Sink<Event>,
+}
+
+/// A `Discovery` on a `NearbyNetwork`: every computer that starts is heard by the others on the same network, and
+/// is lost when it stops, as with mDNS.
 pub struct FakeDiscovery {
-    started: Sender<(Computer, Sink<Event>)>,
-    stopped: Arc<Mutex<bool>>,
+    air: Arc<Mutex<Air>>,
+    started: Sender<Computer>,
+    on_air_as: Option<ComputerId>,
     refusal: Option<discovery::Error>,
 }
 
-/// The test's side of a `FakeDiscovery`: what this computer told the network, and computers to hear or lose.
+/// The test's side of the air: the computers that start, and computers to hear or lose.
 pub struct NearbyNetwork {
-    started: Receiver<(Computer, Sink<Event>)>,
-    sink: Option<Sink<Event>>,
-    stopped: Arc<Mutex<bool>>,
+    air: Arc<Mutex<Air>>,
+    started_tx: Sender<Computer>,
+    started: Receiver<Computer>,
 }
 
 pub fn fake_discovery() -> (FakeDiscovery, NearbyNetwork) {
-    let (started_tx, started_rx) = mpsc::channel();
-    let stopped = Arc::new(Mutex::new(false));
-    let fake = FakeDiscovery {
-        started: started_tx,
-        stopped: Arc::clone(&stopped),
-        refusal: None,
-    };
-    let network = NearbyNetwork {
-        started: started_rx,
-        sink: None,
-        stopped,
-    };
-    (fake, network)
+    let network = NearbyNetwork::new();
+    let discovery = network.join();
+    (discovery, network)
 }
 
 impl FakeDiscovery {
@@ -63,43 +65,97 @@ impl Discovery for FakeDiscovery {
         if let Some(error) = self.refusal.clone() {
             return Err(error);
         }
+        self.stop();
+        {
+            let mut air = lock(&self.air);
+            let host = air.next_host;
+            air.next_host = host.wrapping_add(1);
+            let this_nearby = Nearby {
+                computer: this_computer.clone(),
+                addresses: vec![IpAddr::V4(Ipv4Addr::new(192, 168, 0, host))],
+            };
+            for other in &air.on_air {
+                other.sink.send(Event::Heard(this_nearby.clone()));
+                sink.send(Event::Heard(other.nearby.clone()));
+            }
+            air.on_air.push(OnAir {
+                nearby: this_nearby,
+                sink,
+            });
+        }
+        self.on_air_as = Some(this_computer.id.clone());
         // The test may have stopped listening; then nobody needs to know.
-        let _ = self.started.send((this_computer.clone(), sink));
+        let _ = self.started.send(this_computer.clone());
         Ok(())
     }
 
     fn stop(&mut self) {
-        *lock(&self.stopped) = true;
+        let Some(id) = self.on_air_as.take() else {
+            return;
+        };
+        let mut air = lock(&self.air);
+        air.on_air.retain(|on_air| on_air.nearby.computer.id != id);
+        for other in &air.on_air {
+            other.sink.send(Event::Gone(id.clone()));
+        }
     }
 }
 
 impl NearbyNetwork {
-    /// Waits until the core starts discovery, and returns the computer it told the network about.
-    pub fn wait_until_started(&mut self) -> Computer {
-        let (this_computer, sink) = self
-            .started
+    pub fn new() -> Self {
+        let (started_tx, started) = mpsc::channel();
+        Self {
+            air: Arc::new(Mutex::new(Air {
+                on_air: Vec::new(),
+                next_host: 10,
+            })),
+            started_tx,
+            started,
+        }
+    }
+
+    /// Another computer on this network, not started.
+    pub fn join(&self) -> FakeDiscovery {
+        FakeDiscovery {
+            air: Arc::clone(&self.air),
+            started: self.started_tx.clone(),
+            on_air_as: None,
+            refusal: None,
+        }
+    }
+
+    /// Waits until a computer starts discovery, and returns the computer it told the network about.
+    pub fn wait_until_started(&self) -> Computer {
+        self.started
             .recv_timeout(PATIENCE)
-            .expect("the core starts discovery when it starts");
-        self.sink = Some(sink);
-        this_computer
+            .expect("the core starts discovery when it starts")
     }
 
-    pub fn hear(&self, nearby: Nearby) {
-        self.sink().send(Event::Heard(nearby));
+    /// Every computer on the air hears `nearby`.
+    pub fn hear(&self, nearby: &Nearby) {
+        for on_air in &lock(&self.air).on_air {
+            on_air.sink.send(Event::Heard(nearby.clone()));
+        }
     }
 
-    pub fn lose(&self, id: ComputerId) {
-        self.sink().send(Event::Gone(id));
+    /// Every computer on the air hears `id` go.
+    pub fn lose(&self, id: &ComputerId) {
+        for on_air in &lock(&self.air).on_air {
+            on_air.sink.send(Event::Gone(id.clone()));
+        }
     }
 
-    pub fn is_stopped(&self) -> bool {
-        *lock(&self.stopped)
+    pub fn is_on_air(&self, id: &ComputerId) -> bool {
+        lock(&self.air)
+            .on_air
+            .iter()
+            .any(|on_air| on_air.nearby.computer.id == *id)
     }
+}
 
-    fn sink(&self) -> &Sink<Event> {
-        self.sink
-            .as_ref()
-            .expect("wait_until_started comes before the network says anything")
+impl Default for NearbyNetwork {
+    fn default() -> Self {
+        Self::new()
     }
 }
 

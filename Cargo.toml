@@ -19,6 +19,8 @@ burrow-testkit = { path = "crates/burrow-testkit" }
 
 thiserror = "2"
 tracing = { version = "0.1", default-features = false, features = ["std"] }
+# mDNS runs on its own thread, so no `async`. `logging` lets the bin route its `log` lines into tracing.
+mdns-sd = { version = "0.22", default-features = false, features = ["logging"] }
 
 anyhow = "1"
 cargo_metadata = "0.23"
