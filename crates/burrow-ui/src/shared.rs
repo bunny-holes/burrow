@@ -4,6 +4,7 @@
 pub(crate) mod assets;
 pub(crate) mod callback;
 pub(crate) mod draw;
+pub(crate) mod logo;
 pub(crate) mod motion;
 pub(crate) mod text;
 pub(crate) mod theme;

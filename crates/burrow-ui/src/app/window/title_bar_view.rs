@@ -7,14 +7,17 @@ use gpui::{
 };
 
 use crate::shared::callback::Callback;
+use crate::shared::logo::logo;
 use crate::shared::text::micro;
 use crate::shared::theme::Theme;
 
 const HEIGHT: f32 = 40.;
 const BUTTON_SIZE: f32 = 14.;
 const DOT_SIZE: f32 = 5.;
+const LOGO_SIZE: f32 = 20.;
 
-/// The line along the top of the window: Close, Minimize and Zoom from the left, then the handle that drags the window.
+/// The line along the top of the window: Close, Minimize and Zoom from the left, then the handle that drags the window,
+/// with the logo and the name on it.
 /// Minimize and Zoom are the window's own business, so the View does them itself; Close goes to the caller.
 #[derive(IntoElement)]
 pub(crate) struct TitleBarView {
@@ -65,7 +68,13 @@ impl RenderOnce for TitleBarView {
                     .h_full()
                     .flex()
                     .items_center()
+                    .gap(px(8.))
                     .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move())
+                    .child(
+                        div()
+                            .debug_selector(|| "title-bar-logo".to_owned())
+                            .child(logo(LOGO_SIZE, &theme)),
+                    )
                     .child(micro("Burrow").text_color(theme.ink)),
             )
     }

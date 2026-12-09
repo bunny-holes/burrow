@@ -13,16 +13,18 @@ use crate::pages::desk::{
     ShelfView,
 };
 use crate::shared::assets;
+use crate::shared::logo::logo;
 use crate::shared::theme::Theme;
 
 const SHELF_EMPTY: &str = "shelf-empty";
 const SHELF_THREE: &str = "shelf-three";
 const SHELF_SEVEN: &str = "shelf-seven";
 const NOTICE_FOUND: &str = "notice-found";
+const LOGO: &str = "logo";
 
 /// Every story's key, in the order the window draws them.
 #[cfg(test)]
-const STORIES: [&str; 4] = [SHELF_EMPTY, SHELF_THREE, SHELF_SEVEN, NOTICE_FOUND];
+const STORIES: [&str; 5] = [SHELF_EMPTY, SHELF_THREE, SHELF_SEVEN, NOTICE_FOUND, LOGO];
 
 /// A computer sample: card ids differ between stories, so no two cards in the window share an element id.
 type Sample = (&'static str, &'static str, Os);
@@ -99,6 +101,17 @@ impl Render for Library {
                                 on_hover: Box::new(|_, _, _| {}),
                             },
                         ),
+                    ))
+                    .child(story(
+                        LOGO,
+                        "Logo: the title bar's 20px and a large 64px",
+                        theme,
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(16.))
+                            .child(logo(20., &theme))
+                            .child(logo(64., &theme)),
                     )),
             ),
         )

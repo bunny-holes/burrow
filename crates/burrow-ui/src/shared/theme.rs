@@ -19,6 +19,12 @@ pub(crate) struct Theme {
     pub(crate) onaccent: Hsla,
     /// What a floating notice casts under it: the draft's `rgb(0 0 0 / 0.25)`, the same in both appearances.
     pub(crate) shadow: Hsla,
+    /// The logo's burrow hole: a dark brown, the same in both appearances.
+    pub(crate) logo_hole: Hsla,
+    /// The logo's ears: white, the same in both appearances.
+    pub(crate) logo_ear: Hsla,
+    /// The logo's inner ears: pink, the same in both appearances.
+    pub(crate) logo_ear_inside: Hsla,
 }
 
 impl Global for Theme {}
@@ -46,6 +52,9 @@ impl Theme {
             onplate: rgb(0xf5f5f3).into(),
             onaccent: rgb(0x1a0b06).into(),
             shadow: gpui::black().opacity(0.25),
+            logo_hole: rgb(0x2a1a12).into(),
+            logo_ear: rgb(0xffffff).into(),
+            logo_ear_inside: rgb(0xf6a5bb).into(),
         }
     }
 
@@ -61,6 +70,9 @@ impl Theme {
             onplate: rgb(0x0d0d0f).into(),
             onaccent: rgb(0x1a0b06).into(),
             shadow: gpui::black().opacity(0.25),
+            logo_hole: rgb(0x2a1a12).into(),
+            logo_ear: rgb(0xffffff).into(),
+            logo_ear_inside: rgb(0xf6a5bb).into(),
         }
     }
 }

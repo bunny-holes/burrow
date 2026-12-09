@@ -89,7 +89,7 @@ fn outline(bounds: Bounds<Pixels>, inset: f32, cut: Cut) -> Vec<Point<Pixels>> {
     corners
 }
 
-fn polygon(corners: &[Point<Pixels>], mut builder: PathBuilder) -> Option<gpui::Path> {
+pub(crate) fn polygon(corners: &[Point<Pixels>], mut builder: PathBuilder) -> Option<gpui::Path> {
     let (first, rest) = corners.split_first()?;
     builder.move_to(*first);
     for corner in rest {

@@ -312,6 +312,21 @@ mod tests {
     }
 
     #[gpui::test]
+    fn the_title_bar_shows_the_logo_after_the_window_controls(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = the_desk(cx);
+
+        let zoom = title_bar_button(&mut window, "title-bar-zoom");
+        let logo = title_bar_button(&mut window, "title-bar-logo");
+
+        assert_eq!(logo.size, gpui::size(px(20.), px(20.)));
+        assert!(zoom.right() <= logo.left(), "the logo is after Zoom");
+        assert!(
+            logo.top() >= px(0.) && logo.bottom() <= px(40.),
+            "{logo:?} is in the top 40px line"
+        );
+    }
+
+    #[gpui::test]
     fn pressing_close_ends_the_core(cx: &mut TestAppContext) {
         let (to_core, inbox) = mailbox();
         let core = start_core(inbox);
