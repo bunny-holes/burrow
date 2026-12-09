@@ -15,7 +15,11 @@
 
 ## 끝난 것
 
-- 이번 커밋: macOS 앱 번들. `scripts/bundle-macos.sh [--release]`가 `burrow`를 빌드해 `target/<profile>/Burrow.app`으로 묶는다: 틀 `crates/burrow/macos/Info.plist`(번들 ID, 숫자 버전 `2.0.0`, macOS 12 이상, 로컬 네트워크 문구와 `_burrow._udp`), `PkgInfo`. 서명은 `BURROW_SIGN_IDENTITY`의 키체인 신원으로, 없으면 ad-hoc으로 하고 그렇다고 알린다. stdout에는 번들 경로 한 줄. shellcheck, ad-hoc 서명 확인(`codesign --verify --strict`), 잘못된 인자는 종료 코드 2. 앱은 켜지 않았다(권한 창이 사람의 화면에 뜬다).
+- 이번 커밋: 이 Mac에서 번들 앱을 켜고 사람이 보는 가운데 눈으로 확인했고(예전 다음 1번), 거기서 찾은 버그 둘을 고쳤다.
+  - 키보드: style mask를 바꾸면 AppKit이 창 자신을 first responder로 둔다. 그러면 키 누름은 key equivalent로만 GPUI에 닿고 뗌은 닿지 않아, 포커스된 알림에서 Enter·Space가 아무것도 하지 않았다. `chrome::frameless`가 style mask를 바꾼 뒤 GPUI 뷰를 `makeFirstResponder:`로 되돌린다. gpui 테스트는 AppKit을 거치지 않아 이것을 못 본다. 번들에서 손으로 확인했다.
+  - 글꼴: 예전 Chakra Petch 600 파일에는 typographic family(nameID 16)가 없어 OS가 family를 "Chakra Petch SemiBold"로 읽었고, GPUI는 말없이 다른 글꼴로 카드 이름을 그렸다. google/fonts의 `ChakraPetch-SemiBold.ttf`(v1.000)로 바꿨다. 글꼴 테스트는 이제 OS가 읽는 family(16, 없으면 1)와 굵기를 skrifa로 읽어 `DISPLAY`·`MONO`와 맞춘다(옛 파일에서 실패하는 것을 봤다). 새 개발 의존 skrifa 0.44(MIT OR Apache-2.0, GPUI가 usvg로 이미 들여온다).
+  - 확인한 것: 깎인 창·그림자·단추 셋, Minimize·Zoom, 제목 줄 끌기, 알림 권한 창의 이름과 문구, 실제 배너(제목은 컴퓨터 이름, 본문은 한 줄), 배너를 누르면 최소화된 창이 앞으로 온다, 창 안 알림(4초, 포커스가 있는 동안 머묾), Tab·Shift-Tab과 포커스 링, Enter, Cmd-Q(한글 입력 상태에서도), 앱 메뉴의 Quit, Close, Dock의 Quit(약 0.5초에 끝나고 같은 Mac의 다른 인스턴스 선반에서 1–6초 안에 빠짐), 로고 20px, Library. 테스트 1개를 바꿨다.
+- `035b722e` macOS 앱 번들. `scripts/bundle-macos.sh [--release]`가 `burrow`를 빌드해 `target/<profile>/Burrow.app`으로 묶는다: 틀 `crates/burrow/macos/Info.plist`(번들 ID, 숫자 버전 `2.0.0`, macOS 12 이상, 로컬 네트워크 문구와 `_burrow._udp`), `PkgInfo`. 서명은 `BURROW_SIGN_IDENTITY`의 키체인 신원으로, 없으면 ad-hoc으로 하고 그렇다고 알린다. stdout에는 번들 경로 한 줄. shellcheck, ad-hoc 서명 확인(`codesign --verify --strict`), 잘못된 인자는 종료 코드 2. 앱은 켜지 않았다(권한 창이 사람의 화면에 뜬다).
 - `6f413e40` bin 2a. `burrow`를 켜면 desk 창이 진짜 코어와 함께 뜬다. `gpui_platform::application()`(font-kit·wayland·x11)에 `burrow_ui::Assets`, `set_app_identity`, `open_desk`, 코어는 `core` 스레드에서 `MdnsDiscovery`·UI 어댑터·`SystemClock`으로 돈다. 코어가 끝나면(Close·Cmd-Q의 `Msg::Quit`) bin이 join하고 `cx.quit()`, GPUI가 먼저 끝나면(Dock의 Quit, 로그아웃) `on_app_quit`이 `Msg::Quit`을 보내고 GPUI가 허락하는 200ms까지 기다린다. 이 컴퓨터는 켤 때마다 새 id(OS 난수 hex 32자), 호스트 이름 그대로, 빌드의 OS. 로그는 stderr(`BURROW_LOG`, 기본 `info`), 패닉 훅이 패닉을 남긴다. 디버그 빌드의 `--library`는 Library만 연다. Linux CI에 GPUI가 링크하는 라이브러리 넷, `deny.toml`에 zed-industries 포크 둘(font-kit, xim-rs). 이 Mac에서 띄워 깎인 창이 뜨고 mDNS가 이 컴퓨터를 알리고 듣는 것을 봤다. 끝내기 길은 아직 손으로 밟지 않았다(2번). 테스트 5개.
 - `4859b971` `burrow-ui` 1l. 키보드: `app::keymap`이 Tab·Shift-Tab을 `window.focus_next/prev`에 묶는다(선반, 그다음 알림). 키보드로 닿은 곳에는 시안의 `:focus-visible`처럼 3px 밖에 1.5px accent 링을 그린다(`shared::draw::focus_ring`, 깎인 모서리와 평행하게, `focus_visible`이 포인터로 닿은 곳은 거른다). 선반의 링은 스크롤 상자 바깥에 있다. 알림은 포인터나 키보드 포커스가 있는 동안 머물고(`NoticeHolds`), 포커스된 알림은 Enter·Space로 눌린다. `Quit` 동작은 `Msg::Quit`을 보낸다: macOS의 Cmd-Q, 앱 메뉴 "Quit Burrow". gpui 테스트 6개(macOS만 하나), 단위 테스트 1개.
 - `3f162bb1` `burrow-ui` 1k. 제목 줄의 로고: 시안의 `Logo.svelte`(32단위)를 `shared::logo`가 경로로 그린다(깎인 판, 굴, 기운 귀 둘과 그 안쪽, 귀 아래를 덮는 굴의 앞쪽 반). 색은 테마를 따르고, 로고만의 세 색(`logo_hole`·`logo_ear`·`logo_ear_inside`)은 밝음·어둠이 같다. 제목 줄의 "BURROW" 앞에 20px, Library에 `logo` 이야기. 테스트 3개.
@@ -47,10 +51,14 @@
 
 ## 다음: 1단계, 근처 찾기 (순서대로)
 
-`burrow-ui`의 1단계 하위 단계 1a–1l, bin(2a), macOS 앱 번들은 끝났다. 남은 것은 사람과 함께 할 일이다. 1단계에 넣지 않는 것: 툴바·탭·발밑 줄은 그것을 채울 단계(2단계 연결, 설정 화면)와 함께 오고, 그때 `page.svelte.spec.ts`의 Screen 테스트를 옮긴다. tokio 런타임은 그것을 쓰는 첫 어댑터(2단계 `burrow-net`)와 함께 bin에 넣는다.
+`burrow-ui`의 1단계 하위 단계 1a–1l, bin(2a), macOS 앱 번들, 이 Mac에서 눈으로 보기는 끝났다. 남은 것은 사람과 함께 할 일이다. 1단계에 넣지 않는 것: 툴바·탭·발밑 줄은 그것을 채울 단계(2단계 연결, 설정 화면)와 함께 오고, 그때 `page.svelte.spec.ts`의 Screen 테스트를 옮긴다. tokio 런타임은 그것을 쓰는 첫 어댑터(2단계 `burrow-net`)와 함께 bin에 넣는다.
 
-1. 이 Mac에서 사람과 함께 눈으로 본다(창을 누르고 끌고, 권한 창에 답해야 한다). 번들로 켠다: `scripts/bundle-macos.sh` 다음 `open target/debug/Burrow.app`(서명을 고정하려면 키체인의 코드 서명 신원을 `BURROW_SIGN_IDENTITY`에 둔다). 볼 것: 로컬 네트워크·알림 권한 창의 이름과 문구, 실제 배너, 테두리 없는 창(깎인 모서리, 그림자, 끌기, 단추 셋), 배너를 누르면 창이 앞으로 오고 선반에 포커스, 알림의 움직임, 키보드(Tab, 포커스 링, Enter, Cmd-Q, 앱 메뉴), Close·Cmd-Q로 코어가 멈추고 앱이 닫히는지, Dock의 Quit(mDNS goodbye가 GPUI의 200ms 안에 끝나는지: 다른 컴퓨터의 선반에서 바로 빠지는지는 2번에서), 로고(굴의 앞쪽 반이 귀 아래를 덮는지, 20px에서 귀 테두리가 흐리지 않은지), Library(`cargo run -p burrow -- --library`).
-2. 실제 컴퓨터 두 대에서 `burrow`를 켜면 서로 선반에 보이고 알림이 뜨면 1단계 끝. macOS 로컬 네트워크 권한, Windows 방화벽 허용이 필요할 수 있다. 막혔을 때 `Discovery`가 `PermissionNeeded`를 돌려주게 한다: 지금은 모든 실패가 `Failed`이고, macOS 권한 거부는 데몬 안의 전송 오류로만 보인다(mdns-sd `monitor()`의 `DaemonEvent::Error`에서 가려낼 수 있는지 확인).
+1. 실제 컴퓨터 두 대에서 `burrow`를 켜면 서로 선반에 보이고 알림이 뜨면 1단계 끝. macOS 로컬 네트워크 권한, Windows 방화벽 허용이 필요할 수 있다. 막혔을 때 `Discovery`가 `PermissionNeeded`를 돌려주게 한다: 지금은 모든 실패가 `Failed`이고, macOS 권한 거부는 데몬 안의 전송 오류로만 보인다(mdns-sd `monitor()`의 `DaemonEvent::Error`에서 가려낼 수 있는지 확인).
+2. 이 Mac에서 남은 작은 것(번들을 켜야 보이니 사람이 볼 때 한다):
+   - 로컬 네트워크 권한 창은 뜨지 않았다. 개발 번들이 설치된 1.x와 번들 ID가 같아 이미 허락된 것으로 보인다. 번들 ID를 나누면(사람이 정할 것) 다시 본다.
+   - `BURROW_SIGN_IDENTITY`로 고정 서명한 번들은 아직 만들어 보지 않았다(ad-hoc만).
+   - 켤 때 GPUI가 "RefCell already borrowed" 오류를 한 줄 남긴다. `open_window` 안에서 style mask를 바꾸면 AppKit이 그 자리에서 크기 바뀜을 보내는데, 그때 GPUI가 App을 빌리고 있다. 그 크기 바뀜 하나만 버려지고 창은 맞게 그려진다. App을 빌리지 않은 때로 옮기면 첫 프레임에 제목 줄이 비칠 수 있어 그대로 뒀다.
+   - AccessKit이 선반의 포커스 요소에 역할이 없다고 info 로그를 남긴다. 시안의 선반에 맞는 역할을 준다.
 
 ## 사람이 정할 것
 
@@ -62,6 +70,7 @@
 - Svelte 시안(`design/`)도 FSD 구조로 옮길지. 지금은 명세라서 그대로 둔다.
 - 1.x 기능 중 무엇을 2.0에 넣을지, Windows 로그인·UAC 서비스를 언제 넣을지(`PLAN.md` §6).
 - 입력 지연 목표치.
+- 개발 번들의 ID. 지금은 설치된 1.x와 같은 `io.github.bunny-holes.burrow`라서 권한(로컬 네트워크·알림)과 Dock 아이콘이 1.x와 섞인다. 디버그 번들만 다른 ID(예: 끝에 `.dev`)로 할지.
 - Linux와 다른 시스템의 OS 아이콘. 시안(`design/src/lib/os.ts`)은 macOS가 아니면 모두 Windows의 네 칸을 그리고, 1c는 그대로 옮겼다.
 
 ## 하지 말 것 (해 봤다가 안 된 것)
@@ -85,7 +94,7 @@
 - GPUI 테스트에서 다른 스레드(진짜 코어 루프)가 채널로 전경 작업을 깨우면 먼저 `cx.executor().allow_parking()`을 부른다. 테스트 스케줄러는 기본이 결정적이어서 바깥 스레드를 기다려 주지 않는다.
 - `burrow-ui`는 `#![deny(unsafe_code)]`다. `forbid`는 `#[expect]`로 열 수 없어서, OS를 부르는 함수 하나에만 `#[expect(unsafe_code, reason = …)]`를 단다.
 - 코어 스레드를 `join`하는 gpui 테스트(`pressing_close_ends_the_core`)는 실패하면 끝나지 않는다. nextest 시간 제한은 두지 않았다. 테스트가 멈추면 그것부터 본다.
-- 이 Mac은 디스크가 거의 찼다(2026-12-10, bin이 들어온 뒤 여유 약 5GiB). 빌드가 `ENOSPC`로 멈추면 이 저장소의 빌드 산출물(`target`, `design/gpui/target`)만 `cargo clean`으로 비운다. 다른 세션의 scratchpad나 `~/Library/Caches`는 건드리지 않고 사람에게 알린다. 1j 때 `design/gpui/target`을 비웠으니 시제품은 다시 빌드해야 한다.
+- 이 Mac의 디스크 여유는 2026-12-10에 약 75GiB였다. 빌드가 `ENOSPC`로 멈추면 이 저장소의 빌드 산출물(`target`, `design/gpui/target`)만 `cargo clean`으로 비운다. 다른 세션의 scratchpad나 `~/Library/Caches`는 건드리지 않고 사람에게 알린다. 1j 때 `design/gpui/target`을 비웠으니 시제품은 다시 빌드해야 한다.
 - GPUI 애니메이션은 `background_executor().now()`로 시간을 잰다. 테스트에서 `advance_clock`으로 중간 값까지 볼 수 있다.
 - GPUI에는 Tab 기본 묶음이 없다. 포커스를 옮기는 동작은 전역(`cx.on_action`)으로 두고 `cx.active_window()`에 `cx.defer`로 돌린다: 아무것도 포커스되지 않은 창에서는 뿌리 뷰의 `on_action`까지 동작이 오지 않고, 동작이 도는 동안에는 그 창을 `update`할 수 없다.
 - 포커스된 요소의 `on_click`(`ClickEvent::Keyboard`)은 Enter·Space를 뗄 때 불린다. 테스트는 `simulate_keystrokes` 뒤에 `KeyUpEvent`를 따로 보낸다.
@@ -94,5 +103,10 @@
 - `screencapture`는 화면 전체(사람의 다른 창까지)를 찍는다. 찍었으면 보고 바로 지우고, 저장소나 바깥에 내보내지 않는다.
 - `gpui_platform`의 기본 기능 `multithreaded`는 wasm용이라 껐다. 켜면 `wasm_thread` git 포크가 lock에 들어와 `deny.toml`의 `allow-git`에 더해야 한다.
 - macOS의 bash는 3.2다. `set -u`에서 빈 배열을 펼치면 오류라서 `${a[@]+"${a[@]}"}` 꼴로 쓴다. `scripts/bundle-macos.sh`는 CI가 돌리지 않으니 고쳤으면 이 Mac에서 `shellcheck`와 한 번 돌리기로 확인한다.
-- 루프 안에서는 번들 앱을 켜지 않는다. 로컬 네트워크·알림 권한 창이 사람의 화면에 뜬다.
+- 번들 앱은 사람이 보고 있을 때만 켠다. 로컬 네트워크·알림 권한 창이 사람의 화면에 뜬다. 이 Mac에는 1.x Burrow가 같은 번들 ID로 설치돼 돌고 있으니, 개발 인스턴스는 늘 pid로 찾고 끈다. 이름이나 번들 ID로 다루면 1.x를 건드린다.
+- macOS에서 창의 style mask를 바꾸면 first responder가 창으로 간다. GPUI 뷰로 되돌리지 않으면 키 누름은 key equivalent로만 오고 뗌은 오지 않는다. gpui 테스트는 AppKit을 거치지 않아 못 잡으니, 창 틀을 고쳤으면 번들에서 Enter·Space로 확인한다.
+- System Events의 `keystroke`는 한글 입력 상태에서 다른 키를 보낸다(Cmd-Q가 안 되는 것처럼 보였다). `key code`로 보낸다.
+- 글꼴은 부분 문자열로 맞춰 보지 않는다. OS는 typographic family(nameID 16)로, 없으면 nameID 1로 찾는다. 굵은 판 파일에 16이 없으면 family가 "Chakra Petch SemiBold"가 되고 GPUI는 말없이 다른 글꼴을 쓴다.
+- ttf-parser는 유지보수가 끝나 `cargo deny`가 막는다(RUSTSEC-2026-0192). 글꼴을 읽을 때는 skrifa를 쓴다.
+- 알림 센터를 찍으면 사람의 위젯(일정 같은 것)까지 찍힌다. 배너는 접근성 트리로 확인하고, 찍어야 하면 그 창만 찍는다.
 - 시제품에 pedantic을 켜면 경고가 153개 나온다. 그래서 pedantic은 허용 목록과 함께 켠다. 목록을 넓히기 전에 코드를 고친다.

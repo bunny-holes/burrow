@@ -755,6 +755,7 @@ dependencies = [
  "gpui",
  "objc2 0.6.5",
  "raw-window-handle",
+ "skrifa 0.44.0",
 ]
 
 [[package]]

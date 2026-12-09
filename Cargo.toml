@@ -43,6 +43,8 @@ gethostname = "1"
 # Prints the tracing lines to stderr; its `log` bridge also takes the lines GPUI and mdns-sd write.
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 cargo_metadata = "0.23"
+# Reads the name table of the fonts compiled into burrow-ui, in its tests. GPUI already brings it in through usvg.
+skrifa = { version = "0.44", default-features = false, features = ["std"] }
 proptest = "1"
 toml = "1"
 

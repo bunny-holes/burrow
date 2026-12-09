@@ -44,10 +44,16 @@ fn set_style(window: &Window, mask: usize) {
     let Some(ns_window) = ns_window else {
         return;
     };
+    let gpui_view = appkit.ns_view.cast::<AnyObject>().as_ptr();
     // SAFETY: `ns_window` is the NSWindow of that view, kept alive by the `Retained`. `setStyleMask:` takes an
-    // NSUInteger (`usize`) and `setHasShadow:` a BOOL, the types sent, and both are sent from the main thread.
+    // NSUInteger (`usize`), `setHasShadow:` a BOOL and `makeFirstResponder:` an NSResponder, which every NSView is;
+    // these are the types sent, and all three are sent from the main thread.
     unsafe {
         let _: () = msg_send![&*ns_window, setStyleMask: mask];
         let _: () = msg_send![&*ns_window, setHasShadow: Bool::YES];
+        // The new style mask gives the window a new frame view, and AppKit makes the window its own first responder.
+        // Then a key press reaches GPUI only as a key equivalent and its release not at all, so Enter and Space on a
+        // focused element do nothing. GPUI's view takes the keys back.
+        let _: Bool = msg_send![&*ns_window, makeFirstResponder: gpui_view];
     }
 }

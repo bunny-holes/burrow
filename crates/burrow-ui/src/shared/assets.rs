@@ -81,6 +81,10 @@ pub(crate) fn load_fonts(cx: &mut App) {
 
 #[cfg(test)]
 mod tests {
+    use gpui::FontWeight;
+    use skrifa::string::StringId;
+    use skrifa::{FontRef, MetadataProvider};
+
     use super::*;
 
     #[test]
@@ -111,18 +115,37 @@ mod tests {
         assert_eq!(listed, expected);
     }
 
+    /// The family an OS finds a font file by: its typographic family when it has one, else its legacy family. A
+    /// semibold file without a typographic family goes by a longer family name, and GPUI silently draws another font.
+    fn family_the_os_reads(font: &[u8]) -> String {
+        let font = FontRef::new(font).expect("a bundled font parses");
+        let named = |id| {
+            font.localized_strings(id)
+                .english_or_first()
+                .map(|name| name.to_string())
+        };
+        named(StringId::TYPOGRAPHIC_FAMILY_NAME)
+            .or_else(|| named(StringId::FAMILY_NAME))
+            .expect("a font names its family")
+    }
+
+    fn weight_of(font: &[u8]) -> f32 {
+        let font = FontRef::new(font).expect("a bundled font parses");
+        font.attributes().weight.value()
+    }
+
     #[test]
-    fn every_bundled_font_carries_its_family_name() {
-        let families: Vec<&str> = FONTS.iter().map(|&(family, _)| family).collect();
-        assert_eq!(families, [DISPLAY, MONO], "the display and the mono family");
-        // A font file is found by the family name in its name table, which is UTF-16BE. When the name drifts, GPUI
-        // silently draws another font.
-        for (family, font) in FONTS {
-            let name: Vec<u8> = family.encode_utf16().flat_map(u16::to_be_bytes).collect();
-            assert!(
-                font.windows(name.len()).any(|window| window == name),
-                "the font names the {family} family"
-            );
-        }
+    fn every_bundled_font_is_found_by_the_family_and_weight_the_views_ask_for() {
+        let found: Vec<(&str, String, f32)> = FONTS
+            .iter()
+            .map(|&(family, font)| (family, family_the_os_reads(font), weight_of(font)))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                (DISPLAY, DISPLAY.to_string(), FontWeight::SEMIBOLD.0),
+                (MONO, MONO.to_string(), FontWeight::MEDIUM.0),
+            ]
+        );
     }
 }
