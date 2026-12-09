@@ -9,7 +9,8 @@ use gpui::{
 
 use crate::app::theme;
 use crate::pages::desk::{
-    NoticeCardActions, NoticeCardState, NoticeCardView, ShelfCardState, ShelfState, ShelfView,
+    NoticeCardActions, NoticeCardState, NoticeCardView, NoticeMotion, ShelfCardState, ShelfState,
+    ShelfView,
 };
 use crate::shared::assets;
 use crate::shared::theme::Theme;
@@ -92,6 +93,7 @@ impl Render for Library {
                                 name: "pi-zero".into(),
                                 kind: NoticeKind::FoundNearby,
                             },
+                            NoticeMotion::Arriving,
                             NoticeCardActions {
                                 on_press: Box::new(|_, _, _| {}),
                                 on_hover: Box::new(|_, _, _| {}),

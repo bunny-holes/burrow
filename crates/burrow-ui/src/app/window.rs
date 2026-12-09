@@ -107,6 +107,7 @@ mod tests {
     use super::*;
     use crate::app::notifier::UiPresenter;
     use crate::app::root::Root;
+    use crate::pages::desk::NOTICE_FADE;
 
     /// The core on its own thread with a fake discovery, as in `burrow-app/tests/run.rs`, past its quiet start.
     struct CoreThread {
@@ -526,6 +527,7 @@ mod tests {
             "it stays for four seconds"
         );
         pass(cx, secs(0.2));
+        pass(cx, NOTICE_FADE);
         assert_eq!(notice_bounds(&mut window), None);
     }
 
@@ -544,6 +546,7 @@ mod tests {
             "the new number has its own four seconds"
         );
         pass(cx, secs(1.1));
+        pass(cx, NOTICE_FADE);
         assert_eq!(notice_bounds(&mut window), None);
     }
 
@@ -566,6 +569,7 @@ mod tests {
             "the shelf did change"
         );
         pass(cx, secs(1.1));
+        pass(cx, NOTICE_FADE);
 
         assert_eq!(notice_bounds(&mut window), None);
     }
@@ -593,6 +597,7 @@ mod tests {
             "four seconds start when the pointer leaves"
         );
         pass(cx, secs(0.2));
+        pass(cx, NOTICE_FADE);
         assert_eq!(notice_bounds(&mut window), None);
     }
 
@@ -606,6 +611,7 @@ mod tests {
             .center();
 
         window.simulate_click(center, Modifiers::none());
+        pass(cx, NOTICE_FADE);
         assert_eq!(notice_bounds(&mut window), None);
 
         presenter.present(snapshot_telling(
@@ -660,8 +666,91 @@ mod tests {
 
         window.simulate_click(center, Modifiers::none());
 
-        assert_eq!(notice_bounds(&mut window), None, "the notice is gone");
         assert!(shelf_is_focused(cx), "the shelf has the focus");
+        pass(cx, NOTICE_FADE);
+        assert_eq!(notice_bounds(&mut window), None, "the notice is gone");
+    }
+
+    #[gpui::test]
+    fn a_pressed_notice_fades_out_before_it_is_gone(cx: &mut TestAppContext) {
+        let (mut presenter, mut window) = the_desk(cx);
+        activate(cx);
+        presenter.present(snapshot_telling(
+            1,
+            "pi",
+            "pi-zero",
+            vec![nearby("pi", "pi-zero")],
+        ));
+        cx.run_until_parked();
+        let center = notice_bounds(&mut window)
+            .expect("the notice is drawn")
+            .center();
+
+        window.simulate_click(center, Modifiers::none());
+
+        assert!(
+            notice_bounds(&mut window).is_some(),
+            "it is still drawn while it fades"
+        );
+        assert!(shelf_is_focused(cx), "the shelf has the focus at once");
+        pass(cx, NOTICE_FADE);
+        assert_eq!(notice_bounds(&mut window), None);
+    }
+
+    #[gpui::test]
+    fn a_leaving_notice_cannot_be_pressed_again(cx: &mut TestAppContext) {
+        let (mut presenter, mut window) = the_desk(cx);
+        presenter.present(snapshot_telling(1, "air", "air-13", Vec::new()));
+        cx.run_until_parked();
+        let center = notice_bounds(&mut window)
+            .expect("the notice is drawn")
+            .center();
+        window.simulate_click(center, Modifiers::none());
+
+        pass(cx, NOTICE_FADE / 2);
+        window.simulate_click(center, Modifiers::none());
+        pass(cx, NOTICE_FADE / 2);
+
+        assert_eq!(
+            notice_bounds(&mut window),
+            None,
+            "the second press did not hold it"
+        );
+    }
+
+    #[gpui::test]
+    fn a_new_notice_takes_the_place_of_one_leaving(cx: &mut TestAppContext) {
+        let (mut presenter, mut window) = the_desk(cx);
+        presenter.present(snapshot_telling(1, "air", "air-13", Vec::new()));
+        cx.run_until_parked();
+        let center = notice_bounds(&mut window)
+            .expect("the notice is drawn")
+            .center();
+        window.simulate_click(center, Modifiers::none());
+
+        presenter.present(snapshot_telling(2, "pi", "pi-zero", Vec::new()));
+        cx.run_until_parked();
+        pass(cx, NOTICE_FADE);
+
+        assert!(
+            notice_bounds(&mut window).is_some(),
+            "the new notice stays after the old one's fade would have ended"
+        );
+    }
+
+    #[gpui::test]
+    fn with_reduced_motion_a_pressed_notice_is_gone_at_once(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.set_reduce_motion(true));
+        let (mut presenter, mut window) = the_desk(cx);
+        presenter.present(snapshot_telling(1, "air", "air-13", Vec::new()));
+        cx.run_until_parked();
+        let center = notice_bounds(&mut window)
+            .expect("the notice is drawn")
+            .center();
+
+        window.simulate_click(center, Modifiers::none());
+
+        assert_eq!(notice_bounds(&mut window), None);
     }
 
     #[gpui::test]

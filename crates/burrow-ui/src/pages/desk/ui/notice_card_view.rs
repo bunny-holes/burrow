@@ -1,14 +1,21 @@
+use std::time::Duration;
+
 use burrow_domain::NoticeKind;
 use gpui::{
-    App, ClickEvent, InteractiveElement, IntoElement, ParentElement, RenderOnce, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, px, svg,
+    Animation, AnimationExt, App, BoxShadow, ClickEvent, InteractiveElement, IntoElement,
+    ParentElement, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, div,
+    point, prelude::FluentBuilder, px, svg,
 };
 
 use crate::shared::assets::Icon;
 use crate::shared::callback::Callback;
 use crate::shared::draw::{Cut, new_ring, plate};
+use crate::shared::motion;
 use crate::shared::text::micro;
 use crate::shared::theme::{DISPLAY, Theme};
+
+/// How long the notice takes to arrive and to leave, as in the web draft.
+pub(crate) const NOTICE_FADE: Duration = Duration::from_millis(180);
 
 #[derive(Clone, PartialEq, Debug)]
 pub(crate) struct NoticeCardState {
@@ -17,6 +24,16 @@ pub(crate) struct NoticeCardState {
     pub(crate) name: SharedString,
     pub(crate) kind: NoticeKind,
 }
+
+/// Which way the notice is moving. Only the view needs to know: the screen decides when it turns.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum NoticeMotion {
+    Arriving,
+    Leaving,
+}
+
+/// How far to the right the notice stands when it is not there yet.
+const SLIDE: f32 = 12.;
 
 pub(crate) struct NoticeCardActions {
     pub(crate) on_press: Callback<ClickEvent>,
@@ -28,24 +45,34 @@ pub(crate) struct NoticeCardActions {
 #[derive(IntoElement)]
 pub(crate) struct NoticeCardView {
     state: NoticeCardState,
+    motion: NoticeMotion,
     actions: NoticeCardActions,
 }
 
 impl NoticeCardView {
-    pub(crate) fn new(state: NoticeCardState, actions: NoticeCardActions) -> Self {
-        Self { state, actions }
+    pub(crate) fn new(
+        state: NoticeCardState,
+        motion: NoticeMotion,
+        actions: NoticeCardActions,
+    ) -> Self {
+        Self {
+            state,
+            motion,
+            actions,
+        }
     }
 }
 
 impl RenderOnce for NoticeCardView {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
-        let NoticeCardState { name, kind, .. } = self.state;
+        let NoticeCardState { name, kind, number } = self.state;
+        let motion = self.motion;
+        let live = motion == NoticeMotion::Arriving;
         let NoticeCardActions { on_press, on_hover } = self.actions;
         let label = SharedString::from(say(kind, &name));
         div()
             .id("notice")
-            .occlude()
             .relative()
             .w(px(340.))
             .h(px(64.))
@@ -54,14 +81,26 @@ impl RenderOnce for NoticeCardView {
             .gap(px(12.))
             .pl(px(10.))
             .pr(px(16.))
-            .cursor_pointer()
-            .group("notice")
+            // The box shadow is a rectangle, so it ignores the cut corner that the draft's shadow follows.
+            .shadow(vec![BoxShadow {
+                color: theme.shadow,
+                offset: point(px(0.), px(10.)),
+                blur_radius: px(24.),
+                spread_radius: px(0.),
+                inset: false,
+            }])
             .debug_selector(|| "notice".into())
-            .role(gpui::Role::Button)
-            .aria_label(label)
             .text_color(theme.onplate)
-            .on_click(move |event, window, cx| on_press(event, window, cx))
-            .on_hover(move |over, window, cx| on_hover(over, window, cx))
+            // A leaving notice is inert, as in the draft: it cannot be pressed, hovered or hit.
+            .when(live, |card| {
+                card.occlude()
+                    .cursor_pointer()
+                    .group("notice")
+                    .role(gpui::Role::Button)
+                    .aria_label(label)
+                    .on_click(move |event, window, cx| on_press(event, window, cx))
+                    .on_hover(move |over, window, cx| on_hover(over, window, cx))
+            })
             .child(plate(Cut::bottom_right(9.), Some(theme.plate), None))
             .child(
                 div()
@@ -115,6 +154,21 @@ impl RenderOnce for NoticeCardView {
                     .size(px(18.))
                     .flex_none()
                     .text_color(theme.onplate),
+            )
+            .with_animation(
+                match motion {
+                    NoticeMotion::Arriving => ("notice-in", number),
+                    NoticeMotion::Leaving => ("notice-out", number),
+                },
+                Animation::new(NOTICE_FADE).with_easing(motion::ease),
+                move |card, progress| {
+                    // Leaving runs the way arriving came, back along the same curve.
+                    let here = match motion {
+                        NoticeMotion::Arriving => progress,
+                        NoticeMotion::Leaving => 1. - progress,
+                    };
+                    card.opacity(here).left(px(SLIDE * (1. - here)))
+                },
             )
     }
 }

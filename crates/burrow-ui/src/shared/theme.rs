@@ -17,6 +17,8 @@ pub(crate) struct Theme {
     pub(crate) plate: Hsla,
     pub(crate) onplate: Hsla,
     pub(crate) onaccent: Hsla,
+    /// What a floating notice casts under it: the draft's `rgb(0 0 0 / 0.25)`, the same in both appearances.
+    pub(crate) shadow: Hsla,
 }
 
 impl Global for Theme {}
@@ -43,6 +45,7 @@ impl Theme {
             plate: rgb(0x0d0d0f).into(),
             onplate: rgb(0xf5f5f3).into(),
             onaccent: rgb(0x1a0b06).into(),
+            shadow: gpui::black().opacity(0.25),
         }
     }
 
@@ -57,6 +60,7 @@ impl Theme {
             plate: rgb(0xf5f5f3).into(),
             onplate: rgb(0x0d0d0f).into(),
             onaccent: rgb(0x1a0b06).into(),
+            shadow: gpui::black().opacity(0.25),
         }
     }
 }

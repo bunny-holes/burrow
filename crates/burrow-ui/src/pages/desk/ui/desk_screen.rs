@@ -5,7 +5,9 @@ use gpui::{
     ClickEvent, Context, FocusHandle, IntoElement, Render, Task, Window, div, prelude::*, px,
 };
 
-use super::notice_card_view::{NoticeCardActions, NoticeCardState, NoticeCardView};
+use super::notice_card_view::{
+    NOTICE_FADE, NoticeCardActions, NoticeCardState, NoticeCardView, NoticeMotion,
+};
 use super::shelf_view::{ShelfState, ShelfView};
 use crate::pages::desk::api;
 
@@ -17,7 +19,8 @@ const NOTICE_SHOWN_FOR: Duration = Duration::from_secs(4);
 /// in the window at all was decided by the core.
 pub(crate) struct DeskScreen {
     shelf: ShelfState,
-    notice: Option<NoticeCardState>,
+    /// The notice on show and whether it is arriving or fading out; none when nothing is shown.
+    notice: Option<(NoticeCardState, NoticeMotion)>,
     /// The number of the newest notice shown, so that a pressed or timed-out notice does not come back with the next
     /// snapshot.
     last_notice_number: Option<u64>,
@@ -52,14 +55,15 @@ impl DeskScreen {
             return;
         }
         self.last_notice_number = Some(latest.number);
-        self.notice = Some(latest);
+        self.notice = Some((latest, NoticeMotion::Arriving));
         self.wait_to_close_notice(cx);
     }
 
-    /// Starts the notice's four seconds over, unless the pointer holds it.
+    /// Starts the notice's four seconds over, unless the pointer holds it. A leaving notice has no seconds left.
     fn wait_to_close_notice(&mut self, cx: &mut Context<Self>) {
         self.dismissal = None;
-        if self.notice.is_none() || self.pointer_on_notice {
+        let arriving = matches!(self.notice, Some((_, NoticeMotion::Arriving)));
+        if !arriving || self.pointer_on_notice {
             return;
         }
         self.dismissal = Some(cx.spawn(async move |this, cx| {
@@ -79,9 +83,27 @@ impl DeskScreen {
         self.wait_to_close_notice(cx);
     }
 
+    /// Lets the notice fade out and then takes it away. A notice already leaving is left to finish.
     fn close_notice(&mut self, cx: &mut Context<Self>) {
-        self.notice = None;
+        let Some((_, motion @ NoticeMotion::Arriving)) = &mut self.notice else {
+            return;
+        };
+        *motion = NoticeMotion::Leaving;
         self.pointer_on_notice = false;
+        self.dismissal = None;
+        if cx.reduce_motion() {
+            self.remove_notice(cx);
+            return;
+        }
+        self.dismissal = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(NOTICE_FADE).await;
+            this.update(cx, Self::remove_notice).ok();
+        }));
+        cx.notify();
+    }
+
+    fn remove_notice(&mut self, cx: &mut Context<Self>) {
+        self.notice = None;
         self.dismissal = None;
         cx.notify();
     }
@@ -109,13 +131,13 @@ impl DeskScreen {
 
 impl Render for DeskScreen {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let notice = self.notice.clone().map(|state| {
+        let notice = self.notice.clone().map(|(state, motion)| {
             // It floats over the corner, so nothing under it moves.
             div()
                 .absolute()
                 .top(px(16.))
                 .right(px(24.))
-                .child(NoticeCardView::new(state, Self::notice_actions(cx)))
+                .child(NoticeCardView::new(state, motion, Self::notice_actions(cx)))
         });
         div()
             .relative()
