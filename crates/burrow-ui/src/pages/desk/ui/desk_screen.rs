@@ -6,7 +6,6 @@ use gpui::{ClickEvent, Context, IntoElement, Render, Task, Window, div, prelude:
 use super::notice_card_view::{NoticeCardActions, NoticeCardState, NoticeCardView};
 use super::shelf_view::{ShelfState, ShelfView};
 use crate::pages::desk::api;
-use crate::shared::theme::Theme;
 
 /// How long a notice stays, as in the web draft: long enough to read a name and a line, short enough to be gone before
 /// it gets in the way.
@@ -92,7 +91,6 @@ impl DeskScreen {
 
 impl Render for DeskScreen {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = *cx.global::<Theme>();
         let notice = self.notice.clone().map(|state| {
             // It floats over the corner, so nothing under it moves.
             div()
@@ -104,7 +102,6 @@ impl Render for DeskScreen {
         div()
             .relative()
             .size_full()
-            .bg(theme.ground)
             .p(px(24.))
             .child(ShelfView::new(self.shelf.clone()))
             .children(notice)

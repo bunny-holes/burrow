@@ -15,7 +15,8 @@
 
 ## 끝난 것
 
-- 이번 커밋: `burrow-ui` 1g. `Notifier` 어댑터: 코어가 OS에 맡긴 알림을 `Presenter`와 같은 채널(`ToUi`)로 GPUI 전경 작업에 넘겨 `show_system_notification`으로 올린다. 제목은 컴퓨터 이름, 본문은 한 줄, `tag`는 종류와 컴퓨터 id(같은 소식은 앞 배너를 바꾼다). 작업은 깰 때마다 쌓인 것을 다 꺼내 알림은 모두 올리고 스냅숏은 가장 최근 것만 보이며, 창이 닫혀도 채널이 닫힐 때까지(코어가 끝날 때까지) 산다. `open_desk`는 `UiAdapters { presenter, notifier }`를 돌려준다. gpui 테스트 4개(배너 모양, 닫힌 창 뒤의 배너, 스냅숏을 건너뛰어도 알림은 모두, 진짜 코어 스레드에 진짜 어댑터).
+- 이번 커밋: `burrow-ui` 1h. desk 창의 틀: 1420×800 가운데, 시스템 제목 줄 없이 투명 배경(X11·Wayland는 클라이언트 꾸밈). macOS는 `app::window::chrome`이 objc2로 style mask에서 제목 비트를 뺀다(`unsafe` 한 곳, 크레이트는 `deny(unsafe_code)`). 뿌리 뷰 `app::root::Root`가 오른쪽 위·왼쪽 아래 30px를 깎은 판, 십자 표시 둘, `TitleBarView`(Close·Minimize·Zoom, 나머지는 끌기 손잡이와 "BURROW")를 그리고 그 아래에 DeskScreen을 둔다. Close는 `Msg::Quit`을 보낸다(트레이가 생기기 전까지 닫기는 끝내기). `shared`로 내린 것: `callback::Callback`, `text::micro`(둘째 쓰임). 토큰 `panel2`. 새 의존 objc2 0.6.5(MIT, macOS만). gpui 테스트 4개(창 크기, 단추 차례, Close로 코어 끝남, 선반 자리)와 `outline` 테스트.
+- `d5eff451` `burrow-ui` 1g. `Notifier` 어댑터: 코어가 OS에 맡긴 알림을 `Presenter`와 같은 채널(`ToUi`)로 GPUI 전경 작업에 넘겨 `show_system_notification`으로 올린다. 제목은 컴퓨터 이름, 본문은 한 줄, `tag`는 종류와 컴퓨터 id(같은 소식은 앞 배너를 바꾼다). 작업은 깰 때마다 쌓인 것을 다 꺼내 알림은 모두 올리고 스냅숏은 가장 최근 것만 보이며, 창이 닫혀도 채널이 닫힐 때까지(코어가 끝날 때까지) 산다. `open_desk`는 `UiAdapters { presenter, notifier }`를 돌려준다. gpui 테스트 4개(배너 모양, 닫힌 창 뒤의 배너, 스냅숏을 건너뛰어도 알림은 모두, 진짜 코어 스레드에 진짜 어댑터).
 - `9b7a678a` `burrow-ui` 1f. 창 안 알림: `Snapshot.notice`를 desk 창 오른쪽 위(top 16, right 24)에 340×64 `NoticeCardView`로 띄운다. 4초 뒤 스스로 닫히고, 포인터가 있는 동안 머물고, 누르면 닫힌다. 번호가 같은 스냅숏은 다시 띄우지 않는다(DeskScreen의 보기 상태). 토큰 `plate`·`onplate`·`onaccent`·`hover`, 글꼴 JetBrains Mono 500(OFL-1.1), 아이콘 arrow-up. Library에 `notice-found`. gpui 테스트 6개는 `advance_clock`으로 시간을 넘긴다.
 - `fd5d6db3` `burrow-ui` 1e. desk 창이 활성인지를 `Msg::WindowFocus`로 코어에 보낸다: 열 때 한 번, 바뀔 때마다(`observe_window_activation`), 창이 닫혀 DeskScreen이 놓일 때 `Inactive`. `open_desk(cx, to_core: Outbox)`. 테스트 2개는 진짜 `burrow_app::run`을 가짜 포트로 스레드에서 돌려, 활성일 때는 창 안·비활성이거나 닫혔을 때는 OS로 가는지 본다.
 - `3fdafca3` `burrow-ui` 1d. `app::library`(디버그 빌드에만): 선반을 빈 것, 시스템마다 한 대씩 세 대, 칸을 넘는 일곱 대로 한 창에 그린다. 공개 입구는 `burrow_ui::open_library`(bin이 `--library`일 때 부른다). Library가 쓰는 선반 타입은 `pages::desk`가 `cfg(debug_assertions)`로만 다시 내보낸다. 테스트 3개(이야기마다, 표본 카드마다 그려지는지).
@@ -40,10 +41,11 @@
 
 ## 다음: 1단계, 근처 찾기 (순서대로)
 
-1. `burrow-ui`의 남은 하위 단계(순서대로). 1a–1g는 끝났다. Library는 창을 띄울 플랫폼(1h)과 bin(3번)이 생긴 뒤에 눈으로 본다.
-   - 1h. 창 꾸밈: `app::window`의 크기와 테두리(macOS는 objc2, `unsafe`마다 `SAFETY`), 창을 띄우는 쪽에 `gpui_platform`(font-kit, wayland, x11), Linux CI 시스템 패키지. 시안의 배치판·툴바 중 1단계에 필요한 것과 `page.svelte.spec.ts`에서 옮길 Screen 테스트. 창 안 알림에서 미룬 것: 누르면 선반에 키보드 포커스(시안은 "Show the shelf"), 키보드 포커스가 있는 동안 머물기, 스며들고 미끄러지는 애니메이션(숨긴 창에는 프레임이 없다), 그림자(테마 토큰으로). OS 배너에서 미룬 것: 누르면 창을 열고 선반으로(`PLAN.md` §5). GPUI는 `App::on_system_notification_response`로 누름을 알려 준다(`tag`가 함께 온다).
+1. `burrow-ui`의 남은 하위 단계(순서대로). 1a–1h는 끝났다. Library와 테두리 없는 창은 bin(3번)이 생긴 뒤에 눈으로 본다.
+   - 1i. 알림을 누른 뒤. 창 안 알림: 누르면 선반에 키보드 포커스(시안은 "Show the shelf"), 키보드 포커스가 있는 동안 머물기, 스며들고 미끄러지는 애니메이션(숨긴 창에는 프레임이 없다), 그림자(테마 토큰으로). OS 배너: 누르면 창을 앞으로 가져와 선반으로(`PLAN.md` §5). GPUI는 `App::on_system_notification_response`로 누름을 알려 준다(`tag`가 함께 온다).
+   - 1j. 제목 줄의 로고. 시안의 `Logo.svelte`는 여러 색 SVG라 GPUI `svg()`(한 색)로는 못 그린다. 테마 토큰을 따르는 경로로 그린다. 툴바·탭·발밑 줄은 그것을 채울 단계(2단계 연결, 설정 화면)와 함께 오고, 그때 `page.svelte.spec.ts`의 Screen 테스트를 옮긴다.
 2. macOS 앱 신원: GPUI 앱 시작 전에 `set_app_identity`(번들 ID `io.github.bunny-holes.burrow`). `.app`으로 묶고 고정된 로컬 인증서로 서명하는 스크립트(서명이 바뀌면 권한을 다시 묻는다).
-3. bin: 어댑터를 고르고 잇는다(`MdnsDiscovery::new()`를 `Ports.discovery`로). 켤 때마다 `ComputerId`를 새로 만들고(난수), 호스트 이름으로 `ComputerName`을 만든다. 시스템 `Clock`, tokio 런타임, 패닉 훅, `tracing` 구독자. GPUI 앱을 만들 때 `with_assets(burrow_ui::Assets)`(애셋 소스는 앱을 만들 때만 정해진다). `mailbox()`의 `Outbox`를 `open_desk`에, 돌려받은 `UiAdapters`의 `presenter`·`notifier`를 `Ports`에. 그다음 이 Mac에서 실제 배너를 눈으로 본다(테스트 플랫폼은 앱 신원이 있어야 알림을 기록할 뿐이다).
+3. bin: 어댑터를 고르고 잇는다(`MdnsDiscovery::new()`를 `Ports.discovery`로). 켤 때마다 `ComputerId`를 새로 만들고(난수), 호스트 이름으로 `ComputerName`을 만든다. 시스템 `Clock`, tokio 런타임, 패닉 훅, `tracing` 구독자. GPUI 앱을 만들 때 `with_assets(burrow_ui::Assets)`(애셋 소스는 앱을 만들 때만 정해진다). `mailbox()`의 `Outbox`를 `open_desk`에, 돌려받은 `UiAdapters`의 `presenter`·`notifier`를 `Ports`에. 앱은 `gpui_platform::application()`(font-kit, wayland, x11: `ARCHITECTURE.md` §4)으로 만들고, Linux CI에 그 시스템 패키지를 넣는다. Close는 `Msg::Quit`만 보내니, 코어 스레드가 끝나면 bin이 join하고 GPUI를 끝낸다(`cx.quit()`). 그다음 이 Mac에서 눈으로 본다: 실제 배너(테스트 플랫폼은 앱 신원이 있어야 알림을 기록할 뿐이다), 테두리 없는 창(깎인 모서리, 그림자, 끌기, 단추 셋), Library.
 4. 실제 컴퓨터 두 대에서 `burrow`를 켜면 서로 선반에 보이고 알림이 뜨면 1단계 끝. macOS 로컬 네트워크 권한, Windows 방화벽 허용이 필요할 수 있다. 막혔을 때 `Discovery`가 `PermissionNeeded`를 돌려주게 한다: 지금은 모든 실패가 `Failed`이고, macOS 권한 거부는 데몬 안의 전송 오류로만 보인다(mdns-sd `monitor()`의 `DaemonEvent::Error`에서 가려낼 수 있는지 확인).
 
 ## 사람이 정할 것
@@ -76,4 +78,6 @@
 - 아키텍처 픽스처를 새로 만들 때는 깨끗한 domain·app·`burrow-ui`를 함께 둔다. 빠지면 그것을 읽는 규칙이 "읽은 것 없음"으로 끼어들어, 픽스처가 제 규칙 하나로만 깨지지 않는다.
 - UI 규칙은 문법이 아니라 글자를 줄마다 훑는다. 코드 뒤 주석이나 문자열 속 `crate::app`·`rgb(`도 위반으로 잡히고, `super::` 경로는 보지 않는다. 오탐이 나면 코드를 돌려 쓰지 말고 `ui_rules.rs`를 고친다.
 - GPUI 테스트에서 다른 스레드(진짜 코어 루프)가 채널로 전경 작업을 깨우면 먼저 `cx.executor().allow_parking()`을 부른다. 테스트 스케줄러는 기본이 결정적이어서 바깥 스레드를 기다려 주지 않는다.
+- `burrow-ui`는 `#![deny(unsafe_code)]`다. `forbid`는 `#[expect]`로 열 수 없어서, OS를 부르는 함수 하나에만 `#[expect(unsafe_code, reason = …)]`를 단다.
+- 코어 스레드를 `join`하는 gpui 테스트(`pressing_close_ends_the_core`)는 실패하면 끝나지 않는다. nextest 시간 제한은 두지 않았다. 테스트가 멈추면 그것부터 본다.
 - 시제품에 pedantic을 켜면 경고가 153개 나온다. 그래서 pedantic은 허용 목록과 함께 켠다. 목록을 넓히기 전에 코드를 고친다.

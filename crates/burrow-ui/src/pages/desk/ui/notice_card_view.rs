@@ -5,8 +5,10 @@ use gpui::{
 };
 
 use crate::shared::assets::Icon;
+use crate::shared::callback::Callback;
 use crate::shared::draw::{Cut, new_ring, plate};
-use crate::shared::theme::{DISPLAY, MONO, Theme};
+use crate::shared::text::micro;
+use crate::shared::theme::{DISPLAY, Theme};
 
 #[derive(Clone, PartialEq, Debug)]
 pub(crate) struct NoticeCardState {
@@ -15,8 +17,6 @@ pub(crate) struct NoticeCardState {
     pub(crate) name: SharedString,
     pub(crate) kind: NoticeKind,
 }
-
-type Callback<Event> = Box<dyn Fn(&Event, &mut Window, &mut App)>;
 
 pub(crate) struct NoticeCardActions {
     pub(crate) on_press: Callback<ClickEvent>,
@@ -42,7 +42,6 @@ impl RenderOnce for NoticeCardView {
         let theme = *cx.global::<Theme>();
         let NoticeCardState { name, kind, .. } = self.state;
         let NoticeCardActions { on_press, on_hover } = self.actions;
-        let line = SharedString::from(line(kind).to_uppercase());
         let label = SharedString::from(say(kind, &name));
         div()
             .id("notice")
@@ -104,13 +103,9 @@ impl RenderOnce for NoticeCardView {
                             .child(name),
                     )
                     .child(
-                        div()
+                        micro(line(kind))
                             .truncate()
-                            .font_family(MONO)
-                            .text_size(px(11.5))
-                            .font_weight(gpui::FontWeight::MEDIUM)
-                            .text_color(theme.onplate.opacity(0.7))
-                            .child(line),
+                            .text_color(theme.onplate.opacity(0.7)),
                     ),
             )
             .child(

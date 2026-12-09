@@ -3,5 +3,6 @@
 #[cfg(debug_assertions)]
 pub(crate) mod library;
 pub(crate) mod notifier;
+mod root;
 pub(crate) mod theme;
 pub(crate) mod window;

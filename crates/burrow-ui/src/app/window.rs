@@ -1,29 +1,59 @@
-//! Opening the window.
+//! Opening the window: its size, its options and the frame it draws itself.
+
+mod chrome;
+mod title_bar_view;
 
 use burrow_app::{Msg, Outbox};
 use burrow_domain::WindowFocus;
-use gpui::{App, AppContext, Context, Window, WindowOptions};
+use gpui::{
+    App, AppContext, Bounds, Context, Pixels, Size, Window, WindowBounds, WindowDecorations,
+    WindowOptions, px, size,
+};
 
 use crate::app::notifier::{self, UiAdapters};
+use crate::app::root::Root;
 use crate::app::theme;
 use crate::pages::desk::DeskScreen;
 use crate::shared::assets;
 
+pub(crate) use title_bar_view::TitleBarView;
+
+/// The desk window's size, as in the GPUI prototype.
+const DESK_SIZE: Size<Pixels> = size(px(1420.), px(800.));
+
+/// The window has no system frame and its corners are cut, so what lies outside the cut shows what is behind the
+/// window. The app draws the frame (`TitleBarView`, the plate of `Root`) and moves the window itself.
+fn desk_window_options(cx: &App) -> WindowOptions {
+    WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
+            None, DESK_SIZE, cx,
+        ))),
+        titlebar: None,
+        window_background: gpui::WindowBackgroundAppearance::Transparent,
+        // On macOS the app calls `start_window_move` from its own handle, so the system must not claim the drag.
+        app_owns_titlebar_drag: true,
+        // On X11 and Wayland, the app draws the frame.
+        window_decorations: Some(WindowDecorations::Client),
+        ..WindowOptions::default()
+    }
+}
+
 /// Registers the fonts, opens the desk window and returns the `Presenter` and `Notifier` to give the core. A notice
 /// the core leaves to the OS goes out as a banner, with or without the window. The window tells the core
-/// through `to_core` whenever it gains or loses the OS focus, so the core can choose where a notice shows. The window's
-/// size and frame come with the window chrome.
+/// through `to_core` whenever it gains or loses the OS focus, so the core can choose where a notice shows. The window
+/// has no system frame: it draws the title bar and the cut-corner plate itself.
 pub fn open_desk(cx: &mut App, to_core: Outbox) -> UiAdapters {
     assets::load_fonts(cx);
     let (adapters, from_core) = notifier::channel();
-    cx.open_window(WindowOptions::default(), move |window, cx| {
+    cx.open_window(desk_window_options(cx), move |window, cx| {
+        chrome::frameless(window);
         theme::follow_appearance(window, cx);
-        let desk = cx.new(|cx| {
-            report_focus(window, &to_core, cx);
-            DeskScreen::new()
-        });
+        let desk = cx.new(|_| DeskScreen::new());
         notifier::deliver(from_core, desk.downgrade(), cx);
-        desk
+        cx.new(|cx| {
+            report_focus(window, &to_core, cx);
+            Root::new(desk, to_core)
+        })
     })
     .detach();
     adapters
@@ -31,7 +61,7 @@ pub fn open_desk(cx: &mut App, to_core: Outbox) -> UiAdapters {
 
 /// Tells the core the window's focus now and each time it changes. Only the window knows it; the core decides what it
 /// means for a notice.
-fn report_focus(window: &mut Window, to_core: &Outbox, cx: &mut Context<DeskScreen>) {
+fn report_focus(window: &mut Window, to_core: &Outbox, cx: &mut Context<Root>) {
     to_core.send(Msg::WindowFocus(focus(window.is_window_active())));
 
     let on_change = to_core.clone();
@@ -74,6 +104,7 @@ mod tests {
 
     use super::*;
     use crate::app::notifier::UiPresenter;
+    use crate::app::root::Root;
 
     /// The core on its own thread with a fake discovery, as in `burrow-app/tests/run.rs`, past its quiet start.
     struct CoreThread {
@@ -222,18 +253,89 @@ mod tests {
         window.debug_bounds("notice")
     }
 
-    fn the_desk_window(cx: &TestAppContext) -> WindowHandle<DeskScreen> {
+    fn the_desk_window(cx: &TestAppContext) -> WindowHandle<Root> {
         let windows = cx.windows();
         assert_eq!(windows.len(), 1, "one window is open");
         windows[0]
-            .downcast::<DeskScreen>()
-            .expect("the window shows the desk")
+            .downcast::<Root>()
+            .expect("the window shows the root view")
     }
 
     fn card_names(cx: &TestAppContext) -> Vec<String> {
         the_desk_window(cx)
-            .read_with(cx, |desk, _| desk.card_names())
+            .read_with(cx, Root::card_names)
             .expect("the window is open")
+    }
+
+    fn title_bar_button(window: &mut VisualTestContext, key: &'static str) -> Bounds<Pixels> {
+        window
+            .debug_bounds(key)
+            .unwrap_or_else(|| panic!("the title bar draws {key}"))
+    }
+
+    #[gpui::test]
+    fn the_desk_window_opens_at_its_size(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = the_desk(cx);
+
+        let size = window.update(|window, _| window.bounds().size);
+
+        assert_eq!(size, DESK_SIZE);
+    }
+
+    #[gpui::test]
+    fn the_title_bar_has_close_minimize_and_zoom_from_the_left(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = the_desk(cx);
+
+        let buttons = [
+            title_bar_button(&mut window, "title-bar-close"),
+            title_bar_button(&mut window, "title-bar-minimize"),
+            title_bar_button(&mut window, "title-bar-zoom"),
+        ];
+
+        assert!(
+            buttons[0].right() <= buttons[1].left(),
+            "Close, then Minimize"
+        );
+        assert!(
+            buttons[1].right() <= buttons[2].left(),
+            "Minimize, then Zoom"
+        );
+        for button in buttons {
+            assert!(
+                button.top() >= px(0.) && button.bottom() <= px(40.),
+                "{button:?} is in the top 40px line"
+            );
+        }
+    }
+
+    #[gpui::test]
+    fn pressing_close_ends_the_core(cx: &mut TestAppContext) {
+        let (to_core, inbox) = mailbox();
+        let core = start_core(inbox);
+        let _ui = cx.update(|cx| open_desk(cx, to_core));
+        cx.run_until_parked();
+        let mut window = VisualTestContext::from_window(the_desk_window(cx).into(), cx);
+        let close = title_bar_button(&mut window, "title-bar-close");
+
+        window.simulate_click(close.center(), Modifiers::none());
+
+        // Nothing else sends Quit, so the join returns only if Close did.
+        core.thread
+            .join()
+            .expect("the core loop ends when Close is pressed");
+    }
+
+    #[gpui::test]
+    fn the_shelf_starts_under_the_title_bar(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = the_desk(cx);
+
+        let shelf = window.debug_bounds("shelf").expect("the shelf is drawn");
+
+        assert_eq!(
+            shelf.top(),
+            px(40. + 24.),
+            "the title bar, then the desk's padding"
+        );
     }
 
     #[gpui::test]

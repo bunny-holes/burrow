@@ -45,6 +45,7 @@ impl RenderOnce for ShelfView {
         let mut cards = self.state.cards.into_iter();
         div()
             .id("shelf")
+            .debug_selector(|| "shelf".into())
             .aria_label("Found nearby")
             .flex()
             .w_full()

@@ -1,6 +1,7 @@
 //! The window and the tray in GPUI, and the Presenter and Notifier adapters.
 
-#![forbid(unsafe_code)]
+// Only the window chrome calls the OS; it opens this with `#[expect(unsafe_code)]`.
+#![deny(unsafe_code)]
 
 mod app;
 mod pages;

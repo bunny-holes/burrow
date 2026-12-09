@@ -2,7 +2,8 @@
 //! canvas that fills its parent.
 
 use gpui::{
-    App, Bounds, Hsla, IntoElement, PathBuilder, Pixels, Point, Styled, Window, canvas, point, px,
+    App, Bounds, Hsla, IntoElement, ParentElement, PathBuilder, Pixels, Point, Styled, Window,
+    canvas, div, point, px,
 };
 
 /// How much each corner is cut, in pixels. Zero keeps the corner square.
@@ -22,6 +23,16 @@ impl Cut {
             top_right: 0.,
             bottom_right: size,
             bottom_left: 0.,
+        }
+    }
+
+    /// The top right and bottom left corners are cut: the shape of the desk window.
+    pub(crate) fn top_right_and_bottom_left(size: f32) -> Self {
+        Self {
+            top_left: 0.,
+            top_right: size,
+            bottom_right: 0.,
+            bottom_left: size,
         }
     }
 
@@ -72,7 +83,9 @@ fn outline(bounds: Bounds<Pixels>, inset: f32, cut: Cut) -> Vec<Point<Pixels>> {
     if bottom_left > 0. {
         corners.push(point(px(left), px(bottom - bottom_left)));
     }
-    corners.push(point(px(left), px(top + top_left)));
+    if top_left > 0. {
+        corners.push(point(px(left), px(top + top_left)));
+    }
     corners
 }
 
@@ -107,6 +120,31 @@ pub(crate) fn plate(cut: Cut, fill: Option<Hsla>, border: Option<Hsla>) -> impl 
     .top_0()
     .left_0()
     .size_full()
+}
+
+/// Which square corner a mark stands in. A corner comes here with the first view that marks it.
+#[derive(Clone, Copy)]
+pub(crate) enum Corner {
+    TopLeft,
+    BottomRight,
+}
+
+const MARK_SIZE: f32 = 9.;
+const MARK_INSET: f32 = 6.;
+
+/// A crosshair, 9px wide of two thin lines, standing 6px in from a square corner of the box it is a child of.
+pub(crate) fn mark(corner: Corner, color: Hsla) -> impl IntoElement {
+    let line = || div().absolute().bg(color);
+    let middle = px((MARK_SIZE - 1.) / 2.);
+    let cross = div()
+        .absolute()
+        .size(px(MARK_SIZE))
+        .child(line().left(middle).top_0().w(px(1.)).h(px(MARK_SIZE)))
+        .child(line().top(middle).left_0().h(px(1.)).w(px(MARK_SIZE)));
+    match corner {
+        Corner::TopLeft => cross.top(px(MARK_INSET)).left(px(MARK_INSET)),
+        Corner::BottomRight => cross.bottom(px(MARK_INSET)).right(px(MARK_INSET)),
+    }
 }
 
 fn circle(center: Point<Pixels>, radius: f32, mut builder: PathBuilder) -> Option<gpui::Path> {
@@ -147,4 +185,30 @@ pub(crate) fn new_ring(size: f32, accent: Hsla) -> impl IntoElement {
     )
     .size(px(size))
     .flex_none()
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::{Bounds, point, px, size};
+
+    use super::*;
+
+    #[test]
+    fn the_window_cut_trims_the_top_right_and_bottom_left_corners() {
+        let window = Bounds::new(point(px(0.), px(0.)), size(px(100.), px(50.)));
+
+        let corners = outline(window, 0., Cut::top_right_and_bottom_left(10.));
+
+        assert_eq!(
+            corners,
+            [
+                point(px(0.), px(0.)),
+                point(px(90.), px(0.)),
+                point(px(100.), px(10.)),
+                point(px(100.), px(50.)),
+                point(px(10.), px(50.)),
+                point(px(0.), px(40.)),
+            ]
+        );
+    }
 }

@@ -22,6 +22,9 @@ burrow-testkit = { path = "crates/burrow-testkit" }
 gpui = { git = "https://github.com/zed-industries/zed", rev = "9c4be0217f90527a842a388200f8ef0bd88dacdd", default-features = false }
 # The channel GPUI already uses: the core thread hands snapshots to a GPUI foreground task through it.
 async-channel = "2"
+# GPUI gives every macOS window a titled frame; the window module takes it off through the AppKit window.
+objc2 = "0.6"
+raw-window-handle = "0.6"
 
 thiserror = "2"
 tracing = { version = "0.1", default-features = false, features = ["std"] }

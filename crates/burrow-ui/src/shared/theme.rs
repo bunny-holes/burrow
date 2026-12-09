@@ -8,6 +8,8 @@ use gpui::{Global, Hsla, rgb};
 pub(crate) struct Theme {
     pub(crate) ground: Hsla,
     pub(crate) panel: Hsla,
+    /// A step off the panel: what a control on the panel fills with under the pointer.
+    pub(crate) panel2: Hsla,
     pub(crate) ink: Hsla,
     pub(crate) hair: Hsla,
     pub(crate) accent: Hsla,
@@ -34,6 +36,7 @@ impl Theme {
         Self {
             ground: rgb(0xd4d4d2).into(),
             panel: rgb(0xf5f5f3).into(),
+            panel2: rgb(0xebebe9).into(),
             ink: rgb(0x0d0d0f).into(),
             hair: rgb(0xa1a1a1).into(),
             accent: rgb(0xf16222).into(),
@@ -47,6 +50,7 @@ impl Theme {
         Self {
             ground: rgb(0x0d0d0f).into(),
             panel: rgb(0x1a1a1e).into(),
+            panel2: rgb(0x26262a).into(),
             ink: rgb(0xf5f5f3).into(),
             hair: rgb(0x65656b).into(),
             accent: rgb(0xfd7f44).into(),
