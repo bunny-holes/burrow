@@ -1,0 +1,47 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+# The GPUI prototype is a workspace of its own: it proved GPUI can draw the design and is not part of the app.
+exclude = ["design/gpui"]
+
+[workspace.package]
+version = "2.0.0-next.1"
+edition = "2024"
+rust-version = "1.100"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/bunny-holes/burrow"
+publish = false
+
+[workspace.dependencies]
+anyhow = "1"
+cargo_metadata = "0.23"
+toml = "1"
+
+[workspace.lints.rust]
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+# Pedantic lints that cost more than they catch in this code: pixel and timing maths casts on purpose, and long
+# view builders are easier to read whole.
+cast_precision_loss = "allow"
+cast_possible_truncation = "allow"
+cast_sign_loss = "allow"
+unreadable_literal = "allow"
+too_many_lines = "allow"
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+missing_errors_doc = "allow"
+
+dbg_macro = "deny"
+todo = "deny"
+print_stdout = "deny"
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+unwrap_used = "warn"
+undocumented_unsafe_blocks = "warn"
+redundant_clone = "warn"
+
+[profile.release]
+# A panic on any thread ends the process; the panic hook logs it first.
+panic = "abort"

@@ -1,0 +1,12 @@
+[package]
+name = "burrow-discovery"
+description = "The Discovery port over mDNS: tells nearby computers about this one and finds them."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

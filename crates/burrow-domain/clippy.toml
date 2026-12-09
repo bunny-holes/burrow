@@ -1,0 +1,25 @@
+# The domain decides; it never reaches the world. Time comes in as the `now` argument and everything else as a
+# Msg, so these are refused here. Adapters and the bin hold them.
+allow-unwrap-in-tests = true
+disallowed-methods = [
+  { path = "std::time::Instant::now", reason = "time is the `now` argument" },
+  { path = "std::time::SystemTime::now", reason = "time is the `now` argument" },
+  { path = "std::thread::sleep", reason = "the core never waits; a timer is an Effect" },
+  { path = "std::env::var", reason = "settings come through the Store port" },
+  { path = "std::env::var_os", reason = "settings come through the Store port" },
+  { path = "std::env::vars", reason = "settings come through the Store port" },
+  { path = "std::env::args", reason = "the bin reads arguments" },
+  { path = "std::fs::read", reason = "files are an adapter's business" },
+  { path = "std::fs::read_to_string", reason = "files are an adapter's business" },
+  { path = "std::fs::write", reason = "files are an adapter's business" },
+]
+disallowed-types = [
+  { path = "std::time::Instant", reason = "time is the domain Timestamp, given as `now`" },
+  { path = "std::time::SystemTime", reason = "time is the domain Timestamp, given as `now`" },
+  { path = "std::fs::File", reason = "files are an adapter's business" },
+  { path = "std::fs::OpenOptions", reason = "files are an adapter's business" },
+  { path = "std::net::TcpStream", reason = "the network is an adapter's business" },
+  { path = "std::net::TcpListener", reason = "the network is an adapter's business" },
+  { path = "std::net::UdpSocket", reason = "the network is an adapter's business" },
+  { path = "std::process::Command", reason = "processes are the bin's business" },
+]

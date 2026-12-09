@@ -1,0 +1,178 @@
+//! The rules from `AGENTS.md` that the manifests can answer: which crate may use which, which outside crates the
+//! domain and the core may use, and that every crate takes the workspace lints.
+
+use std::fmt;
+
+use crate::workspace::{Crate, Kind, Workspace};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Rule {
+    CrateDependencyForbidden,
+    ExternalCrateUnlisted,
+    LintsNotInherited,
+}
+
+impl Rule {
+    pub(crate) const ALL: [Self; 3] = [
+        Self::CrateDependencyForbidden,
+        Self::ExternalCrateUnlisted,
+        Self::LintsNotInherited,
+    ];
+
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::CrateDependencyForbidden => "CRATE_DEPENDENCY_FORBIDDEN",
+            Self::ExternalCrateUnlisted => "EXTERNAL_CRATE_UNLISTED",
+            Self::LintsNotInherited => "LINTS_NOT_INHERITED",
+        }
+    }
+}
+
+pub(crate) struct Violation {
+    pub(crate) rule: Rule,
+    pub(crate) path: String,
+    pub(crate) line: usize,
+    pub(crate) message: String,
+}
+
+impl fmt::Display for Violation {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "✗ {} {}:{} — {}",
+            self.rule.name(),
+            self.path,
+            self.line,
+            self.message
+        )
+    }
+}
+
+/// Which workspace crates a crate may use: its ring in `AGENTS.md`. Dependencies point inward only.
+enum Ring {
+    Uses(&'static [&'static str]),
+    UsesAll,
+}
+
+const CORE: &[&str] = &["burrow-app", "burrow-domain"];
+
+fn ring(name: &str) -> Option<Ring> {
+    match name {
+        "burrow-domain" => Some(Ring::Uses(&[])),
+        "burrow-app" => Some(Ring::Uses(&["burrow-domain"])),
+        "burrow-discovery" | "burrow-net" | "burrow-input" | "burrow-clipboard"
+        | "burrow-store" | "burrow-ui" | "burrow-testkit" => Some(Ring::Uses(CORE)),
+        "burrow" => Some(Ring::UsesAll),
+        _ => None,
+    }
+}
+
+/// The outside crates the two inner rings may use. Widening either is a decision about structure.
+fn outside_crates(name: &str) -> Option<&'static [&'static str]> {
+    match name {
+        "burrow-domain" => Some(&["serde", "thiserror"]),
+        "burrow-app" => Some(&["serde", "thiserror", "tracing"]),
+        _ => None,
+    }
+}
+
+pub(crate) fn check(workspace: &Workspace) -> Vec<Violation> {
+    let mut violations = Vec::new();
+    let mut read = [0_usize; Rule::ALL.len()];
+    for krate in &workspace.crates {
+        read[Rule::CrateDependencyForbidden as usize] += 1;
+        crate_dependencies(krate, &mut violations);
+        if let Some(allowed) = outside_crates(&krate.name) {
+            read[Rule::ExternalCrateUnlisted as usize] += 1;
+            external_crates(krate, allowed, &mut violations);
+        }
+        read[Rule::LintsNotInherited as usize] += 1;
+        if !krate.lints_inherited {
+            violations.push(violation(
+                Rule::LintsNotInherited,
+                krate,
+                krate.lints_line(),
+                format!(
+                    "{} does not take the workspace lints: add `[lints] workspace = true`",
+                    krate.name
+                ),
+            ));
+        }
+    }
+    for (rule, count) in Rule::ALL.into_iter().zip(read) {
+        if count == 0 {
+            violations.push(Violation {
+                rule,
+                path: "Cargo.toml".to_owned(),
+                line: 1,
+                message: "the rule read no manifest, so it checked nothing".to_owned(),
+            });
+        }
+    }
+    violations
+}
+
+fn crate_dependencies(krate: &Crate, violations: &mut Vec<Violation>) {
+    let Some(ring) = ring(&krate.name) else {
+        violations.push(violation(
+            Rule::CrateDependencyForbidden,
+            krate,
+            1,
+            format!(
+                "{} has no ring: give it one in AGENTS.md and in this test first",
+                krate.name
+            ),
+        ));
+        return;
+    };
+    for dependency in krate.dependencies.iter().filter(|d| d.internal) {
+        let allowed = match ring {
+            Ring::UsesAll => true,
+            Ring::Uses(inner) => {
+                inner.contains(&dependency.name.as_str())
+                    || (dependency.kind == Kind::Dev && dependency.name == "burrow-testkit")
+            }
+        };
+        if !allowed {
+            violations.push(violation(
+                Rule::CrateDependencyForbidden,
+                krate,
+                krate.line_of(dependency),
+                format!(
+                    "{} may not use {}: dependencies point inward only",
+                    krate.name, dependency.name
+                ),
+            ));
+        }
+    }
+}
+
+fn external_crates(krate: &Crate, allowed: &[&str], violations: &mut Vec<Violation>) {
+    for dependency in &krate.dependencies {
+        if dependency.internal
+            || dependency.kind == Kind::Dev
+            || allowed.contains(&dependency.name.as_str())
+        {
+            continue;
+        }
+        violations.push(violation(
+            Rule::ExternalCrateUnlisted,
+            krate,
+            krate.line_of(dependency),
+            format!(
+                "{} may use only {} from outside; widening that is the owner's decision",
+                krate.name,
+                allowed.join(", ")
+            ),
+        ));
+    }
+}
+
+fn violation(rule: Rule, krate: &Crate, line: usize, message: String) -> Violation {
+    Violation {
+        rule,
+        path: krate.manifest.clone(),
+        line,
+        message,
+    }
+}

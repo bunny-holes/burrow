@@ -130,6 +130,7 @@ burrow (bin): 조립, 시스템 시계
 | 로그      | tracing, tracing-subscriber, tracing-appender. GPUI·mdns-sd·lan-mouse의 `log`는 bin이 tracing으로 잇는다                               | 표준                                                                                              |                                                    |
 | 테스트    | cargo-nextest, proptest, insta, cargo-llvm-cov, cargo-mutants, criterion                                                               |                                                                                                   |                                                    |
 | 품질      | cargo-deny(라이선스 허용 목록, `AGENTS.md`의 SPDX id), cargo-shear, clippy                                                             | Zed·uv 설정 참고                                                                                  |                                                    |
+| 구조 검사 | cargo_metadata 0.23 + toml 1 (testkit 개발 의존, 2026-12-09)                                                                           | cargo가 읽은 매니페스트를 그대로 받는다. `[lints]`는 metadata에 없어 toml로 읽는다                | 매니페스트를 손으로 파싱하기                       |
 
 **lan-mouse 크레이트의 빈 곳** (2026-12-09 확인): 클립보드 공유가 없다(이슈 #105, #459, PR #544 미병합). X11에서는 잡기가 안 되고 넣기만 된다. Windows 로그인 화면·UAC를 못 다룬다(PR #555 미병합). 이 부분은 우리 어댑터가 채운다.
 

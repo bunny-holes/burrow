@@ -1,0 +1,11 @@
+[package]
+name = "burrow-domain"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+burrow-app = { path = "../burrow-app" }
+
+[lints]
+workspace = true
