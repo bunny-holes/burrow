@@ -11,11 +11,25 @@ pub(crate) struct Theme {
     pub(crate) ink: Hsla,
     pub(crate) hair: Hsla,
     pub(crate) accent: Hsla,
+    /// The filled surface of a notice: the ink colour, so it stands out from the panel.
+    pub(crate) plate: Hsla,
+    pub(crate) onplate: Hsla,
+    pub(crate) onaccent: Hsla,
 }
 
 impl Global for Theme {}
 
 impl Theme {
+    /// The hover colour of a filled control: a clear step, not a hint. Colour moves toward the ink (darker in light,
+    /// lighter in dark); the plate, which is the ink, moves toward the panel instead.
+    pub(crate) fn hover(&self, color: Hsla) -> Hsla {
+        if color == self.plate {
+            color.blend(self.panel.opacity(0.22))
+        } else {
+            color.blend(self.ink.opacity(0.18))
+        }
+    }
+
     pub(crate) fn light() -> Self {
         Self {
             ground: rgb(0xd4d4d2).into(),
@@ -23,6 +37,9 @@ impl Theme {
             ink: rgb(0x0d0d0f).into(),
             hair: rgb(0xa1a1a1).into(),
             accent: rgb(0xf16222).into(),
+            plate: rgb(0x0d0d0f).into(),
+            onplate: rgb(0xf5f5f3).into(),
+            onaccent: rgb(0x1a0b06).into(),
         }
     }
 
@@ -33,9 +50,34 @@ impl Theme {
             ink: rgb(0xf5f5f3).into(),
             hair: rgb(0x65656b).into(),
             accent: rgb(0xfd7f44).into(),
+            plate: rgb(0xf5f5f3).into(),
+            onplate: rgb(0x0d0d0f).into(),
+            onaccent: rgb(0x1a0b06).into(),
         }
     }
 }
 
 /// The font of computer names and titles.
 pub(crate) const DISPLAY: &str = "Chakra Petch";
+
+/// The font of the small upper-case lines under a name.
+pub(crate) const MONO: &str = "JetBrains Mono";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_plate_lightens_toward_the_panel_and_other_fills_darken_toward_the_ink() {
+        let light = Theme::light();
+        assert_eq!(
+            light.hover(light.plate),
+            light.plate.blend(light.panel.opacity(0.22))
+        );
+        assert_eq!(
+            light.hover(light.accent),
+            light.accent.blend(light.ink.opacity(0.18))
+        );
+        assert_ne!(light.hover(light.plate), light.plate);
+    }
+}

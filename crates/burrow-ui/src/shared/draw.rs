@@ -15,6 +15,16 @@ pub(crate) struct Cut {
 }
 
 impl Cut {
+    /// Only the bottom right corner is cut.
+    pub(crate) fn bottom_right(size: f32) -> Self {
+        Self {
+            top_left: 0.,
+            top_right: 0.,
+            bottom_right: size,
+            bottom_left: 0.,
+        }
+    }
+
     /// Only the top right corner is cut.
     pub(crate) fn top_right(size: f32) -> Self {
         Self {

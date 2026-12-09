@@ -20,6 +20,11 @@ SPDX-FileCopyrightText = "2018 The Chakra Petch Project Authors (https://github.
 SPDX-License-Identifier = "OFL-1.1"
 
 [[annotations]]
+path = "crates/burrow-ui/assets/fonts/jetbrains-mono-*.ttf"
+SPDX-FileCopyrightText = "2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
 path = "design/gpui/assets/fonts/inter-tight-*.ttf"
 SPDX-FileCopyrightText = "2020 The Inter Project Authors (https://github.com/rsms/inter)"
 SPDX-License-Identifier = "OFL-1.1"

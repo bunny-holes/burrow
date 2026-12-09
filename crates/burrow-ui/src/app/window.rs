@@ -58,13 +58,16 @@ mod tests {
     use std::thread::{self, JoinHandle};
 
     use burrow_app::port::presenter::Presenter;
-    use burrow_app::{DiscoveryStatus, Inbox, Ports, Snapshot, State, mailbox, run};
+    use burrow_app::{DiscoveryStatus, Inbox, Ports, Snapshot, State, WindowNotice, mailbox, run};
     use burrow_domain::{Nearby, Notice, NoticeKind};
     use burrow_testkit::build::{at, computer, nearby};
     use burrow_testkit::{
         ManualClock, NearbyNetwork, RecordingNotifier, RecordingPresenter, fake_discovery,
     };
-    use gpui::{TestAppContext, VisualTestContext, WindowHandle};
+    use gpui::{
+        Bounds, Modifiers, Pixels, TestAppContext, VisualTestContext, WindowHandle, point, px,
+    };
+    use std::time::Duration;
 
     use super::*;
 
@@ -135,6 +138,38 @@ mod tests {
             notice: None,
             discovery: DiscoveryStatus::Looking,
         }
+    }
+
+    /// The desk with no core behind it: the test is the core and presents each snapshot itself.
+    fn the_desk(cx: &mut TestAppContext) -> (UiPresenter, VisualTestContext) {
+        let (to_core, _inbox) = mailbox();
+        let presenter = cx.update(|cx| open_desk(cx, to_core));
+        cx.run_until_parked();
+        let window = VisualTestContext::from_window(the_desk_window(cx).into(), cx);
+        (presenter, window)
+    }
+
+    fn snapshot_telling(number: u64, id: &str, name: &str, shelf: Vec<Nearby>) -> Snapshot {
+        Snapshot {
+            notice: Some(WindowNotice {
+                number,
+                notice: found(id, name),
+            }),
+            ..snapshot_with(shelf)
+        }
+    }
+
+    fn pass(cx: &mut TestAppContext, time: Duration) {
+        cx.executor().advance_clock(time);
+        cx.run_until_parked();
+    }
+
+    fn secs(seconds: f32) -> Duration {
+        Duration::from_secs_f32(seconds)
+    }
+
+    fn notice_bounds(window: &mut VisualTestContext) -> Option<Bounds<Pixels>> {
+        window.debug_bounds("notice")
     }
 
     fn the_desk_window(cx: &TestAppContext) -> WindowHandle<DeskScreen> {
@@ -243,5 +278,142 @@ mod tests {
 
         assert_eq!(shown_notice(&snapshot), None);
         assert_eq!(left_to_the_os, [found("air", "air-13")]);
+    }
+
+    #[gpui::test]
+    fn a_notice_shows_at_the_top_right_for_four_seconds(cx: &mut TestAppContext) {
+        let (mut presenter, mut window) = the_desk(cx);
+        assert_eq!(notice_bounds(&mut window), None);
+
+        presenter.present(snapshot_telling(1, "air", "air-13", Vec::new()));
+        cx.run_until_parked();
+
+        let notice = notice_bounds(&mut window).expect("the notice is drawn");
+        assert_eq!(notice.size, gpui::size(px(340.), px(64.)));
+        let window_width = window.update(|window, _| window.viewport_size().width);
+        assert!(
+            window_width - notice.right() < px(40.),
+            "it is at the right"
+        );
+        pass(cx, secs(3.9));
+        assert!(
+            notice_bounds(&mut window).is_some(),
+            "it stays for four seconds"
+        );
+        pass(cx, secs(0.2));
+        assert_eq!(notice_bounds(&mut window), None);
+    }
+
+    #[gpui::test]
+    fn the_same_news_again_starts_over(cx: &mut TestAppContext) {
+        let (mut presenter, mut window) = the_desk(cx);
+        presenter.present(snapshot_telling(1, "air", "air-13", Vec::new()));
+        cx.run_until_parked();
+        pass(cx, secs(3.));
+
+        presenter.present(snapshot_telling(2, "air", "air-13", Vec::new()));
+        cx.run_until_parked();
+        pass(cx, secs(3.));
+        assert!(
+            notice_bounds(&mut window).is_some(),
+            "the new number has its own four seconds"
+        );
+        pass(cx, secs(1.1));
+        assert_eq!(notice_bounds(&mut window), None);
+    }
+
+    #[gpui::test]
+    fn a_snapshot_with_the_same_notice_does_not_start_it_over(cx: &mut TestAppContext) {
+        let (mut presenter, mut window) = the_desk(cx);
+        presenter.present(snapshot_telling(1, "air", "air-13", Vec::new()));
+        cx.run_until_parked();
+        pass(cx, secs(3.));
+
+        presenter.present(snapshot_telling(
+            1,
+            "air",
+            "air-13",
+            vec![nearby("air", "air-13")],
+        ));
+        cx.run_until_parked();
+        assert!(
+            window.debug_bounds("shelf-card-air").is_some(),
+            "the shelf did change"
+        );
+        pass(cx, secs(1.1));
+
+        assert_eq!(notice_bounds(&mut window), None);
+    }
+
+    #[gpui::test]
+    fn a_notice_stays_while_the_pointer_is_on_it(cx: &mut TestAppContext) {
+        let (mut presenter, mut window) = the_desk(cx);
+        presenter.present(snapshot_telling(1, "air", "air-13", Vec::new()));
+        cx.run_until_parked();
+        let center = notice_bounds(&mut window)
+            .expect("the notice is drawn")
+            .center();
+
+        window.simulate_mouse_move(center, None, Modifiers::none());
+        pass(cx, secs(10.));
+        assert!(
+            notice_bounds(&mut window).is_some(),
+            "it stays under the pointer"
+        );
+
+        window.simulate_mouse_move(point(px(2.), px(2.)), None, Modifiers::none());
+        pass(cx, secs(3.9));
+        assert!(
+            notice_bounds(&mut window).is_some(),
+            "four seconds start when the pointer leaves"
+        );
+        pass(cx, secs(0.2));
+        assert_eq!(notice_bounds(&mut window), None);
+    }
+
+    #[gpui::test]
+    fn pressing_the_notice_closes_it(cx: &mut TestAppContext) {
+        let (mut presenter, mut window) = the_desk(cx);
+        presenter.present(snapshot_telling(1, "air", "air-13", Vec::new()));
+        cx.run_until_parked();
+        let center = notice_bounds(&mut window)
+            .expect("the notice is drawn")
+            .center();
+
+        window.simulate_click(center, Modifiers::none());
+        assert_eq!(notice_bounds(&mut window), None);
+
+        presenter.present(snapshot_telling(
+            1,
+            "air",
+            "air-13",
+            vec![nearby("air", "air-13")],
+        ));
+        cx.run_until_parked();
+        assert_eq!(
+            notice_bounds(&mut window),
+            None,
+            "the same news does not come back"
+        );
+    }
+
+    #[gpui::test]
+    fn a_notice_moves_nothing(cx: &mut TestAppContext) {
+        let (mut presenter, mut window) = the_desk(cx);
+        presenter.present(snapshot_with(vec![nearby("air", "air-13")]));
+        cx.run_until_parked();
+        let before = window.debug_bounds("shelf-card-air");
+        assert!(before.is_some(), "the card is drawn");
+
+        presenter.present(snapshot_telling(
+            1,
+            "air",
+            "air-13",
+            vec![nearby("air", "air-13")],
+        ));
+        cx.run_until_parked();
+
+        assert!(notice_bounds(&mut window).is_some(), "the notice is drawn");
+        assert_eq!(window.debug_bounds("shelf-card-air"), before);
     }
 }

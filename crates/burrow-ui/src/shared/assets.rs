@@ -4,21 +4,25 @@ use std::borrow::Cow;
 
 use gpui::{App, AssetSource, SharedString};
 
+use crate::shared::theme::{DISPLAY, MONO};
+
 /// A glyph of the line language. Only the icons a view draws today are here; the others come with their view.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Icon {
     Mac,
     Windows,
+    ArrowUp,
 }
 
 impl Icon {
-    const ALL: [Icon; 2] = [Icon::Mac, Icon::Windows];
+    const ALL: [Icon; 3] = [Icon::Mac, Icon::Windows, Icon::ArrowUp];
 
     /// The path a `svg()` element asks the asset source for.
     pub(crate) fn path(self) -> &'static str {
         match self {
             Icon::Mac => "icons/mac.svg",
             Icon::Windows => "icons/windows.svg",
+            Icon::ArrowUp => "icons/arrow-up.svg",
         }
     }
 
@@ -26,11 +30,22 @@ impl Icon {
         match self {
             Icon::Mac => include_bytes!("../../assets/icons/mac.svg"),
             Icon::Windows => include_bytes!("../../assets/icons/windows.svg"),
+            Icon::ArrowUp => include_bytes!("../../assets/icons/arrow-up.svg"),
         }
     }
 }
 
-const FONTS: [&[u8]; 1] = [include_bytes!("../../assets/fonts/chakra-petch-600.ttf")];
+/// Each font file with the family name it must carry.
+const FONTS: [(&str, &[u8]); 2] = [
+    (
+        DISPLAY,
+        include_bytes!("../../assets/fonts/chakra-petch-600.ttf"),
+    ),
+    (
+        MONO,
+        include_bytes!("../../assets/fonts/jetbrains-mono-500.ttf"),
+    ),
+];
 
 /// The asset source of the app. The bin gives it to `Application::with_assets`.
 pub struct Assets;
@@ -55,14 +70,18 @@ impl AssetSource for Assets {
 /// Registers the compiled-in fonts with GPUI's text system.
 pub(crate) fn load_fonts(cx: &mut App) {
     cx.text_system()
-        .add_fonts(FONTS.iter().map(|font| Cow::Borrowed(*font)).collect())
+        .add_fonts(
+            FONTS
+                .iter()
+                .map(|&(_, bytes)| Cow::Borrowed(bytes))
+                .collect(),
+        )
         .expect("the font bytes are fixed at compile time and are a valid TrueType file");
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::theme::DISPLAY;
 
     #[test]
     fn every_icon_loads_from_its_path() {
@@ -93,14 +112,16 @@ mod tests {
     }
 
     #[test]
-    fn the_bundled_font_is_the_display_family() {
+    fn every_bundled_font_carries_its_family_name() {
+        let families: Vec<&str> = FONTS.iter().map(|&(family, _)| family).collect();
+        assert_eq!(families, [DISPLAY, MONO], "the display and the mono family");
         // A font file is found by the family name in its name table, which is UTF-16BE. When the name drifts, GPUI
         // silently draws another font.
-        let family: Vec<u8> = DISPLAY.encode_utf16().flat_map(u16::to_be_bytes).collect();
-        for font in FONTS {
+        for (family, font) in FONTS {
+            let name: Vec<u8> = family.encode_utf16().flat_map(u16::to_be_bytes).collect();
             assert!(
-                font.windows(family.len()).any(|window| window == family),
-                "the font names the {DISPLAY} family"
+                font.windows(name.len()).any(|window| window == name),
+                "the font names the {family} family"
             );
         }
     }

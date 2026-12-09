@@ -1,24 +1,27 @@
 //! The stories of this app, in one window. Debug builds only; the bin reads `--library` and opens it. A `shared` View
 //! shows in every state it has, a slice View in the states it can be placed in.
 
-use burrow_domain::{ComputerId, Os};
+use burrow_domain::{ComputerId, NoticeKind, Os};
 use gpui::{
     App, AppContext, Context, InteractiveElement, IntoElement, ParentElement, Render,
     StatefulInteractiveElement, Styled, Window, WindowOptions, div, px,
 };
 
 use crate::app::theme;
-use crate::pages::desk::{ShelfCardState, ShelfState, ShelfView};
+use crate::pages::desk::{
+    NoticeCardActions, NoticeCardState, NoticeCardView, ShelfCardState, ShelfState, ShelfView,
+};
 use crate::shared::assets;
 use crate::shared::theme::Theme;
 
 const SHELF_EMPTY: &str = "shelf-empty";
 const SHELF_THREE: &str = "shelf-three";
 const SHELF_SEVEN: &str = "shelf-seven";
+const NOTICE_FOUND: &str = "notice-found";
 
 /// Every story's key, in the order the window draws them.
 #[cfg(test)]
-const STORIES: [&str; 3] = [SHELF_EMPTY, SHELF_THREE, SHELF_SEVEN];
+const STORIES: [&str; 4] = [SHELF_EMPTY, SHELF_THREE, SHELF_SEVEN, NOTICE_FOUND];
 
 /// A computer sample: card ids differ between stories, so no two cards in the window share an element id.
 type Sample = (&'static str, &'static str, Os);
@@ -78,6 +81,22 @@ impl Render for Library {
                         "Shelf: seven computers, past the five cells, scrolling sideways",
                         theme,
                         ShelfView::new(shelf_of(&SEVEN)),
+                    ))
+                    .child(story(
+                        NOTICE_FOUND,
+                        "Notice: a computer found nearby, at its own size",
+                        theme,
+                        NoticeCardView::new(
+                            NoticeCardState {
+                                number: 1,
+                                name: "pi-zero".into(),
+                                kind: NoticeKind::FoundNearby,
+                            },
+                            NoticeCardActions {
+                                on_press: Box::new(|_, _, _| {}),
+                                on_hover: Box::new(|_, _, _| {}),
+                            },
+                        ),
                     )),
             ),
         )
