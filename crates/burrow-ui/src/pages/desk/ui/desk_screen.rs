@@ -1,7 +1,9 @@
 use std::time::Duration;
 
 use burrow_app::Snapshot;
-use gpui::{ClickEvent, Context, IntoElement, Render, Task, Window, div, prelude::*, px};
+use gpui::{
+    ClickEvent, Context, FocusHandle, IntoElement, Render, Task, Window, div, prelude::*, px,
+};
 
 use super::notice_card_view::{NoticeCardActions, NoticeCardState, NoticeCardView};
 use super::shelf_view::{ShelfState, ShelfView};
@@ -22,11 +24,14 @@ pub(crate) struct DeskScreen {
     pointer_on_notice: bool,
     /// Ends the notice when it finishes. Replacing or dropping it cancels the wait.
     dismissal: Option<Task<()>>,
+    /// What the keyboard focus is on when the shelf has it, as when a notice about a computer is pressed.
+    shelf_focus: FocusHandle,
 }
 
 impl DeskScreen {
-    pub(crate) fn new() -> Self {
+    pub(crate) fn new(cx: &mut Context<Self>) -> Self {
         Self {
+            shelf_focus: cx.focus_handle(),
             shelf: ShelfState::default(),
             notice: None,
             last_notice_number: None,
@@ -64,6 +69,11 @@ impl DeskScreen {
         }));
     }
 
+    /// Puts the keyboard focus on the shelf. It leaves the notice alone: closing it is up to whoever pressed it.
+    pub(crate) fn show_shelf(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.shelf_focus.focus(window, cx);
+    }
+
     fn hold_notice(&mut self, pointer_on_it: bool, cx: &mut Context<Self>) {
         self.pointer_on_notice = pointer_on_it;
         self.wait_to_close_notice(cx);
@@ -78,9 +88,17 @@ impl DeskScreen {
 
     fn notice_actions(cx: &mut Context<Self>) -> NoticeCardActions {
         NoticeCardActions {
-            on_press: Box::new(cx.listener(|desk, _: &ClickEvent, _, cx| desk.close_notice(cx))),
+            on_press: Box::new(cx.listener(|desk, _: &ClickEvent, window, cx| {
+                desk.close_notice(cx);
+                desk.show_shelf(window, cx);
+            })),
             on_hover: Box::new(cx.listener(|desk, over: &bool, _, cx| desk.hold_notice(*over, cx))),
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn shelf_is_focused(&self, window: &Window) -> bool {
+        self.shelf_focus.is_focused(window)
     }
 
     #[cfg(test)]
@@ -103,7 +121,7 @@ impl Render for DeskScreen {
             .relative()
             .size_full()
             .p(px(24.))
-            .child(ShelfView::new(self.shelf.clone()))
+            .child(ShelfView::new(self.shelf.clone()).focus(&self.shelf_focus))
             .children(notice)
     }
 }

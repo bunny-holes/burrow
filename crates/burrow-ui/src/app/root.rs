@@ -22,6 +22,11 @@ impl Root {
     }
 
     #[cfg(test)]
+    pub(crate) fn shelf_is_focused(&self, window: &Window, cx: &gpui::App) -> bool {
+        self.desk.read(cx).shelf_is_focused(window)
+    }
+
+    #[cfg(test)]
     pub(crate) fn card_names(&self, cx: &gpui::App) -> Vec<String> {
         self.desk.read(cx).card_names()
     }

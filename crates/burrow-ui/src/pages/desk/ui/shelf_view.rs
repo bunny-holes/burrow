@@ -1,6 +1,6 @@
 use gpui::{
-    App, InteractiveElement, IntoElement, ParentElement, RenderOnce, StatefulInteractiveElement,
-    Styled, Window, div, prelude::FluentBuilder, px,
+    App, FocusHandle, InteractiveElement, IntoElement, ParentElement, RenderOnce,
+    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
 
 use super::shelf_card_view::{ShelfCardState, ShelfCardView};
@@ -30,11 +30,18 @@ impl ShelfState {
 #[derive(IntoElement)]
 pub(crate) struct ShelfView {
     state: ShelfState,
+    focus: Option<FocusHandle>,
 }
 
 impl ShelfView {
     pub(crate) fn new(state: ShelfState) -> Self {
-        Self { state }
+        Self { state, focus: None }
+    }
+
+    /// Lets the keyboard focus rest on the shelf, through `handle`.
+    pub(crate) fn focus(mut self, handle: &FocusHandle) -> Self {
+        self.focus = Some(handle.clone());
+        self
     }
 }
 
@@ -47,6 +54,9 @@ impl RenderOnce for ShelfView {
             .id("shelf")
             .debug_selector(|| "shelf".into())
             .aria_label("Found nearby")
+            .when_some(self.focus.as_ref(), |shelf, handle| {
+                shelf.track_focus(handle)
+            })
             .flex()
             .w_full()
             .overflow_x_scroll()

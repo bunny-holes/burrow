@@ -41,15 +41,17 @@ fn desk_window_options(cx: &App) -> WindowOptions {
 /// Registers the fonts, opens the desk window and returns the `Presenter` and `Notifier` to give the core. A notice
 /// the core leaves to the OS goes out as a banner, with or without the window. The window tells the core
 /// through `to_core` whenever it gains or loses the OS focus, so the core can choose where a notice shows. The window
-/// has no system frame: it draws the title bar and the cut-corner plate itself.
+/// has no system frame: it draws the title bar and the cut-corner plate itself. Pressing a banner brings the window
+/// forward and puts the keyboard focus where the news is (`notifier::answer_presses`).
 pub fn open_desk(cx: &mut App, to_core: Outbox) -> UiAdapters {
     assets::load_fonts(cx);
     let (adapters, from_core) = notifier::channel();
     cx.open_window(desk_window_options(cx), move |window, cx| {
         chrome::frameless(window);
         theme::follow_appearance(window, cx);
-        let desk = cx.new(|_| DeskScreen::new());
+        let desk = cx.new(DeskScreen::new);
         notifier::deliver(from_core, desk.downgrade(), cx);
+        notifier::answer_presses(window.window_handle(), desk.downgrade(), cx);
         cx.new(|cx| {
             report_focus(window, &to_core, cx);
             Root::new(desk, to_core)
@@ -97,8 +99,8 @@ mod tests {
         ManualClock, NearbyNetwork, RecordingNotifier, RecordingPresenter, fake_discovery,
     };
     use gpui::{
-        Bounds, Modifiers, Pixels, SystemNotification, TestAppContext, VisualTestContext,
-        WindowHandle, point, px,
+        Bounds, Modifiers, Pixels, SystemNotification, SystemNotificationResponse, TestAppContext,
+        VisualTestContext, WindowHandle, point, px,
     };
     use std::time::Duration;
 
@@ -618,6 +620,88 @@ mod tests {
             None,
             "the same news does not come back"
         );
+    }
+
+    fn shelf_is_focused(cx: &mut TestAppContext) -> bool {
+        the_desk_window(cx)
+            .update(cx, |root, window, cx| root.shelf_is_focused(window, cx))
+            .expect("the window is open")
+    }
+
+    fn window_is_active(cx: &mut TestAppContext) -> bool {
+        the_desk_window(cx)
+            .update(cx, |_, window, _| window.is_window_active())
+            .expect("the window is open")
+    }
+
+    fn press_banner_tagged(cx: &mut TestAppContext, tag: &str) {
+        cx.simulate_system_notification_response(SystemNotificationResponse {
+            tag: tag.to_owned().into(),
+            action_id: None,
+        });
+        cx.run_until_parked();
+    }
+
+    #[gpui::test]
+    fn pressing_the_notice_puts_the_keyboard_focus_on_the_shelf(cx: &mut TestAppContext) {
+        let (mut presenter, mut window) = the_desk(cx);
+        activate(cx);
+        presenter.present(snapshot_telling(
+            1,
+            "pi",
+            "pi-zero",
+            vec![nearby("pi", "pi-zero")],
+        ));
+        cx.run_until_parked();
+        assert!(!shelf_is_focused(cx), "nothing has the focus yet");
+        let center = notice_bounds(&mut window)
+            .expect("the notice is drawn")
+            .center();
+
+        window.simulate_click(center, Modifiers::none());
+
+        assert_eq!(notice_bounds(&mut window), None, "the notice is gone");
+        assert!(shelf_is_focused(cx), "the shelf has the focus");
+    }
+
+    #[gpui::test]
+    fn pressing_a_banner_brings_the_window_forward_with_the_shelf_focused(cx: &mut TestAppContext) {
+        let mut ui = the_desk_with_an_app_identity(cx);
+        assert!(!window_is_active(cx), "the window starts behind");
+        ui.notifier.notify(&found("pi", "pi-zero"));
+        cx.run_until_parked();
+        let tag = cx.shown_system_notifications()[0].tag.to_string();
+
+        press_banner_tagged(cx, &tag);
+
+        assert!(window_is_active(cx), "the window came forward");
+        assert!(shelf_is_focused(cx), "the shelf has the focus");
+    }
+
+    #[gpui::test]
+    fn a_press_on_a_banner_from_elsewhere_changes_nothing(cx: &mut TestAppContext) {
+        let _ui = the_desk_with_an_app_identity(cx);
+
+        press_banner_tagged(cx, "other:1");
+
+        assert!(!window_is_active(cx), "the window stays behind");
+        assert!(!shelf_is_focused(cx), "the shelf has no focus");
+    }
+
+    #[gpui::test]
+    fn a_press_on_a_banner_after_the_window_closed_does_nothing(cx: &mut TestAppContext) {
+        let mut ui = the_desk_with_an_app_identity(cx);
+        ui.notifier.notify(&found("pi", "pi-zero"));
+        cx.run_until_parked();
+        let tag = cx.shown_system_notifications()[0].tag.to_string();
+        the_desk_window(cx)
+            .update(cx, |_, window, _| window.remove_window())
+            .expect("the window is open");
+        cx.run_until_parked();
+
+        press_banner_tagged(cx, &tag);
+
+        assert_eq!(cx.windows(), vec![]);
     }
 
     #[gpui::test]

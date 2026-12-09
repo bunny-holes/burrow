@@ -5,7 +5,9 @@ use burrow_app::Snapshot;
 use burrow_app::port::notifier::Notifier;
 use burrow_app::port::presenter::Presenter;
 use burrow_domain::{Notice, NoticeKind};
-use gpui::{App, AsyncApp, SystemNotification, WeakEntity};
+use gpui::{
+    AnyWindowHandle, App, AsyncApp, SystemNotification, SystemNotificationResponse, WeakEntity,
+};
 
 use crate::pages::desk::DeskScreen;
 
@@ -104,8 +106,64 @@ fn kind_tag(kind: NoticeKind) -> &'static str {
     }
 }
 
+/// The kind of notice a banner's tag tells of, read back: the other half of `kind_tag`. A tag this app did not make
+/// has none.
+fn kind_of(tag: &str) -> Option<NoticeKind> {
+    let (kind, _computer) = tag.split_once(':')?;
+    match kind {
+        "found-nearby" => Some(NoticeKind::FoundNearby),
+        _ => None,
+    }
+}
+
+/// Answers a press on a banner by going where its news is. For a computer found nearby that is the shelf: the app and
+/// the window come forward and the keyboard focus goes to the shelf. A window that was closed stays closed, since
+/// opening it again comes with the tray; and a press this app cannot read does nothing.
+pub(crate) fn answer_presses(window: AnyWindowHandle, desk: WeakEntity<DeskScreen>, cx: &mut App) {
+    cx.on_system_notification_response(move |response: SystemNotificationResponse, cx| {
+        let Some(kind) = kind_of(&response.tag) else {
+            return;
+        };
+        match kind {
+            NoticeKind::FoundNearby => {
+                cx.activate(true);
+                // Fails when the window is closed, and then there is nothing to bring forward.
+                let _ = window.update(cx, |_, window, cx| {
+                    window.activate_window();
+                    // The desk is gone only with its window, so there is nothing to tell when it is.
+                    let _ = desk.update(cx, |desk, cx| desk.show_shelf(window, cx));
+                });
+            }
+        }
+    });
+}
+
 fn line(kind: NoticeKind) -> &'static str {
     match kind {
         NoticeKind::FoundNearby => "Found nearby, waiting on the shelf.",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use burrow_testkit::build::computer;
+
+    use super::*;
+
+    #[test]
+    fn every_kind_reads_back_from_its_banner_tag() {
+        let notice = Notice {
+            kind: NoticeKind::FoundNearby,
+            computer: computer("pi", "pi-zero"),
+        };
+
+        assert_eq!(kind_of(&banner(&notice).tag), Some(NoticeKind::FoundNearby));
+    }
+
+    #[test]
+    fn a_tag_this_app_did_not_make_reads_as_no_kind() {
+        for tag in ["", "found-nearby", "other:1"] {
+            assert_eq!(kind_of(tag), None, "{tag:?}");
+        }
     }
 }
