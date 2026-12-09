@@ -1,0 +1,242 @@
+@import url("https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap");
+@import url("https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css");
+@import "tailwindcss";
+@import "@skeletonlabs/skeleton";
+@import "../lib/theme/burrow.css";
+
+/* Skeleton follows the system colour scheme. */
+@custom-variant dark (@media (prefers-color-scheme: dark));
+
+/*
+VOICE   a precise instrument panel: quiet, exact, every line carries meaning
+IDEA    a HUD plate: 1px hairlines, 45-degree chamfers, crosshair marks, node rings, black plates on grey stock
+PICTURE the desk line in the header and the layout board, where rings mark the joins the cursor crosses
+COLOUR  grey stock, white panels, black plates, Burrow orange as the only signal
+TYPE    Chakra Petch for display and numerals, Inter Tight for UI, JetBrains Mono for micro labels and data
+*/
+
+/* Semantic tokens for the line language, all taken from Skeleton's palettes and pairings. */
+:root {
+  color-scheme: light dark;
+  --ground: light-dark(var(--color-surface-200), var(--color-surface-950));
+  /* Skeleton pairs only mirrored shades (50-950, 100-900 …); panels sit one step off the ground in both modes. */
+  --panel: light-dark(var(--color-surface-50), var(--color-surface-900));
+  --panel2: light-dark(var(--color-surface-100), var(--color-surface-800));
+  --plate: var(--color-surface-950-50);
+  --onplate: var(--color-surface-50-950);
+  --ink: var(--color-surface-950-50);
+  --muted: var(--color-surface-600-400);
+  --hair: var(--color-surface-400-600);
+  --faint: light-dark(var(--color-surface-300), var(--color-surface-800));
+  --accent: light-dark(var(--color-primary-500), var(--color-primary-400));
+  /* Hover on a filled control is a clear step, not a hint: colour moves toward the ink (darker in light, lighter in
+     dark); the plate, which is the ink, moves toward the panel. The GPUI build uses the same mix (Theme::hover). */
+  --accent-hover: color-mix(in oklab, var(--accent) 82%, var(--ink));
+  --plate-hover: color-mix(in oklab, var(--plate) 78%, var(--panel));
+  --onaccent: var(--color-primary-contrast-500);
+}
+
+@theme {
+  --animate-nudge: nudge 0.36s ease-in-out 2;
+  @keyframes nudge {
+    0%,
+    100% {
+      transform: translateX(0);
+    }
+    25% {
+      transform: translateX(-3px);
+    }
+    75% {
+      transform: translateX(3px);
+    }
+  }
+  --animate-sweep: sweep 2s ease-out infinite;
+  @keyframes sweep {
+    from {
+      transform: scale(0.35);
+      opacity: 1;
+    }
+    to {
+      transform: scale(1.25);
+      opacity: 0;
+    }
+  }
+}
+
+@theme inline {
+  --color-ground: var(--ground);
+  --color-panel: var(--panel);
+  --color-panel2: var(--panel2);
+  --color-plate: var(--plate);
+  --color-onplate: var(--onplate);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-hair: var(--hair);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+  --color-onaccent: var(--onaccent);
+  --font-sans: "Inter Tight", "Pretendard Variable", Pretendard, system-ui, sans-serif;
+  --font-display: "Chakra Petch", "Pretendard Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+@layer base {
+  * {
+    box-sizing: border-box;
+    min-width: 0;
+  }
+  body {
+    margin: 0;
+    background: var(--ground);
+    color: var(--ink);
+    font: 16px/1.5 var(--font-sans);
+    overflow-x: clip;
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible {
+    outline: 1.5px solid var(--accent);
+    outline-offset: 3px;
+  }
+}
+
+@layer components {
+  .stock {
+    background-image: radial-gradient(var(--hair) 0.8px, transparent 1px);
+    background-size: 24px 24px;
+    background-position: 12px 12px;
+  }
+  .micro {
+    font: 500 11.5px/1.2 var(--font-mono);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  /* Buttons are square. One that sits in its container's cut corner takes the same cut (cut-tr-9 at the top right,
+	   cut-br-9 at the bottom right); anywhere else it stays square. Utilities override these, so h-8 or bg-plate win. */
+  .cmd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 36px;
+    padding: 0 16px;
+    border: 1px solid transparent;
+    color: var(--ink);
+    font: 600 14px/1 var(--font-sans);
+    white-space: nowrap;
+    cursor: pointer;
+    &:disabled {
+      cursor: default;
+      opacity: 0.45;
+    }
+  }
+  .cmd-line {
+    border-color: var(--ink);
+    background-color: var(--panel);
+    &:hover:enabled {
+      background-color: var(--panel2);
+    }
+  }
+  .cmd-primary {
+    border-color: var(--accent);
+    background-color: var(--accent);
+    color: var(--onaccent);
+    &:hover:enabled {
+      border-color: var(--accent-hover);
+      background-color: var(--accent-hover);
+    }
+  }
+  .cmd-ghost:hover:enabled {
+    border-color: currentColor;
+  }
+  .field {
+    height: 38px;
+    width: 100%;
+    color: var(--ink);
+    padding: 0 10px;
+    font: 15px var(--font-mono);
+    border-radius: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* Every state of a changing area lives in one grid cell, so the area is as big as its biggest state and never resizes
+   when the state changes. The states that are not shown are invisible and inert. */
+@utility stack {
+  display: grid;
+  & > * {
+    grid-area: 1 / 1;
+  }
+}
+
+/*
+  45-degree cut corners, drawn by the browser: cut-tr-14 cuts 14px off the top-right corner. The border, the shadow and
+  the focus ring follow the cut, and nothing inside is clipped. Engines without corner-shape keep square corners.
+*/
+@utility cut-tl-* {
+  @supports (corner-shape: bevel) {
+    border-top-left-radius: calc(--value(integer) * 1px);
+    corner-shape: bevel;
+  }
+}
+@utility cut-tr-* {
+  @supports (corner-shape: bevel) {
+    border-top-right-radius: calc(--value(integer) * 1px);
+    corner-shape: bevel;
+  }
+}
+@utility cut-br-* {
+  @supports (corner-shape: bevel) {
+    border-bottom-right-radius: calc(--value(integer) * 1px);
+    corner-shape: bevel;
+  }
+}
+@utility cut-bl-* {
+  @supports (corner-shape: bevel) {
+    border-bottom-left-radius: calc(--value(integer) * 1px);
+    corner-shape: bevel;
+  }
+}
+
+/* An offline computer: hatched like a plate with nothing behind it. */
+@utility hatch {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--color-hair) 0 1.4px,
+    var(--color-panel) 1.4px 6px
+  );
+}
+
+/* A crosshair mark for the square corners of a panel. */
+@utility cross {
+  width: 9px;
+  height: 9px;
+  background:
+    linear-gradient(var(--color-hair), var(--color-hair)) center / 1px 100% no-repeat,
+    linear-gradient(var(--color-hair), var(--color-hair)) center / 100% 1px no-repeat;
+}
+
+/* Selection brackets: four accent corners around a box. */
+@utility brackets {
+  --k: 9px;
+  --t: 1.5px;
+  --c: var(--color-accent);
+  background:
+    linear-gradient(var(--c), var(--c)) left top / var(--k) var(--t) no-repeat,
+    linear-gradient(var(--c), var(--c)) left top / var(--t) var(--k) no-repeat,
+    linear-gradient(var(--c), var(--c)) right top / var(--k) var(--t) no-repeat,
+    linear-gradient(var(--c), var(--c)) right top / var(--t) var(--k) no-repeat,
+    linear-gradient(var(--c), var(--c)) right bottom / var(--k) var(--t) no-repeat,
+    linear-gradient(var(--c), var(--c)) right bottom / var(--t) var(--k) no-repeat,
+    linear-gradient(var(--c), var(--c)) left bottom / var(--k) var(--t) no-repeat,
+    linear-gradient(var(--c), var(--c)) left bottom / var(--t) var(--k) no-repeat;
+}
