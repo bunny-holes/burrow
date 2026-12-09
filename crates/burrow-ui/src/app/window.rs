@@ -4,28 +4,29 @@ use burrow_app::{Msg, Outbox};
 use burrow_domain::WindowFocus;
 use gpui::{App, AppContext, Context, Window, WindowOptions};
 
-use crate::app::notifier::{self, UiPresenter};
+use crate::app::notifier::{self, UiAdapters};
 use crate::app::theme;
 use crate::pages::desk::DeskScreen;
 use crate::shared::assets;
 
-/// Registers the fonts, opens the desk window and returns the `Presenter` to give the core. The window tells the core
+/// Registers the fonts, opens the desk window and returns the `Presenter` and `Notifier` to give the core. A notice
+/// the core leaves to the OS goes out as a banner, with or without the window. The window tells the core
 /// through `to_core` whenever it gains or loses the OS focus, so the core can choose where a notice shows. The window's
 /// size and frame come with the window chrome.
-pub fn open_desk(cx: &mut App, to_core: Outbox) -> UiPresenter {
+pub fn open_desk(cx: &mut App, to_core: Outbox) -> UiAdapters {
     assets::load_fonts(cx);
-    let (presenter, from_core) = notifier::channel();
+    let (adapters, from_core) = notifier::channel();
     cx.open_window(WindowOptions::default(), move |window, cx| {
         theme::follow_appearance(window, cx);
         let desk = cx.new(|cx| {
             report_focus(window, &to_core, cx);
             DeskScreen::new()
         });
-        notifier::show_snapshots(from_core, desk.downgrade(), cx);
+        notifier::deliver(from_core, desk.downgrade(), cx);
         desk
     })
     .detach();
-    presenter
+    adapters
 }
 
 /// Tells the core the window's focus now and each time it changes. Only the window knows it; the core decides what it
@@ -57,6 +58,7 @@ fn focus(active: bool) -> WindowFocus {
 mod tests {
     use std::thread::{self, JoinHandle};
 
+    use burrow_app::port::notifier::Notifier;
     use burrow_app::port::presenter::Presenter;
     use burrow_app::{DiscoveryStatus, Inbox, Ports, Snapshot, State, WindowNotice, mailbox, run};
     use burrow_domain::{Nearby, Notice, NoticeKind};
@@ -65,13 +67,42 @@ mod tests {
         ManualClock, NearbyNetwork, RecordingNotifier, RecordingPresenter, fake_discovery,
     };
     use gpui::{
-        Bounds, Modifiers, Pixels, TestAppContext, VisualTestContext, WindowHandle, point, px,
+        Bounds, Modifiers, Pixels, SystemNotification, TestAppContext, VisualTestContext,
+        WindowHandle, point, px,
     };
     use std::time::Duration;
 
     use super::*;
+    use crate::app::notifier::UiPresenter;
 
-    /// The core on its own thread with every port faked, as in `burrow-app/tests/run.rs`, past its quiet start.
+    /// The core on its own thread with a fake discovery, as in `burrow-app/tests/run.rs`, past its quiet start.
+    struct CoreThread {
+        network: NearbyNetwork,
+        thread: JoinHandle<()>,
+    }
+
+    fn spawn_core(
+        inbox: Inbox,
+        presenter: Box<dyn Presenter>,
+        notifier: Box<dyn Notifier>,
+    ) -> CoreThread {
+        let (discovery, network) = fake_discovery();
+        let clock = ManualClock::default();
+        let ports = Ports {
+            discovery: Box::new(discovery),
+            presenter,
+            notifier,
+            clock: Box::new(clock.clone()),
+        };
+        let thread = thread::spawn(move || {
+            run(State::new(computer("studio", "studio-mac")), ports, &inbox);
+        });
+        network.wait_until_started();
+        clock.set(at(60));
+        CoreThread { network, thread }
+    }
+
+    /// The core with both its screen ports recorded, so a test sees what the core decided.
     struct RunningCore {
         network: NearbyNetwork,
         presenter: RecordingPresenter,
@@ -80,21 +111,13 @@ mod tests {
     }
 
     fn start_core(inbox: Inbox) -> RunningCore {
-        let (discovery, network) = fake_discovery();
         let presenter = RecordingPresenter::default();
         let notifier = RecordingNotifier::default();
-        let clock = ManualClock::default();
-        let ports = Ports {
-            discovery: Box::new(discovery),
-            presenter: Box::new(presenter.clone()),
-            notifier: Box::new(notifier.clone()),
-            clock: Box::new(clock.clone()),
-        };
-        let thread = thread::spawn(move || {
-            run(State::new(computer("studio", "studio-mac")), ports, &inbox);
-        });
-        network.wait_until_started();
-        clock.set(at(60));
+        let CoreThread { network, thread } = spawn_core(
+            inbox,
+            Box::new(presenter.clone()),
+            Box::new(notifier.clone()),
+        );
         RunningCore {
             network,
             presenter,
@@ -143,10 +166,37 @@ mod tests {
     /// The desk with no core behind it: the test is the core and presents each snapshot itself.
     fn the_desk(cx: &mut TestAppContext) -> (UiPresenter, VisualTestContext) {
         let (to_core, _inbox) = mailbox();
-        let presenter = cx.update(|cx| open_desk(cx, to_core));
+        let presenter = cx.update(|cx| open_desk(cx, to_core)).presenter;
         cx.run_until_parked();
         let window = VisualTestContext::from_window(the_desk_window(cx).into(), cx);
         (presenter, window)
+    }
+
+    /// The desk as the bin has it: the OS knows the app, and the test plays the core through the two adapters.
+    fn the_desk_with_an_app_identity(cx: &mut TestAppContext) -> UiAdapters {
+        let (to_core, _inbox) = mailbox();
+        let adapters = cx.update(|cx| {
+            cx.set_app_identity("io.github.bunny-holes.burrow", "Burrow");
+            open_desk(cx, to_core)
+        });
+        cx.run_until_parked();
+        adapters
+    }
+
+    fn banner_for_found(id: &str, name: &str) -> SystemNotification {
+        SystemNotification {
+            tag: format!("found-nearby:{id}").into(),
+            title: name.to_owned().into(),
+            body: "Found nearby, waiting on the shelf.".into(),
+            actions: Vec::new(),
+        }
+    }
+
+    fn banner_titles(cx: &TestAppContext) -> Vec<String> {
+        cx.shown_system_notifications()
+            .iter()
+            .map(|banner| banner.title.to_string())
+            .collect()
     }
 
     fn snapshot_telling(number: u64, id: &str, name: &str, shelf: Vec<Nearby>) -> Snapshot {
@@ -189,7 +239,7 @@ mod tests {
     #[gpui::test]
     fn opening_the_desk_shows_what_the_core_presents(cx: &mut TestAppContext) {
         let (to_core, _inbox) = mailbox();
-        let mut presenter = cx.update(|cx| open_desk(cx, to_core));
+        let mut presenter = cx.update(|cx| open_desk(cx, to_core)).presenter;
         cx.run_until_parked();
         assert_eq!(card_names(cx), Vec::<String>::new());
 
@@ -208,7 +258,7 @@ mod tests {
     #[gpui::test]
     fn only_the_latest_snapshot_is_shown(cx: &mut TestAppContext) {
         let (to_core, _inbox) = mailbox();
-        let mut presenter = cx.update(|cx| open_desk(cx, to_core));
+        let mut presenter = cx.update(|cx| open_desk(cx, to_core)).presenter;
         cx.run_until_parked();
 
         presenter.present(snapshot_with(vec![nearby("air", "air-13")]));
@@ -225,14 +275,14 @@ mod tests {
     #[gpui::test]
     fn a_closed_window_does_not_stop_the_core(cx: &mut TestAppContext) {
         let (to_core, _inbox) = mailbox();
-        let mut presenter = cx.update(|cx| open_desk(cx, to_core));
+        let mut presenter = cx.update(|cx| open_desk(cx, to_core)).presenter;
         cx.run_until_parked();
         the_desk_window(cx)
             .update(cx, |_, window, _| window.remove_window())
             .expect("the window is open");
         cx.run_until_parked();
 
-        // The first snapshot after the close ends the screen's task; the next one finds no receiver.
+        // The task outlives the window, so it finds no desk for a snapshot and drops it; the sender never fails.
         presenter.present(snapshot_with(vec![nearby("air", "air-13")]));
         cx.run_until_parked();
         presenter.present(snapshot_with(vec![nearby("pi", "pi-zero")]));
@@ -242,12 +292,83 @@ mod tests {
     }
 
     #[gpui::test]
+    fn a_notice_for_the_os_becomes_a_banner_with_the_name_and_one_line(cx: &mut TestAppContext) {
+        let mut ui = the_desk_with_an_app_identity(cx);
+
+        ui.notifier.notify(&found("pi", "pi-zero"));
+        cx.run_until_parked();
+
+        assert_eq!(
+            cx.shown_system_notifications(),
+            [banner_for_found("pi", "pi-zero")]
+        );
+    }
+
+    #[gpui::test]
+    fn banners_still_go_out_after_the_window_closes(cx: &mut TestAppContext) {
+        let mut ui = the_desk_with_an_app_identity(cx);
+        the_desk_window(cx)
+            .update(cx, |_, window, _| window.remove_window())
+            .expect("the window is open");
+        cx.run_until_parked();
+
+        ui.notifier.notify(&found("air", "air-13"));
+        cx.run_until_parked();
+
+        assert_eq!(
+            cx.shown_system_notifications(),
+            [banner_for_found("air", "air-13")]
+        );
+    }
+
+    #[gpui::test]
+    fn every_notice_goes_out_even_when_snapshots_are_skipped(cx: &mut TestAppContext) {
+        let mut ui = the_desk_with_an_app_identity(cx);
+
+        ui.presenter
+            .present(snapshot_with(vec![nearby("air", "air-13")]));
+        ui.notifier.notify(&found("air", "air-13"));
+        ui.presenter
+            .present(snapshot_with(vec![nearby("pi", "pi-zero")]));
+        ui.notifier.notify(&found("pi", "pi-zero"));
+        cx.run_until_parked();
+
+        assert_eq!(banner_titles(cx), ["air-13", "pi-zero"]);
+        assert_eq!(card_names(cx), ["pi-zero"]);
+    }
+
+    #[gpui::test]
+    fn the_core_and_the_window_together(cx: &mut TestAppContext) {
+        let (to_core, inbox) = mailbox();
+        let ui = cx.update(|cx| {
+            cx.set_app_identity("io.github.bunny-holes.burrow", "Burrow");
+            open_desk(cx, to_core.clone())
+        });
+        cx.run_until_parked();
+        // The core thread wakes the window's task through the channel, which the test scheduler takes for chaos unless
+        // told that threads other than the test's take part.
+        cx.executor().allow_parking();
+        let core = spawn_core(inbox, Box::new(ui.presenter), Box::new(ui.notifier));
+
+        core.network.hear(&nearby("pi", "pi-zero"));
+        to_core.send(Msg::Quit);
+        core.thread.join().expect("the core loop ends on Quit");
+        cx.run_until_parked();
+
+        assert_eq!(
+            cx.shown_system_notifications(),
+            [banner_for_found("pi", "pi-zero")]
+        );
+        assert_eq!(card_names(cx), ["pi-zero"]);
+    }
+
+    #[gpui::test]
     fn a_found_computer_is_told_in_the_window_while_it_is_active_and_by_the_os_when_not(
         cx: &mut TestAppContext,
     ) {
         let (to_core, inbox) = mailbox();
         let core = start_core(inbox);
-        let _presenter = cx.update(|cx| open_desk(cx, to_core.clone()));
+        let _ui = cx.update(|cx| open_desk(cx, to_core.clone()));
         cx.run_until_parked();
         activate(cx);
 
@@ -265,7 +386,7 @@ mod tests {
     fn a_closed_window_leaves_notices_to_the_os(cx: &mut TestAppContext) {
         let (to_core, inbox) = mailbox();
         let core = start_core(inbox);
-        let _presenter = cx.update(|cx| open_desk(cx, to_core.clone()));
+        let _ui = cx.update(|cx| open_desk(cx, to_core.clone()));
         cx.run_until_parked();
         activate(cx);
         the_desk_window(cx)

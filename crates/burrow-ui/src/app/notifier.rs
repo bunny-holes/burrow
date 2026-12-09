@@ -1,46 +1,111 @@
-//! The `Presenter` adapter: snapshots go from the core thread to the screen through one channel.
+//! The `Presenter` and `Notifier` adapters: both go from the core thread to one GPUI foreground task through one channel.
 
 use async_channel::{Receiver, Sender};
 use burrow_app::Snapshot;
+use burrow_app::port::notifier::Notifier;
 use burrow_app::port::presenter::Presenter;
-use gpui::{App, WeakEntity};
+use burrow_domain::{Notice, NoticeKind};
+use gpui::{App, AsyncApp, SystemNotification, WeakEntity};
 
 use crate::pages::desk::DeskScreen;
 
+/// What the core sends to the UI thread. One channel keeps the order between a snapshot and the notice beside it.
+pub(crate) enum ToUi {
+    Snapshot(Snapshot),
+    Notice(Notice),
+}
+
 /// What the core holds to show the screen: it pushes each snapshot into the channel and goes on.
 pub struct UiPresenter {
-    to_ui: Sender<Snapshot>,
+    to_ui: Sender<ToUi>,
 }
 
 impl Presenter for UiPresenter {
     fn present(&mut self, snapshot: Snapshot) {
-        // A send fails only when the window is gone and nobody receives. The core keeps running without a window
-        // (a later `--headless`), so this is not an error.
-        let _ = self.to_ui.try_send(snapshot);
+        // A send fails only when the receiving task is gone, which is only after the app quit. The core keeps running
+        // without a UI (a later `--headless`), so this is not an error.
+        let _ = self.to_ui.try_send(ToUi::Snapshot(snapshot));
     }
 }
 
-pub(crate) fn channel() -> (UiPresenter, Receiver<Snapshot>) {
-    let (to_ui, from_core) = async_channel::unbounded();
-    (UiPresenter { to_ui }, from_core)
+/// What the core holds to tell the OS: it pushes each notice into the channel and goes on.
+pub struct UiNotifier {
+    to_ui: Sender<ToUi>,
 }
 
-/// Starts the foreground task that shows each snapshot on the desk. It ends with the channel or the screen.
-pub(crate) fn show_snapshots(
-    from_core: Receiver<Snapshot>,
-    desk: WeakEntity<DeskScreen>,
-    cx: &mut App,
-) {
+impl Notifier for UiNotifier {
+    fn notify(&mut self, notice: &Notice) {
+        // As in `UiPresenter::present`, a send fails only after the app quit, which is not an error.
+        let _ = self.to_ui.try_send(ToUi::Notice(notice.clone()));
+    }
+}
+
+/// Both adapters of the window. The bin puts them in `Ports.presenter` and `Ports.notifier`.
+pub struct UiAdapters {
+    pub presenter: UiPresenter,
+    pub notifier: UiNotifier,
+}
+
+pub(crate) fn channel() -> (UiAdapters, Receiver<ToUi>) {
+    let (to_ui, from_core) = async_channel::unbounded();
+    let adapters = UiAdapters {
+        presenter: UiPresenter {
+            to_ui: to_ui.clone(),
+        },
+        notifier: UiNotifier { to_ui },
+    };
+    (adapters, from_core)
+}
+
+/// Starts the foreground task that delivers what the core sent: banners to the OS, the newest snapshot to the desk.
+/// It ends only with the channel, that is, when the core ends. A closed window does not end it, because a banner
+/// still has to go out from behind a window closed to the tray.
+pub(crate) fn deliver(from_core: Receiver<ToUi>, desk: WeakEntity<DeskScreen>, cx: &mut App) {
     cx.spawn(async move |cx| {
-        while let Ok(mut latest) = from_core.recv().await {
-            // The screen needs only the newest one: what came meanwhile is already stale.
-            while let Ok(newer) = from_core.try_recv() {
-                latest = newer;
-            }
-            if desk.update(cx, |desk, cx| desk.show(&latest, cx)).is_err() {
-                break;
+        while let Ok(first) = from_core.recv().await {
+            if let Some(latest) = take_batch(first, &from_core, cx) {
+                // A closed window has no desk to show it on, so the snapshot is dropped.
+                let _ = desk.update(cx, |desk, cx| desk.show(&latest, cx));
             }
         }
     })
     .detach();
+}
+
+/// Handles `first` and everything that queued behind it. Every notice goes out, since each is its own news to the OS;
+/// of the snapshots only the newest is returned, because what came meanwhile is already stale.
+fn take_batch(first: ToUi, from_core: &Receiver<ToUi>, cx: &AsyncApp) -> Option<Snapshot> {
+    let mut latest = None;
+    let mut next = Some(first);
+    while let Some(message) = next {
+        match message {
+            ToUi::Snapshot(snapshot) => latest = Some(snapshot),
+            ToUi::Notice(notice) => cx.update(|cx| cx.show_system_notification(banner(&notice))),
+        }
+        next = from_core.try_recv().ok();
+    }
+    latest
+}
+
+/// An OS banner carries content only: the computer's name over one line.
+fn banner(notice: &Notice) -> SystemNotification {
+    SystemNotification {
+        // The same news about the same computer replaces the banner before it instead of stacking up.
+        tag: format!("{}:{}", kind_tag(notice.kind), notice.computer.id.as_str()).into(),
+        title: notice.computer.name.to_string().into(),
+        body: line(notice.kind).into(),
+        actions: Vec::new(),
+    }
+}
+
+fn kind_tag(kind: NoticeKind) -> &'static str {
+    match kind {
+        NoticeKind::FoundNearby => "found-nearby",
+    }
+}
+
+fn line(kind: NoticeKind) -> &'static str {
+    match kind {
+        NoticeKind::FoundNearby => "Found nearby, waiting on the shelf.",
+    }
 }
