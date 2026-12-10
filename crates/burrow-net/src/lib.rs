@@ -11,6 +11,7 @@ mod peer;
 mod quic;
 mod socket;
 mod tls;
+mod wire;
 
 #[cfg(test)]
 mod tests;

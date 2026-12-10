@@ -1,0 +1,5 @@
+---
+source: crates/burrow-net/src/wire.rs
+expression: hex(&frame(&sent))
+---
+000103

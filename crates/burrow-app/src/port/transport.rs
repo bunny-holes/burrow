@@ -3,7 +3,7 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use burrow_domain::{Fingerprint, PortNumber, PortRange};
+use burrow_domain::{Along, Edge, Fingerprint, Input, PortNumber, PortRange};
 
 use super::Sink;
 
@@ -40,7 +40,23 @@ pub enum Direction {
     Accepted,
 }
 
-#[derive(Clone, PartialEq, Eq, Debug)]
+/// What one computer tells another on a standing connection. Messages on one connection arrive in the order they were
+/// sent.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Message {
+    /// The pointer comes onto the receiving computer's screen over its `edge`, `along` it. The sender is in control
+    /// from now on, and its input follows.
+    Enter { edge: Edge, along: Along },
+    /// What the user does on the computer in control, for the computer the pointer is on.
+    Input(Input),
+    /// The pointer, moved by the computer in control, reached the sender's `edge`, `along` it. The computer in
+    /// control decides where it goes next.
+    ReachedEdge { edge: Edge, along: Along },
+    /// The computer in control sends no more input here: the receiver lets go of every key and button it holds.
+    Leave,
+}
+
+#[derive(Clone, PartialEq, Debug)]
 pub enum Event {
     /// A handshake ended, whichever side dialed. `address` is where the other computer is; an IPv4 address is written
     /// as IPv4. The side that dialed hears the address it dialed (the contract checks it).
@@ -59,6 +75,11 @@ pub enum Event {
     RoundTrip {
         connection: ConnectionId,
         round_trip: Duration,
+    },
+    /// The other computer said `message` on this connection.
+    Received {
+        connection: ConnectionId,
+        message: Message,
     },
 }
 
@@ -82,6 +103,9 @@ pub trait Transport: Send {
     /// Closes one connection. Both computers hear `Closed` for it, this one too. A connection it does not know, or one
     /// already closed, is left alone.
     fn close(&mut self, connection: ConnectionId);
+
+    /// Sends `message` to the other end. Returns at once. A connection it does not know, or one already closed, drops it.
+    fn send(&mut self, connection: ConnectionId, message: Message);
 
     /// Closes every connection, so each other computer hears `Closed` at once, and stops listening. Nothing reaches
     /// the sink after it returns. Calling it when nothing was started does nothing.

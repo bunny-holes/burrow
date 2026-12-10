@@ -2,15 +2,18 @@
 //! connection learn which fingerprint TLS proved at the other end, where it is, and which of them dialed. Closing a
 //! connection ends it on both sides, this one included; closing one it does not know does nothing. A computer that
 //! stops closes its connections at once, and says nothing more itself. Stopping what never started, or stopping
-//! twice, does nothing. Round trips are not checked here: measuring one needs a clock, so `burrow-net`'s own tests do.
+//! twice, does nothing. A message sent on a connection reaches the computer at its other end, under that end's own
+//! connection id, in the order it was sent; one sent on a connection the adapter does not know is dropped. Round trips are not checked here: measuring one needs a clock, so `burrow-net`'s own tests do.
 //!
 //! Each check takes `join`, which makes one new adapter, not started, with the fingerprint it will prove.
 
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::mpsc::Receiver;
 
-use burrow_app::port::transport::{ConnectionId, Direction, Event, KeyExchange, Peer, Transport};
-use burrow_domain::{Fingerprint, PortNumber, PortRange};
+use burrow_app::port::transport::{
+    ConnectionId, Direction, Event, KeyExchange, Message, Peer, Transport,
+};
+use burrow_domain::{Along, Edge, Fingerprint, Input, KeyCode, PortNumber, PortRange, Press};
 
 use super::{ears, wait_for};
 
@@ -145,6 +148,71 @@ pub fn closing_a_connection_it_does_not_know_does_nothing(mut join: impl FnMut()
     dialer.transport.stop();
 }
 
+pub fn messages_reach_the_other_computer_in_the_order_sent(mut join: impl FnMut() -> Joined) {
+    let (mut listener, mut dialer) = (start(join()), start(join()));
+    dialer.transport.connect(loopback(listener.port));
+    let heard_by_listener = wait_to_connect(&listener.ears);
+    let heard_by_dialer = wait_to_connect(&dialer.ears);
+    let key = KeyCode::new(30);
+    let sent = [
+        Message::Enter {
+            edge: Edge::Left,
+            along: Along::from_share(0.25),
+        },
+        Message::Input(Input::Motion { dx: 3.5, dy: -1.0 }),
+        Message::Input(Input::Key {
+            key,
+            press: Press::Down,
+        }),
+        Message::Input(Input::Key {
+            key,
+            press: Press::Up,
+        }),
+        Message::ReachedEdge {
+            edge: Edge::Right,
+            along: Along::END,
+        },
+        Message::Leave,
+    ];
+
+    for message in sent {
+        dialer.transport.send(heard_by_dialer.connection, message);
+    }
+
+    for message in sent {
+        let heard = wait_to_receive(&listener.ears, heard_by_listener.connection);
+        assert_eq!(heard, message);
+    }
+    let reply = Message::Leave;
+    listener.transport.send(heard_by_listener.connection, reply);
+    assert_eq!(
+        wait_to_receive(&dialer.ears, heard_by_dialer.connection),
+        reply
+    );
+    listener.transport.stop();
+    dialer.transport.stop();
+}
+
+pub fn a_message_to_a_connection_it_does_not_know_is_dropped(mut join: impl FnMut() -> Joined) {
+    let (mut listener, mut dialer) = (start(join()), start(join()));
+
+    listener
+        .transport
+        .send(ConnectionId::new(u64::MAX), Message::Leave);
+
+    dialer.transport.connect(loopback(listener.port));
+    let heard_by_listener = wait_to_connect(&listener.ears);
+    let heard_by_dialer = wait_to_connect(&dialer.ears);
+    let after = Message::Input(Input::Motion { dx: 1.0, dy: 2.0 });
+    dialer.transport.send(heard_by_dialer.connection, after);
+    assert_eq!(
+        wait_to_receive(&listener.ears, heard_by_listener.connection),
+        after
+    );
+    listener.transport.stop();
+    dialer.transport.stop();
+}
+
 pub fn stopping_what_never_started_does_nothing(mut join: impl FnMut() -> Joined) {
     let mut transport = join().transport;
     transport.stop();
@@ -207,6 +275,17 @@ fn wait_to_connect(ears: &Receiver<Event>) -> Handshake {
             direction,
             address,
         }),
+        _ => None,
+    })
+}
+
+/// Waits for the next message that arrives on `connection`.
+fn wait_to_receive(ears: &Receiver<Event>, connection: ConnectionId) -> Message {
+    wait_for(ears, "a message to arrive", |event| match event {
+        Event::Received {
+            connection: on,
+            message,
+        } if on == connection => Some(message),
         _ => None,
     })
 }

@@ -85,6 +85,8 @@ pub fn update(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Eff
             round_trip,
         } => round_trip_measured(state, connection, round_trip),
         Msg::Unreachable { address, reason } => unreachable(state, address, &reason, effects),
+        // What another computer says is acted on with control, in the next step (`HANDOFF.md` 3b).
+        Msg::Received { .. } => Changed::No,
         Msg::WindowFocus(focus) => {
             state.window = focus;
             Changed::No
@@ -113,6 +115,7 @@ fn is_from_the_network(msg: &Msg) -> bool {
             | Msg::Unreachable { .. }
             | Msg::ConnectionClosed(_)
             | Msg::RoundTrip { .. }
+            | Msg::Received { .. }
     )
 }
 

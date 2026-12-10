@@ -236,6 +236,10 @@ fn what_the_ports_told_before_stopping_is_left_alone() {
             connection: ConnectionId::new(0),
             round_trip: Duration::from_millis(3),
         },
+        Msg::Received {
+            connection: ConnectionId::new(0),
+            message: transport::Message::Leave,
+        },
     ];
     for msg in told {
         let mut state = stopped();

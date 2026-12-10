@@ -12,18 +12,21 @@ publish.workspace = true
 aws-lc-rs.workspace = true
 burrow-app.workspace = true
 burrow-domain.workspace = true
+postcard.workspace = true
 quinn.workspace = true
 quinn-proto.workspace = true
 rcgen.workspace = true
 rustls.workspace = true
 rustls-webpki.workspace = true
+serde.workspace = true
 socket2.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["rt", "time"] }
+tokio = { workspace = true, features = ["rt", "sync", "time"] }
 tracing.workspace = true
 
 [dev-dependencies]
 burrow-testkit.workspace = true
+insta.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread"] }
 
 [lints]

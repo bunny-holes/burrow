@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use burrow_app::port::Sink;
 use burrow_app::port::transport::{
-    ConnectionId, Direction, Error, Event, KeyExchange, Peer, Transport,
+    ConnectionId, Direction, Error, Event, KeyExchange, Message, Peer, Transport,
 };
 use burrow_domain::{Fingerprint, PortNumber, PortRange};
 
@@ -116,6 +116,16 @@ impl Transport for FakeTransport {
         });
     }
 
+    fn send(&mut self, connection: ConnectionId, message: Message) {
+        lock(&self.network).send(
+            End {
+                computer: self.index,
+                connection,
+            },
+            message,
+        );
+    }
+
     fn stop(&mut self) {
         lock(&self.network).stop(self.index);
     }
@@ -194,6 +204,28 @@ impl Network {
         };
         let link = self.links.remove(at);
         self.close_both_ends(&link);
+    }
+
+    /// Said at once, from the calling thread, to the other end of the link `from` is on. A link that is gone says nothing.
+    fn send(&self, from: End, message: Message) {
+        let other = self.links.iter().find_map(|link| {
+            if link.dialer == from {
+                Some(link.acceptor)
+            } else if link.acceptor == from {
+                Some(link.dialer)
+            } else {
+                None
+            }
+        });
+        if let Some(other) = other {
+            self.deliver(
+                other.computer,
+                Event::Received {
+                    connection: other.connection,
+                    message,
+                },
+            );
+        }
     }
 
     fn stop(&mut self, computer: usize) {

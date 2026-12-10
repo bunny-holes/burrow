@@ -60,6 +60,8 @@ socket2 = "0.6"
 rustls = { version = "0.23.48", default-features = false, features = ["aws_lc_rs", "std"] }
 # Reads the public key out of a certificate, which is what a fingerprint is made of.
 rustls-webpki = { version = "0.103.17", default-features = false, features = ["std"] }
+# The bytes of a message between computers: small, fast, and `default-features = false` keeps heapless out.
+postcard = { version = "1.2", default-features = false, features = ["use-std"] }
 # SHA-256 of that public key; rustls already builds it.
 aws-lc-rs = { version = "1.19", default-features = false, features = ["aws-lc-sys"] }
 # This computer's self-signed certificate; `aws_lc_rs` so `ring` stays out.

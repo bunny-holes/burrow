@@ -59,6 +59,18 @@ fn closing_a_connection_it_does_not_know_does_nothing() {
 }
 
 #[test]
+fn messages_reach_the_other_computer_in_the_order_sent() {
+    let wire = Wire::new();
+    transport::messages_reach_the_other_computer_in_the_order_sent(|| join(&wire));
+}
+
+#[test]
+fn a_message_to_a_connection_it_does_not_know_is_dropped() {
+    let wire = Wire::new();
+    transport::a_message_to_a_connection_it_does_not_know_is_dropped(|| join(&wire));
+}
+
+#[test]
 fn stopping_what_never_started_does_nothing() {
     let wire = Wire::new();
     transport::stopping_what_never_started_does_nothing(|| join(&wire));

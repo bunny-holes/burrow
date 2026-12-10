@@ -6,6 +6,7 @@
 mod computer;
 mod desk;
 mod fingerprint;
+mod input;
 mod notice;
 mod port_number;
 mod shelf;
@@ -14,6 +15,7 @@ mod time;
 pub use computer::{Computer, ComputerId, ComputerName, Nearby, Os};
 pub use desk::{Cell, DESK_COLUMNS, DESK_ROWS, Desk, Join, Placed, Toward};
 pub use fingerprint::Fingerprint;
+pub use input::{Along, ButtonCode, Edge, Input, KeyCode, Press, ScrollAxis};
 pub use notice::{Delivery, Notice, NoticeKind, STARTUP_QUIET, WindowFocus, is_startup_burst};
 pub use port_number::{PortNumber, PortRange};
 pub use shelf::{Heard, OnShelf, SHELF_CAPACITY, Shelf, Standing};

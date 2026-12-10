@@ -289,7 +289,7 @@ fn a_computer_that_dials_twice_is_kept_on_one_connection() {
             }
             Event::Closed { connection } => closed = Some(connection),
             Event::Unreachable { .. } => panic!("the studio listens"),
-            Event::RoundTrip { .. } => {}
+            Event::RoundTrip { .. } | Event::Received { .. } => {}
         }
     }
     assert_eq!(stood.len(), 2, "both dials stood before one was let go");

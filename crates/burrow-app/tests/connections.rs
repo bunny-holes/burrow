@@ -3,9 +3,9 @@
 
 use std::net::SocketAddr;
 
-use burrow_app::port::transport::{ConnectionId, Direction, Error, KeyExchange, Peer};
+use burrow_app::port::transport::{ConnectionId, Direction, Error, KeyExchange, Message, Peer};
 use burrow_app::{Changed, Connection, Effect, ListeningStatus, Msg, State, update};
-use burrow_domain::{PortNumber, PortRange};
+use burrow_domain::{Along, Edge, Input, PortNumber, PortRange};
 use burrow_testkit::build::{at, computer, fingerprint};
 
 fn new_state() -> State {
@@ -287,6 +287,38 @@ fn one_connection_that_fell_to_classic_makes_the_snapshot_classic() {
         state.snapshot().key_exchange,
         Some(KeyExchange::PostQuantum)
     );
+}
+
+#[test]
+fn a_message_from_another_computer_changes_nothing_yet() {
+    let (mut state, _) = started();
+    let _ = apply(&mut state, stands(1, 8, Direction::Dialed, 40));
+    let before = state.snapshot();
+    let told = [
+        Message::Enter {
+            edge: Edge::Left,
+            along: Along::START,
+        },
+        Message::Input(Input::Motion { dx: 1.0, dy: 2.0 }),
+        Message::ReachedEdge {
+            edge: Edge::Right,
+            along: Along::END,
+        },
+        Message::Leave,
+    ];
+    for message in told {
+        let (changed, effects) = apply(
+            &mut state,
+            Msg::Received {
+                connection: id(1),
+                message,
+            },
+        );
+
+        assert_eq!(changed, Changed::No, "{message:?}");
+        assert_eq!(effects, [], "{message:?}");
+        assert_eq!(state.snapshot(), before, "{message:?}");
+    }
 }
 
 #[test]

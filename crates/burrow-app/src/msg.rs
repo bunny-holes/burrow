@@ -3,11 +3,11 @@ use std::time::Duration;
 
 use burrow_domain::{Cell, ComputerId, Nearby, Placed, PortNumber, WindowFocus};
 
-use crate::port::transport::{self, ConnectionId, Direction, Peer};
+use crate::port::transport::{self, ConnectionId, Direction, Message, Peer};
 use crate::port::{discovery, store};
 
 /// Everything that happens to the app.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 pub enum Msg {
     /// The loop began. `run` sends it first, itself.
     Started,
@@ -36,6 +36,11 @@ pub enum Msg {
     RoundTrip {
         connection: ConnectionId,
         round_trip: Duration,
+    },
+    /// The other computer said `message` on this connection.
+    Received {
+        connection: ConnectionId,
+        message: Message,
     },
     /// The window gained or lost the OS focus.
     WindowFocus(WindowFocus),
@@ -85,6 +90,13 @@ impl From<transport::Event> for Msg {
             } => Self::RoundTrip {
                 connection,
                 round_trip,
+            },
+            transport::Event::Received {
+                connection,
+                message,
+            } => Self::Received {
+                connection,
+                message,
             },
         }
     }

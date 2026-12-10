@@ -5,7 +5,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use burrow_app::port::Sink;
-use burrow_app::port::transport::{ConnectionId, Direction, Error, Event, Peer, Transport};
+use burrow_app::port::transport::{
+    ConnectionId, Direction, Error, Event, Message, Peer, Transport,
+};
 use burrow_domain::{PortNumber, PortRange};
 use quinn::crypto::rustls::{HandshakeData, QuicClientConfig, QuicServerConfig};
 use quinn::{
@@ -14,11 +16,13 @@ use quinn::{
 };
 use rustls::pki_types::CertificateDer;
 use tokio::runtime::Handle;
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 use crate::identity::Identity;
 use crate::peer::{PeerError, peer_from};
 use crate::socket;
 use crate::tls::{TlsError, client_config, server_config};
+use crate::wire;
 
 /// How often a connection says it is still there when nothing else is sent.
 const KEEP_ALIVE: Duration = Duration::from_secs(1);
@@ -37,6 +41,8 @@ const CLOSE_STOPPED: VarInt = VarInt::from_u32(0);
 const CLOSE_UNREADABLE: VarInt = VarInt::from_u32(1);
 /// The code for a connection the core let go, as when it keeps another to the same computer.
 const CLOSE_LET_GO: VarInt = VarInt::from_u32(2);
+/// The code for a connection whose other end sent a frame that is no message.
+const CLOSE_UNSPOKEN: VarInt = VarInt::from_u32(3);
 /// QUIC wants a server name; ours is never looked at (the certificate's name is not trusted either).
 const SERVER_NAME: &str = "burrow";
 
@@ -127,6 +133,17 @@ impl Transport for QuicTransport {
         }
     }
 
+    fn send(&mut self, connection: ConnectionId, message: Message) {
+        let delivered = self
+            .running
+            .as_ref()
+            .is_some_and(|running| running.shared.queue(connection, message));
+        if !delivered {
+            // What was said is not logged: it may be what the user typed.
+            tracing::trace!("a message to {connection:?}, which does not stand, was dropped");
+        }
+    }
+
     fn stop(&mut self) {
         let Some(running) = self.running.take() else {
             return;
@@ -182,7 +199,14 @@ fn failed<T>(result: Result<T, TlsError>) -> Result<T, Error> {
 struct Shared {
     outlet: Outlet,
     next_connection: Arc<AtomicU64>,
-    standing: Mutex<HashMap<ConnectionId, Connection>>,
+    standing: Mutex<HashMap<ConnectionId, Standing>>,
+}
+
+/// A connection that stands, and the way to the task that writes to it. Messages wait in the queue until the stream
+/// is open and are written in the order they were put there, which is what keeps them in order.
+struct Standing {
+    connection: Connection,
+    outbox: UnboundedSender<Message>,
 }
 
 impl Shared {
@@ -194,11 +218,11 @@ impl Shared {
         }
     }
 
-    fn stand(&self, id: ConnectionId, connection: Connection) {
+    fn stand(&self, id: ConnectionId, standing: Standing) {
         self.standing
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .insert(id, connection);
+            .insert(id, standing);
     }
 
     fn fall(&self, id: ConnectionId) {
@@ -213,7 +237,16 @@ impl Shared {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .get(&id)
-            .cloned()
+            .map(|standing| standing.connection.clone())
+    }
+
+    /// Whether `id` stands, and so `message` is queued to be written.
+    fn queue(&self, id: ConnectionId, message: Message) -> bool {
+        self.standing
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&id)
+            .is_some_and(|standing| standing.outbox.send(message).is_ok())
     }
 
     fn next_connection(&self) -> ConnectionId {
@@ -291,8 +324,9 @@ fn unreachable(shared: &Shared, address: SocketAddr, error: &dyn std::fmt::Displ
 
 /// Tells the core about a connection that stood, keeps its handle until it ends (quinn closes a connection whose
 /// handles are all dropped) and in `Shared::standing` for `close`, tells the core how long it takes there and back
-/// every `ROUND_TRIP_EVERY`, and tells the core when it ended.
-async fn hold(connection: Connection, side: Side, shared: &Shared) {
+/// every `ROUND_TRIP_EVERY`, and tells the core when it ended. Messages go one way on each of two streams, one opened
+/// by each computer, so they arrive in the order they were sent.
+async fn hold(connection: Connection, side: Side, shared: &Arc<Shared>) {
     let peer = match peer_of(&connection) {
         Ok(peer) => peer,
         Err(error) => {
@@ -313,13 +347,23 @@ async fn hold(connection: Connection, side: Side, shared: &Shared) {
         "connection {id:?} to {address} stands, proven as {:?}",
         peer.fingerprint
     );
-    shared.stand(id, connection.clone());
+    let (outbox, queue) = unbounded_channel();
+    shared.stand(
+        id,
+        Standing {
+            connection: connection.clone(),
+            outbox,
+        },
+    );
     shared.outlet.send(Event::Connected {
         connection: id,
         peer,
         direction: side.direction(),
         address,
     });
+    // After `Connected`, so the core hears of a connection before anything on it.
+    tokio::spawn(write_messages(connection.clone(), queue));
+    tokio::spawn(read_messages(connection.clone(), id, Arc::clone(shared)));
     // One task does all of it in turn, so a round trip is never told after the close.
     while tokio::time::timeout(ROUND_TRIP_EVERY, connection.closed())
         .await
@@ -330,8 +374,61 @@ async fn hold(connection: Connection, side: Side, shared: &Shared) {
             round_trip: connection.rtt(),
         });
     }
+    // Dropping the queue's sender ends the writing task once it has written what was queued.
     shared.fall(id);
     shared.outlet.send(Event::Closed { connection: id });
+}
+
+/// Writes every queued message to the stream this computer opens. A write that fails means the connection ended, which
+/// `hold` tells the core.
+async fn write_messages(connection: Connection, mut queue: UnboundedReceiver<Message>) {
+    let Ok(mut stream) = connection.open_uni().await else {
+        return;
+    };
+    while let Some(message) = queue.recv().await {
+        if stream.write_all(&wire::frame(&message)).await.is_err() {
+            return;
+        }
+    }
+}
+
+/// Reads the stream the other computer opens, and tells the core each message. A frame that is no message closes the
+/// connection: the other end is not speaking Burrow. A stream that ends, or a connection that closes, ends this quietly.
+async fn read_messages(connection: Connection, id: ConnectionId, shared: Arc<Shared>) {
+    let Ok(mut stream) = connection.accept_uni().await else {
+        return;
+    };
+    // The longest frame there is: a length that fits in it is checked before the body is read into it.
+    let mut body = [0_u8; wire::MAX_FRAME];
+    loop {
+        let mut header = [0_u8; 2];
+        if stream.read_exact(&mut header).await.is_err() {
+            return;
+        }
+        let length = match wire::body_length(header) {
+            Ok(length) => length,
+            Err(error) => return unspoken(&connection, &error),
+        };
+        if stream.read_exact(&mut body[..length]).await.is_err() {
+            return;
+        }
+        match wire::message(&body[..length]) {
+            Ok(message) => shared.outlet.send(Event::Received {
+                connection: id,
+                message,
+            }),
+            Err(error) => return unspoken(&connection, &error),
+        }
+    }
+}
+
+/// Only the length and the reason are logged, never what the frame held.
+fn unspoken(connection: &Connection, error: &wire::WireError) {
+    tracing::warn!(
+        "{} sent a frame that is no message ({error}), so its connection is closed",
+        connection.remote_address()
+    );
+    connection.close(CLOSE_UNSPOKEN, b"unspoken");
 }
 
 /// Only called on a connection whose handshake ended, when quinn has the key exchange to give.
