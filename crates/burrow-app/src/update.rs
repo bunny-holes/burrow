@@ -1,4 +1,5 @@
 use std::net::SocketAddr;
+use std::time::Duration;
 
 use burrow_domain::{
     ComputerId, Delivery, Heard, Nearby, Notice, NoticeKind, PortNumber, PortRange, Timestamp,
@@ -8,9 +9,13 @@ use burrow_domain::{
 use crate::connections::{Arrival, Standing};
 use crate::effect::Effect;
 use crate::msg::Msg;
-use crate::port::transport::{self, Direction, KeyExchange, Peer};
+use crate::port::transport::{self, ConnectionId, Direction, KeyExchange, Peer};
 use crate::snapshot::{DiscoveryStatus, ListeningStatus, WindowNotice};
 use crate::state::{Phase, State};
+
+/// A connection is steady once it has stood this long. Only a steady one is dialed again when it closes: a computer that
+/// closes every connection at once would otherwise make this one dial it in a loop.
+const STEADY: Duration = Duration::from_secs(5);
 
 /// Whether the screen has something new to show.
 #[must_use]
@@ -54,10 +59,11 @@ pub fn update(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Eff
                 peer,
                 direction,
                 address,
+                since: now,
             },
             effects,
         ),
-        Msg::ConnectionClosed(id) => changed_if(state.connections.close(id)),
+        Msg::ConnectionClosed(id) => connection_closed(state, now, id, effects),
         Msg::Unreachable { address, reason } => unreachable(state, address, &reason, effects),
         Msg::WindowFocus(focus) => {
             state.window = focus;
@@ -142,6 +148,30 @@ fn record_key_exchange(peer: Peer, direction: Direction) {
             );
         }
     }
+}
+
+/// A connection that was let go for another one closes without a trace here; only a kept one is followed up.
+fn connection_closed(
+    state: &mut State,
+    now: Timestamp,
+    id: ConnectionId,
+    effects: &mut Vec<Effect>,
+) -> Changed {
+    let Some(ended) = state.connections.close(id) else {
+        return Changed::No;
+    };
+    let fingerprint = ended.fingerprint;
+    tracing::debug!(?fingerprint, "a kept connection closed");
+    if now.since(ended.since) < STEADY {
+        tracing::debug!(
+            ?fingerprint,
+            "closed right after it stood, so it is not dialed again"
+        );
+        return Changed::Yes;
+    }
+    // The network may have been quiet for a moment. A computer that left is not on the shelf, so it is not dialed.
+    dial(state, &ComputerId::from_fingerprint(fingerprint), effects);
+    Changed::Yes
 }
 
 fn unreachable(

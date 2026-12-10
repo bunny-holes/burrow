@@ -1,6 +1,6 @@
 use std::net::SocketAddr;
 
-use burrow_domain::{ComputerId, Fingerprint};
+use burrow_domain::{ComputerId, Fingerprint, Timestamp};
 
 use crate::port::transport::{ConnectionId, Direction, Peer};
 use crate::snapshot::Connection;
@@ -16,6 +16,14 @@ pub(crate) struct Standing {
     pub(crate) peer: Peer,
     pub(crate) direction: Direction,
     pub(crate) address: SocketAddr,
+    /// When it stood.
+    pub(crate) since: Timestamp,
+}
+
+/// A kept connection that closed: who was at the other end, and when it stood.
+pub(crate) struct Ended {
+    pub(crate) fingerprint: Fingerprint,
+    pub(crate) since: Timestamp,
 }
 
 /// What a connection that stood came to.
@@ -68,11 +76,14 @@ impl Connections {
             .any(|kept| ComputerId::from_fingerprint(kept.peer.fingerprint) == *computer)
     }
 
-    /// Forgets a connection that closed; whether it was kept.
-    pub(crate) fn close(&mut self, id: ConnectionId) -> bool {
-        let before = self.standing.len();
-        self.standing.retain(|kept| kept.id != id);
-        self.standing.len() != before
+    /// Forgets a connection that closed. Returns who was at its other end when it was one that was kept.
+    pub(crate) fn close(&mut self, id: ConnectionId) -> Option<Ended> {
+        let at = self.standing.iter().position(|kept| kept.id == id)?;
+        let closed = self.standing.remove(at);
+        Some(Ended {
+            fingerprint: closed.peer.fingerprint,
+            since: closed.since,
+        })
     }
 
     pub(crate) fn snapshot(&self) -> Vec<Connection> {

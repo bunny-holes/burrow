@@ -5,7 +5,7 @@ use std::net::SocketAddr;
 
 use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Peer};
 use burrow_app::{Effect, Msg, State, update};
-use burrow_domain::Nearby;
+use burrow_domain::{Computer, Nearby};
 use burrow_testkit::build::{at, computer, computer_with_fingerprint, fingerprint, id, port};
 
 /// Started and listening at 0 s, so what is heard at 1 s is in the quiet start and brings no notice.
@@ -17,8 +17,12 @@ fn started() -> State {
 }
 
 fn apply(state: &mut State, msg: Msg) -> Vec<Effect> {
+    apply_at(state, 1, msg)
+}
+
+fn apply_at(state: &mut State, secs: u64, msg: Msg) -> Vec<Effect> {
     let mut effects = Vec::new();
-    let _ = update(state, at(1), msg, &mut effects);
+    let _ = update(state, at(secs), msg, &mut effects);
     effects
 }
 
@@ -28,8 +32,12 @@ fn socket(text: &str) -> SocketAddr {
 
 /// A computer heard on `addresses`, waiting on port 24801.
 fn heard(key: &str, name: &str, addresses: &[&str]) -> Msg {
+    heard_as(computer(key, name), addresses)
+}
+
+fn heard_as(computer: Computer, addresses: &[&str]) -> Msg {
     Msg::NearbyHeard(Nearby {
-        computer: computer(key, name),
+        computer,
         addresses: addresses
             .iter()
             .map(|text| text.parse().expect("a test address is an IP"))
@@ -55,6 +63,91 @@ fn dialed_and_stood(connection: u64, other: u8, address: SocketAddr) -> Msg {
         direction: Direction::Dialed,
         address,
     }
+}
+
+fn closed(connection: u64) -> Msg {
+    Msg::ConnectionClosed(ConnectionId::new(connection))
+}
+
+#[test]
+fn a_computer_still_nearby_is_dialed_again_when_its_connection_closes() {
+    let mut state = started();
+    let a = socket("192.168.0.40:24801");
+    let air = || heard_as(computer_with_fingerprint(8, "air"), &["192.168.0.40"]);
+
+    assert_eq!(apply(&mut state, air()), [Effect::Connect(a)]);
+    let _ = apply(&mut state, dialed_and_stood(0, 8, a));
+
+    assert_eq!(apply_at(&mut state, 10, closed(0)), [Effect::Connect(a)]);
+}
+
+#[test]
+fn a_connection_that_closes_right_after_it_stood_is_not_dialed_again() {
+    let mut state = started();
+    let a = socket("192.168.0.40:24801");
+    let _ = apply(
+        &mut state,
+        heard_as(computer_with_fingerprint(8, "air"), &["192.168.0.40"]),
+    );
+    let _ = apply_at(&mut state, 1, dialed_and_stood(0, 8, a));
+    assert_eq!(state.snapshot().connections.len(), 1);
+
+    assert_eq!(apply_at(&mut state, 2, closed(0)), []);
+    assert_eq!(state.snapshot().connections, []);
+}
+
+#[test]
+fn a_computer_that_left_is_not_dialed_again_when_its_connection_closes() {
+    let mut state = started();
+    let a = socket("192.168.0.40:24801");
+    let air = computer_with_fingerprint(8, "air");
+    let _ = apply(&mut state, heard_as(air.clone(), &["192.168.0.40"]));
+    let _ = apply(&mut state, dialed_and_stood(0, 8, a));
+    let _ = apply(&mut state, Msg::NearbyGone(air.id));
+
+    assert_eq!(apply_at(&mut state, 10, closed(0)), []);
+}
+
+#[test]
+fn a_computer_ignored_is_not_dialed_again_when_its_connection_closes() {
+    let mut state = started();
+    let a = socket("192.168.0.40:24801");
+    let air = computer_with_fingerprint(8, "air");
+    let _ = apply(&mut state, heard_as(air.clone(), &["192.168.0.40"]));
+    let _ = apply(&mut state, dialed_and_stood(0, 8, a));
+    let _ = apply(&mut state, Msg::Ignore(air.id));
+
+    assert_eq!(apply_at(&mut state, 10, closed(0)), []);
+}
+
+#[test]
+fn a_connection_let_go_for_another_brings_no_dial() {
+    let mut state = started();
+    let a = socket("192.168.0.40:24801");
+    let air = computer_with_fingerprint(8, "air");
+    assert_eq!(
+        apply(&mut state, heard_as(air, &["192.168.0.40"])),
+        [Effect::Connect(a)]
+    );
+    // 8 dialed first and stands first; the one this computer dialed (smaller fingerprint) replaces it.
+    let _ = apply(
+        &mut state,
+        Msg::Connected {
+            connection: ConnectionId::new(0),
+            peer: Peer {
+                fingerprint: fingerprint(8),
+                key_exchange: KeyExchange::PostQuantum,
+            },
+            direction: Direction::Accepted,
+            address: socket("192.168.0.40:50000"),
+        },
+    );
+    assert_eq!(
+        apply(&mut state, dialed_and_stood(1, 8, a)),
+        [Effect::CloseConnection(ConnectionId::new(0))]
+    );
+
+    assert_eq!(apply_at(&mut state, 10, closed(0)), []);
 }
 
 #[test]
