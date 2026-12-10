@@ -169,6 +169,7 @@
 - `plate`를 깐 상자에 `border_1()`을 쓰면 plate는 테두리 안쪽 상자를 채워 1px씩 줄어든다. 시안의 1px 테두리는 그 몫을 padding으로 두고 plate가 선을 그리게 한다.
 - `명령 | tail`로 종료 코드를 가리지 않는다. 서식 오류가 커밋에 들어간 적이 있다.
 - git 명령을 동시에 돌리지 않는다(`index.lock` 충돌).
+- 한 `Wire`에 코어 여럿을 기다리지 않고 띄우는 테스트에서 어느 코어가 범위의 첫 포트를 잡는지는 경쟁이다. 포트 번호를 기대하려면 앞 코어의 `listening_on()`을 기다린 뒤 다음 코어를 띄운다(Windows CI에서 순서가 뒤집혔다).
 - `reuse`는 PATH에 없다. `uvx --from 'reuse[charset-normalizer]' reuse lint`로 돌린다. gitignore된 폴더는 건너뛴다.
 - 시안 밖에서 Playwright 스크립트를 돌릴 때는 `NODE_PATH=design/node_modules`.
 - 의존은 쓰는 단계에 넣는다. cargo 1.100은 쓰지 않는 의존과 쓰지 않는 `[workspace.dependencies]` 항목을 경고하고, `cargo deny`는 쓰지 않는 git 허용을 경고한다.
