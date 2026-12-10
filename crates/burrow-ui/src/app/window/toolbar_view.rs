@@ -7,6 +7,7 @@ use gpui::{
     SharedString, StatefulInteractiveElement, Styled, Window, div, px, svg,
 };
 
+use crate::app::window::Page;
 use crate::shared::a11y::disabled;
 use crate::shared::assets::Icon;
 use crate::shared::theme::{DISPLAY, MONO, Theme};
@@ -46,15 +47,9 @@ pub(crate) struct ToolbarView {
 }
 
 pub(crate) struct ToolbarState {
-    pub(crate) page: PageTitle,
+    pub(crate) page: Page,
     pub(crate) running: Running,
     pub(crate) facts: ToolbarFacts,
-}
-
-/// The icon and name of the page you are on.
-pub(crate) struct PageTitle {
-    pub(crate) icon: Icon,
-    pub(crate) name: SharedString,
 }
 
 /// Whether this computer is sharing its keyboard and mouse.
@@ -139,12 +134,12 @@ impl RenderOnce for ToolbarView {
 }
 
 /// The page's icon and name: the toolbar's heading.
-fn title(page: PageTitle, theme: Theme) -> impl IntoElement {
+fn title(page: Page, theme: Theme) -> impl IntoElement {
     div()
         .id("toolbar-title")
         .role(Role::Heading)
         .aria_level(1)
-        .aria_label(page.name.clone())
+        .aria_label(page.name())
         .flex()
         .items_center()
         .gap(px(12.))
@@ -155,7 +150,7 @@ fn title(page: PageTitle, theme: Theme) -> impl IntoElement {
                 .flex_none()
                 .child(
                     svg()
-                        .path(page.icon.path())
+                        .path(page.icon().path())
                         .size(px(TITLE_ICON_SIZE))
                         .text_color(theme.ink),
                 ),
@@ -168,7 +163,7 @@ fn title(page: PageTitle, theme: Theme) -> impl IntoElement {
                 .font_weight(FontWeight::SEMIBOLD)
                 .line_height(px(TITLE_SIZE))
                 .text_color(theme.ink)
-                .child(page.name),
+                .child(page.name()),
         )
 }
 
@@ -307,10 +302,7 @@ mod tests {
 
     fn sharing() -> ToolbarState {
         ToolbarState {
-            page: PageTitle {
-                icon: Icon::Layout,
-                name: "Desk".into(),
-            },
+            page: Page::Desk,
             running: Running::On {
                 said: "Sharing with 1 of 2".into(),
             },

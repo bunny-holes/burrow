@@ -1,6 +1,7 @@
 //! Opening the window: its size, its options and the frame it draws itself.
 
 mod chrome;
+mod tabs_view;
 mod title_bar_view;
 mod toolbar_view;
 mod window_view;
@@ -19,9 +20,10 @@ use crate::app::theme;
 use crate::pages::desk::DeskScreen;
 use crate::shared::assets;
 
+pub(crate) use tabs_view::{Page, TabsActions, TabsView};
 pub(crate) use title_bar_view::TitleBarView;
-pub(crate) use toolbar_view::{PageTitle, Running, ToolbarFacts, ToolbarState, ToolbarView};
-pub(crate) use window_view::WindowView;
+pub(crate) use toolbar_view::{Running, ToolbarFacts, ToolbarState, ToolbarView};
+pub(crate) use window_view::{WindowActions, WindowView};
 
 /// The desk window's size: the draft's window, measured on a 1600px-wide page.
 pub(crate) const DESK_SIZE: Size<Pixels> = size(px(1312.), px(841.));
@@ -423,6 +425,116 @@ mod tests {
             node_named(&nodes, "Button", "Stop").is_none(),
             "only one run button is drawn"
         );
+    }
+
+    fn tab_named<'a>(nodes: &'a [serde_json::Value], name: &str) -> &'a serde_json::Value {
+        node_named(nodes, "Tab", name).unwrap_or_else(|| panic!("the tree has the {name} tab"))
+    }
+
+    fn tab_is_selected(nodes: &[serde_json::Value], name: &str) -> bool {
+        tab_named(nodes, name)["aria"]["selected"] == true
+    }
+
+    fn press_tab(window: &mut VisualTestContext, key: &'static str) {
+        let tab = row_bounds(window, key);
+        window.simulate_click(tab.center(), Modifiers::none());
+        window.run_until_parked();
+    }
+
+    #[gpui::test]
+    fn the_tabs_sit_where_the_draft_puts_them(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = the_desk(cx);
+
+        let draft_boxes = [
+            ("tab-desk", 8.5, 138., 48., 48.),
+            ("tab-settings", 8.5, 190., 48., 48.),
+            ("tab-log", 8.5, 242., 48., 48.),
+            ("tab-bar", 8.5, 146., 3., 32.),
+            ("tab-desk-icon", 21.5, 151., 22., 22.),
+        ];
+        for (key, x, y, width, height) in draft_boxes {
+            let actual = row_bounds(&mut window, key);
+            assert!(
+                is_near(actual, x, y, width, height),
+                "{key} is {actual:?}, the draft has {x}, {y}, {width} by {height}"
+            );
+        }
+    }
+
+    #[gpui::test]
+    fn the_desk_page_is_open_at_first(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = the_desk(cx);
+        let nodes = accessibility_nodes(&mut window);
+
+        let strip =
+            node_named(&nodes, "TabList", "Sections").expect("the tab strip is in the tree");
+        assert_eq!(strip["aria"]["orientation"], "Vertical");
+        assert!(tab_is_selected(&nodes, "Desk"), "the Desk tab is open");
+        assert!(!tab_is_selected(&nodes, "Settings"));
+        assert!(!tab_is_selected(&nodes, "Log"));
+        for (name, position) in [("Desk", 1), ("Settings", 2), ("Log", 3)] {
+            let aria = &tab_named(&nodes, name)["aria"];
+            assert_eq!(aria["position_in_set"], position, "{name}'s place");
+            assert_eq!(aria["size_of_set"], 3, "{name}'s set");
+        }
+        assert!(
+            node_named(&nodes, "TabPanel", "Desk").is_some(),
+            "the panel is the Desk's"
+        );
+        assert!(
+            node_named(&nodes, "TabPanel", "Settings").is_none(),
+            "only the open page's panel is drawn"
+        );
+    }
+
+    #[gpui::test]
+    fn pressing_a_tab_opens_its_page(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = the_desk(cx);
+
+        press_tab(&mut window, "tab-settings");
+
+        let nodes = accessibility_nodes(&mut window);
+        assert!(node_named(&nodes, "Heading", "Settings").is_some());
+        assert!(tab_is_selected(&nodes, "Settings"));
+        assert!(!tab_is_selected(&nodes, "Desk"));
+        assert!(node_named(&nodes, "TabPanel", "Settings").is_some());
+        assert_eq!(window.debug_bounds("shelf"), None, "the desk is not drawn");
+
+        press_tab(&mut window, "tab-desk");
+
+        let nodes = accessibility_nodes(&mut window);
+        assert!(node_named(&nodes, "Heading", "Desk").is_some());
+        assert!(tab_is_selected(&nodes, "Desk"));
+        assert!(window.debug_bounds("shelf").is_some(), "the desk is back");
+    }
+
+    #[gpui::test]
+    fn switching_pages_keeps_the_window_still(cx: &mut TestAppContext) {
+        const STILL: [&str; 15] = [
+            "window-toolbar",
+            "toolbar-title-icon",
+            "toolbar-fact-0",
+            "toolbar-fact-1",
+            "toolbar-fact-2",
+            "toolbar-fact-3",
+            "toolbar-fact-4",
+            "toolbar-run",
+            "window-tabs",
+            "tab-desk",
+            "tab-settings",
+            "tab-log",
+            "window-panel",
+            "window-footer",
+            "tab-desk-icon",
+        ];
+        let (_presenter, mut window) = the_desk(cx);
+        let boxes = |window: &mut VisualTestContext| STILL.map(|key| row_bounds(window, key));
+        let at_first = boxes(&mut window);
+
+        for tab in ["tab-settings", "tab-log", "tab-desk"] {
+            press_tab(&mut window, tab);
+            assert_eq!(boxes(&mut window), at_first, "after pressing {tab}");
+        }
     }
 
     #[gpui::test]

@@ -42,6 +42,8 @@ const SHOTS = [
   { name: 'inspector', anchor: 'inspector', tab: 'layout' },
   { name: 'window-settings', anchor: 'window', tab: 'settings' },
   { name: 'window-log', anchor: 'window', tab: 'log' },
+  { name: 'tabs', selector: '[role=tablist]', tab: 'layout' },
+  { name: 'tabs-settings', selector: '[role=tablist]', tab: 'settings' },
   {
     name: 'tip',
     selector: '[data-anchor=status] > div:nth-child(3) span[aria-hidden=true]',
@@ -57,6 +59,8 @@ const PAIRS = [
   { story: 'shelf-three', shot: 'tray' },
   { story: 'toolbar-sharing', shot: 'toolbar' },
   { story: 'toolbar-stopped', shot: 'toolbar-stopped' },
+  { story: 'tabs-desk', shot: 'tabs' },
+  { story: 'tabs-settings', shot: 'tabs-settings' },
   { story: 'tip', shot: 'tip' },
 ];
 

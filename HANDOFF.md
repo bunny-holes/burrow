@@ -17,7 +17,8 @@
 
 ## 끝난 것
 
-- 이번 커밋: U2b 툴팁. 시안 `Tip.svelte`를 `shared::ui::tip`에 옮겼다: `Tip`은 집(호스트) 6px 아래 가운데에 떠서(`deferred`) 아무것도 밀지 않고, 150ms 기다린 뒤 Tailwind 기본 곡선(`shared::motion::standard`, cubic-bezier(0.4, 0, 0.2, 1))으로 150ms 스며든다. 사라질 때는 바로, 움직임 줄이기면 바로 보인다. 상자 `TipLabel`은 `plate` 바탕과 테두리, `onplate` 글, Mono 500 11px, 글자 사이 0.06em(`shared::text::spaced_line`). 툴바의 상태 칸 다섯이 포인터가 올라온 동안 이름을 띄운다(칸마다의 hover는 `use_keyed_state`의 보기 상태). 시작 단추에는 없다. 화면 읽기 프로그램에는 나오지 않는다(시안의 `aria-hidden`). Library에 `tip`, `ui-compare.mjs`는 시안의 칸에 포인터를 올려(`hover`) 툴팁을 찍는다. 테스트 5개(곡선, 기다림과 스며듦, 집보다 좁거나 넓을 때의 자리, 칸에 올리면 뜨고 나가면 사라짐, 시작 단추에는 없음).
+- 이번 커밋: U3a 탭 줄. 창 왼쪽에 시안의 탭 셋(Desk·Settings·Log)을 그린다(`app::window::TabsView`): 48px 탭, 고른 탭의 `panel2` 바탕과 왼쪽 accent 막대, 안 고른 탭은 흐린 아이콘에 포인터가 오면 `ink`. 탭을 누르면 `app` 층의 지금 페이지(`Page`, `Root`가 가진다)가 바뀌고, 툴바 제목(아이콘과 이름)과 패널 칸이 따른다. `PageTitle`은 `Page`로 바뀌었다. Settings·Log 패널은 아직 비었다. 화면 읽기 프로그램에는 탭 목록 "Sections"(세로), 탭마다 이름·선택·위치, 열린 페이지의 탭 패널이 나온다. 시안은 패널 셋을 한 칸에 겹치고 나머지를 숨기지만 창 크기가 고정이라 열린 것 하나만 그린다. 시안의 제목 `Swap`(이름 셋이 가장 넓은 자리를 차지)은 제목 뒤에 따라오는 것이 없어 옮기지 않았다. 새 아이콘 `settings`·`log`. Library에 `tabs-desk`·`tabs-settings`, `ui-compare.mjs`에 탭 칸 둘. 테스트 4개(자리, 처음 열린 페이지의 접근성 트리, 누르면 열림, 바꿔도 창이 움직이지 않음: 시안 spec 148줄).
+- `92219fe2` U2b 툴팁. 시안 `Tip.svelte`를 `shared::ui::tip`에 옮겼다: `Tip`은 집(호스트) 6px 아래 가운데에 떠서(`deferred`) 아무것도 밀지 않고, 150ms 기다린 뒤 Tailwind 기본 곡선(`shared::motion::standard`, cubic-bezier(0.4, 0, 0.2, 1))으로 150ms 스며든다. 사라질 때는 바로, 움직임 줄이기면 바로 보인다. 상자 `TipLabel`은 `plate` 바탕과 테두리, `onplate` 글, Mono 500 11px, 글자 사이 0.06em(`shared::text::spaced_line`). 툴바의 상태 칸 다섯이 포인터가 올라온 동안 이름을 띄운다(칸마다의 hover는 `use_keyed_state`의 보기 상태). 시작 단추에는 없다. 화면 읽기 프로그램에는 나오지 않는다(시안의 `aria-hidden`). Library에 `tip`, `ui-compare.mjs`는 시안의 칸에 포인터를 올려(`hover`) 툴팁을 찍는다. 테스트 5개(곡선, 기다림과 스며듦, 집보다 좁거나 넓을 때의 자리, 칸에 올리면 뜨고 나가면 사라짐, 시작 단추에는 없음).
 - `d543a116` U2a 툴바. 툴바 줄에 시안의 툴바를 그린다(`app::window::ToolbarView`): 지금 페이지의 아이콘과 이름("Desk", Chakra Petch 26px), 상태 다섯 칸(Connected, In control, Latency, Port, Key exchange: 칸마다 고정 너비라 값이 바뀌어도 단추가 움직이지 않는다), 시작 단추. 코어에 공유가 없어 앱은 시안의 멈춘 상태다: 값은 모두 `—`, 흐린 글, 꺼짐 O 단추. 시작 단추는 그리기만 하고 접근성에는 비활성으로 나온다: GPUI div에 disabled가 없어 `shared::a11y::Disabled`가 accesskit 노드에 직접 적는다(새 의존 accesskit 0.24, 테스트에 serde_json). 화면 읽기 프로그램에는 상태 줄 "Stopped"(`Role::Status`)와 heading "Desk"가 나온다. 새 토큰 `muted`, 아이콘 여덟, 글꼴 JetBrains Mono 400. Library에 `toolbar-sharing`·`toolbar-stopped`, 창 이야기는 공유 중 표본. `ui-compare.mjs`는 시안의 단추를 꾹 눌러(`hold`) 멈춘 툴바도 찍는다. 테스트 5개(자리, 접근성 트리, 상태가 바뀌어도 움직이지 않음, 비활성 둘).
 - `ec687925` GPUI를 crates.io 0.3.0으로. 2026-12-09에 GPUI가 독립 저장소 zed-industries/gpui로 나와 crates.io에 0.3.0이 올라왔다. zed git 핀 대신 `=0.3.0`으로 묶었다. 코드는 그대로이고 `gpui_apple`이 `gpui_platform_apple`로 이름만 바뀌었다. lock에 git 출처가 없어져 `deny.toml`의 `allow-git`을 지웠다(font-kit·xim·scap 포크는 `zed-font-kit`·`zed-xim`·`zed-scap`으로 crates.io에 있다). 툴체인 1.100.0은 그 판과 같다. 이 Mac에서 check.sh, ignore 테스트, 릴리스 빌드, 나란히 보기(창 그림이 전과 같음)를 확인했다. gpui-kit은 아직 `gpui-pre`에 묶여 있어 그대로 들이지 않는다.
 - `54343a30` U1a `micro` 글자 간격. `shared::text`의 `SpacedLine`이 한 줄 글을 `layout_line`으로 모양 짓고 글리프마다 0.14em씩 밀어 `paint_glyph`로 그린다(CSS `letter-spacing`처럼 마지막 글자 뒤에도 간격이 붙어 상자 너비에 든다). 글꼴·크기·색·`.truncate()`는 둘레의 글 스타일에서 읽고, 자리가 좁으면 줄어들어 말줄임을 그린다. `micro`의 줄 높이도 시안처럼 1.2em(13.8px)이 되었다. 제목 줄 "BURROW"와 알림 둘째 줄의 글자 사이와 너비가 시안과 같다(밝음·어둠). 접근성은 전과 같다: id 없는 글이라 트리에 나오지 않고, 알림 카드는 자기 `aria_label`이 있다. macOS 테스트 2개(CoreText로 잰 너비·높이, 좁은 상자에서 넘치지 않음).
@@ -70,21 +71,23 @@
 나란히 보기: 저장소 뿌리에서 `node scripts/ui-compare.mjs`. Library 이야기를 하나씩 헤드리스로 그리고(macOS ignore 테스트 `story_pictures`, Metal·CoreText, 배율 2, `target/ui-compare/app/`), `design/`에서 `vp dev`(포트 5199)를 띄워 Playwright로 시안 부분을 `data-anchor`로 밝음·어둠에서 찍고(`draft/`), 스크립트의 `PAIRS`에 적힌 짝을 나란히 붙인다(`side/`). 부분을 옮기는 단계는 이야기(`app::library`의 `STORIES`, 시안 창이 그 부분에 주는 너비), 찍을 곳(`SHOTS`), 짝(`PAIRS`)을 더한다. 시안에서 눌러야 나오는 상태(알림, 묻는 창)는 그 단계에서 `SHOTS`에 누르기를 더한다. 그림은 `target/` 밖으로 내지 않는다.
 
 지금 앱과 시안의 차이(1600px 페이지, 단계마다 고친다):
-- 창: 크기, 테두리, 깎인 모서리, 십자, 줄과 선의 자리는 시안과 같다. 탭·발밑 줄이 비었고, 패널 칸에는 선반만 있다(배치판, 상세 패널, 힌트 줄은 U4).
+- 창: 크기, 테두리, 깎인 모서리, 십자, 줄과 선의 자리는 시안과 같다. 발밑 줄이 비었고, 패널 칸에는 선반만 있다(배치판, 상세 패널, 힌트 줄은 U4).
 - 툴바: 자리, 크기, 아이콘, 색, 멈춤·공유 중 모양이 시안과 같다. 제목 "Desk"가 시안보다 1px쯤 위에 있어 보이는데, 시안 그림이 소수 자리에서 잘려 생긴 것인지 아직 가려내지 않았다.
+- 탭: 자리, 크기, 막대, 바탕, 아이콘 색이 시안과 같다. 시안의 Settings 화면에는 Desk 탭에 점이 있는데(데모 데이터에 새 컴퓨터가 있다) 앱에는 아직 없다(U3c).
 - 툴팁: 크기(Latency 69×21), 자리, 색이 시안과 같다. 시안 그림의 가장자리에 1px 선이 비치는 것은 시안 툴팁이 소수 자리(1140.30, 550.34)에 있어 캡처가 1px씩 넓어진 것이다.
 - 글자: 간격과 너비는 시안과 같다. 앱 글자가 시안 그림보다 조금 굵고 어둠에서 더하다. GPUI가 macOS의 글꼴 다듬기처럼 밝은 글자의 획을 굵게 그리기 때문이다(`ARCHITECTURE.md` §4). 맥 앱의 보통 모습이라 그대로 둔다.
 - 선반: 너비는 같고(914) 높이가 시안 151, 앱 120이다. 카드 아래 무시(×)·놓기(↑) 단추 줄과 그 아래 여백이 없고, 무시한 카드(점선 테두리, 흐린 이름, 되돌리기 ↶)가 없다. 선반 이야기의 표본은 배치판의 컴퓨터(studio-mac, desk-pc, thinkpad)인데 시안 선반은 air-13, surface-7, kiosk-02(무시함)다. 셋 다 U4에서 고친다.
 - 알림 카드: 시안에서는 데모 단추를 눌러야 보여서 아직 짝이 없다(U8). 로고는 창 그림에서 시안과 같다.
 
-1. U3 탭 줄. 탭마다의 패널은 패널 칸 한 자리에 겹쳐, 창이 가장 큰 패널 크기를 지킨다. 알림은 지금 Desk 화면 안에 있어 그 탭에서만 보이니, 어느 탭에서나 패널 칸 오른쪽 위에 뜨도록 패널 칸 쪽으로 옮긴다. Desk·Settings·Log, 고른 탭의 accent 막대와 배경, 키보드(화살표, Home·End, Cmd-1·2·3), 다른 탭에 있을 때 선반에 새 컴퓨터가 있으면 Desk 탭의 점, 툴팁(오른쪽 8px 가운데: `shared::ui::tip::Tip`에 자리를 더하고, 탭은 포커스를 받으니 키보드 포커스에도 띄운다). 탭은 `app` 층의 지금 페이지라서 처음부터 바뀐다. 아직 없는 패널은 빈 칸.
-2. U4 Desk 패널(`LayoutView.svelte`). 배치판(5×3 격자, 모니터 모양 카드, 상태 고리, 연결선과 지연), 오른쪽 상세 패널, 그 아래 선반(칸 다섯, 카드 아래 무시·놓기 단추, 무시한 카드는 흐리게, 되돌리기), 힌트 줄. 지금의 선반을 이 자리로 옮기고, 1단계에 남은 선반의 접근성 역할도 여기서 준다. 배치판에 이 컴퓨터를 어디에 둘지는 배치 규칙이라 domain이 정한다(`desk.svelte.ts`에서 규칙을 가져온다, UI에서 정하지 않는다). 무시·되돌리기는 네트워크가 필요 없어 코어 규칙으로 넣어도 되고, 배치·놓기·빼기는 3단계까지 그리기만.
-3. U5 Settings 패널(`SettingsView.svelte`). 저장(`Store`)이 오기 전까지 컨트롤은 그리기만, 값은 시안의 기본값이 아니라 코어가 가진 값(없으면 빈 상태).
-4. U6 Log 패널(`LogView.svelte`). 코어에 기록이 생기기 전까지 빈 상태.
-5. U7 발밑 줄과 디버그 창(`DebugWindow.svelte`, `pages::debug`). 발밑 줄의 툴팁은 위 자리. 시안의 "Draft 04" 자리에는 앱 버전(`2.0.0-next.1`)을 쓴다.
-6. U8 토스트, 묻는 창(`AskDialog.svelte`), 꾹 누르기 커서(`HoldCursor.svelte`). 빈 상태가 없으니 View와 Library 이야기만, 쓰는 동작과 함께 잇는다.
-7. 1단계에 남은 것: 막혔을 때 `Discovery`가 `PermissionNeeded`를 돌려주게 한다. 지금은 모든 실패가 `Failed`이고, macOS 권한 거부는 데몬 안의 전송 오류로만 보인다(mdns-sd `monitor()`의 `DaemonEvent::Error`에서 가려낼 수 있는지 먼저 확인). 진짜 거부로 확인하려면 사람이 시스템 설정에서 Burrow Dev의 로컬 네트워크를 껐다 켠다.
-8. 2단계 연결(`PLAN.md` §0, §1, §3): 커밋 하나 크기의 하위 단계로 나누는 것부터 한다. 이때부터 그리기만 한 컨트롤을 차례로 잇는다. 시작 단추를 이을 때 툴팁도 단다.
+1. U3b 탭 키보드와 툴팁. 열린 탭만 Tab 순서에 들고(시안의 `tabindex` 0/−1), 탭 목록에서 화살표(위·왼쪽 −1, 아래·오른쪽 +1, 끝에서 돌아감)와 Home·End로 탭을 바꾸며 포커스가 따라간다. 창 어디서나 Cmd·Ctrl-1·2·3. 포커스 고리는 1px accent, 3px 바깥(`shared::draw`의 고리를 먼저 본다). 탭 툴팁은 오른쪽 8px 가운데(`shared::ui::tip::Tip`에 자리를 더한다)이고 포인터와 키보드 포커스(`focus-visible`) 둘 다에 뜬다.
+2. U3c 알림을 패널 칸으로. 알림은 지금 `DeskScreen` 안에 있어 Desk 페이지에서만 보인다(다른 페이지에서는 코어가 창 안에 보였다고 여기는 알림이 안 보인다). 어느 페이지에서나 패널 칸 오른쪽 위에 뜨도록 옮기고, 알림이나 배너를 누르면 Desk 페이지를 열고 선반에 포커스를 준다(지금은 다른 페이지에서 배너를 누르면 그려지지 않은 선반에 포커스가 간다). 시안 spec 394–456줄을 옮긴다. 다른 페이지에 있을 때 선반에 새 컴퓨터가 있으면 Desk 탭에 점(위 8 오른쪽 8, 8×8 accent). 새 컴퓨터인지는 코어의 사실이고(무시한 컴퓨터가 생기는 U4 전까지는 선반에 있는 모든 컴퓨터) 점을 보일지는 지금 페이지와 함께 `app`이 정한다.
+3. U4 Desk 패널(`LayoutView.svelte`). 배치판(5×3 격자, 모니터 모양 카드, 상태 고리, 연결선과 지연), 오른쪽 상세 패널, 그 아래 선반(칸 다섯, 카드 아래 무시·놓기 단추, 무시한 카드는 흐리게, 되돌리기), 힌트 줄. 지금의 선반을 이 자리로 옮기고, 1단계에 남은 선반의 접근성 역할도 여기서 준다. 배치판에 이 컴퓨터를 어디에 둘지는 배치 규칙이라 domain이 정한다(`desk.svelte.ts`에서 규칙을 가져온다, UI에서 정하지 않는다). 무시·되돌리기는 네트워크가 필요 없어 코어 규칙으로 넣어도 되고, 배치·놓기·빼기는 3단계까지 그리기만.
+4. U5 Settings 패널(`SettingsView.svelte`). 저장(`Store`)이 오기 전까지 컨트롤은 그리기만, 값은 시안의 기본값이 아니라 코어가 가진 값(없으면 빈 상태).
+5. U6 Log 패널(`LogView.svelte`). 코어에 기록이 생기기 전까지 빈 상태.
+6. U7 발밑 줄과 디버그 창(`DebugWindow.svelte`, `pages::debug`). 발밑 줄의 툴팁은 위 자리. 시안의 "Draft 04" 자리에는 앱 버전(`2.0.0-next.1`)을 쓴다.
+7. U8 토스트, 묻는 창(`AskDialog.svelte`), 꾹 누르기 커서(`HoldCursor.svelte`). 빈 상태가 없으니 View와 Library 이야기만, 쓰는 동작과 함께 잇는다.
+8. 1단계에 남은 것: 막혔을 때 `Discovery`가 `PermissionNeeded`를 돌려주게 한다. 지금은 모든 실패가 `Failed`이고, macOS 권한 거부는 데몬 안의 전송 오류로만 보인다(mdns-sd `monitor()`의 `DaemonEvent::Error`에서 가려낼 수 있는지 먼저 확인). 진짜 거부로 확인하려면 사람이 시스템 설정에서 Burrow Dev의 로컬 네트워크를 껐다 켠다.
+9. 2단계 연결(`PLAN.md` §0, §1, §3): 커밋 하나 크기의 하위 단계로 나누는 것부터 한다. 이때부터 그리기만 한 컨트롤을 차례로 잇는다. 시작 단추를 이을 때 툴팁도 단다.
 
 남겨 둔 것: 켤 때 GPUI가 "RefCell already borrowed" 오류를 한 줄 남긴다. `open_window` 안에서 style mask를 바꾸면 AppKit이 그 자리에서 크기 바뀜을 보내는데, 그때 GPUI가 App을 빌리고 있다. 그 크기 바뀜 하나만 버려지고 창은 맞게 그려진다. App을 빌리지 않은 때로 옮기면 첫 프레임에 제목 줄이 비칠 수 있어 그대로 뒀다.
 

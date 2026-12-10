@@ -10,13 +10,14 @@ use gpui::{
 
 use crate::app::theme;
 use crate::app::window::{
-    DESK_SIZE, PageTitle, Running, ToolbarFacts, ToolbarState, ToolbarView, WindowView,
+    DESK_SIZE, Page, Running, TabsActions, TabsView, ToolbarFacts, ToolbarState, ToolbarView,
+    WindowActions, WindowView,
 };
 use crate::pages::desk::{
     NoticeCardActions, NoticeCardState, NoticeCardView, NoticeMotion, ShelfCardState, ShelfState,
     ShelfView,
 };
-use crate::shared::assets::{self, Icon};
+use crate::shared::assets;
 use crate::shared::logo::logo;
 use crate::shared::theme::Theme;
 use crate::shared::ui::tip::TipLabel;
@@ -26,6 +27,9 @@ const DRAFT_SHELF_WIDTH: f32 = 914.;
 
 /// The width of the draft's toolbar on a 1600-pixel-wide page: the window's width less its two 1px sides.
 const DRAFT_TOOLBAR_WIDTH: f32 = 1310.;
+
+/// The height of the draft's panel row, which the tab strip runs down.
+const DRAFT_PANEL_HEIGHT: f32 = 682.;
 
 /// Where a story stands, as in the draft: a part at its own size or at the width the draft's window gives it, both on
 /// the window's panel; or the whole window, at its size on the page's ground.
@@ -44,7 +48,7 @@ struct Story {
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 9] = [
+const STORIES: [Story; 11] = [
     Story {
         key: "window",
         title: "Window: the frame and its rows, with the toolbar sharing and an empty panel",
@@ -62,6 +66,18 @@ const STORIES: [Story; 9] = [
         title: "Toolbar: stopped, after the draft's button is held",
         frame: StoryFrame::Draft(DRAFT_TOOLBAR_WIDTH),
         view: toolbar_stopped,
+    },
+    Story {
+        key: "tabs-desk",
+        title: "Tabs: the Desk page open",
+        frame: StoryFrame::Own,
+        view: tabs_desk,
+    },
+    Story {
+        key: "tabs-settings",
+        title: "Tabs: the Settings page open",
+        frame: StoryFrame::Own,
+        view: tabs_settings,
     },
     Story {
         key: "tip",
@@ -192,7 +208,11 @@ fn framed(story: &Story, theme: Theme) -> impl IntoElement {
 }
 
 fn window(_: Theme) -> AnyElement {
-    WindowView::new(Box::new(|_, _, _| {}), sharing_toolbar(), div()).into_any_element()
+    let actions = WindowActions {
+        on_close: Box::new(|_, _, _| {}),
+        on_select_page: Box::new(|_, _, _| {}),
+    };
+    WindowView::new(actions, sharing_toolbar(), div()).into_any_element()
 }
 
 fn toolbar_sharing(_: Theme) -> AnyElement {
@@ -203,6 +223,26 @@ fn toolbar_stopped(_: Theme) -> AnyElement {
     ToolbarView::new(stopped_toolbar()).into_any_element()
 }
 
+fn tabs_desk(_: Theme) -> AnyElement {
+    tabs(Page::Desk)
+}
+
+fn tabs_settings(_: Theme) -> AnyElement {
+    tabs(Page::Settings)
+}
+
+/// The tab strip at the height the draft's panel row gives it.
+fn tabs(open: Page) -> AnyElement {
+    let actions = TabsActions {
+        on_select: Box::new(|_, _, _| {}),
+    };
+    div()
+        .flex()
+        .h(px(DRAFT_PANEL_HEIGHT))
+        .child(TabsView::new(open, actions))
+        .into_any_element()
+}
+
 fn tip(_: Theme) -> AnyElement {
     TipLabel::new("Latency").into_any_element()
 }
@@ -211,7 +251,7 @@ fn tip(_: Theme) -> AnyElement {
 /// only here.
 fn sharing_toolbar() -> ToolbarState {
     ToolbarState {
-        page: desk_page(),
+        page: Page::Desk,
         running: Running::On {
             said: "Sharing with 1 of 2".into(),
         },
@@ -228,7 +268,7 @@ fn sharing_toolbar() -> ToolbarState {
 /// The toolbar as the draft shows it once the run button is held: nobody connected, no one in control and no latency.
 fn stopped_toolbar() -> ToolbarState {
     ToolbarState {
-        page: desk_page(),
+        page: Page::Desk,
         running: Running::Off,
         facts: ToolbarFacts {
             connected: Some("0/2".into()),
@@ -237,13 +277,6 @@ fn stopped_toolbar() -> ToolbarState {
             port: Some("24801".into()),
             key_exchange: Some("ML-KEM".into()),
         },
-    }
-}
-
-fn desk_page() -> PageTitle {
-    PageTitle {
-        icon: Icon::Layout,
-        name: "Desk".into(),
     }
 }
 
