@@ -44,6 +44,7 @@ const SHOTS = [
   { name: 'window-log', anchor: 'window', tab: 'log' },
   { name: 'tabs', selector: '[role=tablist]', tab: 'layout' },
   { name: 'tabs-settings', selector: '[role=tablist]', tab: 'settings' },
+  { name: 'tabs-hover', selector: '[role=tablist]', hover: '[data-anchor=nav-settings]', tab: 'layout' },
   {
     name: 'tip',
     selector: '[data-anchor=status] > div:nth-child(3) span[aria-hidden=true]',
@@ -61,6 +62,8 @@ const PAIRS = [
   { story: 'toolbar-stopped', shot: 'toolbar-stopped' },
   { story: 'tabs-desk', shot: 'tabs' },
   { story: 'tabs-settings', shot: 'tabs-settings' },
+  // The tip stands outside the tab strip, so neither picture holds it: this pair shows the icon turned ink under the pointer.
+  { story: 'tabs-hover', shot: 'tabs-hover' },
   { story: 'tip', shot: 'tip' },
 ];
 

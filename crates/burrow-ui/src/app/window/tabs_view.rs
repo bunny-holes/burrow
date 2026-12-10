@@ -4,13 +4,15 @@ use std::rc::Rc;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    App, ClickEvent, InteractiveElement, IntoElement, Orientation, ParentElement, RenderOnce, Role,
-    StatefulInteractiveElement, Styled, Window, div, px, svg,
+    App, ClickEvent, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, Orientation,
+    ParentElement, RenderOnce, Role, StatefulInteractiveElement, Styled, Window, div, px, svg,
 };
 
 use crate::shared::assets::Icon;
 use crate::shared::callback::Callback;
+use crate::shared::draw::{Cut, focus_ring, focus_visible};
 use crate::shared::theme::Theme;
+use crate::shared::ui::tip::{Tip, TipAt};
 
 const STRIP_WIDTH: f32 = 64.;
 const TAB_SIZE: f32 = 48.;
@@ -43,6 +45,11 @@ impl Page {
             Page::Settings => Icon::Settings,
             Page::Log => Icon::Log,
         }
+    }
+
+    /// Where the page's tab stands, from 0.
+    fn index(self) -> usize {
+        self as usize
     }
 
     /// The key the test hooks of this page's tab carry: `tab-desk`, `tab-desk-icon`.
@@ -82,16 +89,33 @@ impl TabsView {
 }
 
 impl RenderOnce for TabsView {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
         let Self { open, actions } = self;
         let on_select = Rc::new(actions.on_select);
+        // A tab's focus is the View's own state (`design/UI.md`, "Where state lives"): the keys move it between tabs.
+        let handles = Page::ALL.map(|page| tab_focus(page, window, cx));
         div()
             .id("tab-strip")
             .debug_selector(|| "window-tabs".to_owned())
             .role(Role::TabList)
             .aria_label("Sections")
             .aria_orientation(Orientation::Vertical)
+            .on_key_down({
+                let on_select = on_select.clone();
+                let handles = handles.clone();
+                move |event: &KeyDownEvent, window, cx| {
+                    if event.keystroke.modifiers.modified() {
+                        return;
+                    }
+                    let Some(page) = page_for_key(open, &event.keystroke.key) else {
+                        return;
+                    };
+                    on_select(&page, window, cx);
+                    handles[page.index()].focus(window, cx);
+                    cx.stop_propagation();
+                }
+            })
             .flex()
             .flex_none()
             .flex_col()
@@ -102,52 +126,122 @@ impl RenderOnce for TabsView {
             .py(px(16.))
             .border_r_1()
             .border_color(theme.hair)
-            .children(Page::ALL.into_iter().enumerate().map(|(index, page)| {
-                let on_select = on_select.clone();
-                tab(page, index, page == open, theme).on_click(move |_: &ClickEvent, window, cx| {
-                    on_select(&page, window, cx);
-                })
-            }))
+            .children(
+                Page::ALL
+                    .into_iter()
+                    .zip(handles)
+                    .map(|(page, handle)| Tab {
+                        page,
+                        open: page == open,
+                        theme,
+                        handle,
+                        on_select: on_select.clone(),
+                    }),
+            )
     }
 }
 
+fn tab_focus(page: Page, window: &mut Window, cx: &mut App) -> FocusHandle {
+    window
+        .use_keyed_state(("tab-focus", page.index()), cx, |_, cx| cx.focus_handle())
+        .read(cx)
+        .clone()
+}
+
+/// The page the key goes to from the `open` one, as the draft's `tabKeys`: down and right to the next, up and left to
+/// the one before (the ends meet), Home to the first, End to the last. Any other key is not the tabs'.
+fn page_for_key(open: Page, key: &str) -> Option<Page> {
+    let count = Page::ALL.len();
+    let to = match key {
+        "down" | "right" => (open.index() + 1) % count,
+        "up" | "left" => (open.index() + count - 1) % count,
+        "home" => 0,
+        "end" => count - 1,
+        _ => return None,
+    };
+    Some(Page::ALL[to])
+}
+
 /// One tab. The open page's has a bar on its left edge and its icon in the ink colour; the others show the ink colour
-/// only under the pointer.
-fn tab(page: Page, index: usize, open: bool, theme: Theme) -> gpui::Stateful<gpui::Div> {
-    let icon_color = if open { theme.ink } else { theme.muted };
-    let tab = div()
-        .id(page.key())
-        .group(page.key())
-        .debug_selector(|| page.key().to_owned())
-        .role(Role::Tab)
-        .aria_label(page.name())
-        .aria_selected(open)
-        .aria_position_in_set(index + 1)
-        .aria_size_of_set(Page::ALL.len())
-        .relative()
-        .flex()
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .size(px(TAB_SIZE))
-        .cursor_pointer()
-        .when(open, |tab| tab.bg(theme.panel2).child(bar(theme)));
-    tab.child(
+/// only under the pointer. Only the open tab is a stop of the Tab key; the arrow keys go between the tabs. Its name
+/// floats at its right while the pointer is on it or the keyboard has the focus, and the keyboard's focus has a ring.
+#[derive(IntoElement)]
+struct Tab {
+    page: Page,
+    open: bool,
+    theme: Theme,
+    handle: FocusHandle,
+    on_select: Rc<Callback<Page>>,
+}
+
+impl RenderOnce for Tab {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let Self {
+            page,
+            open,
+            theme,
+            handle,
+            on_select,
+        } = self;
+        let hovered = window.use_keyed_state(("tab-hover", page.index()), cx, |_, _| false);
+        let ring = focus_visible(&handle, window);
+        let named = *hovered.read(cx) || ring;
+        let icon_color = if open { theme.ink } else { theme.muted };
+        let pressed = handle.clone();
         div()
-            .debug_selector(|| page.icon_key().to_owned())
-            .size(px(TAB_ICON_SIZE))
+            .id(page.key())
+            .group(page.key())
+            .debug_selector(|| page.key().to_owned())
+            .track_focus(&handle.tab_stop(open))
+            .role(Role::Tab)
+            .aria_label(page.name())
+            .aria_selected(open)
+            .aria_position_in_set(page.index() + 1)
+            .aria_size_of_set(Page::ALL.len())
+            .relative()
+            .flex()
             .flex_none()
+            .items_center()
+            .justify_center()
+            .size(px(TAB_SIZE))
+            .cursor_pointer()
+            .when(open, |tab| tab.bg(theme.panel2).child(bar(theme)))
+            // A press does not move the focus by itself, as the draft's button does.
+            .on_click(move |_: &ClickEvent, window, cx| {
+                on_select(&page, window, cx);
+                pressed.focus(window, cx);
+            })
+            .on_hover(move |&on, _, cx| {
+                hovered.update(cx, |hovered, cx| {
+                    *hovered = on;
+                    cx.notify();
+                });
+            })
             .child(
-                svg()
-                    .path(page.icon().path())
+                div()
+                    .debug_selector(|| page.icon_key().to_owned())
                     .size(px(TAB_ICON_SIZE))
-                    .text_color(icon_color)
-                    // The icon is what changes colour, so the hover is the tab's but the style is the icon's.
-                    .when(!open, |icon| {
-                        icon.group_hover(page.key(), move |style| style.text_color(theme.ink))
-                    }),
-            ),
-    )
+                    .flex_none()
+                    .child(
+                        svg()
+                            .path(page.icon().path())
+                            .size(px(TAB_ICON_SIZE))
+                            .text_color(icon_color)
+                            // The icon is what changes colour, so the hover is the tab's but the style is the icon's.
+                            .when(!open, |icon| {
+                                icon.group_hover(page.key(), move |style| {
+                                    style.text_color(theme.ink)
+                                })
+                            }),
+                    ),
+            )
+            .when(ring, |tab| {
+                tab.child(focus_ring(Cut::default(), theme.accent))
+            })
+            .when(named, |tab| {
+                tab.child(Tip::new(page.name()).at(TipAt::Right))
+            })
+    }
 }
 
 /// The accent bar down the open tab's left edge, 8px short of its top and bottom.
@@ -160,4 +254,38 @@ fn bar(theme: Theme) -> impl IntoElement {
         .bottom(px(8.))
         .w(px(BAR_WIDTH))
         .bg(theme.accent)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_keys_walk_round_the_tabs() {
+        let next = |open, key| page_for_key(open, key);
+
+        assert_eq!(next(Page::Desk, "down"), Some(Page::Settings));
+        assert_eq!(next(Page::Desk, "right"), Some(Page::Settings));
+        assert_eq!(
+            next(Page::Log, "down"),
+            Some(Page::Desk),
+            "past the last comes the first"
+        );
+        assert_eq!(next(Page::Log, "right"), Some(Page::Desk));
+        assert_eq!(next(Page::Settings, "up"), Some(Page::Desk));
+        assert_eq!(next(Page::Settings, "left"), Some(Page::Desk));
+        assert_eq!(
+            next(Page::Desk, "up"),
+            Some(Page::Log),
+            "before the first comes the last"
+        );
+        assert_eq!(next(Page::Desk, "left"), Some(Page::Log));
+        assert_eq!(next(Page::Settings, "home"), Some(Page::Desk));
+        assert_eq!(next(Page::Settings, "end"), Some(Page::Log));
+        assert_eq!(next(Page::Desk, "home"), Some(Page::Desk));
+        assert_eq!(next(Page::Log, "end"), Some(Page::Log));
+        for key in ["a", "enter", "tab", "space", "1", "pageup"] {
+            assert_eq!(next(Page::Desk, key), None, "{key} is not the tabs'");
+        }
+    }
 }

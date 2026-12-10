@@ -26,7 +26,7 @@ const SCALE: u32 = 2;
 /// A window big enough that no story is cut: the story is measured in it, then drawn in a window of its own size.
 const MEASURING_WINDOW: (f32, f32) = (1600., 1200.);
 
-/// How long the clock runs before the picture, so a card that slides in is at its end position.
+/// How long the clock runs before the picture, so a card that slides in is at its end position and a tip has faded in.
 const SETTLE: Duration = Duration::from_secs(2);
 
 type Measured = Rc<Cell<Option<Bounds<Pixels>>>>;
@@ -113,18 +113,26 @@ fn draw(
             })
         })
         .expect("the headless platform opens a window");
-    cx.advance_clock(SETTLE);
-    cx.run_until_parked();
+    // The pointer goes first and a frame is drawn with it there, so what it hovers starts to show (a tip waits and fades
+    // in); then the clock runs, so that and a card that slides in are done. The test pointer rests on the window's
+    // corner, which would draw a story there hovered, so a story that wants none has the pointer put just outside.
+    let (x, y) = story.pointer.unwrap_or((-1., -1.));
     cx.update_window(window.into(), |_, window, cx| {
-        // The test pointer rests on the window's corner, which would draw a story there hovered.
         window.dispatch_event(
             PlatformInput::MouseMove(MouseMoveEvent {
-                position: point(px(-1.), px(-1.)),
+                position: point(px(x), px(y)),
                 pressed_button: None,
                 modifiers: Modifiers::default(),
             }),
             cx,
         );
+        window.refresh();
+        window.draw(cx).clear(cx);
+    })
+    .expect("the window is open");
+    cx.advance_clock(SETTLE);
+    cx.run_until_parked();
+    cx.update_window(window.into(), |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
     })

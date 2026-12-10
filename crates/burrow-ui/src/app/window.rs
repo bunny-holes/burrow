@@ -1186,11 +1186,13 @@ mod tests {
     fn tab_goes_to_the_shelf_then_to_the_notice_and_shift_tab_comes_back(cx: &mut TestAppContext) {
         let (_presenter, mut window) = a_desk_telling_pi_zero(cx);
 
+        // The open tab is the first stop of the window, before the panel.
         press_keys(cx, &mut window, "tab");
-        assert!(shelf_is_focused(cx), "the first tab reaches the shelf");
+        press_keys(cx, &mut window, "tab");
+        assert!(shelf_is_focused(cx), "the second tab reaches the shelf");
 
         press_keys(cx, &mut window, "tab");
-        assert!(notice_is_focused(cx), "the second tab reaches the notice");
+        assert!(notice_is_focused(cx), "the third tab reaches the notice");
         assert!(!shelf_is_focused(cx));
 
         press_keys(cx, &mut window, "shift-tab");
@@ -1200,6 +1202,7 @@ mod tests {
     #[gpui::test]
     fn a_notice_stays_while_the_keyboard_focus_is_on_it(cx: &mut TestAppContext) {
         let (_presenter, mut window) = a_desk_telling_pi_zero(cx);
+        press_keys(cx, &mut window, "tab");
         press_keys(cx, &mut window, "tab");
         press_keys(cx, &mut window, "tab");
 
@@ -1221,6 +1224,7 @@ mod tests {
         let (_presenter, mut window) = a_desk_telling_pi_zero(cx);
         press_keys(cx, &mut window, "tab");
         press_keys(cx, &mut window, "tab");
+        press_keys(cx, &mut window, "tab");
 
         press_keys(cx, &mut window, "enter");
         release_key(cx, &mut window, "enter");
@@ -1238,6 +1242,7 @@ mod tests {
             "nothing is focused"
         );
 
+        press_keys(cx, &mut window, "tab");
         press_keys(cx, &mut window, "tab");
         assert!(
             window.debug_bounds("focus-ring").is_some(),
@@ -1262,6 +1267,178 @@ mod tests {
         assert!(
             window.debug_bounds("focus-ring").is_none(),
             "a pointer does not draw a ring"
+        );
+    }
+
+    /// Whether the focus ring stands round the box with this key: 4.5px out on every side, the ring's reach.
+    fn ring_is_round(window: &mut VisualTestContext, key: &'static str) -> bool {
+        let element = row_bounds(window, key);
+        window.debug_bounds("focus-ring").is_some_and(|ring| {
+            is_near(
+                ring,
+                f32::from(element.left()) - 4.5,
+                f32::from(element.top()) - 4.5,
+                f32::from(element.size.width) + 9.,
+                f32::from(element.size.height) + 9.,
+            )
+        })
+    }
+
+    fn open_page_is(window: &mut VisualTestContext, name: &str) -> bool {
+        let nodes = accessibility_nodes(window);
+        node_named(&nodes, "Heading", name).is_some() && tab_is_selected(&nodes, name)
+    }
+
+    #[gpui::test]
+    fn only_the_open_tab_is_in_the_tab_order(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = the_desk(cx);
+        activate(cx);
+
+        press_keys(cx, &mut window, "tab");
+        assert!(
+            ring_is_round(&mut window, "tab-desk"),
+            "the first tab reaches the open tab"
+        );
+
+        press_keys(cx, &mut window, "tab");
+        assert!(
+            shelf_is_focused(cx),
+            "the second tab leaves the tabs behind"
+        );
+        assert!(
+            !ring_is_round(&mut window, "tab-settings") && !ring_is_round(&mut window, "tab-log"),
+            "the tabs that are not open are no stop"
+        );
+    }
+
+    #[gpui::test]
+    fn the_open_tab_is_the_stop_whichever_page_is_open(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = the_desk(cx);
+        activate(cx);
+        press_keys(cx, &mut window, "cmd-2");
+
+        press_keys(cx, &mut window, "tab");
+
+        assert!(ring_is_round(&mut window, "tab-settings"));
+    }
+
+    #[gpui::test]
+    fn arrow_keys_open_the_next_tab_and_take_the_focus_with_them(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = the_desk(cx);
+        activate(cx);
+        press_keys(cx, &mut window, "tab");
+
+        for (key, page, tab) in [
+            ("down", "Settings", "tab-settings"),
+            ("down", "Log", "tab-log"),
+            ("down", "Desk", "tab-desk"),
+            ("up", "Log", "tab-log"),
+            ("home", "Desk", "tab-desk"),
+            ("end", "Log", "tab-log"),
+            ("left", "Settings", "tab-settings"),
+            ("right", "Log", "tab-log"),
+        ] {
+            press_keys(cx, &mut window, key);
+            assert!(open_page_is(&mut window, page), "{key} opens {page}");
+            assert!(
+                ring_is_round(&mut window, tab),
+                "{key} takes the focus to {tab}"
+            );
+        }
+    }
+
+    #[gpui::test]
+    fn cmd_or_ctrl_and_a_number_opens_its_page_from_anywhere(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = the_desk(cx);
+        activate(cx);
+
+        for (keys, page) in [("cmd-2", "Settings"), ("ctrl-3", "Log"), ("cmd-1", "Desk")] {
+            press_keys(cx, &mut window, keys);
+            assert!(open_page_is(&mut window, page), "{keys} opens {page}");
+        }
+
+        press_keys(cx, &mut window, "tab");
+        press_keys(cx, &mut window, "tab");
+        assert!(shelf_is_focused(cx), "the shelf has the focus");
+        press_keys(cx, &mut window, "ctrl-2");
+        assert!(
+            open_page_is(&mut window, "Settings"),
+            "ctrl-2 from the shelf"
+        );
+    }
+
+    #[gpui::test]
+    fn pressing_a_tab_focuses_it_without_a_ring(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = the_desk(cx);
+        activate(cx);
+
+        press_tab(&mut window, "tab-log");
+
+        assert!(open_page_is(&mut window, "Log"));
+        assert!(
+            window.debug_bounds("focus-ring").is_none(),
+            "a pointer does not draw a ring"
+        );
+        press_keys(cx, &mut window, "up");
+        assert!(
+            open_page_is(&mut window, "Settings"),
+            "the focus was on the tab"
+        );
+    }
+
+    #[gpui::test]
+    fn a_tab_shows_its_name_to_the_right(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = the_desk(cx);
+        let tab = row_bounds(&mut window, "tab-settings");
+        assert_eq!(
+            window.debug_bounds("tip"),
+            None,
+            "no tip before the pointer comes"
+        );
+
+        window.simulate_mouse_move(tab.center(), None, Modifiers::none());
+        window.run_until_parked();
+        pass(cx, Duration::from_millis(300));
+
+        let tip = window.debug_bounds("tip").expect("the tip is drawn");
+        assert_tip_beside(tip, tab);
+
+        let panel = row_bounds(&mut window, "window-panel");
+        window.simulate_mouse_move(
+            point(panel.left() + px(235.), panel.top() + px(378.)),
+            None,
+            Modifiers::none(),
+        );
+        window.run_until_parked();
+        assert_eq!(
+            window.debug_bounds("tip"),
+            None,
+            "the tip goes with the pointer"
+        );
+    }
+
+    #[gpui::test]
+    fn a_tab_the_keyboard_reaches_shows_its_name(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = the_desk(cx);
+        activate(cx);
+
+        press_keys(cx, &mut window, "tab");
+        pass(cx, Duration::from_millis(300));
+
+        let tab = row_bounds(&mut window, "tab-desk");
+        let tip = window.debug_bounds("tip").expect("the tip is drawn");
+        assert_tip_beside(tip, tab);
+    }
+
+    /// The tip stands 8px right of the tab and is centred on its height.
+    fn assert_tip_beside(tip: Bounds<Pixels>, tab: Bounds<Pixels>) {
+        assert!(
+            (f32::from(tip.left() - tab.right()) - 8.).abs() <= 0.5,
+            "8px right of the tab: {tip:?} beside {tab:?}"
+        );
+        assert!(
+            f32::from(tip.center().y - tab.center().y).abs() <= 0.5,
+            "centred on the tab: {tip:?} beside {tab:?}"
         );
     }
 

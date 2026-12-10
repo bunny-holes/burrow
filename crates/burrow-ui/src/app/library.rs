@@ -44,75 +44,105 @@ struct Story {
     key: &'static str,
     title: &'static str,
     frame: StoryFrame,
+    /// Where the pointer rests, in the story's own coordinates, when its picture is taken: to show the hover look
+    /// beside the draft's. `None` keeps it off the story.
+    #[cfg_attr(
+        not(all(test, target_os = "macos")),
+        expect(
+            dead_code,
+            reason = "only the pictures, which are drawn on a Mac, read it"
+        )
+    )]
+    pointer: Option<(f32, f32)>,
     view: fn(Theme) -> AnyElement,
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 11] = [
+const STORIES: [Story; 12] = [
     Story {
         key: "window",
         title: "Window: the frame and its rows, with the toolbar sharing and an empty panel",
         frame: StoryFrame::Window,
+        pointer: None,
         view: window,
     },
     Story {
         key: "toolbar-sharing",
         title: "Toolbar: sharing, at the width the draft's window gives it",
         frame: StoryFrame::Draft(DRAFT_TOOLBAR_WIDTH),
+        pointer: None,
         view: toolbar_sharing,
     },
     Story {
         key: "toolbar-stopped",
         title: "Toolbar: stopped, after the draft's button is held",
         frame: StoryFrame::Draft(DRAFT_TOOLBAR_WIDTH),
+        pointer: None,
         view: toolbar_stopped,
     },
     Story {
         key: "tabs-desk",
         title: "Tabs: the Desk page open",
         frame: StoryFrame::Own,
+        pointer: None,
         view: tabs_desk,
     },
     Story {
         key: "tabs-settings",
         title: "Tabs: the Settings page open",
         frame: StoryFrame::Own,
+        pointer: None,
         view: tabs_settings,
+    },
+    Story {
+        key: "tabs-hover",
+        title: "Tabs: the pointer on Settings while the Desk page is open",
+        frame: StoryFrame::Own,
+        // The middle of the Settings tab: 7.5px of the strip's padding and half of the tab across; 16px of padding, the
+        // Desk tab, the gap and half of the tab down.
+        pointer: Some((7.5 + 24., 16. + 48. + 4. + 24.)),
+        view: tabs_desk,
     },
     Story {
         key: "tip",
         title: "Tip: the name of a toolbar fact, as Latency shows it",
         frame: StoryFrame::Own,
+        pointer: None,
         view: tip,
     },
     Story {
         key: "shelf-empty",
         title: "Shelf: nothing heard yet",
         frame: StoryFrame::Draft(DRAFT_SHELF_WIDTH),
+        pointer: None,
         view: shelf_empty,
     },
     Story {
         key: "shelf-three",
         title: "Shelf: one computer for each system",
         frame: StoryFrame::Draft(DRAFT_SHELF_WIDTH),
+        pointer: None,
         view: shelf_three,
     },
     Story {
         key: "shelf-seven",
         title: "Shelf: seven computers, past the five cells, scrolling sideways",
         frame: StoryFrame::Draft(DRAFT_SHELF_WIDTH),
+        pointer: None,
         view: shelf_seven,
     },
     Story {
         key: "notice-found",
         title: "Notice: a computer found nearby, at its own size",
         frame: StoryFrame::Own,
+        pointer: None,
         view: notice_found,
     },
     Story {
         key: "logo",
         title: "Logo: the title bar's 20px and a large 64px",
         frame: StoryFrame::Own,
+        pointer: None,
         view: logos,
     },
 ];

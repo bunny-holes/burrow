@@ -23,6 +23,12 @@ impl Root {
         }
     }
 
+    /// Opens the page: from a tab, or from a key that works with the focus anywhere.
+    pub(crate) fn open(&mut self, page: Page, cx: &mut Context<Self>) {
+        self.page = page;
+        cx.notify();
+    }
+
     /// The open page's panel. Settings and Log have none yet.
     fn panel(&self) -> AnyElement {
         match self.page {
@@ -59,10 +65,7 @@ impl Render for Root {
         };
         let actions = WindowActions {
             on_close: Box::new(move |_, _, _| to_core.send(Msg::Quit)),
-            on_select_page: Box::new(cx.listener(|root, page: &Page, _, cx| {
-                root.page = *page;
-                cx.notify();
-            })),
+            on_select_page: Box::new(cx.listener(|root, page: &Page, _, cx| root.open(*page, cx))),
         };
         WindowView::new(actions, toolbar, self.panel())
     }

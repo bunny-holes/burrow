@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use gpui::{
     Animation, AnimationExt as _, App, FontWeight, InteractiveElement as _, IntoElement,
-    ParentElement as _, RenderOnce, SharedString, Styled as _, Window, deferred, div, px,
+    ParentElement as _, RenderOnce, SharedString, Styled as _, Window, deferred, div, px, relative,
 };
 
 use crate::shared::motion;
@@ -22,29 +22,57 @@ const TEXT_SIZE: f32 = 11.;
 /// The draft's `tracking-[.06em]`.
 const SPACING_EM: f32 = 0.06;
 
-/// The gap between the host and its tip, as in the draft's `top-[calc(100%+6px)]`.
+/// The gap between the host and its tip under it, as in the draft's `top-[calc(100%+6px)]`.
 const GAP: f32 = 6.;
 
-/// The draft's `Tip`: the name of a control, floating 6px under it and centred on it, so it never moves anything.
-/// The host is `relative()` and puts a `Tip` in only while its name shows (on hover now; on keyboard focus too once a
-/// focusable host has one). It fades in after a short wait and goes at once.
+/// The gap between the host and its tip beside it, as in the draft's `left-[calc(100%+8px)]`.
+const SIDE_GAP: f32 = 8.;
+
+/// Where a tip floats beside its host, as the draft's `at`.
+#[derive(Clone, Copy, Default)]
+pub(crate) enum TipAt {
+    /// Under the host, centred on it.
+    #[default]
+    Bottom,
+    /// Right of the host, centred on its height.
+    Right,
+}
+
+/// The draft's `Tip`: the name of a control, floating beside it (6px under it, centred, unless told `at` another
+/// place), so it never moves anything. The host is `relative()` and puts a `Tip` in only while its name shows: while
+/// the pointer is on it, or the keyboard focus. It fades in after a short wait and goes at once.
 #[derive(IntoElement)]
 pub(crate) struct Tip {
     text: SharedString,
+    at: TipAt,
 }
 
 impl Tip {
     pub(crate) fn new(text: impl Into<SharedString>) -> Self {
-        Self { text: text.into() }
+        Self {
+            text: text.into(),
+            at: TipAt::default(),
+        }
+    }
+
+    pub(crate) fn at(mut self, at: TipAt) -> Self {
+        self.at = at;
+        self
     }
 }
 
 impl RenderOnce for Tip {
     fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
-        // Deferred, so it is drawn over what comes after its host, such as the panel under the toolbar. The box spans
-        // the host and centres the label, which then overflows both sides alike when it is the wider.
-        deferred(
-            div()
+        let label = TipLabel::new(self.text).with_animation(
+            "tip-fade",
+            Animation::new(TIP_WAIT + TIP_FADE),
+            |label, progress| label.opacity(fade_in(progress)),
+        );
+        // Deferred, so it is drawn over what comes after its host, such as the panel under the toolbar.
+        deferred(match self.at {
+            // The box spans the host and centres the label, which then overflows both sides alike when it is the
+            // wider.
+            TipAt::Bottom => div()
                 .absolute()
                 .top_full()
                 .left_0()
@@ -52,12 +80,18 @@ impl RenderOnce for Tip {
                 .pt(px(GAP))
                 .flex()
                 .justify_center()
-                .child(TipLabel::new(self.text).with_animation(
-                    "tip-fade",
-                    Animation::new(TIP_WAIT + TIP_FADE),
-                    |label, progress| label.opacity(fade_in(progress)),
-                )),
-        )
+                .child(label),
+            // The box spans the host's height and centres the label on it.
+            TipAt::Right => div()
+                .absolute()
+                .left(relative(1.))
+                .top_0()
+                .bottom_0()
+                .pl(px(SIDE_GAP))
+                .flex()
+                .items_center()
+                .child(label),
+        })
     }
 }
 
@@ -134,6 +168,22 @@ mod tests {
         host_width: f32,
     }
 
+    /// A host at (100, 100), 48 by 48 as the draft's tab is, with its tip at the right.
+    struct RightProbe;
+
+    impl Render for RightProbe {
+        fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+            div().absolute().left(px(100.)).top(px(100.)).child(
+                div()
+                    .id("host")
+                    .debug_selector(|| "host".to_owned())
+                    .relative()
+                    .size(px(48.))
+                    .child(Tip::new("Desk").at(TipAt::Right)),
+            )
+        }
+    }
+
     impl Render for Probe {
         fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
             div().absolute().left(px(100.)).top(px(100.)).child(
@@ -176,5 +226,25 @@ mod tests {
                 "centred on a {host_width}px host: {tip:?} on {host:?}"
             );
         }
+    }
+
+    #[gpui::test]
+    fn a_tip_at_the_right_floats_eight_pixels_beside_its_host_centred(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.set_global(Theme::light()));
+        let (_probe, window) = cx.add_window_view(|_, _| RightProbe);
+        window.run_until_parked();
+        let mut window: VisualTestContext = window.clone();
+
+        let host = window.debug_bounds("host").expect("the host is drawn");
+        let tip = window.debug_bounds("tip").expect("the tip is drawn");
+
+        assert!(
+            (f32::from(tip.left() - host.right()) - 8.).abs() <= 0.5,
+            "8px right of the host: {tip:?} beside {host:?}"
+        );
+        assert!(
+            f32::from(tip.center().y - host.center().y).abs() <= 0.5,
+            "centred on the host's height: {tip:?} beside {host:?}"
+        );
     }
 }
