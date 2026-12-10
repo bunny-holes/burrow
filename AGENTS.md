@@ -57,7 +57,7 @@ A Cargo workspace at the repo root, crates in `crates/`; `design/gpui` is exclud
 - A port whose adapter can fail has its own error enum; no mechanism type (quinn, mdns-sd, arboard, OS handles) crosses a port. Errors tell "a permission is needed" apart from "it failed".
 - Adapters only translate. A decision found in an adapter or in the UI moves into `burrow-app`.
 - What comes from the network is a claim. `burrow-discovery` cleans every mDNS record and `burrow-net` checks every frame's length before decoding (`PLAN.md` §1, §3). `burrow-app` acts on input, layout and clipboard only from trusted fingerprints.
-- `burrow-testkit` has a fake for every port, and a contract suite for every port whose real adapter CI can drive, run on both (`#[ignore]` when it needs an OS or a network; CI runs those). `Presenter`, `Notifier` and `Clock` are checked by hand before a preview. `Transport`'s fake is in memory, so several computers run in one test.
+- `burrow-testkit` has a fake for every port, and a contract suite for every port whose real adapter CI can drive, run on both (`#[ignore]` when it needs an OS or a network; `--run-ignored only` runs those). `Presenter`, `Notifier` and `Clock` are checked by hand before a preview. `Transport`'s fake is in memory, so several computers run in one test.
 - The bin and the tests assemble the same `burrow_app::run`, one with real adapters and one with fakes.
 - The domain is symmetric (`PLAN.md` §0): no server and no client, in names or in code.
 
@@ -86,7 +86,7 @@ The rules are in `design/UI.md`. The short version:
 
 ## Checks
 
-- A change is done when `scripts/check.sh` passes: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo nextest run --workspace`, `cargo deny check`. CI runs only that script, on Windows and Linux, plus the ignored tests and `reuse lint`. macOS has no CI runner: run the script and the ignored tests on a Mac before each push.
+- A change is done when `scripts/check.sh` passes: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo nextest run --workspace`, `cargo deny check`. While development comes first, CI is switched off (the workflow is disabled on GitHub since 2026-12-10): run the script on this Mac before each commit, and the ignored tests too when a change touches an adapter or the core loop. `.github/workflows/ci.yml` stays and is switched back on before a preview tag; it runs only that script on Windows and Linux, plus the ignored tests and `reuse lint`.
 - The architecture test in `burrow-testkit` grows with the code. It reports `✗ RULE path:line — message`, every rule has one fixture that breaks it, and a rule that read no file fails. With the workspace: `CRATE_DEPENDENCY_FORBIDDEN`, `EXTERNAL_CRATE_UNLISTED` (domain and app), `LINTS_NOT_INHERITED`, read from `cargo metadata`. With `burrow-ui`: the rules in `design/UI.md`.
 - A violation is fixed, not silenced. If one has to stay, ask the user; a dated exception file comes then.
 - Passing checks don't prove the roles are right. Before committing, read the diff once more: every decision in `burrow-app`, every piece of I/O in an adapter, every bit of state where `design/UI.md` puts it.

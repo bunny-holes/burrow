@@ -164,7 +164,7 @@
      - 놓기 키: lan-mouse는 알리지 않으니 어댑터가 `keys_pressed`로 알아보고 `release`한 뒤 `Released`를 알린다. 눌린 채 남은 키는 `take_pressed_keys`로 떼는 입력을 보낸다.
      - 3b에서 남긴 의문: 잡기가 도는 중에 낸 오류(스트림 끝, 오류)를 포트 이벤트로 올릴지, `PermissionNeeded`를 사용자에게 어디서 보일지.
    - 3d 사람이 한다: 번들을 만들어 이 Mac과 Windows PC로 써 본다. macOS 손쉬운 사용·입력 모니터링 권한 창(넣기 권한이 어느 항목인지도 이때 확인), 멈출 때 macOS 커서가 다시 보이는지.
-3. 4단계 클립보드. 여기까지 되면 첫 미리보기 `v2.0.0-next.1`이다(`PLAN.md` 버전과 브랜치).
+3. 4단계 클립보드. 여기까지 되면 첫 미리보기 `v2.0.0-next.1`이다(`PLAN.md` 버전과 브랜치). 태그 전에 CI를 다시 켠다(`gh workflow enable CI -R bunny-holes/burrow`).
 4. 마우스·키보드를 써 볼 수 있게 된 뒤로 미룬 것:
    - 포인터를 QUIC 데이터그램으로, 넘김 번호와 함께(`PLAN.md` §0).
    - 배치판의 나머지 동작(시안 `LayoutView.svelte`, `desk.svelte.ts`):
@@ -240,6 +240,7 @@
 - gpui의 `debug_selector`는 테스트(debug + `test-support`)에서만 기록된다. `aria_label`은 `.id(...)`가 있는 요소에만 붙는다.
 - CI에는 macOS가 없다. 푸시 전에 이 Mac에서 `scripts/check.sh`와 `cargo nextest run --workspace --locked --run-ignored only --no-tests=pass`를 돌린다. 건너뛰면 macOS는 아무도 확인하지 않는다.
 - `gh`에는 기본 저장소가 정해져 있지 않아서 upstream(deskflow)을 볼 수 있다. `gh run list` 같은 명령에는 늘 `-R bunny-holes/burrow`를 붙인다.
+- CI는 꺼 두었다(2026-12-10, GitHub에서 워크플로 `CI`를 disable). 지금은 빌드·배포 준비보다 개발이 먼저라, 커밋마다 이 Mac에서 `scripts/check.sh`만 돌린다. 어댑터나 코어 루프를 건드렸으면 ignore 테스트도 돌린다. Windows는 3d에서 Windows PC로 직접 본다. 푸시는 백업으로 계속한다.
 - mdns-sd 주소를 `IpAddr`로 바꾸면 IPv6 링크 로컬 주소의 범위(scope id)가 사라진다. 2단계에서 `fe80::`로 연결하려면 범위를 함께 넘겨야 한다.
 - 아키텍처 픽스처를 새로 만들 때는 깨끗한 domain·app·`burrow-ui`를 함께 둔다. 빠지면 그것을 읽는 규칙이 "읽은 것 없음"으로 끼어들어, 픽스처가 제 규칙 하나로만 깨지지 않는다.
 - UI 규칙은 문법이 아니라 글자를 줄마다 훑는다. 코드 뒤 주석이나 문자열 속 `crate::app`·`rgb(`도 위반으로 잡히고, `super::` 경로는 보지 않는다. 오탐이 나면 코드를 돌려 쓰지 말고 `ui_rules.rs`를 고친다.
