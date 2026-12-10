@@ -13,7 +13,9 @@ use crate::app::window::{
     DESK_SIZE, Page, Running, TabsActions, TabsView, ToolbarFacts, ToolbarState, ToolbarView,
     WindowActions, WindowView,
 };
-use crate::pages::debug::{ComputerLink, DebugComputer, DebugFacts, DebugState, DebugView};
+use crate::pages::debug::{
+    ComputerLink, DebugActions, DebugComputer, DebugFacts, DebugState, DebugView,
+};
 use crate::pages::desk::{
     BoardCardState, BoardState, BoardView, CardLook, InspectorState, InspectorView, JoinLook,
     JoinState, NoticeCardActions, NoticeCardState, NoticeCardView, NoticeMotion, ShelfActions,
@@ -73,13 +75,21 @@ struct Story {
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 26] = [
+const STORIES: [Story; 27] = [
     Story {
         key: "window",
         title: "Window: the frame and its rows, with the toolbar sharing and an empty panel",
         frame: StoryFrame::Window,
         pointer: None,
         view: window,
+    },
+    Story {
+        key: "window-debug-open",
+        // The draft's debug window covers its footer, so there is no picture to put beside this one.
+        title: "Window: the debug window open, its footer button pressed",
+        frame: StoryFrame::Window,
+        pointer: None,
+        view: window_debug_open,
     },
     Story {
         key: "toolbar-sharing",
@@ -371,12 +381,22 @@ fn framed(story: &Story, theme: Theme) -> impl IntoElement {
     frame.child((story.view)(theme))
 }
 
-fn window(_: Theme) -> AnyElement {
-    let actions = WindowActions {
+fn window_actions() -> WindowActions {
+    WindowActions {
         on_close: Box::new(|_, _, _| {}),
         on_select_page: Box::new(|_, _, _| {}),
-    };
-    WindowView::new(actions, sharing_toolbar(), div()).into_any_element()
+        on_toggle_debug: Box::new(|_, _, _| {}),
+    }
+}
+
+fn window(_: Theme) -> AnyElement {
+    WindowView::new(window_actions(), sharing_toolbar(), div()).into_any_element()
+}
+
+fn window_debug_open(_: Theme) -> AnyElement {
+    WindowView::new(window_actions(), sharing_toolbar(), div())
+        .debug_open(true)
+        .into_any_element()
 }
 
 fn toolbar_sharing(_: Theme) -> AnyElement {
@@ -702,35 +722,44 @@ const PING: [f32; 12] = [2., 2., 3., 2., 4., 2., 3., 2., 2., 6., 3., 2.];
 
 /// The draft's debug window as it opens: desk-pc answering and thinkpad not. Its sample values live only here.
 fn debug(_: Theme) -> AnyElement {
-    DebugView::new(DebugState {
-        computers: vec![
-            DebugComputer {
-                name: "desk-pc".into(),
-                link: ComputerLink::Live {
-                    latency: "2 ms".into(),
-                    samples: (0..40).map(|index| PING[index % PING.len()]).collect(),
+    DebugView::new(
+        DebugState {
+            computers: vec![
+                DebugComputer {
+                    name: "desk-pc".into(),
+                    link: ComputerLink::Live {
+                        latency: "2 ms".into(),
+                        samples: (0..40).map(|index| PING[index % PING.len()]).collect(),
+                    },
                 },
+                DebugComputer {
+                    name: "thinkpad".into(),
+                    link: ComputerLink::Offline,
+                },
+            ],
+            facts: DebugFacts {
+                tls: Some("1.3 \u{b7} X25519MLKEM768".into()),
+                port: Some("24801 auto".into()),
+                mdns_service: Some("_burrow._tcp".into()),
+                layout_rev: Some("14 \u{b7} same on all".into()),
+                in_control: Some("studio-mac".into()),
+                last_clipboard: Some("studio-mac \u{b7} 12 KB".into()),
+                fingerprint: Some("3F:A1:0C:77:5D:92:E4:18".into()),
             },
-            DebugComputer {
-                name: "thinkpad".into(),
-                link: ComputerLink::Offline,
-            },
-        ],
-        facts: DebugFacts {
-            tls: Some("1.3 \u{b7} X25519MLKEM768".into()),
-            port: Some("24801 auto".into()),
-            mdns_service: Some("_burrow._tcp".into()),
-            layout_rev: Some("14 \u{b7} same on all".into()),
-            in_control: Some("studio-mac".into()),
-            last_clipboard: Some("studio-mac \u{b7} 12 KB".into()),
-            fingerprint: Some("3F:A1:0C:77:5D:92:E4:18".into()),
         },
-    })
+        no_debug_actions(),
+    )
     .into_any_element()
 }
 
 fn debug_empty(_: Theme) -> AnyElement {
-    DebugView::new(DebugState::default()).into_any_element()
+    DebugView::new(DebugState::default(), no_debug_actions()).into_any_element()
+}
+
+fn no_debug_actions() -> DebugActions {
+    DebugActions {
+        on_close: Box::new(|_, _, _| {}),
+    }
 }
 
 /// The switch off, on and dimmed, and the option line in three of those looks, with the draft's titles.

@@ -3,12 +3,11 @@
 
 use gpui::{
     AnyElement, App, ClickEvent, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
-    StatefulInteractiveElement, Styled, Toggled, Window, div, px, svg,
+    StatefulInteractiveElement, Styled, Window, div, px,
 };
 
+use super::debug_button::DebugButton;
 use crate::app::window::{Page, TabsActions, TabsView, TitleBarView, ToolbarState, ToolbarView};
-use crate::shared::a11y::disabled;
-use crate::shared::assets::Icon;
 use crate::shared::callback::Callback;
 use crate::shared::draw::{Corner, Cut, mark, plate};
 use crate::shared::text::micro;
@@ -17,16 +16,20 @@ use crate::shared::theme::Theme;
 /// How much the window's top right and bottom left corners are cut.
 const WINDOW_CUT: f32 = 30.;
 const FOOTER_HEIGHT: f32 = 36.;
-const DEBUG_BUTTON_SIZE: f32 = 28.;
-const DEBUG_ICON_SIZE: f32 = 16.;
 
 /// The version the footer shows. It is the workspace's, and every crate takes it from there (`version.workspace`).
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+#[expect(
+    clippy::struct_field_names,
+    reason = "every View's callbacks are named `on_…`, as the others' are"
+)]
 pub(crate) struct WindowActions {
     pub(crate) on_close: Callback<ClickEvent>,
     /// Told which page's tab was pressed.
     pub(crate) on_select_page: Callback<Page>,
+    /// The debug button in the footer was pressed.
+    pub(crate) on_toggle_debug: Callback<ClickEvent>,
 }
 
 /// The desk window as the draft draws it: the cut-corner plate, the title bar, the toolbar, the tabs beside the panel,
@@ -40,6 +43,8 @@ pub(crate) struct WindowView {
     notice: Option<AnyElement>,
     /// Whether a computer waits on the Desk page's shelf, for the Desk tab's dot.
     shelf_waiting: bool,
+    /// Whether the debug window is open, which the footer's button shows.
+    debug_open: bool,
 }
 
 impl WindowView {
@@ -54,6 +59,7 @@ impl WindowView {
             panel: panel.into_any_element(),
             notice: None,
             shelf_waiting: false,
+            debug_open: false,
         }
     }
 
@@ -69,6 +75,12 @@ impl WindowView {
         self.shelf_waiting = waiting;
         self
     }
+
+    /// Tells the footer's debug button whether the debug window is open.
+    pub(crate) fn debug_open(mut self, open: bool) -> Self {
+        self.debug_open = open;
+        self
+    }
 }
 
 impl RenderOnce for WindowView {
@@ -77,6 +89,7 @@ impl RenderOnce for WindowView {
         let WindowActions {
             on_close,
             on_select_page,
+            on_toggle_debug,
         } = self.actions;
         let open = self.toolbar.page;
         // The 1px padding keeps the rows inside the plate's line, as the draft's border does.
@@ -145,7 +158,7 @@ impl RenderOnce for WindowView {
                             .border_t_1()
                             .border_color(theme.hair)
                             .text_color(theme.muted)
-                            .child(debug_button(theme))
+                            .child(DebugButton::new(self.debug_open, on_toggle_debug, theme))
                             .child(
                                 micro(VERSION)
                                     .debug_selector(|| "app-version".to_owned())
@@ -154,31 +167,4 @@ impl RenderOnce for WindowView {
                     ),
             )
     }
-}
-
-/// The draft's button that opens the debug window. Drawn only: it opens the window in a later step, and brings its
-/// focus, hover and tip with it.
-fn debug_button(theme: Theme) -> impl IntoElement {
-    disabled(
-        div()
-            .id("debug-window")
-            .debug_selector(|| "debug-window".to_owned())
-            .role(Role::Button)
-            .aria_label("Debug window")
-            .aria_toggled(Toggled::False)
-            // The draft pulls the icon's box 8px left, so the icon itself stands under the footer's text.
-            .ml(px(-8.))
-            .flex_none()
-            .size(px(DEBUG_BUTTON_SIZE))
-            .flex()
-            .items_center()
-            .justify_center()
-            .child(
-                svg()
-                    .path(Icon::Pulse.path())
-                    .size(px(DEBUG_ICON_SIZE))
-                    .flex_none()
-                    .text_color(theme.muted),
-            ),
-    )
 }

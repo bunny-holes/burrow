@@ -3,4 +3,6 @@
 mod debug_view;
 mod sparkline;
 
-pub(crate) use debug_view::{ComputerLink, DebugComputer, DebugFacts, DebugState, DebugView};
+#[cfg(debug_assertions)]
+pub(crate) use debug_view::{ComputerLink, DebugComputer, DebugFacts};
+pub(crate) use debug_view::{DebugActions, DebugState, DebugView, debug_window_size};

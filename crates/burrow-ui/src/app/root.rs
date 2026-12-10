@@ -1,20 +1,49 @@
 //! The root view of the desk window: the window's frame, with the open page in its panel.
 
-use burrow_app::{Msg, Outbox, Snapshot};
-use gpui::{AnyElement, Context, Entity, IntoElement, Render, Subscription, Window};
+use std::mem;
 
-use crate::app::window::{Page, Running, ToolbarFacts, ToolbarState, WindowActions, WindowView};
+use burrow_app::{Msg, Outbox, Snapshot};
+use gpui::{
+    AnyElement, App, ClickEvent, Context, Entity, IntoElement, Render, Subscription, Task, Window,
+    WindowHandle,
+};
+
+use crate::app::window::{
+    DebugWindow, Page, Running, ToolbarFacts, ToolbarState, WindowActions, WindowView, open_debug,
+};
 use crate::pages::desk::{DeskScreen, NoticeScreen, ShowShelf};
 use crate::pages::log::{LogState, LogView};
 use crate::pages::settings::{SettingsState, SettingsView};
 
+/// Whether the debug window is open. Like the page, it is the `app` layer's own state: the core does not know it.
+enum DebugWindowState {
+    Closed,
+    /// The window is being opened. Dropping the task cancels it.
+    Opening {
+        _task: Task<()>,
+    },
+    Open {
+        window: WindowHandle<DebugWindow>,
+        /// Hears the window go, whichever way it closes, so the footer's button is not left pressed.
+        _released: Subscription,
+    },
+}
+
+impl DebugWindowState {
+    /// Whether the footer's button shows pressed: the window is open or on its way.
+    fn is_pressed(&self) -> bool {
+        !matches!(self, Self::Closed)
+    }
+}
+
 /// The window's root. The page it shows is the `app` layer's own state (`design/UI.md`, "Where state lives"): no page
-/// owns it and the core does not know it.
+/// owns it and the core does not know it. The debug window, which belongs to this window, is the same.
 pub(crate) struct Root {
     desk: Entity<DeskScreen>,
     /// The notice floats over the panel whichever page is open, so no page owns it.
     notice: Entity<NoticeScreen>,
     page: Page,
+    debug: DebugWindowState,
     to_core: Outbox,
     /// Hears the notice when it is pressed.
     _notice_press: Subscription,
@@ -32,10 +61,13 @@ impl Root {
             cx.subscribe_in(&notice, window, |root, _, _: &ShowShelf, window, cx| {
                 root.show_shelf(window, cx);
             });
+        // The debug window belongs to this one: it goes when this window does.
+        cx.on_release(Self::close_debug_window).detach();
         Self {
             desk,
             notice,
             page: Page::Desk,
+            debug: DebugWindowState::Closed,
             to_core,
             _notice_press: notice_press,
         }
@@ -54,6 +86,52 @@ impl Root {
     pub(crate) fn open(&mut self, page: Page, cx: &mut Context<Self>) {
         self.page = page;
         cx.notify();
+    }
+
+    /// The footer's debug button: opens the debug window where this window's screen is, or closes it.
+    pub(crate) fn toggle_debug(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match mem::replace(&mut self.debug, DebugWindowState::Closed) {
+            DebugWindowState::Closed => {
+                let opening = open_debug(window.display(cx).or_else(|| cx.primary_display()), cx);
+                self.debug = DebugWindowState::Opening {
+                    _task: cx.spawn(async move |root, cx| {
+                        let opened = opening.await;
+                        root.update(cx, |root, cx| root.debug_window_opened(opened, cx))
+                            .ok();
+                    }),
+                };
+            }
+            // The press takes back the opening, and dropping the task above has cancelled it.
+            DebugWindowState::Opening { .. } => {}
+            DebugWindowState::Open { window, _released } => close_window(window, cx),
+        }
+        cx.notify();
+    }
+
+    fn debug_window_opened(
+        &mut self,
+        opened: gpui::Result<WindowHandle<DebugWindow>>,
+        cx: &mut Context<Self>,
+    ) {
+        self.debug = match opened.and_then(|window| Ok((window, window.entity(cx)?))) {
+            Ok((window, view)) => DebugWindowState::Open {
+                window,
+                _released: cx.observe_release(&view, |root, _, cx| {
+                    root.debug = DebugWindowState::Closed;
+                    cx.notify();
+                }),
+            },
+            Err(_) => DebugWindowState::Closed,
+        };
+        cx.notify();
+    }
+
+    fn close_debug_window(&mut self, cx: &mut App) {
+        if let DebugWindowState::Open { window, .. } =
+            mem::replace(&mut self.debug, DebugWindowState::Closed)
+        {
+            close_window(window, cx);
+        }
     }
 
     /// Goes where the news of a computer found nearby is: the Desk page, with the keyboard focus on the shelf. What a
@@ -103,9 +181,20 @@ impl Render for Root {
         let actions = WindowActions {
             on_close: Box::new(move |_, _, _| to_core.send(Msg::Quit)),
             on_select_page: Box::new(cx.listener(|root, page: &Page, _, cx| root.open(*page, cx))),
+            on_toggle_debug: Box::new(cx.listener(|root, _: &ClickEvent, window, cx| {
+                root.toggle_debug(window, cx);
+            })),
         };
         WindowView::new(actions, toolbar, self.panel())
             .notice(self.notice.clone())
             .shelf_waiting(self.desk.read(cx).shelf_waiting())
+            .debug_open(self.debug.is_pressed())
     }
+}
+
+/// Closes the debug window, unless it has closed itself in the meantime.
+fn close_window(window: WindowHandle<DebugWindow>, cx: &mut App) {
+    window
+        .update(cx, |_, window, _| window.remove_window())
+        .ok();
 }

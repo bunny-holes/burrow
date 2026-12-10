@@ -412,13 +412,6 @@ pub(crate) fn empty_ring(size: f32, color: Hsla) -> impl IntoElement {
 }
 
 /// The ring of a computer that is not connected: a dashed circle, faint.
-#[cfg_attr(
-    not(debug_assertions),
-    expect(
-        dead_code,
-        reason = "only the debug window draws it, and that is in debug builds until the app opens it"
-    )
-)]
 pub(crate) fn offline_ring(size: f32, color: Hsla) -> impl IntoElement {
     ring_canvas(size, move |window, center, unit| {
         let dashes = [px(2.5 * unit), px(2.5 * unit)];

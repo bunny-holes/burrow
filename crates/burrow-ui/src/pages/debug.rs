@@ -2,4 +2,7 @@
 
 mod ui;
 
-pub(crate) use ui::{ComputerLink, DebugComputer, DebugFacts, DebugState, DebugView};
+pub(crate) use ui::{DebugActions, DebugState, DebugView, debug_window_size};
+// For the Library, which draws the draft's computers and facts: the core gives the window neither yet.
+#[cfg(debug_assertions)]
+pub(crate) use ui::{ComputerLink, DebugComputer, DebugFacts};

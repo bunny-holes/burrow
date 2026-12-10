@@ -1,19 +1,28 @@
 //! The debug window's view.
 
 use gpui::{
-    App, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, Role,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px, svg,
+    App, ClickEvent, CursorStyle, Div, FontWeight, InteractiveElement as _, IntoElement,
+    MouseButton, ParentElement as _, Pixels, RenderOnce, Role, SharedString, Size, Stateful,
+    StatefulInteractiveElement as _, Styled as _, Window, div, px, size, svg,
 };
 
 use super::sparkline::sparkline;
 use crate::shared::a11y::disabled;
 use crate::shared::assets::Icon;
-use crate::shared::draw::{Cut, live_ring, offline_ring, plate};
+use crate::shared::callback::Callback;
+use crate::shared::draw::{Cut, focus_ring, focus_visible, live_ring, offline_ring, plate};
 use crate::shared::text::{NO_VALUE, micro};
 use crate::shared::theme::{MONO, SANS, Theme};
 
 /// How a computer on the desk answers, as the debug window shows it.
 #[derive(Clone, PartialEq, Debug)]
+#[cfg_attr(
+    not(debug_assertions),
+    expect(
+        dead_code,
+        reason = "the core gives the debug window no computers or facts yet, so only the Library fills them"
+    )
+)]
 pub(crate) enum ComputerLink {
     /// Connected: a ring with a dot, the latest round trip written for people, and the recent round trips in
     /// milliseconds, oldest first.
@@ -59,7 +68,15 @@ pub(crate) struct DebugState {
     pub(crate) facts: DebugFacts,
 }
 
+/// What the debug window tells its owner.
+pub(crate) struct DebugActions {
+    /// The close button was pressed.
+    pub(crate) on_close: Callback<ClickEvent>,
+}
+
 const WIDTH: f32 = 320.;
+/// The plate's line, which takes 1px of the box on every side.
+const LINE: f32 = 1.;
 const HEAD_HEIGHT: f32 = 36.;
 const HEAD_ICON: f32 = 16.;
 const BUTTON_SIZE: f32 = 28.;
@@ -67,6 +84,9 @@ const COPY_SIZE: f32 = 24.;
 const COPY_ICON: f32 = 14.;
 /// The padding of the computers and of the facts.
 const PADDING: f32 = 12.;
+/// A computer's line, as tall as its ring's cell, and the space between two lines.
+const COMPUTER_HEIGHT: f32 = 20.;
+const COMPUTER_GAP: f32 = 8.;
 const RING_SIZE: f32 = 16.;
 /// The ring's cell, the name, the graph and the round trip: the gap the draft puts between them.
 const COLUMN_GAP: f32 = 10.;
@@ -75,19 +95,43 @@ const RING_CELL: f32 = 20.;
 const LATENCY_CELL: f32 = 46.25;
 const NAME_SIZE: f32 = 13.;
 const FACT_SIZE: f32 = 12.;
+/// How many facts come before the fingerprint, which is the last line.
+const FACT_COUNT: usize = 6;
+/// The space between two facts.
+const FACT_GAP: f32 = 4.;
 /// The width of a fact's name: the draft's column is as wide as its longest, four letters of 7.2px.
 const FACT_TERM_WIDTH: f32 = 28.8;
 
-/// The draft's debug window: a head over the computers and their round trips, over the facts. Close and Copy are drawn
-/// only: the window opens and the clipboard is reached in later steps.
+/// The size of a window that shows exactly `state`: the width is fixed and the height follows the computers. The facts
+/// do not change its height, since each has its line whether it is known or not.
+pub(crate) fn debug_window_size(state: &DebugState) -> Size<Pixels> {
+    let lines = state.computers.len();
+    let computers = if lines == 0 {
+        2. * PADDING
+    } else {
+        // Each line is a cell, and the gaps are between them.
+        #[expect(clippy::cast_precision_loss, reason = "a handful of computers")]
+        let lines = lines as f32;
+        2. * PADDING + lines * COMPUTER_HEIGHT + (lines - 1.) * COMPUTER_GAP
+    };
+    #[expect(clippy::cast_precision_loss, reason = "six facts")]
+    let fact_lines = FACT_COUNT as f32;
+    let facts =
+        LINE + 2. * PADDING + fact_lines * (FACT_SIZE * 1.5) + COPY_SIZE + fact_lines * FACT_GAP;
+    size(px(WIDTH), px(LINE + HEAD_HEIGHT + computers + facts + LINE))
+}
+
+/// The draft's debug window: a head over the computers and their round trips, over the facts. The head moves the window
+/// and closes it; Copy is drawn only, since the clipboard is reached in a later step.
 #[derive(IntoElement)]
 pub(crate) struct DebugView {
     state: DebugState,
+    actions: DebugActions,
 }
 
 impl DebugView {
-    pub(crate) fn new(state: DebugState) -> Self {
-        Self { state }
+    pub(crate) fn new(state: DebugState, actions: DebugActions) -> Self {
+        Self { state, actions }
     }
 }
 
@@ -105,61 +149,120 @@ impl RenderOnce for DebugView {
             .flex_col()
             .text_color(theme.ink)
             // The plate draws its line without taking room, so the box keeps 1px for it.
-            .p(px(1.))
+            .p(px(LINE))
             .child(plate(
                 Cut::top_right(14.),
                 Some(theme.panel),
                 Some(theme.ink),
             ))
-            .child(head(theme))
+            .child(head(self.actions, theme))
             .child(computers(&self.state.computers, theme))
             .child(facts(&self.state.facts, theme))
     }
 }
 
-fn head(theme: Theme) -> impl IntoElement {
+/// The head's cut corner: the window's cut less the line, which the hover colour must not paint over. The window's cut
+/// is 14 from its outer edge, and the head stands 1px inside it, so the line's inner edge cuts 13.5 from the head's.
+const HEAD_CUT: f32 = 13.5;
+
+/// The head: a handle that moves the window, with the name on it, and the close button beside it, not on it, so
+/// pressing the button does not move the window. The whole head takes the hover colour, as in the draft.
+fn head(actions: DebugActions, theme: Theme) -> impl IntoElement {
+    let DebugActions { on_close } = actions;
     div()
+        .group("debug-head")
+        .relative()
         .flex()
         .flex_none()
         .items_center()
-        .gap(px(8.))
         .h(px(HEAD_HEIGHT))
-        .pl(px(PADDING))
         .pr(px(4.))
         .border_b_1()
         .border_color(theme.hair)
         .child(
-            svg()
-                .path(Icon::Pulse.path())
-                .size(px(HEAD_ICON))
-                .flex_none()
-                .text_color(theme.ink),
+            // Hidden until the pointer is on the head. It is a child so that it takes the head's cut corner.
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full()
+                .invisible()
+                .group_hover("debug-head", gpui::Styled::visible)
+                .child(plate(Cut::top_right(HEAD_CUT), Some(theme.panel2), None)),
         )
-        .child(micro("Debug").text_color(theme.ink))
-        .child(close_button(theme))
+        .child(
+            div()
+                .id("debug-handle")
+                .debug_selector(|| "debug-handle".into())
+                .flex_1()
+                .h_full()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .pl(px(PADDING))
+                .cursor(CursorStyle::OpenHand)
+                .active(|style| style.cursor(CursorStyle::ClosedHand))
+                .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move())
+                .child(
+                    svg()
+                        .path(Icon::Pulse.path())
+                        .size(px(HEAD_ICON))
+                        .flex_none()
+                        .text_color(theme.ink),
+                )
+                .child(micro("Debug").text_color(theme.ink)),
+        )
+        .child(CloseButton { on_close, theme })
 }
 
-fn close_button(theme: Theme) -> impl IntoElement {
-    disabled(
-        div()
-            .id("close-debug")
-            .debug_selector(|| "debug-close".into())
-            .role(Role::Button)
-            .aria_label("Close debug window")
-            .ml_auto()
-            .flex_none()
-            .size(px(BUTTON_SIZE))
-            .flex()
-            .items_center()
-            .justify_center()
-            .child(
-                svg()
-                    .path(Icon::Close.path())
-                    .size(px(HEAD_ICON))
-                    .flex_none()
-                    .text_color(theme.muted),
-            ),
-    )
+/// The head's close button: a stop of the Tab key, with a ring while the keyboard has the focus. Enter and Space on it
+/// arrive as a click.
+#[derive(IntoElement)]
+struct CloseButton {
+    on_close: Callback<ClickEvent>,
+    theme: Theme,
+}
+
+impl RenderOnce for CloseButton {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let Self { on_close, theme } = self;
+        // Kept under a key of its own, not the element's id, which it would share a scope with.
+        let focus = window
+            .use_keyed_state("debug-close-focus", cx, |_, cx| cx.focus_handle())
+            .read(cx)
+            .clone();
+        let ring = focus_visible(&focus, window);
+        close_frame(theme)
+            .track_focus(&focus.tab_stop(true))
+            .relative()
+            .cursor_pointer()
+            .on_click(move |event, window, cx| on_close(event, window, cx))
+            .children(ring.then(|| focus_ring(Cut::default(), theme.accent)))
+    }
+}
+
+/// The close button without its focus, which needs the window.
+fn close_frame(theme: Theme) -> Stateful<Div> {
+    div()
+        .id("close-debug")
+        .debug_selector(|| "debug-close".into())
+        .role(Role::Button)
+        .aria_label("Close debug window")
+        .group("debug-close")
+        .flex_none()
+        .size(px(BUTTON_SIZE))
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(
+            svg()
+                .path(Icon::Close.path())
+                .size(px(HEAD_ICON))
+                .flex_none()
+                .text_color(theme.muted)
+                // The icon is what changes colour, so the hover is the button's but the style is the icon's.
+                .group_hover("debug-close", move |style| style.text_color(theme.ink)),
+        )
 }
 
 fn computers(computers: &[DebugComputer], theme: Theme) -> impl IntoElement {
@@ -168,7 +271,7 @@ fn computers(computers: &[DebugComputer], theme: Theme) -> impl IntoElement {
         .role(Role::List)
         .flex()
         .flex_col()
-        .gap(px(8.))
+        .gap(px(COMPUTER_GAP))
         .p(px(PADDING))
         .children(
             computers
@@ -200,6 +303,7 @@ fn computer_row(index: usize, computer: &DebugComputer, theme: Theme) -> impl In
         .aria_label(format!("{} {latency}", computer.name))
         .flex()
         .items_center()
+        .h(px(COMPUTER_HEIGHT))
         .gap(px(COLUMN_GAP))
         .child(
             div()
@@ -252,7 +356,7 @@ fn facts(facts: &DebugFacts, theme: Theme) -> impl IntoElement {
         .role(Role::DescriptionList)
         .flex()
         .flex_col()
-        .gap(px(4.))
+        .gap(px(FACT_GAP))
         .p(px(PADDING))
         .border_t_1()
         .border_color(theme.hair)
@@ -367,16 +471,29 @@ fn copy_button(theme: Theme) -> impl IntoElement {
 
 #[cfg(test)]
 mod tests {
-    use gpui::{Bounds, Context, Element as _, Pixels, Render, TestAppContext, VisualTestContext};
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    use gpui::{
+        Bounds, Context, Element as _, Modifiers, Pixels, Render, TestAppContext, VisualTestContext,
+    };
     use serde_json::Value;
 
     use super::*;
 
-    struct Page(DebugState);
+    /// The window's owner: it keeps how many times the close button told it.
+    struct Page {
+        state: DebugState,
+        closed: Rc<Cell<usize>>,
+    }
 
     impl Render for Page {
         fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-            div().child(DebugView::new(self.0.clone()))
+            let closed = Rc::clone(&self.closed);
+            let actions = DebugActions {
+                on_close: Box::new(move |_, _, _| closed.set(closed.get() + 1)),
+            };
+            div().child(DebugView::new(self.state.clone(), actions))
         }
     }
 
@@ -420,8 +537,16 @@ mod tests {
     }
 
     fn the_window(cx: &mut TestAppContext, state: DebugState) -> VisualTestContext {
+        the_window_counting_closes(cx, state, Rc::default())
+    }
+
+    fn the_window_counting_closes(
+        cx: &mut TestAppContext,
+        state: DebugState,
+        closed: Rc<Cell<usize>>,
+    ) -> VisualTestContext {
         cx.update(|cx| cx.set_global(Theme::light()));
-        let (_page, window) = cx.add_window_view(|_, _| Page(state));
+        let (_page, window) = cx.add_window_view(|_, _| Page { state, closed });
         let window: VisualTestContext = window.clone();
         window.run_until_parked();
         window
@@ -564,19 +689,64 @@ mod tests {
     }
 
     #[test]
-    fn close_and_copy_are_drawn_only() {
+    fn copy_is_drawn_only_and_close_is_not() {
         let mut close = accesskit::Node::new(Role::Button);
-        close_button(Theme::light())
-            .into_element()
-            .write_a11y_info(&mut close);
+        close_frame(Theme::light()).write_a11y_info(&mut close);
         let mut copy = accesskit::Node::new(Role::Button);
         copy_button(Theme::light())
             .into_element()
             .write_a11y_info(&mut copy);
 
-        assert!(close.is_disabled());
+        assert!(!close.is_disabled());
         assert_eq!(close.label(), Some("Close debug window"));
         assert!(copy.is_disabled());
         assert_eq!(copy.label(), Some("Copy fingerprint"));
+    }
+
+    #[gpui::test]
+    fn pressing_close_tells_the_owner(cx: &mut TestAppContext) {
+        let closed = Rc::new(Cell::new(0));
+        let mut window = the_window_counting_closes(cx, DebugState::default(), Rc::clone(&closed));
+        let button = window.debug_bounds("debug-close").expect("close is drawn");
+        assert_eq!(closed.get(), 0);
+
+        window.simulate_click(button.center(), Modifiers::none());
+        window.run_until_parked();
+
+        assert_eq!(closed.get(), 1);
+    }
+
+    #[gpui::test]
+    fn the_handle_and_the_button_share_the_head(cx: &mut TestAppContext) {
+        let mut window = the_window(cx, DebugState::default());
+
+        // The head stands inside the plate's line: the handle starts at the head's left and ends where the button, 4px
+        // from the head's right, begins. The button is not on the handle, so pressing it does not move the window; the
+        // test platform cannot move a window, so that is all a test can say of it.
+        assert_part(&mut window, "debug-handle", (1., 1., 286., 35.));
+        assert_part(&mut window, "debug-close", (287., 4.5, 28., 28.));
+    }
+
+    #[gpui::test]
+    fn the_window_size_follows_its_computers(cx: &mut TestAppContext) {
+        for (state, expected) in [
+            (DebugState::default(), (320., 243.)),
+            (draft_state(), (320., 291.)),
+        ] {
+            let size = debug_window_size(&state);
+            assert_eq!(
+                (f32::from(size.width), f32::from(size.height)),
+                expected,
+                "{state:?}"
+            );
+
+            let mut window = the_window(cx, state);
+            let drawn = size_of(&mut window).size;
+            assert!(
+                (f32::from(drawn.width) - f32::from(size.width)).abs() <= 0.5
+                    && (f32::from(drawn.height) - f32::from(size.height)).abs() <= 0.5,
+                "the window draws {drawn:?}, its size says {size:?}"
+            );
+        }
     }
 }

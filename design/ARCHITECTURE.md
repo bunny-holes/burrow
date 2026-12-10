@@ -117,6 +117,9 @@ burrow (bin): 조립, 시스템 시계
   - OS 알림은 macOS에서 앱 번들 밖이면 조용히 버려진다. macOS GPUI는 `set_app_identity`를 무시하고 번들의 identifier를 읽는다. bin은 창을 열기 전에 `set_app_identity`를 부른다(Windows AUMID, Linux 앱 이름).
   - `ForegroundExecutor`는 `Send`가 아니다. 코어 스레드는 채널로만 UI에 닿는다.
   - `AnchoredPopup`은 Wayland 전용.
+  - `WindowKind::Floating`은 macOS에서 NSPanel이고, 패널은 다른 앱이 앞에 오면 숨는다(`hidesOnDeactivate`, GPUI가 바꾸지 않음) → 디버그 창은 `chrome::floating`이 틀을 뗄 때 `setHidesOnDeactivate: NO`도 보낸다.
+  - 창 그림자는 시안의 CSS 그림자(데스크 창 `0 18px 26px rgb(0 0 0 / .14)`, 디버그 창 `0 12px 24px rgb(0 0 0 / .18)`)가 아니라 macOS 시스템 그림자다. 투명 창에서 그린 모양을 따르지만 퍼짐과 짙기가 조금 다르다.
+  - 테스트 플랫폼의 `start_window_move`는 구현되지 않아 패닉한다. 끌기는 손으로 본다.
 - **대안 비교** (요약): iced(MIT, 접근성 없음, 연 1회), Slint(GPL-3/상용, AccessKit), egui(MIT/Apache, 즉시 모드, kittest), Floem(정체), Makepad(드묾), Dioxus Native(알파), Xilem(Apache-2.0, 연 1회). 그림 자유도·다중 창·테스트·접근성을 다 갖춘 건 GPUI뿐이다.
 - **결정**: crates.io의 `gpui`를 `=x.y.z`로 정확히 고정하고 `Cargo.lock`을 커밋한다. `gpui-pre`·gpui-kit을 옆에 두지 않는다.
 

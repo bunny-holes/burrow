@@ -17,7 +17,8 @@
 
 ## 끝난 것
 
-- 이번 커밋: U7a 발밑 줄과 디버그 창의 모양. 창의 발밑 줄에 시안의 디버그 단추(pulse 16, muted, 28px, x 40)와, 시안의 "Draft 04" 자리에 앱 버전(`CARGO_PKG_VERSION`, micro라서 대문자)을 그렸다. 디버그 단추는 그리기만 한다. 새 슬라이스 `pages::debug`의 `DebugView`가 시안의 디버그 창(320px, ink 선, 오른쪽 위 14px 깎임)을 그린다: 머리 줄(pulse, "Debug", 닫기), 컴퓨터 줄(고리, 이름, 최근 왕복 시간 파형 96×20, 지연), 사실 일곱(tls, port, mdns, rev, ctl, clip, fp와 지문 복사 단추). 연결되지 않은 컴퓨터는 점선 고리(`draw::offline_ring`)에 이름과 지연이 muted다. 코어가 준 것이 없을 때(`DebugState::default()`)는 컴퓨터가 없고 사실이 모두 "—"다. 닫기와 복사는 그리기만 한다. 앱은 아직 이 창을 열지 않으므로 `pages::debug`는 디버그 빌드에만 있다(Library만 그린다). Library에 `debug`(시안 표본)와 `debug-empty`를 더했고, 시안 짝은 `debug`다(밝음·어둠에서 같다). `ui-compare.mjs`의 SHOTS에 `after`가 생겼다: 찍은 뒤 눌러 시안을 되돌린다(디버그 창을 열고 찍고 닫는다). 테스트는 10개다: View 6, 파형 3, 창 1.
+- 이번 커밋: U7b 디버그 창을 앱의 두 번째 창으로. 발밑 단추를 누르면(포인터, Tab과 Enter·Space) 디버그 창이 작은 맨 위 창(`WindowKind::Floating`)으로 열리고, 다시 누르거나 창의 닫기 단추를 누르거나 데스크 창이 닫히면 닫힌다. 처음 자리는 데스크 창이 있는 화면의 쓸 수 있는 곳 오른쪽 아래에서 24px 안이고, 포커스를 가져가지 않는다. 머리 줄이 손잡이라 끌어 옮기고(포인터가 오면 panel2, 잡는 손 커서), 닫기 단추는 손잡이 밖 형제라 눌러도 끌지 않는다. 열려 있는지는 탭처럼 `app` 층(`Root`)의 상태이고 코어는 모른다(`DebugWindowState`: 닫힘·여는 중·열림, 창이 스스로 닫히면 `observe_release`로 안다). 발밑 단추는 열렸을 때 accent, 아니면 muted에 포인터가 오면 ink, 포인터나 키보드 포커스에 위 툴팁 "Debug window", 키보드 포커스에 링. macOS에서 `chrome::floating`이 틀을 떼고 그림자는 두며, 패널이 다른 앱이 앞에 있을 때 숨지 않게 한다(`setHidesOnDeactivate: NO`). 창 높이는 내용에서 계산한다(`debug_window_size`, 빈 상태 243). 코어가 아직 주지 않으니 창은 빈 상태다. `pages::debug`는 이제 릴리스에도 있다. Library에 `window-debug-open`(눌린 발밑 단추)을 더했다. 시안에서는 디버그 창이 발밑 줄을 덮어 짝이 없어 눈으로 봤다. 테스트는 12개다: 창 7, View 4, 자리 1.
+- `70ab9e97` U7a 발밑 줄과 디버그 창의 모양. 창의 발밑 줄에 시안의 디버그 단추(pulse 16, muted, 28px, x 40)와, 시안의 "Draft 04" 자리에 앱 버전(`CARGO_PKG_VERSION`, micro라서 대문자)을 그렸다. 디버그 단추는 그리기만 한다. 새 슬라이스 `pages::debug`의 `DebugView`가 시안의 디버그 창(320px, ink 선, 오른쪽 위 14px 깎임)을 그린다: 머리 줄(pulse, "Debug", 닫기), 컴퓨터 줄(고리, 이름, 최근 왕복 시간 파형 96×20, 지연), 사실 일곱(tls, port, mdns, rev, ctl, clip, fp와 지문 복사 단추). 연결되지 않은 컴퓨터는 점선 고리(`draw::offline_ring`)에 이름과 지연이 muted다. 코어가 준 것이 없을 때(`DebugState::default()`)는 컴퓨터가 없고 사실이 모두 "—"다. 닫기와 복사는 그리기만 한다. 앱은 아직 이 창을 열지 않으므로 `pages::debug`는 디버그 빌드에만 있다(Library만 그린다). Library에 `debug`(시안 표본)와 `debug-empty`를 더했고, 시안 짝은 `debug`다(밝음·어둠에서 같다). `ui-compare.mjs`의 SHOTS에 `after`가 생겼다: 찍은 뒤 눌러 시안을 되돌린다(디버그 창을 열고 찍고 닫는다). 테스트는 10개다: View 6, 파형 3, 창 1.
 - `8edb13f9` U6 Log 패널. 새 슬라이스 `pages::log`의 `LogView`가 시안의 상자를 그린다. 선은 ink, 오른쪽 위를 16px 깎았다. 머리 줄에는 줄 수(log 아이콘), 경고 수(1 이상이면 accent), 복사 단추(36px, 9px 깎임)가 있고, 그 아래 기록 줄이 온다. 줄은 26px 높이에 시각, 수준 아이콘(warn은 accent, info는 hair), 글이고, warn 줄은 왼쪽에 3px accent 막대가 붙는다. 넘치면 옆으로 민다. 코어가 아직 기록을 내보내지 않아 앱은 빈 상태(`LogState::default()`)다: 줄 0, 경고 0, 목록 없음. 복사 단추는 그리기만 한다. 새 아이콘은 `copy`·`info`다. Library에 `log`(시안 9줄)와 `log-empty`를 더했고, 시안 짝은 `log`다(밝음·어둠에서 같다). Library의 시안 페이지 너비는 `DRAFT_PAGE_WIDTH`로 이름을 바꿨다. 테스트는 6개다: View 5(시안 줄과 수, 빈 상태, 복사는 그리기만, warn 막대, info는 막대 없음), 창 1.
 - `ec435bdb` U5 Settings 패널. 새 슬라이스 `pages::settings`의 `SettingsView`가 시안의 세 판(Network, Switching screens, Clipboard)을 두 열 그리드로 그린다. 판은 hair 선과 오른쪽 위 14px 깎임, 십자 셋, 22px 아이콘 제목이다. 그 안에 포트 고르기(Auto·Manual 라디오), 범위 상자(새 토큰 `faint`)와 수동 포트 칸, 숫자 칸 둘(ms), 스위치 넷이 있다. 컨트롤은 모두 그리기만 한다. 코어에 설정이 없어 앱은 빈 상태(`SettingsState::default()`)이고 Screen이 없다: 라디오는 고르지 않았고, 범위는 "—", 칸은 비었고, 스위치는 꺼졌다. 클립보드를 나누지 않으니 크기 알림 줄은 흐리다. shared에 시안의 `Toggle`과 `Option`(`OptionRow`)이 생겼고, 글꼴 Inter Tight 500(`SANS`)과 아이콘 `clipboard`·`keycap`·`warn`이 들어왔다. 패널 여백 24는 시안의 tabpanel처럼 `WindowView`가 갖는다(desk에서 뺐다). plate로 선을 그리는 상자의 십자가 1px 바깥에 있던 것을 `draw::marks_inside_plate`로 고쳤다(상세 패널도). `NO_VALUE`("—")는 `shared::text`로 옮겼다. Library에 `settings`(시안 값), `settings-manual`(수동 포트, 클립보드 안 나눔), `settings-empty`, `switches`를 더했고, 시안 짝은 `settings`와 `settings-changed`다(밝음·어둠에서 같다). `ui-compare.mjs`는 탭을 누른 뒤 포인터를 치운다. 시안이 탭 툴팁을 띄워 그림에 찍혔기 때문이다. 테스트는 9개다: View 5(시안 값, 빈 상태, 수동 포트, 이름, 그리기만), Toggle 2, 십자 1, 창 1.
 - `f45859f4` U4e 선반 단추의 툴팁과 카드 이름표. 무시·되돌리기 단추에 포인터나 키보드 포커스가 오면 위에 "Ignore"·"Restore"(`TipAt::Top`: 시안처럼 단추의 패딩 상자 위 6px, 테두리 상자에서는 5px, 가운데). 그리기만 하는 놓기·놓기 되돌리기는 툴팁이 없다. 선반 카드가 `Role::Group`이 되어 이름표("pi-zero, macOS, waiting")가 접근성 트리에 나온다. Library `shelf-hover`(air-13의 무시 단추에 포인터)와 시안 `tray-hover` 짝: 툴팁의 자리·크기·색과 ink가 된 아이콘이 같다(밝음·어둠). 테스트 5개(위 툴팁 자리, 포인터·키보드로 툴팁, 그리기만 한 단추는 없음, 카드 이름표)와 무시 테스트에 이름표 단언.
@@ -81,7 +82,7 @@
 나란히 보기: 저장소 뿌리에서 `node scripts/ui-compare.mjs`. Library 이야기를 하나씩 헤드리스로 그리고(macOS ignore 테스트 `story_pictures`, Metal·CoreText, 배율 2, `target/ui-compare/app/`), `design/`에서 `vp dev`(포트 5199)를 띄워 Playwright로 시안 부분을 `data-anchor`로 밝음·어둠에서 찍고(`draft/`), 스크립트의 `PAIRS`에 적힌 짝을 나란히 붙인다(`side/`). 부분을 옮기는 단계는 이야기(`app::library`의 `STORIES`, 시안 창이 그 부분에 주는 너비), 찍을 곳(`SHOTS`), 짝(`PAIRS`)을 더한다. 시안에서 눌러야 나오는 상태(알림, 묻는 창)는 그 단계에서 `SHOTS`에 누르기를 더한다. 그림은 `target/` 밖으로 내지 않는다.
 
 지금 앱과 시안의 차이(1600px 페이지, 단계마다 고친다):
-- 창: 크기, 테두리, 깎인 모서리, 십자, 줄과 선의 자리는 시안과 같다. 발밑 줄의 디버그 단추도 자리, 크기, 색이 같고, 시안의 "DRAFT 04" 자리에 앱 버전이 나온다. 창 이야기(`window`)의 패널은 비어 있다.
+- 창: 크기, 테두리, 깎인 모서리, 십자, 줄과 선의 자리는 시안과 같다. 발밑 줄의 디버그 단추도 자리, 크기, 색이 같고, 시안의 "DRAFT 04" 자리에 앱 버전이 나온다. 눌린 단추(accent)는 시안에서 디버그 창이 발밑 줄을 덮어 짝이 없고, `window-debug-open` 이야기로 본다. 창 이야기(`window`)의 패널은 비어 있다.
 - 배치판: 판, 칸 선, 십자, 카드 셋의 모양(빗금 포함), 조종 중 커서, 받침대, 고름 표시가 시안과 같다(밝음·어둠). 연결선, 가운데 고리, 지연 "2 ms"도 같다. 세로 연결은 시안 표본에 없어 `board-down` 이야기로만 본다. 앱은 연결이 생기는 3단계 전까지 선이 없다. 판 높이는 GPUI가 0.5px로 맞춰 411.5(시안 411.3). 시안 board 그림 왼쪽 위에 찍히는 검은 "sk" 조각은 시안 페이지의 다른 요소가 비친 것이라 앱과 상관없다.
 - 상세 패널: 상자, 표시 셋, 이름, 주소 줄, 자물쇠 줄, 빼기 단추와 그 흐림이 시안과 같다(desk-pc와 이 컴퓨터, 밝음·어둠). 앱에서 주소는 코어가 아직 몰라 —다.
 - 툴바: 자리, 크기, 아이콘, 색, 멈춤·공유 중 모양이 시안과 같다. 제목 "Desk"가 시안보다 1px쯤 위에 있어 보이는데, 시안 그림이 소수 자리에서 잘려 생긴 것인지 아직 가려내지 않았다.
@@ -94,12 +95,13 @@
 - 디버그 창: 껍데기, 머리 줄, 고리 둘(점선 포함), 이름, 파형, 지연, 사실과 복사 단추의 자리·크기·색이 시안과 같다(`debug`, 밝음·어둠). 시안의 파형은 1초마다 한 칸씩 흐르므로(`AppWindow.svelte`의 `setInterval`) 시안 그림의 모양과 지연은 찍은 때에 따라 Library 표본과 다를 수 있다. 시안 그림의 깎인 모서리 밖은 페이지 바닥이고 앱 그림은 이야기 틀의 바탕이라 그 삼각형만 다르다.
 - 알림 카드: 시안에서는 데모 단추를 눌러야 보여서 아직 짝이 없다(U8). 로고는 창 그림에서 시안과 같다.
 
-1. U7b 디버그 창을 앱의 작은 맨 위 창으로 연다(`PLAN.md` 82줄, 시안 `DebugWindow.svelte`). 발밑 단추가 여닫고(aria-pressed, 열렸을 때 accent, 위 툴팁 "Debug window"), 머리 줄로 끌고(포인터가 오면 bg panel2, grab 커서), 닫기 단추로 닫는다. 창 그림자는 시안의 `0 12px 24px rgb(0 0 0 / .18)`. 코어가 아직 지연·사실을 주지 않으니 `DebugState::default()`를 그린다. 이때 `pages.rs`의 `cfg(debug_assertions)`와 `draw::offline_ring`의 `expect(dead_code)`를 지운다. 창이 열려 있는지가 코어가 정할 일인지(`Msg`) 먼저 정한다.
-2. U8 토스트, 묻는 창(`AskDialog.svelte`), 꾹 누르기 커서(`HoldCursor.svelte`). 빈 상태가 없으니 View와 Library 이야기만, 쓰는 동작과 함께 잇는다. 새 고리의 sweep(2초마다 0.35배에서 1.25배로 커지며 사라짐, 줄인 움직임에서는 불투명하게 멈춤)도 알림 카드와 함께 옮긴다.
-3. 1단계에 남은 것: 막혔을 때 `Discovery`가 `PermissionNeeded`를 돌려주게 한다. 지금은 모든 실패가 `Failed`이고, macOS 권한 거부는 데몬 안의 전송 오류로만 보인다(mdns-sd `monitor()`의 `DaemonEvent::Error`에서 가려낼 수 있는지 먼저 확인). 진짜 거부로 확인하려면 사람이 시스템 설정에서 Burrow Dev의 로컬 네트워크를 껐다 켠다.
-4. 2단계 연결(`PLAN.md` §0, §1, §3): 커밋 하나 크기의 하위 단계로 나누는 것부터 한다. 이때부터 그리기만 한 컨트롤을 차례로 잇는다. 시작 단추를 이을 때 툴팁도 단다.
+1. U8 토스트, 묻는 창(`AskDialog.svelte`), 꾹 누르기 커서(`HoldCursor.svelte`). 빈 상태가 없으니 View와 Library 이야기만, 쓰는 동작과 함께 잇는다. 새 고리의 sweep(2초마다 0.35배에서 1.25배로 커지며 사라짐, 줄인 움직임에서는 불투명하게 멈춤)도 알림 카드와 함께 옮긴다.
+2. 1단계에 남은 것: 막혔을 때 `Discovery`가 `PermissionNeeded`를 돌려주게 한다. 지금은 모든 실패가 `Failed`이고, macOS 권한 거부는 데몬 안의 전송 오류로만 보인다(mdns-sd `monitor()`의 `DaemonEvent::Error`에서 가려낼 수 있는지 먼저 확인). 진짜 거부로 확인하려면 사람이 시스템 설정에서 Burrow Dev의 로컬 네트워크를 껐다 켠다.
+3. 2단계 연결(`PLAN.md` §0, §1, §3): 커밋 하나 크기의 하위 단계로 나누는 것부터 한다. 이때부터 그리기만 한 컨트롤을 차례로 잇는다. 시작 단추를 이을 때 툴팁도 단다.
 
 남겨 둔 것: 켤 때 GPUI가 "RefCell already borrowed" 오류를 한 줄 남긴다. `open_window` 안에서 style mask를 바꾸면 AppKit이 그 자리에서 크기 바뀜을 보내는데, 그때 GPUI가 App을 빌리고 있다. 그 크기 바뀜 하나만 버려지고 창은 맞게 그려진다. App을 빌리지 않은 때로 옮기면 첫 프레임에 제목 줄이 비칠 수 있어 그대로 뒀다.
+
+미리보기 태그 전에 번들에서 손으로 볼 것(테스트 플랫폼은 못 본다): 디버그 창이 다른 창 위에 뜨고, 다른 앱이 앞에 와도 숨지 않고, 머리 줄로 끌리고, 닫기 단추를 누르면 끌리지 않고 닫히는지. 창이 열렸을 때 그 안에서 포인터 색 바뀜과 Tab·Enter가 되는지.
 
 ## 그리기만 한 컨트롤
 
@@ -109,7 +111,6 @@
 - 배치판 카드(`pages::desk` `BoardCardView`): 시안은 누르면 고르고, 끌면 옮기고, 화살표로 한 칸씩 민다. 두 번째 컴퓨터가 desk에 오는 3단계에서 잇는다. 그때 `CardLook::Connected`의 `expect(dead_code)`와 api의 "다른 컴퓨터는 끊김" 주석도 정리한다.
 - 선반 카드 아래 놓기 ↑와 놓기 되돌리기 ↶(`pages::desk` `ShelfCardView`): 시안은 놓기를 누르면 배치판의 빈 칸을 고르게 하고, 놓은 카드는 되돌릴 수 있다. 3단계에서 잇는다. 그때 `ShelfCardLook::Placed`의 `expect(dead_code)`도 지운다.
 - 상세 패널의 빼기 단추(`pages::desk` `InspectorView`): 시안은 묻고 나서 고른 컴퓨터를 선반으로 돌려보낸다. 3단계에서 잇는다. 시안처럼 이 컴퓨터일 때는 흐리다(0.45). 시안은 흐린 단추에도 포인터가 오면 툴팁 "Remove"를 위에 띄우는데, 그리기만 하는 동안은 띄우지 않는다.
-- 발밑 줄의 디버그 단추(`app::window::WindowView`)와 디버그 창의 닫기 단추(`pages::debug` `DebugView`): U7b에서 잇는다.
 - 디버그 창의 지문 복사 단추(`pages::debug` `DebugView`): 시안은 이 컴퓨터의 지문을 클립보드에 넣고 체크 아이콘을 1.5초 보인다. 코어가 지문을 줄 때 `Msg` → `Effect` → `Clipboard` 포트로 잇는다.
 - Log의 복사 단추(`pages::log` `LogView`): 시안은 기록을 클립보드에 넣고 체크 아이콘과 "Copied"를 1.5초 보인다. 왼쪽 툴팁(`Tip at="left"`, 아직 `TipAt`에 없다)도 단다. 코어가 기록을 내보낼 때 잇는다(`PLAN.md`의 로그 파일과 함께). 그때 Log 패널의 줄도 코어에서 받고, 줄이 많아질 때 패널을 어떻게 미는지 정하고, 시안 spec "copying the log keeps the log still"을 옮긴다.
 - Settings의 컨트롤(`pages::settings` `SettingsView`, `shared::ui::toggle::Toggle`):
@@ -139,6 +140,7 @@
 - macOS `osascript display notification`은 종료 코드 0이어도 배너가 안 뜰 수 있다. GPUI `show_system_notification`은 앱 번들 밖에서 조용히 버려진다. OS 알림은 `set_app_identity`와 서명된 `.app`으로 확인한다.
 - `plate`는 선을 자리 없이 상자 가장자리에 그린다. 시안에서 `border` 상자 안의 십자(Marks)는 바깥에서 7px이니 `draw::marks_inside_plate`로 둔다. `mark`를 그 상자에 바로 두면 1px 바깥이다.
 - 앱에 묶은 글꼴은 쓰는 굵기만 있다: Chakra Petch 600, JetBrains Mono 400·500, Inter Tight 500. 다른 굵기를 쓰면 GPUI가 조용히 다른 글꼴로 그린다. 그때는 파일을 더하고 `FONTS` 테스트에 넣는다.
+- GPUI 테스트 플랫폼의 `start_window_move`는 구현되지 않아 패닉한다. 끌기 손잡이를 누르는 테스트는 쓰지 않는다. 손잡이와 단추가 형제인지는 자리로 본다.
 - `명령 | tail`로 종료 코드를 가리지 않는다. 서식 오류가 커밋에 들어간 적이 있다.
 - git 명령을 동시에 돌리지 않는다(`index.lock` 충돌).
 - `reuse`는 PATH에 없다. `uvx --from 'reuse[charset-normalizer]' reuse lint`로 돌린다. gitignore된 폴더는 건너뛴다.

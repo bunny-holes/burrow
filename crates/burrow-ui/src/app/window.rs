@@ -1,6 +1,8 @@
 //! Opening the window: its size, its options and the frame it draws itself.
 
 mod chrome;
+mod debug_button;
+mod debug_window;
 mod tabs_view;
 mod title_bar_view;
 mod toolbar_view;
@@ -20,6 +22,7 @@ use crate::app::theme;
 use crate::pages::desk::{DeskScreen, NoticeScreen};
 use crate::shared::assets;
 
+pub(crate) use debug_window::{DebugWindow, open_debug};
 pub(crate) use tabs_view::{Page, TabsActions, TabsView};
 pub(crate) use title_bar_view::TitleBarView;
 pub(crate) use toolbar_view::{Running, ToolbarFacts, ToolbarState, ToolbarView};
@@ -2027,5 +2030,165 @@ mod tests {
         core.thread
             .join()
             .expect("the core loop ends when Cmd-Q is pressed");
+    }
+
+    fn the_debug_window(cx: &TestAppContext) -> WindowHandle<DebugWindow> {
+        cx.windows()
+            .into_iter()
+            .find_map(|window| window.downcast::<DebugWindow>())
+            .expect("the debug window is open")
+    }
+
+    /// Whether the footer's button shows the debug window open.
+    fn debug_button_is_pressed(window: &mut VisualTestContext) -> bool {
+        let nodes = accessibility_nodes(window);
+        let button =
+            node_named(&nodes, "Button", "Debug window").expect("the footer has the button");
+        button["aria"]["toggled"] == "True"
+    }
+
+    #[gpui::test]
+    fn pressing_the_debug_button_opens_the_debug_window(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = the_desk(cx);
+        assert!(!debug_button_is_pressed(&mut window));
+
+        press_button(&mut window, "debug-window");
+
+        assert_eq!(cx.windows().len(), 2, "the debug window is a second window");
+        let mut debug = VisualTestContext::from_window(the_debug_window(cx).into(), cx);
+        let nodes = accessibility_nodes(&mut debug);
+        assert!(
+            node_named(&nodes, "Dialog", "Debug").is_some(),
+            "the new window shows the debug window"
+        );
+        assert!(
+            debug_button_is_pressed(&mut window),
+            "the button is pressed in"
+        );
+    }
+
+    #[gpui::test]
+    fn pressing_the_debug_button_again_closes_it(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = the_desk(cx);
+        press_button(&mut window, "debug-window");
+
+        press_button(&mut window, "debug-window");
+
+        assert_eq!(cx.windows().len(), 1, "only the desk window is left");
+        assert!(
+            !debug_button_is_pressed(&mut window),
+            "the button is out again"
+        );
+    }
+
+    #[gpui::test]
+    fn the_close_button_closes_the_debug_window_and_unpresses_the_footer_button(
+        cx: &mut TestAppContext,
+    ) {
+        let (_presenter, mut window) = the_desk(cx);
+        press_button(&mut window, "debug-window");
+        let mut debug = VisualTestContext::from_window(the_debug_window(cx).into(), cx);
+
+        press_button(&mut debug, "debug-close");
+
+        assert_eq!(cx.windows().len(), 1, "only the desk window is left");
+        assert!(
+            !debug_button_is_pressed(&mut window),
+            "the button is out again"
+        );
+        press_button(&mut window, "debug-window");
+        assert_eq!(cx.windows().len(), 2, "it opens again");
+    }
+
+    #[gpui::test]
+    fn the_debug_window_opens_at_the_bottom_right_of_the_screen(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = the_desk(cx);
+        let screen = window
+            .update(|window, cx| window.display(cx))
+            .expect("the desk window is on a screen")
+            .visible_bounds();
+
+        press_button(&mut window, "debug-window");
+
+        let bounds = the_debug_window(cx)
+            .update(cx, |_, window, _| window.bounds())
+            .expect("the debug window is open");
+        assert_eq!(bounds.size, size(px(320.), px(243.)));
+        assert_eq!(
+            bounds.origin,
+            point(
+                screen.right() - px(24. + 320.),
+                screen.bottom() - px(24. + 243.)
+            )
+        );
+    }
+
+    /// The tip stands 6px over a button with no border, centred on it.
+    fn assert_tip_over_borderless(tip: Bounds<Pixels>, button: Bounds<Pixels>) {
+        assert!(
+            (f32::from(button.top() - tip.bottom()) - 6.).abs() <= 0.5,
+            "6px over the button: {tip:?} over {button:?}"
+        );
+        assert!(
+            f32::from(tip.center().x - button.center().x).abs() <= 0.5,
+            "centred on the button: {tip:?} over {button:?}"
+        );
+    }
+
+    #[gpui::test]
+    fn pointing_at_the_debug_button_names_it_above(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = the_desk(cx);
+        let button = row_bounds(&mut window, "debug-window");
+        assert_eq!(
+            window.debug_bounds("tip"),
+            None,
+            "no tip before the pointer"
+        );
+
+        window.simulate_mouse_move(button.center(), None, Modifiers::none());
+        window.run_until_parked();
+        pass(cx, Duration::from_millis(300));
+
+        let tip = window.debug_bounds("tip").expect("the tip is drawn");
+        assert_tip_over_borderless(tip, button);
+    }
+
+    #[gpui::test]
+    fn the_keyboard_reaches_the_debug_button_and_enter_opens_the_window(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = the_desk(cx);
+        activate(cx);
+
+        // The open tab is the first stop; with nothing on the shelf and no notice, the footer's button is the next.
+        press_keys(cx, &mut window, "tab");
+        assert!(ring_is_round(&mut window, "tab-desk"));
+        press_keys(cx, &mut window, "tab");
+        pass(cx, Duration::from_millis(300));
+        assert!(
+            ring_is_round(&mut window, "debug-window"),
+            "the button has the focus and its ring"
+        );
+        let button = row_bounds(&mut window, "debug-window");
+        let tip = window.debug_bounds("tip").expect("the tip is drawn");
+        assert_tip_over_borderless(tip, button);
+
+        press_keys(cx, &mut window, "enter");
+        release_key(cx, &mut window, "enter");
+
+        assert_eq!(cx.windows().len(), 2, "Enter opened the debug window");
+        assert!(debug_button_is_pressed(&mut window));
+    }
+
+    #[gpui::test]
+    fn closing_the_desk_window_closes_the_debug_window(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = the_desk(cx);
+        let desk = the_desk_window(cx);
+        press_button(&mut window, "debug-window");
+        assert_eq!(cx.windows().len(), 2);
+
+        desk.update(cx, |_, window, _| window.remove_window())
+            .expect("the desk window is open");
+        cx.run_until_parked();
+
+        assert_eq!(cx.windows(), vec![]);
     }
 }
