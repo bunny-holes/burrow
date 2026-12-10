@@ -1,10 +1,11 @@
+use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use burrow_app::port::Sink;
-use burrow_app::port::transport::{ConnectionId, Error, Event, Peer, Transport};
+use burrow_app::port::transport::{ConnectionId, Direction, Error, Event, Peer, Transport};
 use burrow_domain::{PortNumber, PortRange};
 use quinn::crypto::rustls::{HandshakeData, QuicClientConfig, QuicServerConfig};
 use quinn::{
@@ -27,6 +28,8 @@ const QUIET_LIMIT_MS: u32 = 5_000;
 const CLOSE_STOPPED: VarInt = VarInt::from_u32(0);
 /// The code for a connection whose other end could not be read.
 const CLOSE_UNREADABLE: VarInt = VarInt::from_u32(1);
+/// The code for a connection the core let go, as when it keeps another to the same computer.
+const CLOSE_LET_GO: VarInt = VarInt::from_u32(2);
 /// QUIC wants a server name; ours is never looked at (the certificate's name is not trusted either).
 const SERVER_NAME: &str = "burrow";
 
@@ -36,6 +39,8 @@ pub struct QuicTransport {
     identity: Identity,
     runtime: tokio::runtime::Handle,
     running: Option<Running>,
+    /// Kept across starts, so a number is never handed out twice (the port promises it).
+    next_connection: Arc<AtomicU64>,
 }
 
 struct Running {
@@ -49,6 +54,7 @@ impl QuicTransport {
             identity,
             runtime,
             running: None,
+            next_connection: Arc::new(AtomicU64::new(0)),
         }
     }
 
@@ -81,7 +87,7 @@ impl Transport for QuicTransport {
         )
         .map_err(|error| Error::Failed(error.to_string()))?;
         endpoint.set_default_client_config(client);
-        let shared = Arc::new(Shared::new(sink));
+        let shared = Arc::new(Shared::new(sink, Arc::clone(&self.next_connection)));
         self.runtime
             .spawn(accept(endpoint.clone(), Arc::clone(&shared)));
         self.running = Some(Running { endpoint, shared });
@@ -98,6 +104,16 @@ impl Transport for QuicTransport {
             address,
             Arc::clone(&running.shared),
         ));
+    }
+
+    fn close(&mut self, connection: ConnectionId) {
+        let Some(running) = &self.running else {
+            return;
+        };
+        // `hold` tells the core when it has ended, so nothing is sent from here.
+        if let Some(standing) = running.shared.standing(connection) {
+            standing.close(CLOSE_LET_GO, b"let go");
+        }
     }
 
     fn stop(&mut self) {
@@ -128,18 +144,42 @@ fn failed<T>(result: Result<T, TlsError>) -> Result<T, Error> {
     result.map_err(|error| Error::Failed(error.to_string()))
 }
 
-/// What the tasks of one start share: where events go, and the numbers of the connections.
+/// What the tasks of one start share: where events go, the numbers of the connections, and the connections that stand.
 struct Shared {
     outlet: Outlet,
-    next_connection: AtomicU64,
+    next_connection: Arc<AtomicU64>,
+    standing: Mutex<HashMap<ConnectionId, Connection>>,
 }
 
 impl Shared {
-    fn new(sink: Sink<Event>) -> Self {
+    fn new(sink: Sink<Event>, next_connection: Arc<AtomicU64>) -> Self {
         Self {
             outlet: Outlet::new(sink),
-            next_connection: AtomicU64::new(0),
+            next_connection,
+            standing: Mutex::new(HashMap::new()),
         }
+    }
+
+    fn stand(&self, id: ConnectionId, connection: Connection) {
+        self.standing
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(id, connection);
+    }
+
+    fn fall(&self, id: ConnectionId) {
+        self.standing
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&id);
+    }
+
+    fn standing(&self, id: ConnectionId) -> Option<Connection> {
+        self.standing
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&id)
+            .cloned()
     }
 
     fn next_connection(&self) -> ConnectionId {
@@ -175,6 +215,15 @@ enum Side {
     Dialed(SocketAddr),
 }
 
+impl Side {
+    fn direction(&self) -> Direction {
+        match self {
+            Self::Accepted => Direction::Accepted,
+            Self::Dialed(_) => Direction::Dialed,
+        }
+    }
+}
+
 async fn accept(endpoint: Endpoint, shared: Arc<Shared>) {
     while let Some(incoming) = endpoint.accept().await {
         let shared = Arc::clone(&shared);
@@ -207,7 +256,7 @@ fn unreachable(shared: &Shared, address: SocketAddr, error: &dyn std::fmt::Displ
 }
 
 /// Tells the core about a connection that stood, keeps its handle until it ends (quinn closes a connection whose
-/// handles are all dropped), and tells the core when it ended.
+/// handles are all dropped) and in `Shared::standing` for `close`, and tells the core when it ended.
 async fn hold(connection: Connection, side: Side, shared: &Shared) {
     let peer = match peer_of(&connection) {
         Ok(peer) => peer,
@@ -229,12 +278,15 @@ async fn hold(connection: Connection, side: Side, shared: &Shared) {
         "connection {id:?} to {address} stands, proven as {:?}",
         peer.fingerprint
     );
+    shared.stand(id, connection.clone());
     shared.outlet.send(Event::Connected {
         connection: id,
         peer,
+        direction: side.direction(),
         address,
     });
     connection.closed().await;
+    shared.fall(id);
     shared.outlet.send(Event::Closed { connection: id });
 }
 

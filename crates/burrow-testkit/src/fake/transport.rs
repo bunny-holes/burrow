@@ -1,0 +1,230 @@
+//! A `Transport` that runs in memory, so several computers run in one test.
+
+use std::net::SocketAddr;
+use std::sync::{Arc, Mutex};
+
+use burrow_app::port::Sink;
+use burrow_app::port::transport::{
+    ConnectionId, Direction, Error, Event, KeyExchange, Peer, Transport,
+};
+use burrow_domain::{Fingerprint, PortNumber, PortRange};
+
+use super::lock;
+
+/// The network a set of `FakeTransport` share: which port each listens on, and the connections between them. A
+/// computer is reached by port alone, at whatever address it was dialed.
+#[derive(Clone, Default)]
+pub struct Wire {
+    network: Arc<Mutex<Network>>,
+}
+
+impl Wire {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Another computer on this wire, not started, that proves `fingerprint` to the computers it connects to.
+    pub fn join(&self, fingerprint: Fingerprint) -> FakeTransport {
+        let mut network = lock(&self.network);
+        let index = network.computers.len();
+        network.computers.push(Computer {
+            fingerprint,
+            next_connection: 0,
+            listening: None,
+        });
+        FakeTransport {
+            network: Arc::clone(&self.network),
+            index,
+        }
+    }
+}
+
+/// A `Transport` on a `Wire`. Events go to the sink from the thread that called the method that caused them.
+pub struct FakeTransport {
+    network: Arc<Mutex<Network>>,
+    index: usize,
+}
+
+/// Every computer that ever joined, by the index `join` gave it, and the connections standing between them.
+#[derive(Default)]
+struct Network {
+    computers: Vec<Computer>,
+    links: Vec<Link>,
+}
+
+struct Computer {
+    fingerprint: Fingerprint,
+    next_connection: u64,
+    listening: Option<Listening>,
+}
+
+struct Listening {
+    port: PortNumber,
+    sink: Sink<Event>,
+}
+
+/// One connection, as each of its two ends numbers it.
+struct Link {
+    dialer: End,
+    acceptor: End,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct End {
+    computer: usize,
+    connection: ConnectionId,
+}
+
+impl Transport for FakeTransport {
+    fn start(&mut self, ports: PortRange, sink: Sink<Event>) -> Result<PortNumber, Error> {
+        self.stop();
+        let mut network = lock(&self.network);
+        let port = ports
+            .numbers()
+            .find(|port| !network.is_listened_on(*port))
+            .ok_or(Error::NoFreePort(ports))?;
+        network.computers[self.index].listening = Some(Listening { port, sink });
+        Ok(port)
+    }
+
+    fn connect(&mut self, address: SocketAddr) {
+        lock(&self.network).connect(self.index, address);
+    }
+
+    fn close(&mut self, connection: ConnectionId) {
+        lock(&self.network).close(End {
+            computer: self.index,
+            connection,
+        });
+    }
+
+    fn stop(&mut self) {
+        lock(&self.network).stop(self.index);
+    }
+}
+
+impl Drop for FakeTransport {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+impl Network {
+    fn is_listened_on(&self, port: PortNumber) -> bool {
+        self.computer_listening_on(port).is_some()
+    }
+
+    fn computer_listening_on(&self, port: PortNumber) -> Option<usize> {
+        self.computers.iter().position(|computer| {
+            computer
+                .listening
+                .as_ref()
+                .is_some_and(|listening| listening.port == port)
+        })
+    }
+
+    fn connect(&mut self, from: usize, address: SocketAddr) {
+        let Some(dialing_port) = self.computers[from]
+            .listening
+            .as_ref()
+            .map(|listening| listening.port)
+        else {
+            return;
+        };
+        let Some(to) =
+            PortNumber::new(address.port()).and_then(|port| self.computer_listening_on(port))
+        else {
+            self.deliver(
+                from,
+                Event::Unreachable {
+                    address,
+                    reason: "nobody listens there".into(),
+                },
+            );
+            return;
+        };
+        let dialer = self.new_end(from);
+        let acceptor = self.new_end(to);
+        self.links.push(Link { dialer, acceptor });
+        self.deliver(
+            dialer.computer,
+            Event::Connected {
+                connection: dialer.connection,
+                peer: self.peer(to),
+                direction: Direction::Dialed,
+                address,
+            },
+        );
+        self.deliver(
+            acceptor.computer,
+            Event::Connected {
+                connection: acceptor.connection,
+                peer: self.peer(from),
+                direction: Direction::Accepted,
+                address: SocketAddr::new(address.ip(), dialing_port.get()),
+            },
+        );
+    }
+
+    fn close(&mut self, end: End) {
+        let Some(at) = self
+            .links
+            .iter()
+            .position(|link| link.dialer == end || link.acceptor == end)
+        else {
+            return;
+        };
+        let link = self.links.remove(at);
+        self.close_both_ends(&link);
+    }
+
+    fn stop(&mut self, computer: usize) {
+        // First, so that this computer hears nothing of the closes it causes.
+        if self.computers[computer].listening.take().is_none() {
+            return;
+        }
+        let links = std::mem::take(&mut self.links);
+        for link in links {
+            if link.dialer.computer == computer || link.acceptor.computer == computer {
+                self.close_both_ends(&link);
+            } else {
+                self.links.push(link);
+            }
+        }
+    }
+
+    /// A computer that stopped has no sink, so it hears nothing.
+    fn close_both_ends(&self, link: &Link) {
+        for end in [link.dialer, link.acceptor] {
+            self.deliver(
+                end.computer,
+                Event::Closed {
+                    connection: end.connection,
+                },
+            );
+        }
+    }
+
+    fn new_end(&mut self, computer: usize) -> End {
+        let next = &mut self.computers[computer].next_connection;
+        let connection = ConnectionId::new(*next);
+        *next += 1;
+        End {
+            computer,
+            connection,
+        }
+    }
+
+    fn peer(&self, computer: usize) -> Peer {
+        Peer {
+            fingerprint: self.computers[computer].fingerprint,
+            key_exchange: KeyExchange::PostQuantum,
+        }
+    }
+
+    fn deliver(&self, computer: usize, event: Event) {
+        if let Some(listening) = &self.computers[computer].listening {
+            listening.sink.send(event);
+        }
+    }
+}

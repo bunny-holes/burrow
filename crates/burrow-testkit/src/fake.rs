@@ -14,6 +14,10 @@ use burrow_domain::{Computer, ComputerId, Nearby, Notice, Timestamp};
 
 use crate::PATIENCE;
 
+mod transport;
+
+pub use transport::{FakeTransport, Wire};
+
 /// The air a set of `FakeDiscovery` share: who is on it, and the addresses handed out.
 struct Air {
     on_air: Vec<OnAir>,

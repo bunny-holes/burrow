@@ -31,6 +31,14 @@ pub enum KeyExchange {
     Classic,
 }
 
+/// Which computer dialed a connection. Both ends of one connection see opposite sides, so two computers that each
+/// dialed the other can agree on which connection to keep.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Direction {
+    Dialed,
+    Accepted,
+}
+
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Event {
     /// A handshake ended, whichever side dialed. `address` is where the other computer is; an IPv4 address is written
@@ -38,6 +46,7 @@ pub enum Event {
     Connected {
         connection: ConnectionId,
         peer: Peer,
+        direction: Direction,
         address: SocketAddr,
     },
     /// Dialing `address` ended without a connection. `reason` is for the log.
@@ -62,6 +71,10 @@ pub trait Transport: Send {
 
     /// Dials `address`. Returns at once; `Connected` or `Unreachable` follows. Does nothing when not started.
     fn connect(&mut self, address: SocketAddr);
+
+    /// Closes one connection. Both computers hear `Closed` for it, this one too. A connection it does not know, or one
+    /// already closed, is left alone.
+    fn close(&mut self, connection: ConnectionId);
 
     /// Closes every connection, so each other computer hears `Closed` at once, and stops listening. Nothing reaches
     /// the sink after it returns. Calling it when nothing was started does nothing.

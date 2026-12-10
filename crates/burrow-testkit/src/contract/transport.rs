@@ -1,13 +1,15 @@
 //! The Transport contract. A started adapter listens on a port of its own and dials others; both ends of a
-//! connection learn which fingerprint TLS proved at the other end and where it is. A computer that stops closes its
-//! connections at once, and says nothing more itself. Stopping what never started, or stopping twice, does nothing.
+//! connection learn which fingerprint TLS proved at the other end, where it is, and which of them dialed. Closing a
+//! connection ends it on both sides, this one included; closing one it does not know does nothing. A computer that
+//! stops closes its connections at once, and says nothing more itself. Stopping what never started, or stopping
+//! twice, does nothing.
 //!
 //! Each check takes `join`, which makes one new adapter, not started, with the fingerprint it will prove.
 
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::mpsc::Receiver;
 
-use burrow_app::port::transport::{ConnectionId, Event, KeyExchange, Peer, Transport};
+use burrow_app::port::transport::{ConnectionId, Direction, Event, KeyExchange, Peer, Transport};
 use burrow_domain::{Fingerprint, PortNumber, PortRange};
 
 use super::{ears, wait_for};
@@ -38,12 +40,14 @@ pub fn a_dialed_computer_and_the_dialer_learn_each_others_fingerprint(
 
     dialer.transport.connect(address);
 
-    let (_, seen_by_listener, from) = wait_to_connect(&listener.ears);
-    assert_eq!(seen_by_listener.fingerprint, dialer.fingerprint);
-    assert_eq!(from, loopback(dialer.port));
-    let (_, seen_by_dialer, to) = wait_to_connect(&dialer.ears);
-    assert_eq!(seen_by_dialer.fingerprint, listener.fingerprint);
-    assert_eq!(to, address);
+    let heard_by_listener = wait_to_connect(&listener.ears);
+    assert_eq!(heard_by_listener.peer.fingerprint, dialer.fingerprint);
+    assert_eq!(heard_by_listener.address, loopback(dialer.port));
+    assert_eq!(heard_by_listener.direction, Direction::Accepted);
+    let heard_by_dialer = wait_to_connect(&dialer.ears);
+    assert_eq!(heard_by_dialer.peer.fingerprint, listener.fingerprint);
+    assert_eq!(heard_by_dialer.address, address);
+    assert_eq!(heard_by_dialer.direction, Direction::Dialed);
     listener.transport.stop();
     dialer.transport.stop();
 }
@@ -53,10 +57,13 @@ pub fn the_keys_are_agreed_post_quantum(mut join: impl FnMut() -> Joined) {
 
     dialer.transport.connect(loopback(listener.port));
 
-    let (_, seen_by_listener, _) = wait_to_connect(&listener.ears);
-    let (_, seen_by_dialer, _) = wait_to_connect(&dialer.ears);
-    assert_eq!(seen_by_listener.key_exchange, KeyExchange::PostQuantum);
-    assert_eq!(seen_by_dialer.key_exchange, KeyExchange::PostQuantum);
+    let heard_by_listener = wait_to_connect(&listener.ears);
+    let heard_by_dialer = wait_to_connect(&dialer.ears);
+    assert_eq!(
+        heard_by_listener.peer.key_exchange,
+        KeyExchange::PostQuantum
+    );
+    assert_eq!(heard_by_dialer.peer.key_exchange, KeyExchange::PostQuantum);
     listener.transport.stop();
     dialer.transport.stop();
 }
@@ -93,18 +100,11 @@ pub fn a_computer_that_stops_is_closed_on_the_other_side(mut join: impl FnMut() 
     let (mut stopping, mut staying) = (start(join()), start(join()));
     staying.transport.connect(loopback(stopping.port));
     wait_to_connect(&stopping.ears);
-    let (connection, _, _) = wait_to_connect(&staying.ears);
+    let connection = wait_to_connect(&staying.ears).connection;
 
     stopping.transport.stop();
 
-    wait_for(
-        &staying.ears,
-        "the connection to close",
-        |event| match event {
-            Event::Closed { connection: closed } if closed == connection => Some(()),
-            _ => None,
-        },
-    );
+    wait_to_close(&staying.ears, connection);
     assert!(
         stopping
             .ears
@@ -113,6 +113,36 @@ pub fn a_computer_that_stops_is_closed_on_the_other_side(mut join: impl FnMut() 
         "a computer that stopped says nothing more"
     );
     staying.transport.stop();
+}
+
+pub fn a_closed_connection_ends_on_both_sides(mut join: impl FnMut() -> Joined) {
+    let (mut listener, mut dialer) = (start(join()), start(join()));
+    dialer.transport.connect(loopback(listener.port));
+    let heard_by_listener = wait_to_connect(&listener.ears);
+    let heard_by_dialer = wait_to_connect(&dialer.ears);
+
+    dialer.transport.close(heard_by_dialer.connection);
+
+    wait_to_close(&dialer.ears, heard_by_dialer.connection);
+    wait_to_close(&listener.ears, heard_by_listener.connection);
+    listener.transport.stop();
+    dialer.transport.stop();
+}
+
+pub fn closing_a_connection_it_does_not_know_does_nothing(mut join: impl FnMut() -> Joined) {
+    let (mut listener, mut dialer) = (start(join()), start(join()));
+
+    listener.transport.close(ConnectionId::new(u64::MAX));
+
+    assert!(
+        listener.ears.try_recv().is_err(),
+        "nothing happened to hear"
+    );
+    dialer.transport.connect(loopback(listener.port));
+    wait_to_connect(&listener.ears);
+    wait_to_connect(&dialer.ears);
+    listener.transport.stop();
+    dialer.transport.stop();
 }
 
 pub fn stopping_what_never_started_does_nothing(mut join: impl FnMut() -> Joined) {
@@ -155,14 +185,35 @@ fn loopback(port: PortNumber) -> SocketAddr {
     SocketAddr::from((Ipv4Addr::LOCALHOST, port.get()))
 }
 
+/// What one computer heard when a handshake ended.
+struct Handshake {
+    connection: ConnectionId,
+    peer: Peer,
+    direction: Direction,
+    address: SocketAddr,
+}
+
 /// Waits for a handshake to end, whichever side dialed.
-fn wait_to_connect(ears: &Receiver<Event>) -> (ConnectionId, Peer, SocketAddr) {
+fn wait_to_connect(ears: &Receiver<Event>) -> Handshake {
     wait_for(ears, "a handshake to end", |event| match event {
         Event::Connected {
             connection,
             peer,
+            direction,
             address,
-        } => Some((connection, peer, address)),
+        } => Some(Handshake {
+            connection,
+            peer,
+            direction,
+            address,
+        }),
         _ => None,
     })
+}
+
+fn wait_to_close(ears: &Receiver<Event>, connection: ConnectionId) {
+    wait_for(ears, "the connection to close", |event| match event {
+        Event::Closed { connection: closed } if closed == connection => Some(()),
+        _ => None,
+    });
 }

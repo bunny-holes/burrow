@@ -59,6 +59,18 @@ fn a_computer_that_stops_is_closed_on_the_other_side() {
 
 #[test]
 #[ignore = "needs UDP sockets on loopback"]
+fn a_closed_connection_ends_on_both_sides() {
+    transport::a_closed_connection_ends_on_both_sides(join);
+}
+
+#[test]
+#[ignore = "needs UDP sockets on loopback"]
+fn closing_a_connection_it_does_not_know_does_nothing() {
+    transport::closing_a_connection_it_does_not_know_does_nothing(join);
+}
+
+#[test]
+#[ignore = "needs UDP sockets on loopback"]
 fn stopping_what_never_started_does_nothing() {
     transport::stopping_what_never_started_does_nothing(join);
 }
