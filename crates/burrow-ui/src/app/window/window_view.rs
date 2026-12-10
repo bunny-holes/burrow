@@ -3,17 +3,25 @@
 
 use gpui::{
     AnyElement, App, ClickEvent, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
-    StatefulInteractiveElement, Styled, Window, div, px,
+    StatefulInteractiveElement, Styled, Toggled, Window, div, px, svg,
 };
 
 use crate::app::window::{Page, TabsActions, TabsView, TitleBarView, ToolbarState, ToolbarView};
+use crate::shared::a11y::disabled;
+use crate::shared::assets::Icon;
 use crate::shared::callback::Callback;
 use crate::shared::draw::{Corner, Cut, mark, plate};
+use crate::shared::text::micro;
 use crate::shared::theme::Theme;
 
 /// How much the window's top right and bottom left corners are cut.
 const WINDOW_CUT: f32 = 30.;
 const FOOTER_HEIGHT: f32 = 36.;
+const DEBUG_BUTTON_SIZE: f32 = 28.;
+const DEBUG_ICON_SIZE: f32 = 16.;
+
+/// The version the footer shows. It is the workspace's, and every crate takes it from there (`version.workspace`).
+const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 pub(crate) struct WindowActions {
     pub(crate) on_close: Callback<ClickEvent>,
@@ -135,8 +143,42 @@ impl RenderOnce for WindowView {
                             .pl(px(48.))
                             .pr(px(20.))
                             .border_t_1()
-                            .border_color(theme.hair),
+                            .border_color(theme.hair)
+                            .text_color(theme.muted)
+                            .child(debug_button(theme))
+                            .child(
+                                micro(VERSION)
+                                    .debug_selector(|| "app-version".to_owned())
+                                    .ml_auto(),
+                            ),
                     ),
             )
     }
+}
+
+/// The draft's button that opens the debug window. Drawn only: it opens the window in a later step, and brings its
+/// focus, hover and tip with it.
+fn debug_button(theme: Theme) -> impl IntoElement {
+    disabled(
+        div()
+            .id("debug-window")
+            .debug_selector(|| "debug-window".to_owned())
+            .role(Role::Button)
+            .aria_label("Debug window")
+            .aria_toggled(Toggled::False)
+            // The draft pulls the icon's box 8px left, so the icon itself stands under the footer's text.
+            .ml(px(-8.))
+            .flex_none()
+            .size(px(DEBUG_BUTTON_SIZE))
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(
+                svg()
+                    .path(Icon::Pulse.path())
+                    .size(px(DEBUG_ICON_SIZE))
+                    .flex_none()
+                    .text_color(theme.muted),
+            ),
+    )
 }

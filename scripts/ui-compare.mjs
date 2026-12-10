@@ -33,7 +33,8 @@ const HOLD_MS = 800;
 // stays changed for the shots after it. With `selector`, the shot is of the element it matches rather than of the
 // `data-anchor`: a tip has no anchor. With `hover`, the pointer rests on the element it matches first, since that is
 // what shows a tip. With `press`, the element it matches (or each of a list, in turn) is pressed first and the pointer
-// put away, which changes the draft's state, so a shot that presses goes last too.
+// put away, which changes the draft's state, so a shot that presses goes last too. With `after`, the element it matches
+// (or each of a list) is pressed once the picture is taken, to put the draft back as it was for the shots after it.
 const SHOTS = [
   { name: 'window', anchor: 'window', tab: 'layout' },
   { name: 'toolbar', anchor: 'toolbar', tab: 'layout' },
@@ -54,6 +55,15 @@ const SHOTS = [
   },
   { name: 'settings', selector: '#panel-settings > div', tab: 'settings' },
   { name: 'log', anchor: 'log', tab: 'log' },
+  // The debug window opens over the page and is closed again after its picture. It goes before the shots that change
+  // the draft's computers: `toolbar-stopped` stops sharing, which shows thinkpad offline, and `tray-placed` adds air-13.
+  {
+    name: 'debug',
+    selector: '[role=dialog][aria-label=Debug]',
+    tab: 'layout',
+    press: 'button[aria-label="Debug window"]',
+    after: 'button[aria-label="Close debug window"]',
+  },
   { name: 'toolbar-stopped', anchor: 'toolbar', tab: 'layout', hold: 'run-stop' },
   { name: 'inspector-this-computer', anchor: 'inspector', tab: 'layout', press: '[data-anchor=card-studio]' },
   // The pointer rests on air-13's Ignore button while it is still new.
@@ -94,6 +104,7 @@ const PAIRS = [
   { story: 'settings', shot: 'settings' },
   { story: 'settings-manual', shot: 'settings-changed' },
   { story: 'log', shot: 'log' },
+  { story: 'debug', shot: 'debug' },
 ];
 
 function drawApp() {
@@ -183,7 +194,7 @@ async function captureDraft(browser) {
     });
     const page = await context.newPage();
     await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'networkidle' });
-    for (const { name, anchor, selector, tab, hold, hover, press } of SHOTS) {
+    for (const { name, anchor, selector, tab, hold, hover, press, after } of SHOTS) {
       await page.locator(`[data-anchor="nav-${tab}"]`).click();
       // The pointer stays on the tab it pressed, and the draft shows that tab's name over the panel.
       await page.mouse.move(0, 0);
@@ -196,6 +207,7 @@ async function captureDraft(browser) {
         });
       if (hover) await hoverOn(page, hover, shoot);
       else await shoot();
+      if (after) await pressOn(page, after);
     }
     await context.close();
   }

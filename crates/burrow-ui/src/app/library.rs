@@ -13,6 +13,7 @@ use crate::app::window::{
     DESK_SIZE, Page, Running, TabsActions, TabsView, ToolbarFacts, ToolbarState, ToolbarView,
     WindowActions, WindowView,
 };
+use crate::pages::debug::{ComputerLink, DebugComputer, DebugFacts, DebugState, DebugView};
 use crate::pages::desk::{
     BoardCardState, BoardState, BoardView, CardLook, InspectorState, InspectorView, JoinLook,
     JoinState, NoticeCardActions, NoticeCardState, NoticeCardView, NoticeMotion, ShelfActions,
@@ -72,7 +73,7 @@ struct Story {
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 24] = [
+const STORIES: [Story; 26] = [
     Story {
         key: "window",
         title: "Window: the frame and its rows, with the toolbar sharing and an empty panel",
@@ -224,6 +225,20 @@ const STORIES: [Story; 24] = [
         frame: StoryFrame::Draft(DRAFT_PAGE_WIDTH),
         pointer: None,
         view: log_empty,
+    },
+    Story {
+        key: "debug",
+        title: "Debug window: the draft's two computers and its facts",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: debug,
+    },
+    Story {
+        key: "debug-empty",
+        title: "Debug window: before the core gives it anything",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: debug_empty,
     },
     Story {
         key: "switches",
@@ -679,6 +694,43 @@ fn log(_: Theme) -> AnyElement {
 
 fn log_empty(_: Theme) -> AnyElement {
     LogView::new(LogState::default()).into_any_element()
+}
+
+/// The draft's round trips to desk-pc, in milliseconds (`PING` in `design/src/lib/desk.svelte.ts`); its graph repeats them
+/// to fill its 40 places.
+const PING: [f32; 12] = [2., 2., 3., 2., 4., 2., 3., 2., 2., 6., 3., 2.];
+
+/// The draft's debug window as it opens: desk-pc answering and thinkpad not. Its sample values live only here.
+fn debug(_: Theme) -> AnyElement {
+    DebugView::new(DebugState {
+        computers: vec![
+            DebugComputer {
+                name: "desk-pc".into(),
+                link: ComputerLink::Live {
+                    latency: "2 ms".into(),
+                    samples: (0..40).map(|index| PING[index % PING.len()]).collect(),
+                },
+            },
+            DebugComputer {
+                name: "thinkpad".into(),
+                link: ComputerLink::Offline,
+            },
+        ],
+        facts: DebugFacts {
+            tls: Some("1.3 \u{b7} X25519MLKEM768".into()),
+            port: Some("24801 auto".into()),
+            mdns_service: Some("_burrow._tcp".into()),
+            layout_rev: Some("14 \u{b7} same on all".into()),
+            in_control: Some("studio-mac".into()),
+            last_clipboard: Some("studio-mac \u{b7} 12 KB".into()),
+            fingerprint: Some("3F:A1:0C:77:5D:92:E4:18".into()),
+        },
+    })
+    .into_any_element()
+}
+
+fn debug_empty(_: Theme) -> AnyElement {
+    DebugView::new(DebugState::default()).into_any_element()
 }
 
 /// The switch off, on and dimmed, and the option line in three of those looks, with the draft's titles.

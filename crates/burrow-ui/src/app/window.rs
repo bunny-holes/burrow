@@ -334,6 +334,33 @@ mod tests {
         );
     }
 
+    #[gpui::test]
+    fn the_footer_holds_the_debug_button_and_the_version(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = the_desk(cx);
+        let footer = row_bounds(&mut window, "window-footer");
+
+        let button = row_bounds(&mut window, "debug-window");
+        let version = row_bounds(&mut window, "app-version");
+
+        let inside = Bounds {
+            origin: button.origin - footer.origin,
+            size: button.size,
+        };
+        assert!(
+            is_near(inside, 40., 4.5, 28., 28.),
+            "the button is {inside:?} in the footer, the draft has 40, 4.5, 28 by 28"
+        );
+        assert!(
+            (f32::from(footer.right() - version.right()) - 20.).abs() <= 0.5,
+            "the version ends 20px inside the footer: {version:?} in {footer:?}"
+        );
+        let nodes = accessibility_nodes(&mut window);
+        assert!(
+            node_named(&nodes, "Button", "Debug window").is_some(),
+            "the button is named"
+        );
+    }
+
     /// Whether `actual` is the box at (x, y) of size width by height, to half a pixel: the draft's numbers have
     /// fractions that GPUI lays out in device pixels.
     fn is_near(actual: Bounds<Pixels>, x: f32, y: f32, width: f32, height: f32) -> bool {
