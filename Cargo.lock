@@ -802,6 +802,7 @@ name = "burrow-domain"
 version = "2.0.0-next.1"
 dependencies = [
  "proptest",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

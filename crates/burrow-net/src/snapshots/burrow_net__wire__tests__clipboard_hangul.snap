@@ -1,0 +1,5 @@
+---
+source: crates/burrow-net/src/wire.rs
+expression: hex(&clipboard_frame(&copied))
+---
+000000050003ed959c

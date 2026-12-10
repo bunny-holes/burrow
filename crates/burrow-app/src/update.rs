@@ -3,8 +3,8 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use burrow_domain::{
-    Cell, ComputerId, Delivery, Desk, Edge, Fingerprint, Heard, Nearby, Notice, NoticeKind, Placed,
-    PortNumber, PortRange, Timestamp, is_startup_burst,
+    Cell, ComputerId, Copied, Delivery, Desk, Edge, Fingerprint, Heard, Nearby, Notice, NoticeKind,
+    Placed, PortNumber, PortRange, Timestamp, is_startup_burst,
 };
 
 use crate::connections::{Arrival, Connections, Standing};
@@ -92,6 +92,10 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
             round_trip,
         } => round_trip_measured(state, connection, round_trip),
         Msg::Unreachable { address, reason } => unreachable(state, address, &reason, effects),
+        Msg::ClipboardReceived { connection, copied } => {
+            clipboard_received(state, connection, &copied);
+            Changed::No
+        }
         // Control changes nothing on the screen.
         Msg::Received {
             connection,
@@ -150,6 +154,7 @@ fn is_told_by_a_port(msg: &Msg) -> bool {
             | Msg::Unreachable { .. }
             | Msg::ConnectionClosed(_)
             | Msg::RoundTrip { .. }
+            | Msg::ClipboardReceived { .. }
             | Msg::Received { .. }
             | Msg::Crossed(_)
             | Msg::Captured(_)
@@ -289,6 +294,28 @@ fn connected(
             effects.push(Effect::CloseConnection(id));
             Changed::No
         }
+    }
+}
+
+fn clipboard_received(state: &State, connection: ConnectionId, copied: &Copied) {
+    let Some(sender) = state
+        .connections
+        .fingerprint_on(connection)
+        .filter(|sender| is_on_desk(state, *sender))
+    else {
+        tracing::info!(
+            ?connection,
+            "a clipboard from an untrusted connection was dropped"
+        );
+        return;
+    };
+    let name = name_of(state, sender);
+    let bytes = copied.bytes();
+    match copied {
+        Copied::Text(_) => {
+            tracing::info!(name, fingerprint = %Short(sender), bytes, "a clipboard came");
+        }
+        Copied::TooBig { .. } => tracing::info!(name, bytes, "a clipboard too big to share came"),
     }
 }
 

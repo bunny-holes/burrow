@@ -1,25 +1,35 @@
-//! The bytes of a message between computers: a frame is a 2-byte big-endian length, then the message in postcard.
+//! Each stream starts with its tag. Each frame carries a big-endian body length (two bytes for a
+//! message, four for a clipboard), followed by its postcard body.
 //!
 //! The types here are this crate's own, so the port's and the domain's carry no serde, and the bytes change only when
 //! this file does. What comes in is a claim: the length is read before the body, and the values after it.
 
 use burrow_app::port::transport::Message;
-use burrow_domain::{ButtonCode, Edge, Input, KeyCode, Press, ScrollAxis};
+use burrow_domain::{
+    ButtonCode, CLIPBOARD_LIMIT, ClipboardText, Copied, Edge, Input, KeyCode, Press, ScrollAxis,
+};
 use serde::{Deserialize, Serialize};
 
 /// The longest body a frame may have. The longest message is far shorter; this keeps a bad length from making the
 /// reader wait for, or hold, more than a message ever needs.
 pub(crate) const MAX_FRAME: usize = 256;
 
+pub(crate) const MESSAGES: u8 = 0;
+pub(crate) const CLIPBOARDS: u8 = 1;
 const HEADER: usize = 2;
+const CLIPBOARD_HEADER: usize = 4;
+/// One byte for the text variant and three for the varint length at 1 MiB.
+const TEXT_OVERHEAD: usize = 4;
+/// The size-only variant needs at most eleven bytes and fits in the same bound.
+pub(crate) const MAX_CLIPBOARD_BODY: usize = CLIPBOARD_LIMIT + TEXT_OVERHEAD;
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum WireError {
-    #[error("a frame of {0} bytes, which is no message's length")]
+    #[error("invalid frame length of {0} bytes")]
     Length(usize),
-    #[error("not a message: {0}")]
+    #[error("unreadable frame body: {0}")]
     Unreadable(postcard::Error),
-    #[error("bytes left after the message")]
+    #[error("bytes left after the frame body")]
     Trailing,
     #[error("{0} is out of range")]
     Value(&'static str),
@@ -53,6 +63,51 @@ pub(crate) fn message(body: &[u8]) -> Result<Message, WireError> {
         return Err(WireError::Trailing);
     }
     wire.checked()
+}
+
+#[derive(Serialize, Deserialize)]
+enum WireCopied<'a> {
+    Text(&'a str),
+    TooBig { bytes: u64 },
+}
+
+pub(crate) fn clipboard_frame(copied: &Copied) -> Vec<u8> {
+    let (wire, capacity) = match copied {
+        Copied::Text(text) => (WireCopied::Text(text.as_str()), text.len() + TEXT_OVERHEAD),
+        Copied::TooBig { bytes } => (WireCopied::TooBig { bytes: *bytes }, 11),
+    };
+    let mut frame = Vec::with_capacity(CLIPBOARD_HEADER + capacity);
+    frame.resize(CLIPBOARD_HEADER, 0);
+    let mut frame = postcard::to_extend(&wire, frame).expect("a clipboard fits in a Vec");
+    let length = u32::try_from(frame.len() - CLIPBOARD_HEADER)
+        .expect("a clipboard length fits in four bytes");
+    frame[..CLIPBOARD_HEADER].copy_from_slice(&length.to_be_bytes());
+    frame
+}
+
+pub(crate) fn clipboard_length(header: [u8; CLIPBOARD_HEADER]) -> Result<usize, WireError> {
+    let length = u32::from_be_bytes(header) as usize;
+    if length == 0 || length > MAX_CLIPBOARD_BODY {
+        return Err(WireError::Length(length));
+    }
+    Ok(length)
+}
+
+pub(crate) fn clipboard(body: &[u8]) -> Result<Copied, WireError> {
+    let (wire, rest) =
+        postcard::take_from_bytes::<WireCopied>(body).map_err(WireError::Unreadable)?;
+    if !rest.is_empty() {
+        return Err(WireError::Trailing);
+    }
+    match wire {
+        WireCopied::Text(text) => ClipboardText::new(text)
+            .map(Copied::Text)
+            .map_err(|_| WireError::Value("clipboard text length")),
+        WireCopied::TooBig { bytes } if bytes > CLIPBOARD_LIMIT as u64 => {
+            Ok(Copied::TooBig { bytes })
+        }
+        WireCopied::TooBig { .. } => Err(WireError::Value("oversized clipboard length")),
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -441,5 +496,61 @@ mod tests {
         for (name, sent) in every_message() {
             assert!(frame(&sent).len() - HEADER <= MAX_FRAME, "{name}");
         }
+    }
+
+    #[test]
+    fn the_stream_tags_are_pinned() {
+        assert_eq!([MESSAGES, CLIPBOARDS], [0, 1]);
+    }
+
+    #[test]
+    fn clipboard_frames_are_pinned_byte_by_byte() {
+        for (name, copied) in [
+            ("clipboard_hi", Copied::from_text("hi")),
+            ("clipboard_hangul", Copied::from_text("한")),
+            ("clipboard_too_big", Copied::TooBig { bytes: 1_048_577 }),
+        ] {
+            insta::assert_snapshot!(name, hex(&clipboard_frame(&copied)));
+        }
+    }
+
+    #[test]
+    fn the_largest_clipboard_round_trips() {
+        let copied = Copied::from_text("a".repeat(CLIPBOARD_LIMIT));
+        let frame = clipboard_frame(&copied);
+        let (header, body) = frame.split_first_chunk::<4>().expect("a clipboard header");
+        assert_eq!(
+            clipboard_length(*header).expect("the largest body fits"),
+            body.len()
+        );
+        assert_eq!(body.len(), MAX_CLIPBOARD_BODY);
+        assert_eq!(clipboard(body).expect("valid text"), copied);
+    }
+
+    #[test]
+    fn impossible_clipboard_lengths_are_rejected_from_the_header_alone() {
+        for length in [0, (MAX_CLIPBOARD_BODY + 1) as u32, u32::MAX] {
+            assert!(matches!(
+                clipboard_length(length.to_be_bytes()),
+                Err(WireError::Length(_))
+            ));
+        }
+    }
+
+    #[test]
+    fn invalid_clipboard_bodies_are_rejected() {
+        assert!(matches!(
+            clipboard(&[0, 1, 0xff]),
+            Err(WireError::Unreadable(_))
+        ));
+        assert!(matches!(clipboard(&[0, 0, 42]), Err(WireError::Trailing)));
+        let body = postcard::to_stdvec(&WireCopied::TooBig {
+            bytes: CLIPBOARD_LIMIT as u64,
+        })
+        .expect("size encoded");
+        assert!(matches!(clipboard(&body), Err(WireError::Value(_))));
+        let oversized = "a".repeat(CLIPBOARD_LIMIT + 1);
+        let body = postcard::to_stdvec(&WireCopied::Text(&oversized)).expect("text encoded");
+        assert!(matches!(clipboard(&body), Err(WireError::Value(_))));
     }
 }

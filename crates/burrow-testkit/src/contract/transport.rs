@@ -13,7 +13,9 @@ use std::sync::mpsc::Receiver;
 use burrow_app::port::transport::{
     ConnectionId, Direction, Event, KeyExchange, Message, Peer, Transport,
 };
-use burrow_domain::{Edge, Fingerprint, Input, KeyCode, PortNumber, PortRange, Press};
+use burrow_domain::{
+    CLIPBOARD_LIMIT, Copied, Edge, Fingerprint, Input, KeyCode, PortNumber, PortRange, Press,
+};
 
 use super::{ears, wait_for};
 
@@ -288,5 +290,107 @@ fn wait_to_close(ears: &Receiver<Event>, connection: ConnectionId) {
     wait_for(ears, "the connection to close", |event| match event {
         Event::Closed { connection: closed } if closed == connection => Some(()),
         _ => None,
+    });
+}
+
+/// Runs a check with the two computers and the id each gives their shared connection.
+fn with_connection(
+    mut join: impl FnMut() -> Joined,
+    check: impl FnOnce(&mut Started, ConnectionId, &mut Started, ConnectionId),
+) {
+    let (mut dialer, mut listener) = (start(join()), start(join()));
+    dialer.transport.connect(loopback(listener.port));
+    let on_dialer = wait_to_connect(&dialer.ears).connection;
+    let on_listener = wait_to_connect(&listener.ears).connection;
+    check(&mut dialer, on_dialer, &mut listener, on_listener);
+    listener.transport.stop();
+    dialer.transport.stop();
+}
+
+fn next_clipboard(ears: &Receiver<Event>) -> (ConnectionId, Copied) {
+    wait_for(ears, "a clipboard to arrive", |event| match event {
+        Event::ClipboardReceived { connection, copied } => Some((connection, copied)),
+        _ => None,
+    })
+}
+
+fn check_clipboards(join: impl FnMut() -> Joined, sent: &[Copied]) {
+    with_connection(join, |from, on_dialer, to, on_listener| {
+        for copied in sent {
+            from.transport.send_clipboard(on_dialer, copied.clone());
+        }
+        for expected in sent {
+            let (on, heard) = next_clipboard(&to.ears);
+            assert_eq!(on, on_listener);
+            assert_eq!(&heard, expected);
+        }
+    });
+}
+
+pub fn a_clipboard_arrives_on_the_other_end(join: impl FnMut() -> Joined) {
+    check_clipboards(join, &[Copied::from_text("hi")]);
+}
+
+pub fn a_clipboard_at_the_limit_arrives_whole(join: impl FnMut() -> Joined) {
+    check_clipboards(join, &[Copied::from_text("x".repeat(CLIPBOARD_LIMIT))]);
+}
+
+pub fn clipboards_arrive_in_the_order_they_were_sent(join: impl FnMut() -> Joined) {
+    check_clipboards(join, &["one", "two", "three"].map(Copied::from_text));
+}
+
+pub fn a_clipboard_too_big_arrives_as_its_size(join: impl FnMut() -> Joined) {
+    check_clipboards(
+        join,
+        &[Copied::TooBig {
+            bytes: CLIPBOARD_LIMIT as u64 + 1,
+        }],
+    );
+}
+
+pub fn a_clipboard_does_not_hold_up_messages(join: impl FnMut() -> Joined) {
+    with_connection(join, |dialer, on_dialer, listener, on_listener| {
+        let copied = Copied::from_text("x".repeat(CLIPBOARD_LIMIT));
+        listener
+            .transport
+            .send_clipboard(on_listener, copied.clone());
+        listener.transport.send(on_listener, Message::Leave);
+
+        let next = || {
+            wait_for(
+                &dialer.ears,
+                "a message or clipboard",
+                |event| match event {
+                    Event::ClipboardReceived { .. } | Event::Received { .. } => Some(event),
+                    _ => None,
+                },
+            )
+        };
+        let heard = [next(), next()];
+        assert!(heard.contains(&Event::ClipboardReceived {
+            connection: on_dialer,
+            copied
+        }));
+        assert!(heard.contains(&Event::Received {
+            connection: on_dialer,
+            message: Message::Leave
+        }));
+    });
+}
+
+pub fn a_clipboard_to_a_closed_connection_is_dropped(join: impl FnMut() -> Joined) {
+    with_connection(join, |from, closed, to, on_listener| {
+        from.transport.close(closed);
+        wait_to_close(&from.ears, closed);
+        wait_to_close(&to.ears, on_listener);
+
+        from.transport.connect(loopback(to.port));
+        let fresh = wait_to_connect(&from.ears).connection;
+        let other = wait_to_connect(&to.ears).connection;
+        from.transport
+            .send_clipboard(closed, Copied::from_text("old"));
+        let expected = Copied::from_text("new");
+        from.transport.send_clipboard(fresh, expected.clone());
+        assert_eq!(next_clipboard(&to.ears), (other, expected));
     });
 }

@@ -8,7 +8,7 @@ use burrow_app::port::Sink;
 use burrow_app::port::transport::{
     ConnectionId, Direction, Error, Event, KeyExchange, Message, Peer, Transport,
 };
-use burrow_domain::{Fingerprint, PortNumber, PortRange};
+use burrow_domain::{Copied, Fingerprint, PortNumber, PortRange};
 
 use super::lock;
 
@@ -117,17 +117,37 @@ impl Transport for FakeTransport {
     }
 
     fn send(&mut self, connection: ConnectionId, message: Message) {
-        lock(&self.network).send(
-            End {
-                computer: self.index,
-                connection,
-            },
+        self.deliver_to_other_end(connection, |connection| Event::Received {
+            connection,
             message,
-        );
+        });
+    }
+
+    fn send_clipboard(&mut self, connection: ConnectionId, copied: Copied) {
+        self.deliver_to_other_end(connection, |connection| Event::ClipboardReceived {
+            connection,
+            copied,
+        });
     }
 
     fn stop(&mut self) {
         lock(&self.network).stop(self.index);
+    }
+}
+
+impl FakeTransport {
+    fn deliver_to_other_end(
+        &self,
+        connection: ConnectionId,
+        event: impl FnOnce(ConnectionId) -> Event,
+    ) {
+        let network = lock(&self.network);
+        if let Some(other) = network.other_end(End {
+            computer: self.index,
+            connection,
+        }) {
+            network.deliver(other.computer, event(other.connection));
+        }
     }
 }
 
@@ -206,9 +226,8 @@ impl Network {
         self.close_both_ends(&link);
     }
 
-    /// Said at once, from the calling thread, to the other end of the link `from` is on. A link that is gone says nothing.
-    fn send(&self, from: End, message: Message) {
-        let other = self.links.iter().find_map(|link| {
+    fn other_end(&self, from: End) -> Option<End> {
+        self.links.iter().find_map(|link| {
             if link.dialer == from {
                 Some(link.acceptor)
             } else if link.acceptor == from {
@@ -216,16 +235,7 @@ impl Network {
             } else {
                 None
             }
-        });
-        if let Some(other) = other {
-            self.deliver(
-                other.computer,
-                Event::Received {
-                    connection: other.connection,
-                    message,
-                },
-            );
-        }
+        })
     }
 
     fn stop(&mut self, computer: usize) {

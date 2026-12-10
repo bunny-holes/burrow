@@ -1,7 +1,9 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use burrow_domain::{Cell, ComputerId, Edge, Input, Nearby, Placed, PortNumber, WindowFocus};
+use burrow_domain::{
+    Cell, ComputerId, Copied, Edge, Input, Nearby, Placed, PortNumber, WindowFocus,
+};
 
 use crate::port::transport::{self, ConnectionId, Direction, Message, Peer};
 use crate::port::{discovery, input_capture, input_emulation, store};
@@ -36,6 +38,11 @@ pub enum Msg {
     RoundTrip {
         connection: ConnectionId,
         round_trip: Duration,
+    },
+    /// What was copied on the other computer, received on its clipboard stream.
+    ClipboardReceived {
+        connection: ConnectionId,
+        copied: Copied,
     },
     /// The other computer said `message` on this connection.
     Received {
@@ -111,6 +118,9 @@ impl From<transport::Event> for Msg {
                 connection,
                 round_trip,
             },
+            transport::Event::ClipboardReceived { connection, copied } => {
+                Self::ClipboardReceived { connection, copied }
+            }
             transport::Event::Received {
                 connection,
                 message,

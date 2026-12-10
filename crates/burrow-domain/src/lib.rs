@@ -3,6 +3,7 @@
 
 #![forbid(unsafe_code)]
 
+mod clipboard;
 mod computer;
 mod desk;
 mod fingerprint;
@@ -12,6 +13,7 @@ mod port_number;
 mod shelf;
 mod time;
 
+pub use clipboard::{CLIPBOARD_LIMIT, ClipboardText, Copied, TooBig};
 pub use computer::{Computer, ComputerId, ComputerName, Nearby, Os};
 pub use desk::{Cell, DESK_COLUMNS, DESK_ROWS, Desk, Join, Placed, Toward};
 pub use fingerprint::Fingerprint;

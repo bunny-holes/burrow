@@ -3,7 +3,7 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use burrow_domain::{Edge, Fingerprint, Input, PortNumber, PortRange};
+use burrow_domain::{Copied, Edge, Fingerprint, Input, PortNumber, PortRange};
 
 use super::Sink;
 
@@ -77,6 +77,11 @@ pub enum Event {
         connection: ConnectionId,
         round_trip: Duration,
     },
+    /// What was copied on the other computer, received on its clipboard stream.
+    ClipboardReceived {
+        connection: ConnectionId,
+        copied: Copied,
+    },
     /// The other computer said `message` on this connection.
     Received {
         connection: ConnectionId,
@@ -107,6 +112,10 @@ pub trait Transport: Send {
 
     /// Sends `message` to the other end. Returns at once. A connection it does not know, or one already closed, drops it.
     fn send(&mut self, connection: ConnectionId, message: Message);
+
+    /// Queues a clipboard on its own stream and returns at once. Unknown or closed connections drop it.
+    /// Clipboards on one connection arrive in send order. Their order relative to messages is unspecified.
+    fn send_clipboard(&mut self, connection: ConnectionId, copied: Copied);
 
     /// Closes every connection, so each other computer hears `Closed` at once, and stops listening. Nothing reaches
     /// the sink after it returns. Calling it when nothing was started does nothing.

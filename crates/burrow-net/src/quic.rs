@@ -1,3 +1,5 @@
+mod streams;
+
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -8,7 +10,7 @@ use burrow_app::port::Sink;
 use burrow_app::port::transport::{
     ConnectionId, Direction, Error, Event, Message, Peer, Transport,
 };
-use burrow_domain::{PortNumber, PortRange};
+use burrow_domain::{Copied, PortNumber, PortRange};
 use quinn::crypto::rustls::{HandshakeData, QuicClientConfig, QuicServerConfig};
 use quinn::{
     ClientConfig, Connection, Endpoint, EndpointConfig, IdleTimeout, ServerConfig, TokioRuntime,
@@ -16,7 +18,7 @@ use quinn::{
 };
 use rustls::pki_types::CertificateDer;
 use tokio::runtime::Handle;
-use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 
 use crate::identity::Identity;
 use crate::peer::{PeerError, peer_from};
@@ -72,6 +74,21 @@ impl QuicTransport {
             running: None,
             closing: None,
             next_connection: Arc::new(AtomicU64::new(0)),
+        }
+    }
+
+    fn queue(&self, id: ConnectionId, send: impl FnOnce(&Standing) -> bool) {
+        let queued = self.running.as_ref().is_some_and(|running| {
+            running
+                .shared
+                .standing
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get(&id)
+                .is_some_and(send)
+        });
+        if !queued {
+            tracing::trace!("a send to {id:?}, which does not stand, was dropped");
         }
     }
 
@@ -135,14 +152,13 @@ impl Transport for QuicTransport {
     }
 
     fn send(&mut self, connection: ConnectionId, message: Message) {
-        let delivered = self
-            .running
-            .as_ref()
-            .is_some_and(|running| running.shared.queue(connection, message));
-        if !delivered {
-            // What was said is not logged: it may be what the user typed.
-            tracing::trace!("a message to {connection:?}, which does not stand, was dropped");
-        }
+        self.queue(connection, |standing| standing.outbox.send(message).is_ok());
+    }
+
+    fn send_clipboard(&mut self, connection: ConnectionId, copied: Copied) {
+        self.queue(connection, |standing| {
+            standing.clipboards.send(copied).is_ok()
+        });
     }
 
     fn stop(&mut self) {
@@ -203,11 +219,11 @@ struct Shared {
     standing: Mutex<HashMap<ConnectionId, Standing>>,
 }
 
-/// A connection that stands, and the way to the task that writes to it. Messages wait in the queue until the stream
-/// is open and are written in the order they were put there, which is what keeps them in order.
+/// Each queue has one writer, keeping send order within its stream.
 struct Standing {
     connection: Connection,
     outbox: UnboundedSender<Message>,
+    clipboards: UnboundedSender<Copied>,
 }
 
 impl Shared {
@@ -239,15 +255,6 @@ impl Shared {
             .unwrap_or_else(PoisonError::into_inner)
             .get(&id)
             .map(|standing| standing.connection.clone())
-    }
-
-    /// Whether `id` stands, and so `message` is queued to be written.
-    fn queue(&self, id: ConnectionId, message: Message) -> bool {
-        self.standing
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&id)
-            .is_some_and(|standing| standing.outbox.send(message).is_ok())
     }
 
     fn next_connection(&self) -> ConnectionId {
@@ -325,8 +332,7 @@ fn unreachable(shared: &Shared, address: SocketAddr, error: &dyn std::fmt::Displ
 
 /// Tells the core about a connection that stood, keeps its handle until it ends (quinn closes a connection whose
 /// handles are all dropped) and in `Shared::standing` for `close`, tells the core how long it takes there and back
-/// every `ROUND_TRIP_EVERY`, and tells the core when it ended. Messages go one way on each of two streams, one opened
-/// by each computer, so they arrive in the order they were sent.
+/// every `ROUND_TRIP_EVERY`, and tells the core when it ended. Each direction has its own message and clipboard streams.
 async fn hold(connection: Connection, side: Side, shared: &Arc<Shared>) {
     let peer = match peer_of(&connection) {
         Ok(peer) => peer,
@@ -348,12 +354,14 @@ async fn hold(connection: Connection, side: Side, shared: &Arc<Shared>) {
         "connection {id:?} to {address} stands, proven as {:?}",
         peer.fingerprint
     );
-    let (outbox, queue) = unbounded_channel();
+    let (outbox, messages) = unbounded_channel();
+    let (clipboards, copies) = unbounded_channel();
     shared.stand(
         id,
         Standing {
             connection: connection.clone(),
             outbox,
+            clipboards,
         },
     );
     shared.outlet.send(Event::Connected {
@@ -363,8 +371,23 @@ async fn hold(connection: Connection, side: Side, shared: &Arc<Shared>) {
         address,
     });
     // After `Connected`, so the core hears of a connection before anything on it.
-    tokio::spawn(write_messages(connection.clone(), queue));
-    tokio::spawn(read_messages(connection.clone(), id, Arc::clone(shared)));
+    tokio::spawn(streams::write_frames(
+        connection.clone(),
+        wire::MESSAGES,
+        messages,
+        wire::frame,
+    ));
+    tokio::spawn(streams::write_frames(
+        connection.clone(),
+        wire::CLIPBOARDS,
+        copies,
+        wire::clipboard_frame,
+    ));
+    tokio::spawn(streams::read_streams(
+        connection.clone(),
+        id,
+        Arc::clone(shared),
+    ));
     // One task does all of it in turn, so a round trip is never told after the close.
     while tokio::time::timeout(ROUND_TRIP_EVERY, connection.closed())
         .await
@@ -375,61 +398,9 @@ async fn hold(connection: Connection, side: Side, shared: &Arc<Shared>) {
             round_trip: connection.rtt(),
         });
     }
-    // Dropping the queue's sender ends the writing task once it has written what was queued.
+    // Dropping both senders wakes any idle writers so they can exit.
     shared.fall(id);
     shared.outlet.send(Event::Closed { connection: id });
-}
-
-/// Writes every queued message to the stream this computer opens. A write that fails means the connection ended, which
-/// `hold` tells the core.
-async fn write_messages(connection: Connection, mut queue: UnboundedReceiver<Message>) {
-    let Ok(mut stream) = connection.open_uni().await else {
-        return;
-    };
-    while let Some(message) = queue.recv().await {
-        if stream.write_all(&wire::frame(&message)).await.is_err() {
-            return;
-        }
-    }
-}
-
-/// Reads the stream the other computer opens, and tells the core each message. A frame that is no message closes the
-/// connection: the other end is not speaking Burrow. A stream that ends, or a connection that closes, ends this quietly.
-async fn read_messages(connection: Connection, id: ConnectionId, shared: Arc<Shared>) {
-    let Ok(mut stream) = connection.accept_uni().await else {
-        return;
-    };
-    // The longest frame there is: a length that fits in it is checked before the body is read into it.
-    let mut body = [0_u8; wire::MAX_FRAME];
-    loop {
-        let mut header = [0_u8; 2];
-        if stream.read_exact(&mut header).await.is_err() {
-            return;
-        }
-        let length = match wire::body_length(header) {
-            Ok(length) => length,
-            Err(error) => return unspoken(&connection, &error),
-        };
-        if stream.read_exact(&mut body[..length]).await.is_err() {
-            return;
-        }
-        match wire::message(&body[..length]) {
-            Ok(message) => shared.outlet.send(Event::Received {
-                connection: id,
-                message,
-            }),
-            Err(error) => return unspoken(&connection, &error),
-        }
-    }
-}
-
-/// Only the length and the reason are logged, never what the frame held.
-fn unspoken(connection: &Connection, error: &wire::WireError) {
-    tracing::warn!(
-        "{} sent a frame that is no message ({error}), so its connection is closed",
-        connection.remote_address()
-    );
-    connection.close(CLOSE_UNSPOKEN, b"unspoken");
 }
 
 /// Only called on a connection whose handshake ended, when quinn has the key exchange to give.
@@ -480,5 +451,39 @@ mod tests {
         let client = client_config(&identity).expect("client config");
         assert!(QuicServerConfig::try_from(Arc::new(server)).is_ok());
         assert!(QuicClientConfig::try_from(Arc::new(client)).is_ok());
+    }
+
+    #[test]
+    #[ignore = "needs UDP sockets on loopback"]
+    fn unknown_duplicate_and_extra_streams_close_the_connection() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("runtime");
+        runtime.block_on(async {
+            let transport = QuicTransport::new(Identity::generate().expect("identity"), Handle::current());
+            let (server, client) = transport.configs().expect("QUIC settings");
+            let local = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
+            let listener = Endpoint::server(server, local).expect("listen on loopback");
+            let mut sender = Endpoint::client(local).expect("bind on loopback");
+            sender.set_default_client_config(client);
+            for tags in [&[2][..], &[0, 0], &[1, 1], &[1, 0, 1]] {
+                let connecting = sender.connect(listener.local_addr().expect("bound"), SERVER_NAME).expect("dial");
+                let shared = Arc::new(Shared::new(Sink::new(|_| {}), Arc::new(AtomicU64::new(0))));
+                let incoming = listener.accept().await.expect("incoming");
+                let holding = tokio::spawn(async move {
+                    hold(incoming.await.expect("handshake"), Side::Accepted, &shared).await;
+                });
+                let connection = connecting.await.expect("handshake");
+                for tag in tags {
+                    let mut stream = connection.open_uni().await.expect("open");
+                    stream.write_all(&[*tag]).await.expect("write tag");
+                    stream.finish().expect("finish stream");
+                }
+                let closed = tokio::time::timeout(Duration::from_secs(5), connection.closed()).await.expect("protocol error closes the connection");
+                assert!(matches!(closed, quinn::ConnectionError::ApplicationClosed(ref close) if close.error_code == CLOSE_UNSPOKEN), "tags {tags:?}: {closed}");
+                holding.await.expect("reader ended");
+            }
+        });
     }
 }

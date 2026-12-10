@@ -9,7 +9,9 @@ use burrow_app::port::transport::{self, ConnectionId, Direction, KeyExchange, Pe
 use burrow_app::{
     Changed, ComputerStatus, DiscoveryStatus, Effect, ListeningStatus, Msg, Sharing, State, update,
 };
-use burrow_domain::{Cell, Nearby, Notice, NoticeKind, PortRange, STARTUP_QUIET, WindowFocus};
+use burrow_domain::{
+    Cell, Copied, Nearby, Notice, NoticeKind, PortRange, STARTUP_QUIET, WindowFocus,
+};
 use burrow_testkit::build::{
     at, computer, computer_with_fingerprint, fingerprint, id, ignored, nearby, port,
 };
@@ -346,5 +348,49 @@ fn quitting_while_stopped_still_stops_the_ports() {
             Effect::StopListening,
             Effect::StopInput
         ]
+    );
+}
+
+fn clipboard(value: Copied) -> Msg {
+    transport::Event::ClipboardReceived {
+        connection: ConnectionId::new(1),
+        copied: value,
+    }
+    .into()
+}
+
+#[test]
+fn a_clipboard_from_a_placed_computer_has_no_effect() {
+    let mut state = started();
+    for msg in [heard_air(), place_air(), connected_to_air(1)] {
+        let _ = apply_at(&mut state, 1, msg);
+    }
+    for copied in [
+        Copied::from_text("hello"),
+        Copied::TooBig { bytes: 1_048_577 },
+    ] {
+        assert_eq!(
+            apply_at(&mut state, 2, clipboard(copied)),
+            (Changed::No, vec![])
+        );
+    }
+}
+
+#[test]
+fn a_clipboard_from_an_unplaced_computer_has_no_effect() {
+    let mut state = started();
+    let _ = apply_at(&mut state, 1, connected_to_air(1));
+    assert_eq!(
+        apply_at(&mut state, 2, clipboard(Copied::from_text("hello"))),
+        (Changed::No, vec![])
+    );
+}
+
+#[test]
+fn a_clipboard_left_in_the_mailbox_after_stopping_is_dropped() {
+    let mut state = stopped();
+    assert_eq!(
+        apply_at(&mut state, 2, clipboard(Copied::from_text("hello"))),
+        (Changed::No, vec![])
     );
 }

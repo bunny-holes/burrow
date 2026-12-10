@@ -131,10 +131,10 @@ fn a_computer_without_post_quantum_is_marked_classic() {
 }
 
 #[test]
-fn another_protocol_version_does_not_connect() {
+fn the_protocol_without_stream_tags_does_not_connect() {
     let (ours, theirs) = (identity(), identity());
     let mut client = client_config(&ours).expect("client config");
-    client.alpn_protocols = vec![b"burrow/2".to_vec()];
+    client.alpn_protocols = vec![b"burrow/1".to_vec()];
     let result = handshake(client, server_config(&theirs).expect("server config"));
     assert!(result.is_err());
 }

@@ -92,3 +92,39 @@ fn stopping_what_never_started_does_nothing() {
 fn stopping_twice_does_nothing() {
     transport::stopping_twice_does_nothing(join);
 }
+
+#[test]
+#[ignore = "needs UDP sockets on loopback"]
+fn a_clipboard_arrives_on_the_other_end() {
+    transport::a_clipboard_arrives_on_the_other_end(join);
+}
+
+#[test]
+#[ignore = "needs UDP sockets on loopback"]
+fn a_clipboard_at_the_limit_arrives_whole() {
+    transport::a_clipboard_at_the_limit_arrives_whole(join);
+}
+
+#[test]
+#[ignore = "needs UDP sockets on loopback"]
+fn clipboards_arrive_in_the_order_they_were_sent() {
+    transport::clipboards_arrive_in_the_order_they_were_sent(join);
+}
+
+#[test]
+#[ignore = "needs UDP sockets on loopback"]
+fn a_clipboard_too_big_arrives_as_its_size() {
+    transport::a_clipboard_too_big_arrives_as_its_size(join);
+}
+
+#[test]
+#[ignore = "needs UDP sockets on loopback"]
+fn a_clipboard_does_not_hold_up_messages() {
+    transport::a_clipboard_does_not_hold_up_messages(join);
+}
+
+#[test]
+#[ignore = "needs UDP sockets on loopback"]
+fn a_clipboard_to_a_closed_connection_is_dropped() {
+    transport::a_clipboard_to_a_closed_connection_is_dropped(join);
+}

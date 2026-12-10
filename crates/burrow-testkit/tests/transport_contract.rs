@@ -81,3 +81,39 @@ fn stopping_twice_does_nothing() {
     let wire = Wire::new();
     transport::stopping_twice_does_nothing(|| join(&wire));
 }
+
+#[test]
+fn a_clipboard_arrives_on_the_other_end() {
+    let wire = Wire::new();
+    transport::a_clipboard_arrives_on_the_other_end(|| join(&wire));
+}
+
+#[test]
+fn a_clipboard_at_the_limit_arrives_whole() {
+    let wire = Wire::new();
+    transport::a_clipboard_at_the_limit_arrives_whole(|| join(&wire));
+}
+
+#[test]
+fn clipboards_arrive_in_the_order_they_were_sent() {
+    let wire = Wire::new();
+    transport::clipboards_arrive_in_the_order_they_were_sent(|| join(&wire));
+}
+
+#[test]
+fn a_clipboard_too_big_arrives_as_its_size() {
+    let wire = Wire::new();
+    transport::a_clipboard_too_big_arrives_as_its_size(|| join(&wire));
+}
+
+#[test]
+fn a_clipboard_does_not_hold_up_messages() {
+    let wire = Wire::new();
+    transport::a_clipboard_does_not_hold_up_messages(|| join(&wire));
+}
+
+#[test]
+fn a_clipboard_to_a_closed_connection_is_dropped() {
+    let wire = Wire::new();
+    transport::a_clipboard_to_a_closed_connection_is_dropped(|| join(&wire));
+}
