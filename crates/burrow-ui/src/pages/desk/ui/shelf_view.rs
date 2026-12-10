@@ -42,11 +42,19 @@ impl ShelfState {
 }
 
 /// What the shelf's buttons do, given the computer they are under.
+#[expect(
+    clippy::struct_field_names,
+    reason = "every View's callbacks are named `on_…`, as the others' are"
+)]
 pub(crate) struct ShelfActions {
     /// The ignore button was pressed.
     pub(crate) on_ignore: Callback<ComputerId>,
     /// The restore button was pressed.
     pub(crate) on_restore: Callback<ComputerId>,
+    /// The place button was pressed: it starts choosing a cell for the computer, or stops.
+    pub(crate) on_place: Callback<ComputerId>,
+    /// The undo button was pressed, under a computer that was placed.
+    pub(crate) on_undo: Callback<ComputerId>,
 }
 
 /// The computers heard nearby, one in each cell.
@@ -55,6 +63,8 @@ pub(crate) struct ShelfView {
     state: ShelfState,
     actions: ShelfActions,
     focus: Option<FocusHandle>,
+    /// The computer whose cell is being chosen.
+    picking: Option<ComputerId>,
 }
 
 impl ShelfView {
@@ -63,7 +73,14 @@ impl ShelfView {
             state,
             actions,
             focus: None,
+            picking: None,
         }
+    }
+
+    /// Draws the card of this computer as the one being placed.
+    pub(crate) fn picking(mut self, computer: Option<ComputerId>) -> Self {
+        self.picking = computer;
+        self
     }
 
     /// Lets the keyboard focus rest on the shelf, through `handle`.
@@ -97,7 +114,7 @@ impl RenderOnce for ShelfView {
                 theme,
                 (cells, waiting),
                 cards,
-                &actions,
+                (&actions, self.picking.as_ref()),
             ))
     }
 }
@@ -107,7 +124,7 @@ fn scrolling_shelf(
     theme: Theme,
     (cells, waiting): (usize, usize),
     mut cards: impl Iterator<Item = ShelfCardState>,
-    actions: &Rc<ShelfActions>,
+    (actions, picking): (&Rc<ShelfActions>, Option<&ComputerId>),
 ) -> impl IntoElement {
     div()
         .id("shelf")
@@ -131,24 +148,29 @@ fn scrolling_shelf(
                 .when(index > 0, |cell| {
                     cell.border_l_1().border_dashed().border_color(theme.hair)
                 })
-                .child(cell_box(cards.next(), actions))
+                .child(cell_box(cards.next(), actions, picking))
                 .child(div().h(px(CELL_FOOT)))
         }))
 }
 
 /// The four-to-three box of a cell, with its card standing in it where the board's card stands in its cell.
-fn cell_box(card: Option<ShelfCardState>, actions: &Rc<ShelfActions>) -> impl IntoElement {
+fn cell_box(
+    card: Option<ShelfCardState>,
+    actions: &Rc<ShelfActions>,
+    picking: Option<&ComputerId>,
+) -> impl IntoElement {
     div()
         .w_full()
         .aspect_ratio(CELL_ASPECT)
         .flex()
         .flex_col()
         .children(card.map(|card| {
+            let picked = picking == Some(&card.id);
             div()
                 .flex_1()
                 .mx(relative(MARGIN_SIDE))
                 .mt(relative(MARGIN_TOP))
                 .mb(relative(MARGIN_BOTTOM))
-                .child(ShelfCardView::new(card, Rc::clone(actions)))
+                .child(ShelfCardView::new(card, Rc::clone(actions), picked))
         }))
 }

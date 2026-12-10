@@ -117,7 +117,7 @@ mod tests {
         WindowNotice, mailbox, run,
     };
     use burrow_domain::{Cell, Notice, NoticeKind, OnShelf};
-    use burrow_testkit::build::{at, computer, fingerprint, id, ignored, nearby, waiting};
+    use burrow_testkit::build::{at, computer, fingerprint, id, ignored, nearby, placed, waiting};
     use burrow_testkit::{
         ManualClock, NearbyNetwork, RecordingNotifier, RecordingPresenter, Wire, fake_discovery,
     };
@@ -1415,7 +1415,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn tab_goes_to_the_ignore_button_then_to_the_notice_and_shift_tab_comes_back(
+    fn tab_goes_to_the_ignore_and_place_buttons_then_to_the_notice_and_shift_tab_comes_back(
         cx: &mut TestAppContext,
     ) {
         let (_presenter, mut window) = a_desk_telling_pi_zero(cx);
@@ -1431,13 +1431,20 @@ mod tests {
         assert!(!shelf_is_focused(cx), "the shelf itself is no stop");
 
         press_keys(cx, &mut window, "tab");
-        assert!(notice_is_focused(cx), "the third tab reaches the notice");
+        assert!(
+            ring_is_round(&mut window, "shelf-place-pi"),
+            "the third tab reaches the place button"
+        );
         assert!(!ring_is_round(&mut window, "shelf-ignore-pi"));
+
+        press_keys(cx, &mut window, "tab");
+        assert!(notice_is_focused(cx), "the fourth tab reaches the notice");
+        assert!(!ring_is_round(&mut window, "shelf-place-pi"));
 
         press_keys(cx, &mut window, "shift-tab");
         assert!(
-            ring_is_round(&mut window, "shelf-ignore-pi"),
-            "shift-tab comes back to the ignore button"
+            ring_is_round(&mut window, "shelf-place-pi"),
+            "shift-tab comes back to the place button"
         );
         assert!(!shelf_is_focused(cx));
     }
@@ -1445,6 +1452,7 @@ mod tests {
     #[gpui::test]
     fn a_notice_stays_while_the_keyboard_focus_is_on_it(cx: &mut TestAppContext) {
         let (_presenter, mut window) = a_desk_telling_pi_zero(cx);
+        press_keys(cx, &mut window, "tab");
         press_keys(cx, &mut window, "tab");
         press_keys(cx, &mut window, "tab");
         press_keys(cx, &mut window, "tab");
@@ -1456,6 +1464,7 @@ mod tests {
             "it stays under the focus"
         );
 
+        // The place button has the focus now, so the notice is left to its four seconds.
         press_keys(cx, &mut window, "shift-tab");
         pass(cx, secs(4.1));
         pass(cx, NOTICE_FADE);
@@ -1465,6 +1474,7 @@ mod tests {
     #[gpui::test]
     fn enter_on_the_notice_presses_it(cx: &mut TestAppContext) {
         let (_presenter, mut window) = a_desk_telling_pi_zero(cx);
+        press_keys(cx, &mut window, "tab");
         press_keys(cx, &mut window, "tab");
         press_keys(cx, &mut window, "tab");
         press_keys(cx, &mut window, "tab");
@@ -1494,10 +1504,15 @@ mod tests {
 
         press_keys(cx, &mut window, "tab");
         assert!(
+            ring_is_round(&mut window, "shelf-place-pi"),
+            "the place button has a ring"
+        );
+        press_keys(cx, &mut window, "tab");
+        assert!(
             window.debug_bounds("focus-ring").is_some(),
             "the notice has a ring"
         );
-        assert!(!ring_is_round(&mut window, "shelf-ignore-pi"));
+        assert!(!ring_is_round(&mut window, "shelf-place-pi"));
 
         let center = notice_bounds(&mut window)
             .expect("the notice is drawn")
@@ -1940,7 +1955,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn a_drawn_only_button_has_no_tip(cx: &mut TestAppContext) {
+    fn pointing_at_place_names_it_above(cx: &mut TestAppContext) {
         let mut window = the_desk_with_pi_on_the_shelf(cx);
         let button = row_bounds(&mut window, "shelf-place-pi");
 
@@ -1948,11 +1963,8 @@ mod tests {
         window.run_until_parked();
         pass(cx, Duration::from_millis(300));
 
-        assert_eq!(
-            window.debug_bounds("tip"),
-            None,
-            "a button that does nothing yet has no name floating"
-        );
+        let tip = window.debug_bounds("tip").expect("the tip is drawn");
+        assert_tip_over(tip, button);
     }
 
     #[gpui::test]
@@ -1978,6 +1990,137 @@ mod tests {
 
         let (snapshot, _) = core.quit(&to_core);
         assert_eq!(snapshot.shelf, [waiting("pi", "pi-zero")]);
+    }
+
+    #[gpui::test]
+    fn pressing_place_and_then_a_free_cell_places_the_computer(cx: &mut TestAppContext) {
+        let (to_core, core, _presenter, mut window) = the_desk_over_a_core_that_heard_pi(cx);
+
+        press_button(&mut window, "shelf-place-pi");
+        press_button(&mut window, "board-put-D2");
+
+        let (snapshot, _) = core.quit(&to_core);
+        let cell_of_pi = snapshot
+            .desk
+            .iter()
+            .find(|on_desk| on_desk.computer.id == id("pi"))
+            .map(|on_desk| on_desk.cell);
+        assert_eq!(cell_of_pi, Cell::new(3, 1));
+        assert_eq!(snapshot.shelf, [placed("pi", "pi-zero")]);
+        assert_eq!(
+            window.debug_bounds("board-put-D2"),
+            None,
+            "choosing is over once the cell is pressed"
+        );
+    }
+
+    #[gpui::test]
+    fn pressing_place_again_stops_choosing(cx: &mut TestAppContext) {
+        let mut window = the_desk_with_pi_on_the_shelf(cx);
+
+        press_button(&mut window, "shelf-place-pi");
+        assert!(
+            window.debug_bounds("board-put-D2").is_some(),
+            "a free cell takes the computer"
+        );
+        press_button(&mut window, "shelf-place-pi");
+
+        assert_eq!(window.debug_bounds("board-put-D2"), None);
+    }
+
+    #[gpui::test]
+    fn escape_stops_choosing(cx: &mut TestAppContext) {
+        let mut window = the_desk_with_pi_on_the_shelf(cx);
+        activate(cx);
+        press_button(&mut window, "shelf-place-pi");
+        assert!(window.debug_bounds("board-put-D2").is_some());
+
+        press_keys(cx, &mut window, "escape");
+
+        assert_eq!(window.debug_bounds("board-put-D2"), None);
+    }
+
+    #[gpui::test]
+    fn ignoring_the_computer_being_placed_stops_choosing(cx: &mut TestAppContext) {
+        let mut window = the_desk_with_pi_on_the_shelf(cx);
+        press_button(&mut window, "shelf-place-pi");
+        assert!(window.debug_bounds("board-put-D2").is_some());
+
+        press_button(&mut window, "shelf-ignore-pi");
+
+        assert_eq!(window.debug_bounds("board-put-D2"), None);
+    }
+
+    #[gpui::test]
+    fn a_computer_that_is_no_longer_new_is_not_being_placed(cx: &mut TestAppContext) {
+        let (mut presenter, mut window) = the_desk(cx);
+        presenter.present(snapshot_with(vec![waiting("pi", "pi-zero")]));
+        cx.run_until_parked();
+        press_button(&mut window, "shelf-place-pi");
+        assert!(window.debug_bounds("board-put-D2").is_some());
+
+        presenter.present(snapshot_with(vec![placed("pi", "pi-zero")]));
+        cx.run_until_parked();
+
+        assert_eq!(window.debug_bounds("board-put-D2"), None);
+    }
+
+    #[gpui::test]
+    fn pressing_undo_takes_a_placed_computer_off_the_desk(cx: &mut TestAppContext) {
+        let (to_core, core, mut presenter, mut window) = the_desk_over_a_core_that_heard_pi(cx);
+        to_core.send(Msg::Place {
+            computer: id("pi"),
+            cell: Cell::new(3, 1).expect("on the desk"),
+        });
+        // The test shows the screen what the core decided, as the presenter would.
+        presenter.present(snapshot_with(vec![placed("pi", "pi-zero")]));
+        cx.run_until_parked();
+
+        press_button(&mut window, "shelf-undo-pi");
+
+        let (snapshot, _) = core.quit(&to_core);
+        let on_desk: Vec<_> = snapshot
+            .desk
+            .iter()
+            .map(|on_desk| on_desk.computer.id.clone())
+            .collect();
+        assert_eq!(on_desk, [id("studio")], "this computer stays alone");
+        assert_eq!(snapshot.shelf, [waiting("pi", "pi-zero")]);
+    }
+
+    #[gpui::test]
+    fn a_filled_cell_says_who_stands_there_and_takes_nothing(cx: &mut TestAppContext) {
+        let mut window = the_desk_with_pi_on_the_shelf(cx);
+        press_button(&mut window, "shelf-place-pi");
+
+        let nodes = accessibility_nodes(&mut window);
+        assert!(
+            node_named(&nodes, "Button", "C2 is taken by this-mac").is_some(),
+            "the filled cell names the computer in it"
+        );
+        press_button(&mut window, "board-taken-C2");
+
+        assert!(
+            window.debug_bounds("board-put-D2").is_some(),
+            "pressing a filled cell leaves the choosing as it was"
+        );
+    }
+
+    #[gpui::test]
+    fn the_place_button_says_cancel_while_choosing(cx: &mut TestAppContext) {
+        let mut window = the_desk_with_pi_on_the_shelf(cx);
+        let nodes = accessibility_nodes(&mut window);
+        let place =
+            node_named(&nodes, "Button", "Place pi-zero").expect("the button offers to place");
+        assert_eq!(place["aria"]["toggled"], "False");
+
+        press_button(&mut window, "shelf-place-pi");
+
+        let nodes = accessibility_nodes(&mut window);
+        assert!(node_named(&nodes, "Button", "Place pi-zero").is_none());
+        let cancel = node_named(&nodes, "Button", "Cancel").expect("the button offers to cancel");
+        assert_eq!(cancel["aria"]["toggled"], "True");
+        assert!(node_named(&nodes, "Button", "Put pi-zero here").is_some());
     }
 
     #[gpui::test]

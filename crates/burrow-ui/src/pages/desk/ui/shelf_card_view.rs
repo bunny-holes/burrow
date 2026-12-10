@@ -3,14 +3,13 @@ use std::rc::Rc;
 use burrow_domain::{ComputerId, Os};
 use gpui::{
     AnyElement, App, ClickEvent, Hsla, InteractiveElement, IntoElement, ParentElement, RenderOnce,
-    Role, SharedString, Stateful, StatefulInteractiveElement, Styled, Toggled, Window, div,
-    prelude::FluentBuilder, px, svg,
+    Role, SharedString, Stateful, StatefulInteractiveElement, StyleRefinement, Styled, Toggled,
+    Window, div, prelude::FluentBuilder, px, svg,
 };
 
-use super::card_face::{PLATE_CUT, icon_row, name_label};
+use super::card_face::{PLATE_CUT, brackets, icon_row, name_label};
 use super::shelf_view::ShelfActions;
 use crate::pages::desk::lib::os_name;
-use crate::shared::a11y::disabled;
 use crate::shared::assets::Icon;
 use crate::shared::callback::Callback;
 use crate::shared::draw::{
@@ -85,18 +84,23 @@ impl Face {
 }
 
 /// A computer heard nearby, as a card on the shelf. It fills the box its parent gives it; the buttons hang below.
-/// Ignoring and taking that back work through `actions`; placing and undoing a place come later (slice 3), so those
-/// buttons take no focus and no press, and are reported disabled. A working button names itself in a tip over it while
-/// the pointer is on it or the keyboard has the focus; a drawn-only one has no tip, as it has no hover.
+/// Every button works through `actions`: each is a stop of the Tab key, Enter and Space press it, and it names itself in
+/// a tip over it while the pointer is on it or the keyboard has the focus. A card whose computer is being placed
+/// (`picked`) stands in the draft's brackets, and its Place button says Cancel.
 #[derive(IntoElement)]
 pub(super) struct ShelfCardView {
     state: ShelfCardState,
     actions: Rc<ShelfActions>,
+    picked: bool,
 }
 
 impl ShelfCardView {
-    pub(super) fn new(state: ShelfCardState, actions: Rc<ShelfActions>) -> Self {
-        Self { state, actions }
+    pub(super) fn new(state: ShelfCardState, actions: Rc<ShelfActions>, picked: bool) -> Self {
+        Self {
+            state,
+            actions,
+            picked,
+        }
     }
 }
 
@@ -108,7 +112,7 @@ impl RenderOnce for ShelfCardView {
         // What the draft says to a screen reader: the name, the system, and where the computer stands.
         let label = SharedString::from(format!("{name}, {}, {}", os_name(os), look.said()));
         let key = SharedString::from(format!("shelf-card-{}", id.as_str()));
-        let buttons = controls(look, &id, &name, theme, &self.actions);
+        let buttons = controls(look, self.picked, &id, &name, theme, &self.actions);
         div()
             .id(key.clone())
             .relative()
@@ -128,6 +132,7 @@ impl RenderOnce for ShelfCardView {
             ))
             .child(icon_row(os, face.icon).child(ring(look, theme)))
             .child(name_label(name))
+            .when(self.picked, |card| card.child(brackets(theme)))
             .child(
                 // Centred under the card, 5px below it.
                 div()
@@ -159,14 +164,116 @@ struct Control {
     /// Names its debug selector: `shelf-{kind}-{id}`.
     kind: &'static str,
     label: String,
-    /// The draft's `Tip` text, which floats over a working button while the pointer or the keyboard is on it.
+    /// The draft's `Tip` text, which floats over the button while the pointer or the keyboard is on it.
     tip: &'static str,
     icon: Icon,
     /// The button's border; none keeps the space and draws nothing.
     line: Option<Hsla>,
+    /// What the button is filled with; none shows what is behind it.
+    fill: Option<Hsla>,
     color: Hsla,
+    /// What changes under the pointer.
+    hover: Hover,
     /// Set for a button that is pressed on and off.
     toggled: Option<Toggled>,
+}
+
+/// What a button changes to under the pointer.
+#[derive(Clone, Copy)]
+struct Hover {
+    fill: Option<Hsla>,
+    line: Option<Hsla>,
+    /// The icon's colour.
+    color: Hsla,
+}
+
+impl Hover {
+    /// The button's own style under the pointer: its fill and border. The icon is not the button's, and changes through
+    /// the group.
+    fn style(self, style: StyleRefinement) -> StyleRefinement {
+        let style = match self.fill {
+            Some(fill) => style.bg(fill),
+            None => style,
+        };
+        match self.line {
+            Some(line) => style.border_color(line),
+            None => style,
+        }
+    }
+}
+
+impl Control {
+    /// A button that says little: no border or fill, a muted icon that turns ink under the pointer.
+    fn quiet(
+        kind: &'static str,
+        label: String,
+        tip: &'static str,
+        icon: Icon,
+        theme: Theme,
+    ) -> Self {
+        Self {
+            kind,
+            label,
+            tip,
+            icon,
+            line: None,
+            fill: None,
+            color: theme.muted,
+            hover: Hover {
+                fill: None,
+                line: None,
+                color: theme.ink,
+            },
+            toggled: None,
+        }
+    }
+
+    /// The Place button, which is pressed on while its computer is being placed: ink-lined and filling with the panel's
+    /// step under the pointer, or orange throughout and a step darker under it.
+    fn place(name: &str, picked: bool, theme: Theme) -> Self {
+        let (label, tip) = if picked {
+            ("Cancel".to_owned(), "Cancel")
+        } else {
+            (format!("Place {name}"), "Place")
+        };
+        let (line, fill, color, hover, toggled) = if picked {
+            let darker = theme.hover(theme.accent);
+            (
+                theme.accent,
+                Some(theme.accent),
+                theme.onaccent,
+                Hover {
+                    fill: Some(darker),
+                    line: Some(darker),
+                    color: theme.onaccent,
+                },
+                Toggled::True,
+            )
+        } else {
+            (
+                theme.ink,
+                None,
+                theme.ink,
+                Hover {
+                    fill: Some(theme.panel2),
+                    line: None,
+                    color: theme.ink,
+                },
+                Toggled::False,
+            )
+        };
+        Self {
+            kind: "place",
+            label,
+            tip,
+            icon: Icon::ArrowUp,
+            line: Some(line),
+            fill,
+            color,
+            hover,
+            toggled: Some(toggled),
+        }
+    }
 }
 
 /// The width of a button's border, `border_1`.
@@ -175,14 +282,14 @@ const BORDER: f32 = 1.;
 /// What pressing a button does.
 type Press = Rc<dyn Fn(&mut Window, &mut App)>;
 
-/// A button under a card. With a `press` it is a stop of the Tab key and the keyboard's Enter and Space press it, with
-/// a ring while the keyboard has the focus; without one it is drawn as the draft draws it and reported disabled.
+/// A button under a card. It is a stop of the Tab key and the keyboard's Enter and Space press it, with a ring while
+/// the keyboard has the focus.
 #[derive(IntoElement)]
 struct Button {
     id: ComputerId,
     control: Control,
     theme: Theme,
-    press: Option<Press>,
+    press: Press,
 }
 
 impl Button {
@@ -217,10 +324,12 @@ impl Button {
             tip: _,
             icon,
             line,
+            fill,
             color,
+            hover,
             toggled,
         } = &self.control;
-        let (theme, working) = (self.theme, self.press.is_some());
+        let hover = *hover;
         let key = self.key();
         div()
             .id(key.clone())
@@ -238,16 +347,17 @@ impl Button {
             .justify_center()
             .border_1()
             .when_some(*line, Styled::border_color)
-            .when(working, |button| button.group(key.clone()).cursor_pointer())
+            .when_some(*fill, Styled::bg)
+            .group(key.clone())
+            .cursor_pointer()
+            .hover(move |style| hover.style(style))
             .child(
                 svg()
                     .path(icon.path())
                     .size(px(15.))
                     .text_color(*color)
                     // The icon is what changes colour, so the hover is the button's but the style is the icon's.
-                    .when(working, |icon| {
-                        icon.group_hover(key, move |style| style.text_color(theme.ink))
-                    }),
+                    .group_hover(key, move |style| style.text_color(hover.color)),
             )
     }
 
@@ -256,20 +366,14 @@ impl Button {
     fn reported(&self, node: &mut accesskit::Node) {
         use gpui::Element;
 
-        if self.press.is_some() {
-            self.frame().write_a11y_info(node);
-        } else {
-            disabled(self.frame()).write_a11y_info(node);
-        }
+        self.frame().write_a11y_info(node);
     }
 }
 
 impl RenderOnce for Button {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let frame = self.frame();
-        let Some(press) = self.press.clone() else {
-            return disabled(frame).into_any_element();
-        };
+        let press = self.press.clone();
         let focus = window
             .use_keyed_state(self.focus_key(), cx, |_, cx| cx.focus_handle())
             .read(cx)
@@ -302,7 +406,6 @@ impl RenderOnce for Button {
                 )
             })
             .when(named, |button| button.child(Tip::new(tip).at(TipAt::Top)))
-            .into_any_element()
     }
 }
 
@@ -319,64 +422,54 @@ fn pressing(
 /// The buttons of a card: what the draft offers for each look.
 fn controls(
     look: ShelfCardLook,
+    picked: bool,
     id: &ComputerId,
     name: &str,
     theme: Theme,
     actions: &Rc<ShelfActions>,
 ) -> Vec<Button> {
-    let quiet = |kind, label: String, tip, icon, press| Button {
+    let button = |control, press| Button {
         id: id.clone(),
-        control: Control {
-            kind,
-            label,
-            tip,
-            icon,
-            line: None,
-            color: theme.muted,
-            toggled: None,
-        },
+        control,
         theme,
         press,
     };
-    let ignore = pressing(actions, id, |actions| &actions.on_ignore);
-    let restore = pressing(actions, id, |actions| &actions.on_restore);
     match look {
         ShelfCardLook::New => vec![
-            quiet(
-                "ignore",
-                format!("Ignore {name}"),
-                "Ignore",
-                Icon::Close,
-                Some(ignore),
+            button(
+                Control::quiet(
+                    "ignore",
+                    format!("Ignore {name}"),
+                    "Ignore",
+                    Icon::Close,
+                    theme,
+                ),
+                pressing(actions, id, |actions| &actions.on_ignore),
             ),
-            Button {
-                id: id.clone(),
-                control: Control {
-                    kind: "place",
-                    label: format!("Place {name}"),
-                    tip: "Place",
-                    icon: Icon::ArrowUp,
-                    line: Some(theme.ink),
-                    color: theme.ink,
-                    toggled: Some(Toggled::False),
-                },
-                theme,
-                press: None,
-            },
+            button(
+                Control::place(name, picked, theme),
+                pressing(actions, id, |actions| &actions.on_place),
+            ),
         ],
-        ShelfCardLook::Ignored => vec![quiet(
-            "restore",
-            format!("Restore {name}"),
-            "Restore",
-            Icon::Undo,
-            Some(restore),
+        ShelfCardLook::Ignored => vec![button(
+            Control::quiet(
+                "restore",
+                format!("Restore {name}"),
+                "Restore",
+                Icon::Undo,
+                theme,
+            ),
+            pressing(actions, id, |actions| &actions.on_restore),
         )],
-        ShelfCardLook::Placed => vec![quiet(
-            "undo",
-            format!("Undo placing {name}"),
-            "Undo",
-            Icon::Undo,
-            None,
+        ShelfCardLook::Placed => vec![button(
+            Control::quiet(
+                "undo",
+                format!("Undo placing {name}"),
+                "Undo",
+                Icon::Undo,
+                theme,
+            ),
+            pressing(actions, id, |actions| &actions.on_undo),
         )],
     }
 }
@@ -389,25 +482,50 @@ mod tests {
         Rc::new(ShelfActions {
             on_ignore: Box::new(|_, _, _| {}),
             on_restore: Box::new(|_, _, _| {}),
+            on_place: Box::new(|_, _, _| {}),
+            on_undo: Box::new(|_, _, _| {}),
         })
     }
 
+    /// A look, whether its computer is being placed, and the buttons it has with whether each is pressed on.
+    type Expected<'a> = (ShelfCardLook, bool, &'a [(&'a str, Option<Toggled>)]);
+
     #[test]
-    fn place_and_undo_are_drawn_only() {
+    fn every_button_under_a_card_works() {
         let id = ComputerId::from_claim("pi").expect("a test id is valid");
-        // What each button is called, and whether it is reported disabled: drawn only, with no action yet.
-        let looks: [(ShelfCardLook, &[(&str, bool)]); 3] = [
+        // What each button is called and whether it is pressed on; none is reported disabled.
+        let looks: [Expected; 4] = [
             (
                 ShelfCardLook::New,
-                &[("Ignore pi-zero", false), ("Place pi-zero", true)],
+                false,
+                &[
+                    ("Ignore pi-zero", None),
+                    ("Place pi-zero", Some(Toggled::False)),
+                ],
             ),
-            (ShelfCardLook::Ignored, &[("Restore pi-zero", false)]),
-            (ShelfCardLook::Placed, &[("Undo placing pi-zero", true)]),
+            (
+                ShelfCardLook::New,
+                true,
+                &[("Ignore pi-zero", None), ("Cancel", Some(Toggled::True))],
+            ),
+            (ShelfCardLook::Ignored, false, &[("Restore pi-zero", None)]),
+            (
+                ShelfCardLook::Placed,
+                false,
+                &[("Undo placing pi-zero", None)],
+            ),
         ];
-        for (look, expected) in looks {
-            let buttons = controls(look, &id, "pi-zero", Theme::light(), &nothing_happens());
+        for (look, picked, expected) in looks {
+            let buttons = controls(
+                look,
+                picked,
+                &id,
+                "pi-zero",
+                Theme::light(),
+                &nothing_happens(),
+            );
 
-            let reported: Vec<(String, bool)> = buttons
+            let reported: Vec<(String, bool, Option<Toggled>)> = buttons
                 .iter()
                 .map(|button| {
                     let mut node = accesskit::Node::new(Role::Button);
@@ -415,14 +533,15 @@ mod tests {
                     (
                         node.label().unwrap_or_default().to_owned(),
                         node.is_disabled(),
+                        node.toggled(),
                     )
                 })
                 .collect();
-            let expected: Vec<(String, bool)> = expected
+            let expected: Vec<(String, bool, Option<Toggled>)> = expected
                 .iter()
-                .map(|&(label, disabled)| (label.to_owned(), disabled))
+                .map(|&(label, toggled)| (label.to_owned(), false, toggled))
                 .collect();
-            assert_eq!(reported, expected, "{look:?}");
+            assert_eq!(reported, expected, "{look:?}, picked: {picked}");
         }
     }
 }

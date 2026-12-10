@@ -88,6 +88,11 @@ impl Root {
         cx.notify();
     }
 
+    /// Escape: ends what the window is in the middle of, which is choosing a cell for a computer (the draft's Escape).
+    pub(crate) fn cancel(&mut self, cx: &mut Context<Self>) {
+        self.desk.update(cx, DeskScreen::stop_picking);
+    }
+
     /// The footer's debug button: opens the debug window where this window's screen is, or closes it.
     pub(crate) fn toggle_debug(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match mem::replace(&mut self.debug, DebugWindowState::Closed) {

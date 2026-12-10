@@ -14,7 +14,8 @@ actions!(
         FocusPrevious,
         OpenDesk,
         OpenSettings,
-        OpenLog
+        OpenLog,
+        Cancel
     ]
 );
 
@@ -27,6 +28,7 @@ pub(crate) fn bind(cx: &mut App, to_core: Outbox) {
     cx.on_action(|_: &OpenDesk, cx| open_in_active_window(cx, Page::Desk));
     cx.on_action(|_: &OpenSettings, cx| open_in_active_window(cx, Page::Settings));
     cx.on_action(|_: &OpenLog, cx| open_in_active_window(cx, Page::Log));
+    cx.on_action(|_: &Cancel, cx| cancel_in_active_window(cx));
     cx.bind_keys([
         KeyBinding::new("tab", FocusNext, None),
         KeyBinding::new("shift-tab", FocusPrevious, None),
@@ -37,6 +39,7 @@ pub(crate) fn bind(cx: &mut App, to_core: Outbox) {
         KeyBinding::new("ctrl-2", OpenSettings, None),
         KeyBinding::new("cmd-3", OpenLog, None),
         KeyBinding::new("ctrl-3", OpenLog, None),
+        KeyBinding::new("escape", Cancel, None),
     ]);
     // The other systems end the app with the Close control.
     #[cfg(target_os = "macos")]
@@ -75,5 +78,20 @@ fn open_in_active_window(cx: &mut App, page: Page) {
     cx.defer(move |cx| {
         // The window may have closed in the meantime.
         window.update(cx, |root, _, cx| root.open(page, cx)).ok();
+    });
+}
+
+/// Ends what the desk window the keys went to is in the middle of. The action is global for the same reason as the page
+/// keys: a window with nothing focused has no view on its path to answer it.
+fn cancel_in_active_window(cx: &mut App) {
+    let Some(window) = cx
+        .active_window()
+        .and_then(|window| window.downcast::<Root>())
+    else {
+        return;
+    };
+    cx.defer(move |cx| {
+        // The window may have closed in the meantime.
+        window.update(cx, |root, _, cx| root.cancel(cx)).ok();
     });
 }

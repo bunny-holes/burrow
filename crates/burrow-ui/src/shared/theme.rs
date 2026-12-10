@@ -36,6 +36,23 @@ pub(crate) struct Theme {
 impl Global for Theme {}
 
 impl Theme {
+    /// What covers a filled cell under the pointer while a computer is being placed: the draft's black/60, the same in
+    /// both appearances.
+    pub(crate) const VEIL: Hsla = Hsla {
+        h: 0.,
+        s: 0.,
+        l: 0.,
+        a: 0.6,
+    };
+
+    /// The cross drawn on the veil: white, the same in both appearances.
+    pub(crate) const ON_VEIL: Hsla = Hsla {
+        h: 0.,
+        s: 0.,
+        l: 1.,
+        a: 1.,
+    };
+
     /// The hover colour of a filled control: a clear step, not a hint. Colour moves toward the ink (darker in light,
     /// lighter in dark); the plate, which is the ink, moves toward the panel instead.
     pub(crate) fn hover(&self, color: Hsla) -> Hsla {

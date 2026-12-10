@@ -30,10 +30,11 @@ pub(crate) enum Icon {
     Warn,
     Copy,
     Info,
+    Crosshair,
 }
 
 impl Icon {
-    const ALL: [Icon; 21] = [
+    const ALL: [Icon; 22] = [
         Icon::Mac,
         Icon::Windows,
         Icon::ArrowUp,
@@ -55,6 +56,7 @@ impl Icon {
         Icon::Warn,
         Icon::Copy,
         Icon::Info,
+        Icon::Crosshair,
     ];
 
     /// The path a `svg()` element asks the asset source for.
@@ -81,6 +83,7 @@ impl Icon {
             Icon::Warn => "icons/warn.svg",
             Icon::Copy => "icons/copy.svg",
             Icon::Info => "icons/info.svg",
+            Icon::Crosshair => "icons/crosshair.svg",
         }
     }
 
@@ -107,6 +110,7 @@ impl Icon {
             Icon::Warn => include_bytes!("../../assets/icons/warn.svg"),
             Icon::Copy => include_bytes!("../../assets/icons/copy.svg"),
             Icon::Info => include_bytes!("../../assets/icons/info.svg"),
+            Icon::Crosshair => include_bytes!("../../assets/icons/crosshair.svg"),
         }
     }
 }

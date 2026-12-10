@@ -1,12 +1,18 @@
+use std::rc::Rc;
+
 use burrow_domain::{Cell, DESK_COLUMNS, DESK_ROWS};
 use gpui::{
-    App, ContentMask, InteractiveElement, IntoElement, ParentElement, PathBuilder, Pixels, Point,
-    RenderOnce, Size, Styled, Window, canvas, div, point, px, relative, size,
+    AnyElement, App, ClickEvent, ContentMask, Div, InteractiveElement, IntoElement, ParentElement,
+    PathBuilder, Pixels, Point, RenderOnce, Role, SharedString, Size, StatefulInteractiveElement,
+    Styled, Window, canvas, div, point, prelude::FluentBuilder, px, relative, size, svg,
 };
 
 use super::board_card_view::{BoardCardState, BoardCardView, STEM};
-use super::card_face::{MARGIN_BOTTOM, MARGIN_SIDE, MARGIN_TOP};
-use crate::shared::draw::circle;
+use super::card_face::{MARGIN_BOTTOM, MARGIN_SIDE, MARGIN_TOP, PLATE_CUT};
+use crate::shared::a11y::disabled;
+use crate::shared::assets::Icon;
+use crate::shared::callback::Callback;
+use crate::shared::draw::{Cut, circle, focus_ring, focus_visible, hatch_lines, polygon};
 use crate::shared::theme::{MONO, Theme};
 
 /// The board is 80 to 36 across, so a cell is four to three.
@@ -31,6 +37,18 @@ const DOT_RADIUS: f32 = 2.5;
 /// The dashes of a join that is down, and of its ring: drawn and skipped alike.
 const JOIN_DASH: [f32; 2] = [3., 3.];
 const RING_DASH: [f32; 2] = [2., 2.];
+
+/// The hatch of a filled cell while a computer is being placed: lines 1px thick, in the muted colour at 55%.
+const TAKEN_HATCH: f32 = 1.;
+const TAKEN_HATCH_OPACITY: f32 = 0.55;
+/// The cross over a filled cell under the pointer: two lines 2.5px thick, corner to corner.
+const TAKEN_CROSS: f32 = 2.5;
+/// The icon in a free cell.
+const FREE_ICON: f32 = 22.;
+/// The width of a free cell's border, `border_1`.
+const BORDER: f32 = 1.;
+/// How much of a free cell's box the pointer's being on it fills with the accent.
+const FREE_HOVER_OPACITY: f32 = 0.15;
 
 /// The latency's size and the line it stands on. Its box is 14 high, with the text's baseline 11 down from its top.
 const LATENCY_SIZE: f32 = 11.;
@@ -84,22 +102,47 @@ pub(crate) struct BoardState {
     pub(crate) joins: Vec<JoinState>,
 }
 
+/// A computer being placed: the board shows where it can go.
+pub(crate) struct BoardPicking {
+    /// The computer's name, said by the free cells.
+    pub(crate) name: SharedString,
+    /// A free cell was pressed.
+    pub(crate) on_put: Callback<Cell>,
+}
+
 /// The desk's board: five cells across and three down, with a computer in each cell it holds, and a join between
-/// those that are next to each other. It is drawn only: moving computers comes with the layout.
+/// those that are next to each other. While a computer is being placed (`picking`), every cell answers: a free one
+/// takes it and a filled one refuses. The computers on the board are drawn only: moving them comes with the layout.
 #[derive(IntoElement)]
 pub(crate) struct BoardView {
     state: BoardState,
+    picking: Option<BoardPicking>,
 }
 
 impl BoardView {
     pub(crate) fn new(state: BoardState) -> Self {
-        Self { state }
+        Self {
+            state,
+            picking: None,
+        }
+    }
+
+    /// Shows where the computer being placed can go.
+    pub(crate) fn picking(mut self, picking: BoardPicking) -> Self {
+        self.picking = Some(picking);
+        self
     }
 }
 
 impl RenderOnce for BoardView {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
+        let held: Vec<(Cell, SharedString)> = self
+            .state
+            .cards
+            .iter()
+            .map(|card| (card.cell, card.name.clone()))
+            .collect();
         div()
             .debug_selector(|| "board".into())
             .relative()
@@ -118,18 +161,204 @@ impl RenderOnce for BoardView {
                     .iter()
                     .filter_map(|join| latency(join, theme)),
             )
-            .children(self.state.cards.into_iter().map(|card| {
-                let (column, row) = (card.cell.column(), card.cell.row());
-                div()
-                    .relative()
-                    .col_start(i16::from(column) + 1)
-                    .row_start(i16::from(row) + 1)
-                    .mx(relative(MARGIN_SIDE))
-                    .mt(relative(MARGIN_TOP))
-                    .mb(relative(MARGIN_BOTTOM))
-                    .child(BoardCardView::new(card))
-            }))
+            .children(
+                self.state
+                    .cards
+                    .into_iter()
+                    .map(|card| in_cell(card.cell).child(BoardCardView::new(card))),
+            )
+            // Over the cards, so a filled cell's hatch lies on its computer.
+            .children(
+                self.picking
+                    .into_iter()
+                    .flat_map(|picking| answering_cells(picking, &held, theme)),
+            )
     }
+}
+
+/// A box in the board's grid where a card stands in its cell: the same margins and place for a card and for what
+/// answers over it.
+fn in_cell(cell: Cell) -> Div {
+    div()
+        .relative()
+        .col_start(i16::from(cell.column()) + 1)
+        .row_start(i16::from(cell.row()) + 1)
+        .mx(relative(MARGIN_SIDE))
+        .mt(relative(MARGIN_TOP))
+        .mb(relative(MARGIN_BOTTOM))
+}
+
+/// What a cell is called: its column's letter and its row's number, as in the draft's `C2`.
+fn cell_name(cell: Cell) -> String {
+    format!("{}{}", char::from(b'A' + cell.column()), cell.row() + 1)
+}
+
+/// Every cell of the board, row by row.
+fn every_cell() -> impl Iterator<Item = Cell> {
+    (0..DESK_ROWS)
+        .flat_map(|row| (0..DESK_COLUMNS).filter_map(move |column| Cell::new(column, row)))
+}
+
+/// One element over each cell: a free cell takes the computer being placed, a filled one is hatched and refuses it.
+fn answering_cells(
+    picking: BoardPicking,
+    held: &[(Cell, SharedString)],
+    theme: Theme,
+) -> Vec<AnyElement> {
+    let BoardPicking { name, on_put } = picking;
+    let on_put = Rc::new(on_put);
+    every_cell()
+        .map(
+            |cell| match held.iter().find(|(held_cell, _)| *held_cell == cell) {
+                Some((_, who)) => taken_cell(cell, who, theme).into_any_element(),
+                None => FreeCell {
+                    cell,
+                    computer: name.clone(),
+                    on_put: Rc::clone(&on_put),
+                    theme,
+                }
+                .into_any_element(),
+            },
+        )
+        .collect()
+}
+
+/// A cell nothing stands in: a dashed accent box with a crosshair, which takes the computer when it is pressed. It is a
+/// stop of the Tab key, and Enter and Space press it, with a ring while the keyboard has the focus.
+#[derive(IntoElement)]
+struct FreeCell {
+    cell: Cell,
+    /// The name of the computer being placed.
+    computer: SharedString,
+    on_put: Rc<Callback<Cell>>,
+    theme: Theme,
+}
+
+impl RenderOnce for FreeCell {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let Self {
+            cell,
+            computer,
+            on_put,
+            theme,
+        } = self;
+        let key = SharedString::from(format!("board-put-{}", cell_name(cell)));
+        // Not the element's id, which it would share a scope with.
+        let focus = window
+            .use_keyed_state(
+                SharedString::from(format!("board-put-focus-{}", cell_name(cell))),
+                cx,
+                |_, cx| cx.focus_handle(),
+            )
+            .read(cx)
+            .clone();
+        let ring = focus_visible(&focus, window);
+        in_cell(cell)
+            .id(key.clone())
+            .debug_selector(move || key.to_string())
+            .role(Role::Button)
+            .aria_label(format!("Put {computer} here"))
+            .flex()
+            .items_center()
+            .justify_center()
+            .border_1()
+            .border_dashed()
+            .border_color(theme.accent)
+            .cursor_pointer()
+            .hover(move |style| style.bg(theme.accent.opacity(FREE_HOVER_OPACITY)))
+            .track_focus(&focus.tab_stop(true))
+            // Enter and Space on the focused cell arrive here as a click too.
+            .on_click(move |_: &ClickEvent, window, cx| on_put(&cell, window, cx))
+            .when(ring, |free| {
+                // The ring stands off the border box, and an absolute child is placed from inside the border.
+                free.child(
+                    div()
+                        .absolute()
+                        .top(px(-BORDER))
+                        .left(px(-BORDER))
+                        .right(px(-BORDER))
+                        .bottom(px(-BORDER))
+                        .child(focus_ring(Cut::default(), theme.accent)),
+                )
+            })
+            .child(
+                svg()
+                    .path(Icon::Crosshair.path())
+                    .size(px(FREE_ICON))
+                    .text_color(theme.accent),
+            )
+    }
+}
+
+/// A cell a computer stands in: hatched, and under the pointer a veil with a cross over it. It takes nothing, as the
+/// draft's `aria-disabled` button, and is no stop of the Tab key.
+fn taken_cell(cell: Cell, who: &str, theme: Theme) -> impl IntoElement {
+    let key = SharedString::from(format!("board-taken-{}", cell_name(cell)));
+    let over = |element: Div| element.absolute().top_0().left_0().size_full();
+    disabled(
+        in_cell(cell)
+            .id(key.clone())
+            .debug_selector({
+                let key = key.clone();
+                move || key.to_string()
+            })
+            .role(Role::Button)
+            .aria_label(format!("{} is taken by {who}", cell_name(cell)))
+            .group(key.clone())
+            .cursor_not_allowed()
+            .child(
+                over(div())
+                    .group_hover(key.clone(), Styled::invisible)
+                    .child(hatch_lines(
+                        Cut::default(),
+                        theme.muted.opacity(TAKEN_HATCH_OPACITY),
+                        TAKEN_HATCH,
+                    )),
+            )
+            .child(
+                over(div())
+                    .invisible()
+                    .group_hover(key, Styled::visible)
+                    .child(veil()),
+            ),
+    )
+}
+
+/// The veil over a filled cell: its screen goes dark, its top right corner cut, and one cross runs corner to corner.
+/// The line toward the top right ends on the cut, as the draft's clip does.
+fn veil() -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        move |bounds, (), window: &mut Window, _: &mut App| {
+            let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+            let at = |x: f32, y: f32| point(bounds.origin.x + px(x), bounds.origin.y + px(y));
+            let screen = [
+                at(0., 0.),
+                at(width - PLATE_CUT, 0.),
+                at(width, PLATE_CUT),
+                at(width, height),
+                at(0., height),
+            ];
+            if let Some(path) = polygon(&screen, PathBuilder::fill()) {
+                window.paint_path(path, Theme::VEIL);
+            }
+            // The line up from the bottom left meets the cut, where x - y is the width less the cut, a share of the way.
+            let share = (width - PLATE_CUT + height) / (width + height);
+            stroke(
+                window,
+                &[at(0., 0.), at(width, height)],
+                PathBuilder::stroke(px(TAKEN_CROSS)),
+                Theme::ON_VEIL,
+            );
+            stroke(
+                window,
+                &[at(0., height), at(share * width, height - share * height)],
+                PathBuilder::stroke(px(TAKEN_CROSS)),
+                Theme::ON_VEIL,
+            );
+        },
+    )
+    .size_full()
 }
 
 /// The cells as dashed lines, and a cross where four of them meet, at the edge too; over them, the joins. Fills the
@@ -250,11 +479,7 @@ fn latency(join: &JoinState, theme: Theme) -> Option<impl IntoElement + use<>> {
         Toward::Right => ("right", LATENCY_LIFT + LATENCY_BASELINE),
         Toward::Down => ("down", LATENCY_BASELINE - LATENCY_BELOW),
     };
-    let key = format!(
-        "board-latency-{}{}-{name}",
-        char::from(b'A' + join.from.column()),
-        join.from.row() + 1,
-    );
+    let key = format!("board-latency-{}-{name}", cell_name(join.from));
     let text = div()
         .debug_selector(move || key)
         .whitespace_nowrap()
@@ -375,6 +600,35 @@ mod tests {
             (actual.x - x).abs() <= 0.01 && (actual.y - y).abs() <= 0.01,
             "{actual:?} is not ({x}, {y})"
         );
+    }
+
+    #[test]
+    fn cells_are_named_by_column_letter_and_row_number() {
+        assert_eq!(cell_name(cell(0, 0)), "A1");
+        assert_eq!(cell_name(cell(2, 1)), "C2");
+        assert_eq!(cell_name(cell(4, 2)), "E3");
+    }
+
+    #[test]
+    fn every_cell_is_answered_row_by_row() {
+        let names: Vec<String> = every_cell().map(cell_name).collect();
+
+        assert_eq!(names.len(), 15);
+        assert_eq!(names[..6], ["A1", "B1", "C1", "D1", "E1", "A2"]);
+    }
+
+    #[test]
+    fn a_filled_cell_is_reported_disabled_and_says_who_stands_in_it() {
+        use gpui::Element;
+
+        let mut node = accesskit::Node::new(gpui::Role::Button);
+
+        taken_cell(cell(2, 1), "studio-mac", Theme::light())
+            .into_element()
+            .write_a11y_info(&mut node);
+
+        assert!(node.is_disabled());
+        assert_eq!(node.label(), Some("C2 is taken by studio-mac"));
     }
 
     #[test]

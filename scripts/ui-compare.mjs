@@ -39,6 +39,11 @@ const SHOTS = [
   { name: 'window', anchor: 'window', tab: 'layout' },
   { name: 'toolbar', anchor: 'toolbar', tab: 'layout' },
   { name: 'board', anchor: 'board', tab: 'layout' },
+  // Pressing air-13's Place button shows where it can go. The pointer then rests on studio-mac's filled cell, the shelf is
+  // taken in the same state, and Cancel ends the choosing, so the shots after start from the draft as it opens.
+  { name: 'board-picking', anchor: 'board', tab: 'layout', press: 'button[aria-label="Place air-13"]' },
+  { name: 'board-picking-taken', anchor: 'board', tab: 'layout', hover: '[aria-label="C2 is taken by studio-mac"]' },
+  { name: 'tray-picking', anchor: 'tray', tab: 'layout', after: 'button[aria-label="Cancel"]' },
   { name: 'tray', anchor: 'tray', tab: 'layout' },
   { name: 'hint', anchor: 'hint', tab: 'layout' },
   { name: 'inspector', anchor: 'inspector', tab: 'layout' },
@@ -122,6 +127,9 @@ const PAIRS = [
   { story: 'tabs-hover', shot: 'tabs-hover' },
   { story: 'tip', shot: 'tip' },
   { story: 'board', shot: 'board' },
+  { story: 'board-picking', shot: 'board-picking' },
+  { story: 'board-picking-taken', shot: 'board-picking-taken' },
+  { story: 'shelf-picking', shot: 'tray-picking' },
   { story: 'inspector', shot: 'inspector' },
   { story: 'inspector-this-computer', shot: 'inspector-this-computer' },
   { story: 'settings', shot: 'settings' },

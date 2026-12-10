@@ -13,7 +13,7 @@ mod shelf_view;
 pub(crate) use board_card_view::{BoardCardState, CardLook};
 pub(crate) use board_view::BoardState;
 #[cfg(debug_assertions)]
-pub(crate) use board_view::{BoardView, JoinLook, JoinState, Toward};
+pub(crate) use board_view::{BoardPicking, BoardView, JoinLook, JoinState, Toward};
 pub(crate) use desk_screen::DeskScreen;
 pub(crate) use inspector_view::InspectorState;
 #[cfg(debug_assertions)]

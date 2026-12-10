@@ -4,7 +4,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::FluentBuilder, px, relative,
 };
 
-use super::card_face::{PLATE_CUT, glyph, icon_row, name_label};
+use super::card_face::{PLATE_CUT, brackets, glyph, icon_row, name_label};
 use crate::shared::a11y::disabled;
 use crate::shared::assets::Icon;
 use crate::shared::draw::{Cut, hatch, plate};
@@ -44,10 +44,6 @@ pub(crate) struct BoardCardState {
 /// The stand under the screen: a 9px stem and a 30px foot.
 pub(super) const STEM: f32 = 9.;
 const FOOT: f32 = 30.;
-/// Selection brackets: four corners, each two bars of 9 by 1.5, standing 6px outside the card.
-const BRACKET_LENGTH: f32 = 9.;
-const BRACKET_WIDTH: f32 = 1.5;
-const BRACKET_REACH: f32 = 6.;
 
 /// A computer on the board, drawn as a screen on a stand. It fills the box its parent gives it; the stand hangs
 /// below. It is drawn only: choosing, dragging and the arrow keys come with moving computers, so it takes no focus
@@ -154,28 +150,6 @@ fn stand(theme: Theme) -> impl IntoElement {
                 .h(px(1.))
                 .bg(theme.ink),
         )
-}
-
-/// Four accent corners 6px outside the card: the draft's `brackets`.
-fn brackets(theme: Theme) -> impl IntoElement {
-    let bar =
-        |width: f32, height: f32| div().absolute().w(px(width)).h(px(height)).bg(theme.accent);
-    let across = || bar(BRACKET_LENGTH, BRACKET_WIDTH);
-    let down = || bar(BRACKET_WIDTH, BRACKET_LENGTH);
-    div()
-        .absolute()
-        .top(px(-BRACKET_REACH))
-        .left(px(-BRACKET_REACH))
-        .right(px(-BRACKET_REACH))
-        .bottom(px(-BRACKET_REACH))
-        .child(across().top_0().left_0())
-        .child(down().top_0().left_0())
-        .child(across().top_0().right_0())
-        .child(down().top_0().right_0())
-        .child(across().bottom_0().right_0())
-        .child(down().bottom_0().right_0())
-        .child(across().bottom_0().left_0())
-        .child(down().bottom_0().left_0())
 }
 
 #[cfg(test)]

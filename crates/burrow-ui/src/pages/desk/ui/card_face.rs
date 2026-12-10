@@ -5,7 +5,7 @@ use gpui::{Div, FontWeight, Hsla, IntoElement, ParentElement, SharedString, Styl
 
 use crate::pages::desk::lib::os_icon;
 use crate::shared::assets::Icon;
-use crate::shared::theme::DISPLAY;
+use crate::shared::theme::{DISPLAY, Theme};
 
 /// How much the card's top right corner is cut: the draft's `cut-tr-11`.
 pub(super) const PLATE_CUT: f32 = 11.;
@@ -14,6 +14,10 @@ pub(super) const PLATE_CUT: f32 = 11.;
 pub(super) const MARGIN_SIDE: f32 = 0.11;
 pub(super) const MARGIN_TOP: f32 = 0.105;
 pub(super) const MARGIN_BOTTOM: f32 = 0.195;
+/// Selection brackets: four corners, each two bars of 9 by 1.5, standing 6px outside the card.
+const BRACKET_LENGTH: f32 = 9.;
+const BRACKET_WIDTH: f32 = 1.5;
+const BRACKET_REACH: f32 = 6.;
 /// The icon row: 8px in from the sides, 6px down, 14px high.
 const ICON_SIZE: f32 = 14.;
 const NAME_SIZE: f32 = 17.;
@@ -60,4 +64,27 @@ pub(super) fn name_label(name: SharedString) -> Div {
                 .line_height(px(NAME_SIZE * 1.25))
                 .child(name),
         )
+}
+
+/// Four accent corners 6px outside the card, whose box must be `relative`: the draft's `brackets`. A chosen card on the
+/// board has them, and so has a card on the shelf while its computer is being placed.
+pub(super) fn brackets(theme: Theme) -> impl IntoElement {
+    let bar =
+        |width: f32, height: f32| div().absolute().w(px(width)).h(px(height)).bg(theme.accent);
+    let across = || bar(BRACKET_LENGTH, BRACKET_WIDTH);
+    let down = || bar(BRACKET_WIDTH, BRACKET_LENGTH);
+    div()
+        .absolute()
+        .top(px(-BRACKET_REACH))
+        .left(px(-BRACKET_REACH))
+        .right(px(-BRACKET_REACH))
+        .bottom(px(-BRACKET_REACH))
+        .child(across().top_0().left_0())
+        .child(down().top_0().left_0())
+        .child(across().top_0().right_0())
+        .child(down().top_0().right_0())
+        .child(across().bottom_0().right_0())
+        .child(down().bottom_0().right_0())
+        .child(across().bottom_0().left_0())
+        .child(down().bottom_0().left_0())
 }

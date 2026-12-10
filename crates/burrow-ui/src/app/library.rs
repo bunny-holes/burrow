@@ -18,9 +18,9 @@ use crate::pages::debug::{
     ComputerLink, DebugActions, DebugComputer, DebugFacts, DebugState, DebugView,
 };
 use crate::pages::desk::{
-    BoardCardState, BoardState, BoardView, CardLook, InspectorState, InspectorView, JoinLook,
-    JoinState, NoticeCardActions, NoticeCardState, NoticeCardView, NoticeMotion, ShelfActions,
-    ShelfCardLook, ShelfCardState, ShelfState, ShelfView, Toward,
+    BoardCardState, BoardPicking, BoardState, BoardView, CardLook, InspectorState, InspectorView,
+    JoinLook, JoinState, NoticeCardActions, NoticeCardState, NoticeCardView, NoticeMotion,
+    ShelfActions, ShelfCardLook, ShelfCardState, ShelfState, ShelfView, Toward,
 };
 use crate::pages::log::{LogLevel, LogLine, LogState, LogView};
 use crate::pages::settings::{PortLook, SettingsState, SettingsView};
@@ -78,7 +78,7 @@ struct Story {
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 32] = [
+const STORIES: [Story; 35] = [
     Story {
         key: "window",
         title: "Window: the frame and its rows, with the toolbar sharing and an empty panel",
@@ -153,6 +153,22 @@ const STORIES: [Story; 32] = [
         view: board_down,
     },
     Story {
+        key: "board-picking",
+        title: "Board: placing air-13, free cells take it, filled ones are hatched",
+        frame: StoryFrame::Draft(DRAFT_DESK_WIDTH),
+        pointer: None,
+        view: board_picking,
+    },
+    Story {
+        key: "board-picking-taken",
+        title: "Board: placing air-13, the pointer on studio-mac's filled cell",
+        frame: StoryFrame::Draft(DRAFT_DESK_WIDTH),
+        // The middle of the board's cell C2, where studio-mac stands: half of the board's width across and half of its
+        // height down, which is 36 to 80 of its width.
+        pointer: Some((DRAFT_DESK_WIDTH / 2., DRAFT_DESK_WIDTH * 36. / 80. / 2.)),
+        view: board_picking,
+    },
+    Story {
         key: "inspector",
         title: "Inspector: desk-pc, connected",
         frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
@@ -189,6 +205,13 @@ const STORIES: [Story; 32] = [
         // and its middle is half of 28px more.
         pointer: Some((62.19 + 14., 107.22 + 14.)),
         view: shelf_three,
+    },
+    Story {
+        key: "shelf-picking",
+        title: "Shelf: air-13's Place pressed, choosing its cell",
+        frame: StoryFrame::Draft(DRAFT_DESK_WIDTH),
+        pointer: None,
+        view: shelf_picking,
     },
     Story {
         key: "shelf-placed",
@@ -539,7 +562,22 @@ fn sample_join((column, row): (u8, u8), toward: Toward, look: JoinLook) -> JoinS
 /// The draft's three computers: this one in control, one connected and chosen, one offline; the join to the one
 /// connected is live and measured, the one from the offline computer is down. Their cells and ids live only here.
 fn board(_: Theme) -> AnyElement {
-    BoardView::new(BoardState {
+    BoardView::new(draft_board()).into_any_element()
+}
+
+/// The draft's board while air-13 is being placed: its free cells take it and its filled ones are hatched.
+fn board_picking(_: Theme) -> AnyElement {
+    BoardView::new(draft_board())
+        .picking(BoardPicking {
+            name: "air-13".into(),
+            on_put: Box::new(|_, _, _| {}),
+        })
+        .into_any_element()
+}
+
+/// The draft's three computers on its board, and the joins between them.
+fn draft_board() -> BoardState {
+    BoardState {
         cards: vec![
             sample_card(
                 "studio",
@@ -579,8 +617,7 @@ fn board(_: Theme) -> AnyElement {
             ),
             sample_join((1, 1), Toward::Right, JoinLook::Down),
         ],
-    })
-    .into_any_element()
+    }
 }
 
 /// The draft has no join down in its sample; this one shows how a live, measured join looks between two rows. It has no
@@ -647,6 +684,15 @@ fn shelf_empty(_: Theme) -> AnyElement {
 
 fn shelf_three(_: Theme) -> AnyElement {
     ShelfView::new(shelf_of(&THREE), no_actions()).into_any_element()
+}
+
+/// The draft's shelf after air-13's Place is pressed: its card stands in brackets and the button says Cancel.
+fn shelf_picking(_: Theme) -> AnyElement {
+    let air = ComputerId::from_claim(THREE[0].0)
+        .expect("the sample ids are short ASCII words and dashes");
+    ShelfView::new(shelf_of(&THREE), no_actions())
+        .picking(Some(air))
+        .into_any_element()
 }
 
 fn shelf_placed(_: Theme) -> AnyElement {
@@ -905,6 +951,8 @@ fn no_actions() -> ShelfActions {
     ShelfActions {
         on_ignore: Box::new(|_, _, _| {}),
         on_restore: Box::new(|_, _, _| {}),
+        on_place: Box::new(|_, _, _| {}),
+        on_undo: Box::new(|_, _, _| {}),
     }
 }
 

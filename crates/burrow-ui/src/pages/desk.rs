@@ -10,7 +10,7 @@ pub(crate) use ui::{DeskScreen, NoticeScreen, ShowShelf};
 // For the Library, which draws the shelf in every state it can be in.
 #[cfg(debug_assertions)]
 pub(crate) use ui::{
-    BoardCardState, BoardState, BoardView, CardLook, InspectorState, InspectorView, JoinLook,
-    JoinState, NoticeCardActions, NoticeCardState, NoticeCardView, NoticeMotion, ShelfActions,
-    ShelfCardLook, ShelfCardState, ShelfState, ShelfView, Toward,
+    BoardCardState, BoardPicking, BoardState, BoardView, CardLook, InspectorState, InspectorView,
+    JoinLook, JoinState, NoticeCardActions, NoticeCardState, NoticeCardView, NoticeMotion,
+    ShelfActions, ShelfCardLook, ShelfCardState, ShelfState, ShelfView, Toward,
 };

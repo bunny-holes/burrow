@@ -294,39 +294,64 @@ fn clip_to_band(polygon: &[Xy], low: f32, high: f32) -> Vec<Xy> {
     clip_to_side(&above, |(x, y)| high - (x + y))
 }
 
+/// Paints the hatch lines of `line` across a cut-corner box, each `thickness` thick across the line.
+fn paint_hatch_lines(
+    window: &mut Window,
+    bounds: Bounds<Pixels>,
+    cut: Cut,
+    line: Hsla,
+    thickness: f32,
+) {
+    let (left, top) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
+    let local: Vec<Xy> = outline(bounds, 0., cut)
+        .iter()
+        .map(|corner| (f32::from(corner.x) - left, f32::from(corner.y) - top))
+        .collect();
+    // A line's thickness is measured across it, which is root 2 shorter than along `x + y`.
+    let (step, thickness) = (
+        HATCH_PERIOD * std::f32::consts::SQRT_2,
+        thickness * std::f32::consts::SQRT_2,
+    );
+    let reach = f32::from(bounds.size.width + bounds.size.height);
+    let mut start = 0.;
+    while start < reach {
+        let band = clip_to_band(&local, start, start + thickness);
+        let band: Vec<Point<Pixels>> = band
+            .iter()
+            .map(|&(x, y)| point(px(x + left), px(y + top)))
+            .collect();
+        if let Some(path) = polygon(&band, PathBuilder::fill()) {
+            window.paint_path(path, line);
+        }
+        start += step;
+    }
+}
+
 /// A cut-corner box filled with `ground` and crossed by the draft's hatch lines in `line`. Use it as a child of a
 /// relative box, under the border.
 pub(crate) fn hatch(cut: Cut, line: Hsla, ground: Hsla) -> impl IntoElement {
     canvas(
         |_, _, _| (),
         move |bounds, (), window: &mut Window, _: &mut App| {
-            let corners = outline(bounds, 0., cut);
-            if let Some(path) = polygon(&corners, PathBuilder::fill()) {
+            if let Some(path) = polygon(&outline(bounds, 0., cut), PathBuilder::fill()) {
                 window.paint_path(path, ground);
             }
-            let (left, top) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
-            let local: Vec<Xy> = corners
-                .iter()
-                .map(|corner| (f32::from(corner.x) - left, f32::from(corner.y) - top))
-                .collect();
-            // A line's thickness is measured across it, which is root 2 shorter than along `x + y`.
-            let (step, thickness) = (
-                HATCH_PERIOD * std::f32::consts::SQRT_2,
-                HATCH_LINE * std::f32::consts::SQRT_2,
-            );
-            let reach = f32::from(bounds.size.width + bounds.size.height);
-            let mut start = 0.;
-            while start < reach {
-                let band = clip_to_band(&local, start, start + thickness);
-                let band: Vec<Point<Pixels>> = band
-                    .iter()
-                    .map(|&(x, y)| point(px(x + left), px(y + top)))
-                    .collect();
-                if let Some(path) = polygon(&band, PathBuilder::fill()) {
-                    window.paint_path(path, line);
-                }
-                start += step;
-            }
+            paint_hatch_lines(window, bounds, cut, line, HATCH_LINE);
+        },
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
+}
+
+/// The hatch lines alone, with nothing under them: a cut-corner box crossed by lines of `line`, each `thickness`
+/// thick, 6px apart. Use it as a child of a relative box.
+pub(crate) fn hatch_lines(cut: Cut, line: Hsla, thickness: f32) -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        move |bounds, (), window: &mut Window, _: &mut App| {
+            paint_hatch_lines(window, bounds, cut, line, thickness);
         },
     )
     .absolute()
