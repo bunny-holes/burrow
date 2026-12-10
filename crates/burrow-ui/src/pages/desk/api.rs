@@ -47,7 +47,7 @@ fn board_card_state(on_desk: &OnDesk) -> BoardCardState {
             ComputerStatus::Connected => CardLook::Connected,
             ComputerStatus::Offline => CardLook::Offline,
         },
-        // Control comes with sharing; while the toolbar is stopped, the draft draws no cursor either.
+        // Who is in control comes with the mouse and keyboard (slice 3); until then no card has the cursor.
         in_control: false,
         // Only this computer is chosen until the desk takes clicks.
         selected: on_desk.status == ComputerStatus::ThisComputer,
@@ -95,13 +95,14 @@ fn card_state(on_shelf: &OnShelf) -> ShelfCardState {
 mod tests {
     use burrow_app::{DiscoveryStatus, ListeningStatus, WindowNotice};
     use burrow_domain::{Cell, Desk, Notice, NoticeKind, Os, Toward};
-    use burrow_testkit::build::{computer, ignored, placed, waiting};
+    use burrow_testkit::build::{computer, fingerprint, ignored, placed, waiting};
 
     use super::*;
 
     fn snapshot_with(shelf: Vec<OnShelf>) -> Snapshot {
         Snapshot {
             this_computer: computer("this", "this-mac"),
+            this_fingerprint: fingerprint(1),
             desk: vec![OnDesk {
                 computer: computer("this", "this-mac"),
                 cell: Cell::MIDDLE,
@@ -113,6 +114,7 @@ mod tests {
             discovery: DiscoveryStatus::Looking,
             listening: ListeningStatus::Off,
             connections: Vec::new(),
+            key_exchange: None,
         }
     }
 

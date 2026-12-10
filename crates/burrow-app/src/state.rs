@@ -56,6 +56,7 @@ impl State {
             .collect();
         Snapshot {
             this_computer: self.this_computer.clone(),
+            this_fingerprint: self.this_fingerprint,
             joins: self.desk_joins(&desk),
             desk,
             shelf: self.shelf.computers(&self.desk),
@@ -63,6 +64,7 @@ impl State {
             discovery: self.discovery.clone(),
             listening: self.listening.clone(),
             connections: self.connections.snapshot(),
+            key_exchange: self.connections.weakest_key_exchange(),
         }
     }
 

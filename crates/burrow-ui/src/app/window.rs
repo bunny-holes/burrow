@@ -1,5 +1,6 @@
 //! Opening the window: its size, its options and the frame it draws itself.
 
+mod api;
 mod chrome;
 mod debug_button;
 mod debug_window;
@@ -26,12 +27,16 @@ use crate::app::theme;
 use crate::pages::desk::{DeskScreen, NoticeScreen};
 use crate::shared::assets;
 
+pub(crate) use api::sharing_state;
 pub(crate) use debug_window::{DebugWindow, open_debug};
 #[cfg(debug_assertions)]
 pub(crate) use hold_cursor_view::HoldCursorView;
 pub(crate) use tabs_view::{Page, TabsActions, TabsView};
 pub(crate) use title_bar_view::TitleBarView;
-pub(crate) use toolbar_view::{Running, ToolbarFacts, ToolbarState, ToolbarView};
+// For the Library, which draws the draft's toolbar as it stands in each state.
+#[cfg(debug_assertions)]
+pub(crate) use toolbar_view::{Running, ToolbarFacts};
+pub(crate) use toolbar_view::{SharingState, ToolbarState, ToolbarView};
 pub(crate) use window_view::{WindowActions, WindowView};
 
 /// The desk window's size: the draft's window, measured on a 1600px-wide page.
@@ -112,11 +117,12 @@ mod tests {
 
     use burrow_app::port::notifier::Notifier;
     use burrow_app::port::presenter::Presenter;
+    use burrow_app::port::transport::{KeyExchange, Peer};
     use burrow_app::{
-        ComputerStatus, DiscoveryStatus, Inbox, ListeningStatus, OnDesk, Ports, Snapshot, State,
-        WindowNotice, mailbox, run,
+        ComputerStatus, Connection, DiscoveryStatus, Inbox, ListeningStatus, OnDesk, Ports,
+        Snapshot, State, WindowNotice, mailbox, run,
     };
-    use burrow_domain::{Cell, Notice, NoticeKind, OnShelf};
+    use burrow_domain::{Cell, Notice, NoticeKind, OnShelf, PortNumber};
     use burrow_testkit::build::{at, computer, fingerprint, id, ignored, nearby, placed, waiting};
     use burrow_testkit::{
         ManualClock, MemoryFolder, NearbyNetwork, RecordingNotifier, RecordingPresenter, Wire,
@@ -221,6 +227,7 @@ mod tests {
     fn snapshot_with(shelf: Vec<OnShelf>) -> Snapshot {
         Snapshot {
             this_computer: computer("this", "this-mac"),
+            this_fingerprint: fingerprint(1),
             desk: vec![OnDesk {
                 computer: computer("this", "this-mac"),
                 cell: Cell::MIDDLE,
@@ -232,6 +239,7 @@ mod tests {
             discovery: DiscoveryStatus::Looking,
             listening: ListeningStatus::Off,
             connections: Vec::new(),
+            key_exchange: None,
         }
     }
 
@@ -467,7 +475,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn the_toolbar_is_stopped_until_sharing_comes(cx: &mut TestAppContext) {
+    fn the_toolbar_is_stopped_until_the_core_listens(cx: &mut TestAppContext) {
         let (_presenter, mut window) = the_desk(cx);
         let nodes = accessibility_nodes(&mut window);
 
@@ -488,6 +496,83 @@ mod tests {
         assert_eq!(start["aria"]["description"], "Hold to start");
         assert!(
             node_named(&nodes, "Button", "Stop").is_none(),
+            "only one run button is drawn"
+        );
+    }
+
+    /// This computer, listening on 24801, with these computers on the desk, each connected or out of reach as its pair
+    /// says. The connections that stand are to the connected ones, and they agreed post-quantum keys.
+    fn listening_snapshot(others: &[(&str, ComputerStatus)]) -> Snapshot {
+        // The cells beside this computer's, which is in the middle.
+        const COLUMNS: [u8; 4] = [1, 3, 0, 4];
+        let mut desk = vec![OnDesk {
+            computer: computer("this", "this-mac"),
+            cell: Cell::MIDDLE,
+            status: ComputerStatus::ThisComputer,
+        }];
+        let mut connections = Vec::new();
+        for (n, ((name, status), column)) in (2..).zip(others.iter().zip(COLUMNS)) {
+            desk.push(OnDesk {
+                computer: computer(name, name),
+                cell: Cell::new(column, 1).expect("a test cell is on the desk"),
+                status: *status,
+            });
+            if *status == ComputerStatus::Connected {
+                connections.push(Connection {
+                    peer: Peer {
+                        fingerprint: fingerprint(n),
+                        key_exchange: KeyExchange::PostQuantum,
+                    },
+                    address: "192.168.0.40:24800"
+                        .parse()
+                        .expect("a test address is an IP and a port"),
+                });
+            }
+        }
+        Snapshot {
+            desk,
+            listening: ListeningStatus::On(PortNumber::new(24801).expect("a test port is not 0")),
+            key_exchange: (!connections.is_empty()).then_some(KeyExchange::PostQuantum),
+            connections,
+            ..snapshot_with(Vec::new())
+        }
+    }
+
+    /// The desk-pc connected and the thinkpad out of reach.
+    fn one_of_two_connected() -> Snapshot {
+        listening_snapshot(&[
+            ("desk-pc", ComputerStatus::Connected),
+            ("thinkpad", ComputerStatus::Offline),
+        ])
+    }
+
+    #[gpui::test]
+    fn a_listening_core_shows_its_facts_in_the_toolbar(cx: &mut TestAppContext) {
+        let (mut presenter, mut window) = the_desk(cx);
+
+        presenter.present(one_of_two_connected());
+        cx.run_until_parked();
+        let nodes = accessibility_nodes(&mut window);
+
+        assert!(
+            node_named(&nodes, "Status", "Sharing with 1 of 2").is_some(),
+            "a screen reader is told it is sharing"
+        );
+        for (name, value) in [
+            ("Connected", "1/2"),
+            ("In control", "\u{2014}"),
+            ("Latency", "\u{2014}"),
+            ("Port", "24801"),
+            ("Key exchange", "ML-KEM"),
+        ] {
+            let fact = node_named(&nodes, "Label", name)
+                .unwrap_or_else(|| panic!("{name} is in the tree"));
+            assert_eq!(fact["aria"]["value"], value, "{name}");
+        }
+        let stop = node_named(&nodes, "Button", "Stop").expect("the run button says Stop");
+        assert_eq!(stop["aria"]["description"], "Hold to stop");
+        assert!(
+            node_named(&nodes, "Button", "Start").is_none(),
             "only one run button is drawn"
         );
     }
@@ -2442,5 +2527,61 @@ mod tests {
         cx.run_until_parked();
 
         assert_eq!(cx.windows(), vec![]);
+    }
+
+    /// Whether the debug window has a fact with this value.
+    fn debug_window_tells(window: &mut VisualTestContext, value: &str) -> bool {
+        let nodes = accessibility_nodes(window);
+        node_named(&nodes, "Definition", value).is_some()
+    }
+
+    #[gpui::test]
+    fn the_debug_window_shows_what_the_core_presented_before_it_opened(cx: &mut TestAppContext) {
+        let (mut presenter, mut window) = the_desk(cx);
+        presenter.present(one_of_two_connected());
+        cx.run_until_parked();
+
+        press_button(&mut window, "debug-window");
+
+        let mut debug = VisualTestContext::from_window(the_debug_window(cx).into(), cx);
+        assert!(debug_window_tells(&mut debug, "24801 auto"));
+    }
+
+    #[gpui::test]
+    fn a_snapshot_while_the_debug_window_is_open_shows_in_it(cx: &mut TestAppContext) {
+        let (mut presenter, mut window) = the_desk(cx);
+        press_button(&mut window, "debug-window");
+        let mut debug = VisualTestContext::from_window(the_debug_window(cx).into(), cx);
+        assert!(!debug_window_tells(&mut debug, "24801 auto"));
+
+        presenter.present(one_of_two_connected());
+        cx.run_until_parked();
+
+        assert!(debug_window_tells(&mut debug, "24801 auto"));
+    }
+
+    fn debug_window_size_now(cx: &mut TestAppContext) -> Size<Pixels> {
+        the_debug_window(cx)
+            .update(cx, |_, window, _| window.bounds().size)
+            .expect("the debug window is open")
+    }
+
+    #[gpui::test]
+    fn the_debug_window_grows_with_the_computers_on_the_desk(cx: &mut TestAppContext) {
+        let (mut presenter, mut window) = the_desk(cx);
+        press_button(&mut window, "debug-window");
+        assert_eq!(debug_window_size_now(cx), size(px(320.), px(243.)));
+
+        presenter.present(one_of_two_connected());
+        cx.run_until_parked();
+        // The draft's two computers: its window is 291px tall.
+        assert_eq!(debug_window_size_now(cx), size(px(320.), px(291.)));
+
+        presenter.present(listening_snapshot(&[(
+            "desk-pc",
+            ComputerStatus::Connected,
+        )]));
+        cx.run_until_parked();
+        assert_eq!(debug_window_size_now(cx), size(px(320.), px(263.)));
     }
 }

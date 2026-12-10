@@ -1,14 +1,16 @@
 use std::net::SocketAddr;
 
-use burrow_domain::{Cell, Computer, Join, Notice, OnShelf, PortNumber};
+use burrow_domain::{Cell, Computer, Fingerprint, Join, Notice, OnShelf, PortNumber};
 
 use crate::port::discovery;
-use crate::port::transport::{self, Peer};
+use crate::port::transport::{self, KeyExchange, Peer};
 
 /// What the screen shows, as plain values. Handed over only when it changed.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Snapshot {
     pub this_computer: Computer,
+    /// This computer's fingerprint, for the user to read out when a computer is first trusted.
+    pub this_fingerprint: Fingerprint,
     /// The computers on the desk, this computer among them, and whether each can be reached.
     pub desk: Vec<OnDesk>,
     /// The computers on the desk that are side by side, in the desk's order.
@@ -22,6 +24,9 @@ pub struct Snapshot {
     pub listening: ListeningStatus,
     /// The connections that stand, one to each computer, in the order they stood.
     pub connections: Vec<Connection>,
+    /// How the connections that stand agreed their keys. One that fell back to classic makes it `Classic`, so the
+    /// fall is seen (`PLAN.md` §1). `None` while no connection stands.
+    pub key_exchange: Option<KeyExchange>,
 }
 
 /// A computer on the desk as the screen shows it.

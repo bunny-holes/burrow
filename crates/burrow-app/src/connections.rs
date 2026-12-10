@@ -2,7 +2,7 @@ use std::net::SocketAddr;
 
 use burrow_domain::{ComputerId, Fingerprint, Timestamp};
 
-use crate::port::transport::{ConnectionId, Direction, Peer};
+use crate::port::transport::{ConnectionId, Direction, KeyExchange, Peer};
 use crate::snapshot::Connection;
 
 /// The connections that stand, at most one to each computer.
@@ -84,6 +84,17 @@ impl Connections {
             fingerprint: closed.peer.fingerprint,
             since: closed.since,
         })
+    }
+
+    /// How the standing connections agreed their keys, as weak as the weakest: one that fell back to classic makes it
+    /// classic, so the fall is seen (`PLAN.md` §1). None while no connection stands.
+    pub(crate) fn weakest_key_exchange(&self) -> Option<KeyExchange> {
+        let exchanges = || self.standing.iter().map(|kept| kept.peer.key_exchange);
+        if exchanges().any(|exchange| exchange == KeyExchange::Classic) {
+            Some(KeyExchange::Classic)
+        } else {
+            exchanges().next()
+        }
     }
 
     pub(crate) fn snapshot(&self) -> Vec<Connection> {

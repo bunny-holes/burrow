@@ -48,28 +48,28 @@ pub(crate) struct ToolbarView {
 
 pub(crate) struct ToolbarState {
     pub(crate) page: Page,
+    pub(crate) sharing: SharingState,
+}
+
+/// What the toolbar says of sharing: whether this computer is, and the facts beside it. The default is what the app shows
+/// before the core has presented anything: stopped, with no facts.
+#[derive(Clone, Default)]
+pub(crate) struct SharingState {
     pub(crate) running: Running,
     pub(crate) facts: ToolbarFacts,
 }
 
 /// Whether this computer is sharing its keyboard and mouse.
+#[derive(Clone, Default)]
 pub(crate) enum Running {
     /// Sharing, with the line a screen reader reads out (`Sharing with 1 of 2`).
-    #[cfg_attr(
-        not(debug_assertions),
-        expect(
-            dead_code,
-            reason = "only the Library shows it until the core can share"
-        )
-    )]
-    On {
-        said: SharedString,
-    },
+    On { said: SharedString },
+    #[default]
     Off,
 }
 
 /// The five facts, already worded. `None` is a fact the core does not have; it shows as a dash.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct ToolbarFacts {
     pub(crate) connected: Option<SharedString>,
     pub(crate) in_control: Option<SharedString>,
@@ -102,8 +102,7 @@ impl RenderOnce for ToolbarView {
         let theme = *cx.global::<Theme>();
         let ToolbarState {
             page,
-            running,
-            facts,
+            sharing: SharingState { running, facts },
         } = self.state;
         let said = match &running {
             Running::On { said } => said.clone(),
@@ -303,29 +302,33 @@ mod tests {
     fn sharing() -> ToolbarState {
         ToolbarState {
             page: Page::Desk,
-            running: Running::On {
-                said: "Sharing with 1 of 2".into(),
-            },
-            facts: ToolbarFacts {
-                connected: Some("1/2".into()),
-                in_control: Some("studio-mac".into()),
-                latency: Some("2 ms".into()),
-                port: Some("24801".into()),
-                key_exchange: Some("ML-KEM".into()),
+            sharing: SharingState {
+                running: Running::On {
+                    said: "Sharing with 1 of 2".into(),
+                },
+                facts: ToolbarFacts {
+                    connected: Some("1/2".into()),
+                    in_control: Some("studio-mac".into()),
+                    latency: Some("2 ms".into()),
+                    port: Some("24801".into()),
+                    key_exchange: Some("ML-KEM".into()),
+                },
             },
         }
     }
 
     fn stopped() -> ToolbarState {
         ToolbarState {
-            running: Running::Off,
-            facts: ToolbarFacts {
-                connected: Some("0/2".into()),
-                port: Some("24801".into()),
-                key_exchange: Some("ML-KEM".into()),
-                ..ToolbarFacts::default()
+            page: Page::Desk,
+            sharing: SharingState {
+                running: Running::Off,
+                facts: ToolbarFacts {
+                    connected: Some("0/2".into()),
+                    port: Some("24801".into()),
+                    key_exchange: Some("ML-KEM".into()),
+                    ..ToolbarFacts::default()
+                },
             },
-            ..sharing()
         }
     }
 

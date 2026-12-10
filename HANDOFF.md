@@ -18,7 +18,8 @@
 
 ## 끝난 것
 
-- 이번 커밋: 2g2 배치판 저장. 놓은 컴퓨터(id, 이름, OS)와 칸을 데이터 폴더의 `desk.toml`에 둔다. 놓기·되돌리기마다 `update`가 `Effect::KeepDesk`를 내고, `run`이 `Store::keep_desk`로 통째로 쓴다(0600, 원자적). 켤 때 `start`가 `Effect::RecallDesk`를 듣기보다 앞에 내므로, 근처에서 무엇이 들리기 전에 `Msg::DeskRecalled`로 배치판이 되살아난다. 되살리는 규칙은 domain `Desk::restore`에 있다. 이 컴퓨터는 지금 이름으로 간직된 칸(없으면 가운데)에 서고, 같은 칸 둘이나 같은 컴퓨터 둘은 뺀다(proptest). 그래서 한 번 놓은 컴퓨터는 다시 켜도 놓인 채로 있다. 근처에서 들리면 알림 없이 걸고, 연결되면 곧바로 연결됨이다. 읽을 수 없는 배치판은 기록에 남기고 새 배치판으로 시작하며, 다음에 놓을 때 덮어쓴다. 간직하지 못하면 `Msg::DeskNotKept`로 기록한다. 파일은 `burrow-store`의 비공개 `desk_file`이 옮긴다(toml 1 + serde derive, 맞지 않는 항목은 빼고, 모르는 OS는 `Other`). 모양은 insta 스냅숏 `tests/snapshots/desk_file__the_kept_desk_reads_like_this.snap`이다. `Ports.store`가 생겼고, 계약 넷이 더해졌다. 테스트: `tests/keeping_the_desk.rs` 8개, run 1개, domain 5개, 파일 4개.
+- 이번 커밋: 2h1 툴바와 디버그 창에 코어가 아는 사실. 스냅숏에 `this_fingerprint`와 `key_exchange`(서 있는 연결 가운데 가장 약한 것: 하나라도 고전이면 `Classic`, 없으면 `None`, `Connections::weakest_key_exchange`)가 생겼다. 툴바는 `app::window::sharing_state`(`app/window/api.rs`)로 그린다: 코어가 듣는 동안 켜짐("Sharing with N of M"), 연결 N/M(배치판의 다른 컴퓨터 가운데 연결된 수), 포트, 키 교환(`ML-KEM`, 내려갔으면 `X25519`). 조종 중과 지연은 아직 —다. 시작 단추는 여전히 그리기만 한다. 디버그 창은 새 `pages::debug::DebugScreen`이 그린다(`debug_state`, `pages/debug/api.rs`): 배치판의 다른 컴퓨터(연결됨은 새 `ComputerLink::Measuring`: live 고리, 흐린 이름과 —, 시안의 `lat === null`), tls, port("24801 auto"), 이 컴퓨터의 지문(대문자 16진수 두 자리씩 `:`). mdns, rev, ctl, clip은 —다. `Root`가 `DebugScreen`을 늘 갖고 스냅숏마다 넘기므로, 창을 열면 바로 마지막 사실이 보인다. 디버그 창은 컴퓨터 수가 바뀔 때만 `Window::resize`로 높이를 맞춘다. Library `debug-measuring`(시안에 그림이 없어 눈으로 봤다). 테스트: app 4, 표현 변환 7, View 1, 창 4.
+- `21c85107` 2g2 배치판 저장. 놓은 컴퓨터(id, 이름, OS)와 칸을 데이터 폴더의 `desk.toml`에 둔다. 놓기·되돌리기마다 `update`가 `Effect::KeepDesk`를 내고, `run`이 `Store::keep_desk`로 통째로 쓴다(0600, 원자적). 켤 때 `start`가 `Effect::RecallDesk`를 듣기보다 앞에 내므로, 근처에서 무엇이 들리기 전에 `Msg::DeskRecalled`로 배치판이 되살아난다. 되살리는 규칙은 domain `Desk::restore`에 있다. 이 컴퓨터는 지금 이름으로 간직된 칸(없으면 가운데)에 서고, 같은 칸 둘이나 같은 컴퓨터 둘은 뺀다(proptest). 그래서 한 번 놓은 컴퓨터는 다시 켜도 놓인 채로 있다. 근처에서 들리면 알림 없이 걸고, 연결되면 곧바로 연결됨이다. 읽을 수 없는 배치판은 기록에 남기고 새 배치판으로 시작하며, 다음에 놓을 때 덮어쓴다. 간직하지 못하면 `Msg::DeskNotKept`로 기록한다. 파일은 `burrow-store`의 비공개 `desk_file`이 옮긴다(toml 1 + serde derive, 맞지 않는 항목은 빼고, 모르는 OS는 `Other`). 모양은 insta 스냅숏 `tests/snapshots/desk_file__the_kept_desk_reads_like_this.snap`이다. `Ports.store`가 생겼고, 계약 넷이 더해졌다. 테스트: `tests/keeping_the_desk.rs` 8개, run 1개, domain 5개, 파일 4개.
 - `1fb10c7f` 2g1 신원 키 저장. 새 포트 `Store`(`burrow_app::port::store`: `identity_key`·`keep_identity_key`, 오류는 `PermissionNeeded`·`Failed`, 키는 `IdentityKey`이고 Debug에 바이트가 나오지 않는다)와 새 어댑터 크레이트 `burrow-store`(`FileStore`). 키는 데이터 폴더의 `identity.key`(PKCS#8 DER)다. 쓰기는 임시 파일에 쓰고 디스크에 내린 뒤 이름을 바꾼다. unix에서 폴더는 0700, 파일은 0600이고, Windows는 프로필의 상속 ACL에 맡긴다. 있으면 쓰고 없으면 만들어 곧바로 간직하는 결정은 `burrow_app::identity_key`에 있고, 간직한 키를 읽을 수 없으면 새로 만들지 않고 켜지 않는다. `burrow-net`은 `Identity::from_key`·`key`로 같은 키에서 인증서를 다시 만든다(지문이 같다). bin은 디버그 `burrow.dev`, 릴리스 `burrow` 폴더를 쓴다(macOS에서 APP_ID와 같은 이름). testkit `MemoryFolder`·`FakeStore`와 계약 묶음 셋(가짜와 `FileStore` 모두, TempDir). 이 Mac에서 Windows 대상 clippy(`burrow-store`, `burrow-app`, testkit)도 통과했다.
 - `1e4a9220` 2f3 연결 알림. 배치판에 놓은 컴퓨터와의 연결이 하나도 없다가 처음 서면(`Arrival::Kept`) "연결됨"을, 남겨 둔 연결이 닫히면 "연결 끊김"을 알린다(`update::announce_on_desk`, `Desk::find`). 연결을 다른 것으로 바꾸는 것(Replaces), 남는 연결(Surplus), 놓지 않은 컴퓨터(믿지 않은 연결), 놓기·되돌리기(사용자가 한 일), 시작 5초 안은 알리지 않는다. 끊김은 다시 걸기 전에 알린다(`Notify` 다음 `Connect`). 창 안 알림 카드는 종류마다 고리(live·offline)와 줄이 바뀌고, 화살표는 새 컴퓨터에만 그리며 다른 종류에서는 자리만 남긴다. 누르면 Desk 화면이 열린다(`ShowDesk`). 시안은 그 카드도 고르지만 배치판 고르기가 아직 없다. OS 배너는 본문 "Connected."·"Disconnected.", 태그 `connected:<id>`·`disconnected:<id>`이고, 누르면 창이 앞으로 오고 Desk 화면이 열린다. 테스트 8개(`tests/connection_notices.rs`), gpui 테스트 4개, Library 이야기 `notice-connected`·`notice-disconnected`와 ui-compare 짝(밝음·어둠에서 시안과 같다).
 - `5f79ef64` 2f2b 이웃 연결선. 누가 누구와 이웃인지는 domain 규칙이다: `Desk::joins`가 컴퓨터마다 오른쪽, 그다음 아래 이웃을 `Join`(필드 비공개, `from`·`toward`·`to`, 3단계에서 커서가 넘어갈 가장자리의 바탕)으로 준다(proptest: 모든 이웃 쌍이 한 번씩). 스냅숏 `joins`의 `DeskJoin.live`는 두 끝이 모두 오프라인이 아닐 때이고(app이 정한다), UI는 `JoinLook::Live { latency_ms: None }`·`Down`으로 옮긴다(지연은 2h). UI의 `Toward`는 domain의 것으로 바꿨다. `Snapshot`이 커져 UI 채널의 `ToUi::Snapshot`은 `Box`에 담는다(`large_enum_variant`).
@@ -110,7 +111,7 @@
 - 선반: 칸, 높이, 카드 자리, 모양 셋, 고리, 단추와 그 자리가 시안과 같다(`tray`, `tray-placed`, `tray-picking`, 밝음·어둠). 선반 테두리와 칸 사이 점선은 앱이 조금 촘촘하다(GPUI `border_dashed()`의 무늬, `ARCHITECTURE.md` §4). 새 고리의 바깥 원은 시안처럼 2초마다 커지며 사라지고(sweep), 줄인 움직임에서는 불투명하게 멈춘다. 그림은 둘 다 줄인 움직임으로 찍으니 멈춘 모습을 견준다.
 - Settings: 판, 십자, 제목, 라디오, 범위 상자, 숫자 칸, 스위치와 흐린 줄의 자리·크기·색이 시안과 같다(`settings`, `settings-changed`, 밝음·어둠). 시안 그림이 1px쯤 아래로 보이는 것은 시안 그리드가 소수 자리(y 599.59)에 있어 캡처가 반올림한 것이다. 앱 화면의 빈 상태(`settings-empty`)는 시안에 없어 짝이 없다.
 - Log: 상자, 머리 줄의 아이콘·수·복사 단추, 줄의 시각·아이콘·글·warn 막대가 시안과 같다(`log`, 밝음·어둠). 몇 줄이 기기 픽셀 한 칸(CSS 0.5px) 위아래로 다르다. 26px 줄의 반올림 차이로 보고 그대로 둔다.
-- 디버그 창: 껍데기, 머리 줄, 고리 둘(점선 포함), 이름, 파형, 지연, 사실과 복사 단추의 자리·크기·색이 시안과 같다(`debug`, 밝음·어둠). 시안의 파형은 1초마다 한 칸씩 흐르므로(`AppWindow.svelte`의 `setInterval`) 시안 그림의 모양과 지연은 찍은 때에 따라 Library 표본과 다를 수 있다. 시안 그림의 깎인 모서리 밖은 페이지 바닥이고 앱 그림은 이야기 틀의 바탕이라 그 삼각형만 다르다.
+- 디버그 창: 껍데기, 머리 줄, 고리 둘(점선 포함), 이름, 파형, 지연, 사실과 복사 단추의 자리·크기·색이 시안과 같다(`debug`, 밝음·어둠). 시안의 파형은 1초마다 한 칸씩 흐르므로(`AppWindow.svelte`의 `setInterval`) 시안 그림의 모양과 지연은 찍은 때에 따라 Library 표본과 다를 수 있다. 시안 그림의 깎인 모서리 밖은 페이지 바닥이고 앱 그림은 이야기 틀의 바탕이라 그 삼각형만 다르다. 연결됐지만 아직 재지 않은 컴퓨터(`debug-measuring`: live 고리, 흐린 이름과 —, 파형 없이 바닥선)는 시안에 그림이 없어 눈으로 봤다.
 - 토스트와 묻는 창: 판, 깎인 모서리, 아이콘 상자, 글, 단추의 자리·크기·색이 시안과 같다(`toast`, `ask`, 밝음·어둠). 묻는 창 제목 글줄이 0.5px 아래, 설명이 0.5px 위에 앉는다(Chrome과 CoreText의 글줄 배치). 시안 토스트 그림 위 끝의 1px 줄은 시안 토스트가 소수 자리에 있어 생긴 것이다.
 - 알림 카드: 판, 깎인 모서리, 아이콘 상자와 새 고리, 이름, 줄, 화살표의 자리·크기·색이 시안과 같다(`notice`, `notice-connected`, `notice-disconnected`, 밝음·어둠, 시안의 "근처에서 발견", "연결됨", "연결 끊김"을 눌러 찍는다). 연결됨·끊김에서 화살표 자리가 비는 것도 같다. 시안 그림 위 끝의 1px 줄은 시안 알림이 소수 자리에 있어 생긴 것이다. 로고는 창 그림에서 시안과 같다.
 - 꾹 누르기 커서: 고리, 선, 가운데 점의 크기·색이 시안과 같다(`hold-cursor`, 밝음·어둠). 시안 그림에는 비치는 바탕 아래로 시작 단추의 테두리와 꺼짐 아이콘이 보이고, 앱 이야기는 고리만 그린다. 차는 호(`hold-cursor-held`)는 시안에서 누르는 800ms 동안만 보여 짝이 없어 눈으로 봤다(12시에서 시계방향).
@@ -130,8 +131,11 @@
    - 배치판의 나머지 동작(고르기와 상세 패널, 찬 칸의 토스트, 끌어서 놓기, 옮기기·밀기, 빼기)은 써 볼 수 있게 하는 것이 먼저라 아래 4번 "미룬 것"으로 옮겼다. 놓기와 되돌리기로 배치는 이미 된다.
    - 2f3 끝남(`1e4a9220`): 배치판에 놓은 컴퓨터의 연결됨·연결 끊김 알림(창 안 알림 카드, OS 배너), 시작 5초 안은 조용히. 이로써 2f 믿음(놓은 지문만 믿는다)이 끝났다.
    - 2g1 끝남(`1fb10c7f`): 신원 키를 데이터 폴더에 소유자만 읽게 둔다(`Store` 포트, `burrow-store`). 켤 때마다 같은 지문이다.
-   - 2g2 끝남(이번 커밋): 놓은 컴퓨터(믿은 지문)와 그 칸을 데이터 폴더의 `desk.toml`에 두어, 한 번 믿은 컴퓨터는 다음부터 바로 들인다.
-   - 2h 핸드셰이크 내용(버전, 배치판 rev와 해시, 조종 중, 할 수 있는 것)과 keep-alive 지연으로 툴바·디버그 창의 사실을 채운다. 시작 단추(꾹 누르기 커서와 함께)로 공유를 켜고 끈다.
+   - 2g2 끝남(`21c85107`): 놓은 컴퓨터(믿은 지문)와 그 칸을 데이터 폴더의 `desk.toml`에 두어, 한 번 믿은 컴퓨터는 다음부터 바로 들인다.
+   - 2h1 끝남(이번 커밋): 툴바와 디버그 창이 코어가 이미 아는 사실(듣는 포트, 연결 수, 키 교환, 이 컴퓨터의 지문, 배치판의 다른 컴퓨터)을 보인다. 코어가 듣는 동안 툴바는 켜짐이다.
+   - 2h2 지연: transport가 연결마다 왕복 시간을 1초마다 알린다. quinn `Connection::rtt()`는 keep-alive(1초)와 ACK로 잰 값이다. 코어는 컴퓨터마다 최근 40개(시안 파형의 칸 수)를 갖는다. 툴바 Latency(가장 나쁜 값, 시안 `desk.worst`), 배치판 연결선의 "N ms", 디버그 창의 파형과 지연(`ComputerLink::Live`, `Measuring`은 첫 값까지)을 채운다. `FakeTransport`·`Wire`에 왕복 시간을 넣는 길이 필요하다.
+   - 2h3 시작 단추: 꾹 눌러(800ms, 꾹 누르기 커서, 일찍 놓으면 "Keep holding to …"와 nudge) 공유를 켜고 끈다. 코어에 공유 상태가 생겨 2h1의 "듣는 동안 켜짐"을 대신한다. 시안은 멈추면 연결 0이고 고리가 모두 오프라인이니, 멈춤은 연결을 모두 닫고 듣기와 근처 알리기를 멈춘다(다시 켜면 다시 듣고 알린다). 그 단계에서 `PLAN.md`에 적는다.
+   - 핸드셰이크 내용(조종 중, 할 수 있는 것)은 3단계의 첫 하위 단계로 옮겼다. 조종권과 입력이 처음 쓰는 곳이 거기다. 버전은 ALPN(`burrow/1`)이 이미 맞춘다. 배치판 rev와 해시는 "사람이 정할 것"의 공유 배치판 결정 뒤에 한다.
 2. 3단계 마우스·키보드: 배치판의 가장자리를 넘으면 마우스와 키보드가 상대 컴퓨터로 넘어간다. 여기까지 되면 번들로 써 볼 수 있다. 실제 컴퓨터 두 대로 하는 시험과 OS 권한 창(macOS 손쉬운 사용·입력 모니터링)은 사람이 한다.
 3. 4단계 클립보드. 여기까지 되면 첫 미리보기 `v2.0.0-next.1`이다(`PLAN.md` 버전과 브랜치).
 4. 마우스·키보드를 써 볼 수 있게 된 뒤로 미룬 것:
@@ -143,23 +147,24 @@
      - 연결됨·끊김 알림을 누르면 시안은 Desk 화면을 열고 그 카드를 고르며 포커스를 준다. 지금은 Desk 화면만 연다(`NoticeScreen::press`, OS 배너도 같다).
    - 무시한 컴퓨터 저장(`PLAN.md` §0, 지금은 앱이 도는 동안만 기억한다).
    - 걸기마다 번호: 잊었다가(`NearbyGone`) 5초 안에 다시 들은 컴퓨터에 같은 주소로 걸면, 앞서 건 것의 늦은 `Unreachable`이 새 걸기를 다음 주소로 넘겨 같은 쪽에서 건 둘이 함께 설 수 있다. 두 컴퓨터가 서로 다른 것을 남기면 둘 다 닫히고, 서자마자 닫혀 다시 걸지도 않는다(선반에서 다시 들려 `Updated`가 와야 건다). 드물어서 미룬다. 고치려면 코어가 걸기마다 번호를 매기고 transport가 `Unreachable`과 건 쪽의 `Connected`에 그 번호를 돌려준다(포트가 바뀐다).
+   - 디버그 창의 mdns 사실: 서비스 이름(`_burrow._udp`)은 discovery 어댑터의 것이라 코어가 모른다. bin이 이어 줄지 정해서 채운다.
    - Linux의 동작 줄이기(`app::motion`의 Linux 갈래): xdg 데스크톱 포털 Settings의 `org.freedesktop.appearance` `reduced-motion`을 ashpd(`Settings::reduced_motion`, `receive_reduced_motion_changed`)로 읽는다. ashpd 0.13·0.14는 GPUI의 Linux 플랫폼을 따라 이미 lock에 있다. 비동기라 GPUI 실행기에서 돌린다.
    - 1단계에 남은 것: 막혔을 때 `Discovery`가 `PermissionNeeded`를 돌려주게 한다. 지금은 모든 실패가 `Failed`이고, macOS 권한 거부는 데몬 안의 전송 오류로만 보인다(mdns-sd `monitor()`의 `DaemonEvent::Error`에서 가려낼 수 있는지 먼저 확인). 진짜 거부로 확인하려면 사람이 시스템 설정에서 Burrow Dev의 로컬 네트워크를 껐다 켠다.
 
 남겨 둔 것: 켤 때 GPUI가 "RefCell already borrowed" 오류를 한 줄 남긴다. `open_window` 안에서 style mask를 바꾸면 AppKit이 그 자리에서 크기 바뀜을 보내는데, 그때 GPUI가 App을 빌리고 있다. 그 크기 바뀜 하나만 버려지고 창은 맞게 그려진다. App을 빌리지 않은 때로 옮기면 첫 프레임에 제목 줄이 비칠 수 있어 그대로 뒀다.
 
-미리보기 태그 전에 번들에서 손으로 볼 것(테스트 플랫폼은 못 본다): 컴퓨터를 놓고 다시 켜면 배치판에 그대로 있다가(오프라인) 연결되자마자 연결됨인지, `desk.toml`이 0600인지. 처음 켠 뒤 데이터 폴더에 `identity.key`가 생기고(macOS 0600, 폴더 0700), 다시 켜도 지문(디버그 창)이 같은지, Windows에서 그 파일의 ACL이 그 사용자·관리자·SYSTEM뿐인지. 디버그 창이 다른 창 위에 뜨고, 다른 앱이 앞에 와도 숨지 않고, 머리 줄로 끌리고, 닫기 단추를 누르면 끌리지 않고 닫히는지. 창이 열렸을 때 그 안에서 포인터 색 바뀜과 Tab·Enter가 되는지. 새 고리의 sweep이 돌고, 시스템 설정에서 동작 줄이기를 켜고 Burrow로 돌아오면 sweep과 알림의 미끄러짐이 멈추는지(macOS, Windows).
+미리보기 태그 전에 번들에서 손으로 볼 것(테스트 플랫폼은 못 본다): 디버그 창이 배치판의 컴퓨터 수에 따라 높이를 바꾸고(macOS는 아래 끝을 두고 위로, Windows는 위 끝을 두고 아래로) 화면 안에 남는지. 컴퓨터를 놓고 다시 켜면 배치판에 그대로 있다가(오프라인) 연결되자마자 연결됨인지, `desk.toml`이 0600인지. 처음 켠 뒤 데이터 폴더에 `identity.key`가 생기고(macOS 0600, 폴더 0700), 다시 켜도 지문(디버그 창)이 같은지, Windows에서 그 파일의 ACL이 그 사용자·관리자·SYSTEM뿐인지. 디버그 창이 다른 창 위에 뜨고, 다른 앱이 앞에 와도 숨지 않고, 머리 줄로 끌리고, 닫기 단추를 누르면 끌리지 않고 닫히는지. 창이 열렸을 때 그 안에서 포인터 색 바뀜과 Tab·Enter가 되는지. 새 고리의 sweep이 돌고, 시스템 설정에서 동작 줄이기를 켜고 Burrow로 돌아오면 sweep과 알림의 미끄러짐이 멈추는지(macOS, Windows).
 
 ## 그리기만 한 컨트롤
 
 시안대로 그렸지만 아직 동작이 없는 것. 누를 수 없고 포커스를 받지 않으며 접근성에는 비활성으로 나온다. 동작을 들이는 단계가 이어 붙이고 여기서 지운다.
 
-- 툴바의 시작 단추(`app::window::ToolbarView`): 시안은 꾹 눌러 켜고 끈다. 2단계에서 코어의 공유와 함께 잇는다. 그때 `Running::On`의 `expect(dead_code)`도 지운다.
+- 툴바의 시작 단추(`app::window::ToolbarView`): 시안은 꾹 눌러 켜고 끈다. 2h3에서 코어의 공유 상태와 함께 잇는다. 켜짐·꺼짐 모양은 2h1부터 코어를 따른다(듣는 동안 켜짐).
 - 꾹 누르기 커서(`app::window::HoldCursorView`): 시작 단추를 이을 때 단다. 시안은 포인터가 꾹 누르기 단추 위에 오면 시스템 커서 대신 이 고리를 포인터 자리(고리 가운데)에 띄우고, 누르는 동안 호가 800ms에 고르게 차며, 일찍 놓으면 150ms ease-out으로 비며 사라지고, 키보드(Space·Enter)로 누르면 단추 가운데에 띄운다. 그때 `cfg(debug_assertions)`를 지운다.
 - 배치판 카드(`pages::desk` `BoardCardView`): 시안은 누르면 고르고, 끌면 옮기고, 화살표로 한 칸씩 민다. "미룬 것"의 배치판 동작에서 잇는다. 상태(이 컴퓨터·연결됨·오프라인)는 이미 코어에서 온다.
 - 고르는 중 배치판의 찬 칸(`pages::desk` `BoardView`의 `taken_cell`): 시안은 누르면 토스트 "<칸> is taken by <이름>."를 띄운다. 시안처럼 비활성으로 보고하고 Tab에 닿지 않으며, 포인터가 오면 어두운 막과 X는 보인다. "미룬 것"의 배치판 동작에서 토스트와 함께 잇는다.
 - 상세 패널의 빼기 단추(`pages::desk` `InspectorView`): 시안은 묻고 나서 고른 컴퓨터를 선반으로 돌려보낸다. 3단계에서 잇는다. 시안처럼 이 컴퓨터일 때는 흐리다(0.45). 시안은 흐린 단추에도 포인터가 오면 툴팁 "Remove"를 위에 띄우는데, 그리기만 하는 동안은 띄우지 않는다.
-- 디버그 창의 지문 복사 단추(`pages::debug` `DebugView`): 시안은 이 컴퓨터의 지문을 클립보드에 넣고 체크 아이콘을 1.5초 보인다. 코어가 지문을 줄 때 `Msg` → `Effect` → `Clipboard` 포트로 잇는다.
+- 디버그 창의 지문 복사 단추(`pages::debug` `DebugView`): 시안은 이 컴퓨터의 지문을 클립보드에 넣고 체크 아이콘을 1.5초 보인다. 지문은 2h1부터 코어가 준다. `Clipboard` 포트(4단계)가 오면 `Msg` → `Effect` → `Clipboard`로 잇는다. 지금 지문은 95글자라 320px 창에서 잘려 보이니, 복사로 맞춰 본다.
 - 토스트와 묻는 창(`shared::ui::toast`, `shared::ui::ask_dialog`): 띄우는 동작(포트 바꾸기, 빼기, 칸이 찼음)을 이을 때 창에 자리를 준다. 토스트는 창 안쪽 아래에서 56px 위 가운데에 떠서 200ms에 나타나고 2.6초 뒤 사라지며 누를 수 없다. 묻는 창은 창 가운데에 뜨고 창을 덮는 막(black 55%, 새 토큰, 창의 깎인 모양을 따름)을 깔고, 처음 포커스는 Cancel, Escape는 Cancel이다. 단추에 포인터가 오면 Cancel은 테두리가 글자색, 예 단추는 accent-hover. 그때 `shared::ui`의 `cfg(debug_assertions)`를 지운다.
 - Log의 복사 단추(`pages::log` `LogView`): 시안은 기록을 클립보드에 넣고 체크 아이콘과 "Copied"를 1.5초 보인다. 왼쪽 툴팁(`Tip at="left"`, 아직 `TipAt`에 없다)도 단다. 코어가 기록을 내보낼 때 잇는다(`PLAN.md`의 로그 파일과 함께). 그때 Log 패널의 줄도 코어에서 받고, 줄이 많아질 때 패널을 어떻게 미는지 정하고, 시안 spec "copying the log keeps the log still"을 옮긴다.
 - Settings의 컨트롤(`pages::settings` `SettingsView`, `shared::ui::toggle::Toggle`):
@@ -175,6 +180,7 @@
 
 - 배포용 macOS 서명과 공증. 개발 번들은 키체인의 Apple Development 신원으로 서명한다(`security find-identity -v -p codesigning`에서 골라 `BURROW_SIGN_IDENTITY`에 준다. 이름과 해시는 저장소에 적지 않는다).
 - Dock 아이콘은 로고 그대로라서 macOS가 둥근 사각 회색 판 안에 넣어 보인다. 판까지 채운 아이콘을 따로 그릴지. Windows 작업 표시줄 아이콘을 언제 넣을지.
+- 공유 배치판과 컴퓨터마다의 믿음. `PLAN.md` §0은 배치판 하나를 모두가 rev로 같이 쓴다고 하고, §1은 이 컴퓨터의 사용자가 놓은 지문만 믿는다고 한다. 상대의 배치판을 받으면 내가 놓지 않은 컴퓨터가 내 배치판에 올라 믿게 되는지, 받은 배치판에서 믿지 않는 컴퓨터를 어떻게 보일지 정해야 한다. 정할 때까지 배치판은 컴퓨터마다 따로이고, 두 컴퓨터를 쓰려면 양쪽에서 서로를 맞는 칸에 놓는다.
 - 상대만 나를 배치판에 올렸을 때 이 컴퓨터에 무엇을 보여 줄지, 지문을 눈으로 맞춰 보게 할지(`PLAN.md` §1).
 - OS 권한이 막혔을 때의 화면, Linux 트레이 아이콘.
 - `--headless`일 때 알림을 어디로 보낼지.

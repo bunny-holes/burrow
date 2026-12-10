@@ -53,6 +53,19 @@ fn stands(connection: u64, other: u8, direction: Direction, host: u8) -> Msg {
     }
 }
 
+/// A connection whose keys fell back to the classic exchange.
+fn stands_classic(connection: u64, other: u8, host: u8) -> Msg {
+    Msg::Connected {
+        connection: id(connection),
+        peer: Peer {
+            fingerprint: fingerprint(other),
+            key_exchange: KeyExchange::Classic,
+        },
+        direction: Direction::Dialed,
+        address: address(host),
+    }
+}
+
 fn shown(other: u8, host: u8) -> Connection {
     Connection {
         peer: peer(other),
@@ -233,4 +246,52 @@ fn quitting_stops_listening() {
     let (_, effects) = apply(&mut state, Msg::Quit);
 
     assert_eq!(effects, [Effect::StopDiscovery, Effect::StopListening]);
+}
+
+#[test]
+fn no_key_exchange_is_in_the_snapshot_while_no_connection_stands() {
+    let (mut state, _) = started();
+    assert_eq!(state.snapshot().key_exchange, None);
+
+    let _ = apply(&mut state, stands(1, 8, Direction::Dialed, 40));
+    let _ = apply(&mut state, Msg::ConnectionClosed(id(1)));
+
+    assert_eq!(state.snapshot().key_exchange, None);
+}
+
+#[test]
+fn connections_that_agreed_post_quantum_keys_are_post_quantum_in_the_snapshot() {
+    let (mut state, _) = started();
+
+    let _ = apply(&mut state, stands(1, 8, Direction::Dialed, 40));
+    let _ = apply(&mut state, stands(2, 3, Direction::Accepted, 41));
+
+    assert_eq!(
+        state.snapshot().key_exchange,
+        Some(KeyExchange::PostQuantum)
+    );
+}
+
+#[test]
+fn one_connection_that_fell_to_classic_makes_the_snapshot_classic() {
+    let (mut state, _) = started();
+    let _ = apply(&mut state, stands(1, 8, Direction::Dialed, 40));
+    let _ = apply(&mut state, stands_classic(2, 3, 41));
+    let _ = apply(&mut state, stands(3, 9, Direction::Dialed, 42));
+
+    assert_eq!(state.snapshot().key_exchange, Some(KeyExchange::Classic));
+
+    // The fall is seen while that connection stands and gone with it.
+    let _ = apply(&mut state, Msg::ConnectionClosed(id(2)));
+    assert_eq!(
+        state.snapshot().key_exchange,
+        Some(KeyExchange::PostQuantum)
+    );
+}
+
+#[test]
+fn the_snapshot_carries_this_computers_fingerprint() {
+    let state = new_state();
+
+    assert_eq!(state.snapshot().this_fingerprint, fingerprint(5));
 }

@@ -16,20 +16,22 @@ use crate::shared::theme::{MONO, SANS, Theme};
 
 /// How a computer on the desk answers, as the debug window shows it.
 #[derive(Clone, PartialEq, Debug)]
-#[cfg_attr(
-    not(debug_assertions),
-    expect(
-        dead_code,
-        reason = "the core gives the debug window no computers or facts yet, so only the Library fills them"
-    )
-)]
 pub(crate) enum ComputerLink {
     /// Connected: a ring with a dot, the latest round trip written for people, and the recent round trips in
     /// milliseconds, oldest first.
+    #[cfg_attr(
+        not(debug_assertions),
+        expect(
+            dead_code,
+            reason = "the core measures no round trip yet, so only the Library shows one"
+        )
+    )]
     Live {
         latency: SharedString,
         samples: Vec<f32>,
     },
+    /// Connected, before a round trip has been measured: a ring with a dot, the name and the round trip muted, no graph.
+    Measuring,
     /// Not connected: a dashed ring, the name muted, no round trip.
     Offline,
 }
@@ -288,6 +290,12 @@ fn computer_row(index: usize, computer: &DebugComputer, theme: Theme) -> impl In
             samples.clone(),
             latency.clone(),
             theme.ink,
+        ),
+        ComputerLink::Measuring => (
+            live_ring(RING_SIZE, theme.ink).into_any_element(),
+            Vec::new(),
+            SharedString::from(NO_VALUE),
+            theme.muted,
         ),
         ComputerLink::Offline => (
             offline_ring(RING_SIZE, theme.ink).into_any_element(),
@@ -674,6 +682,26 @@ mod tests {
         );
         assert_part(&mut window, "debug-fact-row-fp", (13., 254., 294., 24.));
         assert_part(&mut window, "debug-copy", (283., 254., 24., 24.));
+    }
+
+    #[gpui::test]
+    fn a_computer_being_measured_shows_a_live_ring_and_a_dash(cx: &mut TestAppContext) {
+        let state = DebugState {
+            computers: vec![DebugComputer {
+                name: "desk-pc".into(),
+                link: ComputerLink::Measuring,
+            }],
+            facts: DebugFacts::default(),
+        };
+        let mut window = the_window(cx, state);
+
+        let nodes = nodes_of(&mut window);
+
+        assert_eq!(labels_with_role(&nodes, "ListItem"), ["desk-pc \u{2014}"]);
+        assert!(
+            window.debug_bounds("debug-latency").is_some(),
+            "the round trip's cell is drawn, with a dash in it"
+        );
     }
 
     #[gpui::test]

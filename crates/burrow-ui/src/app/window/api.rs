@@ -1,0 +1,159 @@
+//! Presentation transforms of the window: what the core presented, as what the toolbar draws.
+
+use burrow_app::port::transport::KeyExchange;
+use burrow_app::{ComputerStatus, ListeningStatus, Snapshot};
+use gpui::SharedString;
+
+use super::toolbar_view::{Running, SharingState, ToolbarFacts};
+
+/// The toolbar's sharing line and facts. It says only what the core has: the facts it does not know yet stay `None`.
+pub(crate) fn sharing_state(snapshot: &Snapshot) -> SharingState {
+    let others = snapshot
+        .desk
+        .iter()
+        .filter(|on_desk| on_desk.status != ComputerStatus::ThisComputer);
+    let (connected, on_desk) = others.fold((0, 0), |(connected, on_desk), other| {
+        (
+            connected + usize::from(other.status == ComputerStatus::Connected),
+            on_desk + 1,
+        )
+    });
+    let port = match snapshot.listening {
+        ListeningStatus::On(port) => Some(port),
+        ListeningStatus::Off | ListeningStatus::Failed(_) => None,
+    };
+    SharingState {
+        // The core has no stop yet (`Stop` comes with the run button), so listening is what being on means.
+        running: match port {
+            Some(_) => Running::On {
+                said: format!("Sharing with {connected} of {on_desk}").into(),
+            },
+            None => Running::Off,
+        },
+        facts: ToolbarFacts {
+            connected: Some(format!("{connected}/{on_desk}").into()),
+            // Who is in control comes with sharing, and the round trip with the keep-alive.
+            in_control: None,
+            latency: None,
+            port: port.map(|port| port.get().to_string().into()),
+            key_exchange: snapshot.key_exchange.map(key_exchange_text),
+        },
+    }
+}
+
+fn key_exchange_text(key_exchange: KeyExchange) -> SharedString {
+    match key_exchange {
+        KeyExchange::PostQuantum => "ML-KEM".into(),
+        KeyExchange::Classic => "X25519".into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use burrow_app::port::transport::{KeyExchange, Peer};
+    use burrow_app::{Connection, DiscoveryStatus, OnDesk};
+    use burrow_domain::{Cell, PortNumber};
+    use burrow_testkit::build::{computer, fingerprint};
+
+    use super::*;
+
+    fn on_desk(key: &str, name: &str, column: u8, status: ComputerStatus) -> OnDesk {
+        OnDesk {
+            computer: computer(key, name),
+            cell: Cell::new(column, 1).expect("a test cell is on the desk"),
+            status,
+        }
+    }
+
+    fn connection(n: u8, key_exchange: KeyExchange) -> Connection {
+        Connection {
+            peer: Peer {
+                fingerprint: fingerprint(n),
+                key_exchange,
+            },
+            address: "192.168.0.40:24800"
+                .parse()
+                .expect("a test address is an IP and a port"),
+        }
+    }
+
+    /// This computer with one computer connected and one out of reach, listening as `listening` says.
+    fn snapshot(listening: ListeningStatus, key_exchange: Option<KeyExchange>) -> Snapshot {
+        Snapshot {
+            this_computer: computer("this", "this-mac"),
+            this_fingerprint: fingerprint(1),
+            desk: vec![
+                on_desk("this", "this-mac", 2, ComputerStatus::ThisComputer),
+                on_desk("desk", "desk-pc", 3, ComputerStatus::Connected),
+                on_desk("thinkpad", "thinkpad", 1, ComputerStatus::Offline),
+            ],
+            joins: Vec::new(),
+            shelf: Vec::new(),
+            notice: None,
+            discovery: DiscoveryStatus::Looking,
+            listening,
+            connections: key_exchange
+                .map(|exchange| connection(2, exchange))
+                .into_iter()
+                .collect(),
+            key_exchange,
+        }
+    }
+
+    fn on(number: u16) -> ListeningStatus {
+        ListeningStatus::On(PortNumber::new(number).expect("a test port is not 0"))
+    }
+
+    fn said(sharing: &SharingState) -> Option<&str> {
+        match &sharing.running {
+            Running::On { said } => Some(said),
+            Running::Off => None,
+        }
+    }
+
+    fn text(fact: Option<&SharedString>) -> Option<&str> {
+        fact.map(SharedString::as_str)
+    }
+
+    #[test]
+    fn a_computer_that_listens_shares_with_the_computers_connected_on_the_desk() {
+        let snapshot = snapshot(on(24801), Some(KeyExchange::PostQuantum));
+
+        let sharing = sharing_state(&snapshot);
+
+        assert_eq!(said(&sharing), Some("Sharing with 1 of 2"));
+        assert_eq!(text(sharing.facts.connected.as_ref()), Some("1/2"));
+        assert_eq!(text(sharing.facts.port.as_ref()), Some("24801"));
+        assert_eq!(text(sharing.facts.key_exchange.as_ref()), Some("ML-KEM"));
+    }
+
+    #[test]
+    fn a_computer_that_does_not_listen_is_stopped() {
+        for listening in [
+            ListeningStatus::Off,
+            ListeningStatus::Failed(burrow_app::port::transport::Error::NoFreePort(
+                burrow_domain::PortRange::AUTO,
+            )),
+        ] {
+            let sharing = sharing_state(&snapshot(listening, None));
+
+            assert_eq!(said(&sharing), None);
+            assert_eq!(text(sharing.facts.port.as_ref()), None);
+        }
+    }
+
+    #[test]
+    fn a_classic_key_exchange_reads_x25519() {
+        let sharing = sharing_state(&snapshot(on(24801), Some(KeyExchange::Classic)));
+
+        assert_eq!(text(sharing.facts.key_exchange.as_ref()), Some("X25519"));
+    }
+
+    #[test]
+    fn what_the_core_does_not_know_yet_is_left_out() {
+        let sharing = sharing_state(&snapshot(on(24801), Some(KeyExchange::PostQuantum)));
+
+        assert_eq!(text(sharing.facts.in_control.as_ref()), None);
+        assert_eq!(text(sharing.facts.latency.as_ref()), None);
+    }
+}

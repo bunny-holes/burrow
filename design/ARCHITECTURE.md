@@ -118,6 +118,7 @@ burrow (bin): 조립, 시스템 시계
   - `ForegroundExecutor`는 `Send`가 아니다. 코어 스레드는 채널로만 UI에 닿는다.
   - `AnchoredPopup`은 Wayland 전용.
   - `WindowKind::Floating`은 macOS에서 NSPanel이고, 패널은 다른 앱이 앞에 오면 숨는다(`hidesOnDeactivate`, GPUI가 바꾸지 않음) → 디버그 창은 `chrome::floating`이 틀을 뗄 때 `setHidesOnDeactivate: NO`도 보낸다.
+  - `Window::resize`는 macOS에서 `setContentSize:`라 아래 끝(Cocoa 원점)을 두고 위로 자라고, Windows에서는 `SWP_NOMOVE`라 위 끝을 두고 아래로 자란다. 창을 옮기는 API는 없다. 그래서 디버그 창은 시안(`bottom-6`)처럼 아래에 붙어 컴퓨터 수만큼 위로 자라야 하는데, Windows에서는 아래로 자란다.
   - 창 그림자는 시안의 CSS 그림자(데스크 창 `0 18px 26px rgb(0 0 0 / .14)`, 디버그 창 `0 12px 24px rgb(0 0 0 / .18)`)가 아니라 macOS 시스템 그림자다. 투명 창에서 그린 모양을 따르지만 퍼짐과 짙기가 조금 다르다.
   - 테스트 플랫폼의 `start_window_move`는 구현되지 않아 패닉한다. 끌기는 손으로 본다.
   - GPUI는 시스템의 동작 줄이기 설정을 읽지 않는다. macOS 플랫폼이 `App::set_reduce_motion`을 부르지 않아 `reduce_motion`은 앱이 넣어야 켜진다. 또 `reduce_motion`이면 반복 애니메이션(`Animation::repeat`)을 시작 모습(delta 0)으로 멈춰 그린다. 시안의 멈춘 모습이 시작 모습과 다르면(새 고리의 sweep) `with_animation`을 빼고 멈춘 모습을 직접 그린다. OS 설정은 `app::motion`이 macOS(`NSWorkspace`)와 Windows(`SPI_GETCLIENTAREAANIMATION`)에서 창을 열 때와 창이 활성이 될 때 읽어 넣는다. Linux는 아직 읽지 않는다.

@@ -4,13 +4,15 @@ use std::mem;
 
 use burrow_app::{Msg, Outbox, Snapshot};
 use gpui::{
-    AnyElement, App, ClickEvent, Context, Entity, IntoElement, Render, Subscription, Task, Window,
-    WindowHandle,
+    AnyElement, App, AppContext as _, ClickEvent, Context, Entity, IntoElement, Render,
+    Subscription, Task, Window, WindowHandle,
 };
 
 use crate::app::window::{
-    DebugWindow, Page, Running, ToolbarFacts, ToolbarState, WindowActions, WindowView, open_debug,
+    DebugWindow, Page, SharingState, ToolbarState, WindowActions, WindowView, open_debug,
+    sharing_state,
 };
+use crate::pages::debug::DebugScreen;
 use crate::pages::desk::{DeskScreen, NoticeScreen, ShowDesk, ShowShelf};
 use crate::pages::log::{LogState, LogView};
 use crate::pages::settings::{SettingsState, SettingsView};
@@ -43,6 +45,10 @@ pub(crate) struct Root {
     /// The notice floats over the panel whichever page is open, so no page owns it.
     notice: Entity<NoticeScreen>,
     page: Page,
+    /// What the toolbar says of sharing, as the core last presented it.
+    sharing: SharingState,
+    /// Kept whether the debug window is open or not, so it shows the latest facts the moment it opens.
+    debug_screen: Entity<DebugScreen>,
     debug: DebugWindowState,
     to_core: Outbox,
     /// Hear the notice when it is pressed: to the shelf, or to the desk.
@@ -71,18 +77,23 @@ impl Root {
             desk,
             notice,
             page: Page::Desk,
+            sharing: SharingState::default(),
+            debug_screen: cx.new(|_| DebugScreen::new()),
             debug: DebugWindowState::Closed,
             to_core,
             _notice_presses: notice_presses,
         }
     }
 
-    /// Hands the latest snapshot to the pages and the notice. The Desk tab's dot follows the shelf, so the root draws
-    /// again too.
+    /// Hands the latest snapshot to the pages, the notice, the toolbar and the debug window. The Desk tab's dot follows
+    /// the shelf, so the root draws again too.
     pub(crate) fn show(&mut self, snapshot: &Snapshot, cx: &mut Context<Self>) {
         self.desk.update(cx, |desk, cx| desk.show(snapshot, cx));
         self.notice
             .update(cx, |notice, cx| notice.show(snapshot, cx));
+        self.sharing = sharing_state(snapshot);
+        self.debug_screen
+            .update(cx, |screen, cx| screen.show(snapshot, cx));
         cx.notify();
     }
 
@@ -101,7 +112,11 @@ impl Root {
     pub(crate) fn toggle_debug(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match mem::replace(&mut self.debug, DebugWindowState::Closed) {
             DebugWindowState::Closed => {
-                let opening = open_debug(window.display(cx).or_else(|| cx.primary_display()), cx);
+                let opening = open_debug(
+                    window.display(cx).or_else(|| cx.primary_display()),
+                    self.debug_screen.clone(),
+                    cx,
+                );
                 self.debug = DebugWindowState::Opening {
                     _task: cx.spawn(async move |root, cx| {
                         let opened = opening.await;
@@ -181,11 +196,9 @@ impl Render for Root {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Until the tray exists, a window with no way back is the end of the app; once it does, Close hides to the tray.
         let to_core = self.to_core.clone();
-        // The core cannot share yet (slice 2), so the toolbar is in the draft's stopped state, with no values.
         let toolbar = ToolbarState {
             page: self.page,
-            running: Running::Off,
-            facts: ToolbarFacts::default(),
+            sharing: self.sharing.clone(),
         };
         let actions = WindowActions {
             on_close: Box::new(move |_, _, _| to_core.send(Msg::Quit)),

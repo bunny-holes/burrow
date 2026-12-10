@@ -11,8 +11,8 @@ use gpui::{
 use crate::app::motion;
 use crate::app::theme;
 use crate::app::window::{
-    DESK_SIZE, HoldCursorView, Page, Running, TabsActions, TabsView, ToolbarFacts, ToolbarState,
-    ToolbarView, WindowActions, WindowView,
+    DESK_SIZE, HoldCursorView, Page, Running, SharingState, TabsActions, TabsView, ToolbarFacts,
+    ToolbarState, ToolbarView, WindowActions, WindowView,
 };
 use crate::pages::debug::{
     ComputerLink, DebugActions, DebugComputer, DebugFacts, DebugState, DebugView,
@@ -78,7 +78,7 @@ struct Story {
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 37] = [
+const STORIES: [Story; 38] = [
     Story {
         key: "window",
         title: "Window: the frame and its rows, with the toolbar sharing and an empty panel",
@@ -268,6 +268,13 @@ const STORIES: [Story; 37] = [
         frame: StoryFrame::Own,
         pointer: None,
         view: debug,
+    },
+    Story {
+        key: "debug-measuring",
+        title: "Debug window: a computer connected before its first round trip, which the draft does not show",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: debug_measuring,
     },
     Story {
         key: "debug-empty",
@@ -515,15 +522,17 @@ fn tip(_: Theme) -> AnyElement {
 fn sharing_toolbar() -> ToolbarState {
     ToolbarState {
         page: Page::Desk,
-        running: Running::On {
-            said: "Sharing with 1 of 2".into(),
-        },
-        facts: ToolbarFacts {
-            connected: Some("1/2".into()),
-            in_control: Some("studio-mac".into()),
-            latency: Some("2 ms".into()),
-            port: Some("24801".into()),
-            key_exchange: Some("ML-KEM".into()),
+        sharing: SharingState {
+            running: Running::On {
+                said: "Sharing with 1 of 2".into(),
+            },
+            facts: ToolbarFacts {
+                connected: Some("1/2".into()),
+                in_control: Some("studio-mac".into()),
+                latency: Some("2 ms".into()),
+                port: Some("24801".into()),
+                key_exchange: Some("ML-KEM".into()),
+            },
         },
     }
 }
@@ -532,13 +541,15 @@ fn sharing_toolbar() -> ToolbarState {
 fn stopped_toolbar() -> ToolbarState {
     ToolbarState {
         page: Page::Desk,
-        running: Running::Off,
-        facts: ToolbarFacts {
-            connected: Some("0/2".into()),
-            in_control: None,
-            latency: None,
-            port: Some("24801".into()),
-            key_exchange: Some("ML-KEM".into()),
+        sharing: SharingState {
+            running: Running::Off,
+            facts: ToolbarFacts {
+                connected: Some("0/2".into()),
+                in_control: None,
+                latency: None,
+                port: Some("24801".into()),
+                key_exchange: Some("ML-KEM".into()),
+            },
         },
     }
 }
@@ -821,6 +832,19 @@ fn log_empty(_: Theme) -> AnyElement {
 /// to fill its 40 places.
 const PING: [f32; 12] = [2., 2., 3., 2., 4., 2., 3., 2., 2., 6., 3., 2.];
 
+/// The draft's facts under the debug window's computers. Its sample values live only here.
+fn draft_debug_facts() -> DebugFacts {
+    DebugFacts {
+        tls: Some("1.3 \u{b7} X25519MLKEM768".into()),
+        port: Some("24801 auto".into()),
+        mdns_service: Some("_burrow._tcp".into()),
+        layout_rev: Some("14 \u{b7} same on all".into()),
+        in_control: Some("studio-mac".into()),
+        last_clipboard: Some("studio-mac \u{b7} 12 KB".into()),
+        fingerprint: Some("3F:A1:0C:77:5D:92:E4:18".into()),
+    }
+}
+
 /// The draft's debug window as it opens: desk-pc answering and thinkpad not. Its sample values live only here.
 fn debug(_: Theme) -> AnyElement {
     DebugView::new(
@@ -838,15 +862,28 @@ fn debug(_: Theme) -> AnyElement {
                     link: ComputerLink::Offline,
                 },
             ],
-            facts: DebugFacts {
-                tls: Some("1.3 \u{b7} X25519MLKEM768".into()),
-                port: Some("24801 auto".into()),
-                mdns_service: Some("_burrow._tcp".into()),
-                layout_rev: Some("14 \u{b7} same on all".into()),
-                in_control: Some("studio-mac".into()),
-                last_clipboard: Some("studio-mac \u{b7} 12 KB".into()),
-                fingerprint: Some("3F:A1:0C:77:5D:92:E4:18".into()),
-            },
+            facts: draft_debug_facts(),
+        },
+        no_debug_actions(),
+    )
+    .into_any_element()
+}
+
+/// desk-pc connected but not yet measured, which the draft has no picture of (its `lat === null`), and thinkpad not.
+fn debug_measuring(_: Theme) -> AnyElement {
+    DebugView::new(
+        DebugState {
+            computers: vec![
+                DebugComputer {
+                    name: "desk-pc".into(),
+                    link: ComputerLink::Measuring,
+                },
+                DebugComputer {
+                    name: "thinkpad".into(),
+                    link: ComputerLink::Offline,
+                },
+            ],
+            facts: draft_debug_facts(),
         },
         no_debug_actions(),
     )
