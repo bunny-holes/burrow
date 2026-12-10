@@ -18,7 +18,8 @@
 
 ## 끝난 것
 
-- 이번 커밋: 2f2b 이웃 연결선. 누가 누구와 이웃인지는 domain 규칙이다: `Desk::joins`가 컴퓨터마다 오른쪽, 그다음 아래 이웃을 `Join`(필드 비공개, `from`·`toward`·`to`, 3단계에서 커서가 넘어갈 가장자리의 바탕)으로 준다(proptest: 모든 이웃 쌍이 한 번씩). 스냅숏 `joins`의 `DeskJoin.live`는 두 끝이 모두 오프라인이 아닐 때이고(app이 정한다), UI는 `JoinLook::Live { latency_ms: None }`·`Down`으로 옮긴다(지연은 2h). UI의 `Toward`는 domain의 것으로 바꿨다. `Snapshot`이 커져 UI 채널의 `ToUi::Snapshot`은 `Box`에 담는다(`large_enum_variant`).
+- 이번 커밋: 2f3 연결 알림. 배치판에 놓은 컴퓨터와의 연결이 하나도 없다가 처음 서면(`Arrival::Kept`) "연결됨"을, 남겨 둔 연결이 닫히면 "연결 끊김"을 알린다(`update::announce_on_desk`, `Desk::find`). 연결을 다른 것으로 바꾸는 것(Replaces), 남는 연결(Surplus), 놓지 않은 컴퓨터(믿지 않은 연결), 놓기·되돌리기(사용자가 한 일), 시작 5초 안은 알리지 않는다. 끊김은 다시 걸기 전에 알린다(`Notify` 다음 `Connect`). 창 안 알림 카드는 종류마다 고리(live·offline)와 줄이 바뀌고, 화살표는 새 컴퓨터에만 그리며 다른 종류에서는 자리만 남긴다. 누르면 Desk 화면이 열린다(`ShowDesk`). 시안은 그 카드도 고르지만 배치판 고르기가 아직 없다. OS 배너는 본문 "Connected."·"Disconnected.", 태그 `connected:<id>`·`disconnected:<id>`이고, 누르면 창이 앞으로 오고 Desk 화면이 열린다. 테스트 8개(`tests/connection_notices.rs`), gpui 테스트 4개, Library 이야기 `notice-connected`·`notice-disconnected`와 ui-compare 짝(밝음·어둠에서 시안과 같다).
+- `5f79ef64` 2f2b 이웃 연결선. 누가 누구와 이웃인지는 domain 규칙이다: `Desk::joins`가 컴퓨터마다 오른쪽, 그다음 아래 이웃을 `Join`(필드 비공개, `from`·`toward`·`to`, 3단계에서 커서가 넘어갈 가장자리의 바탕)으로 준다(proptest: 모든 이웃 쌍이 한 번씩). 스냅숏 `joins`의 `DeskJoin.live`는 두 끝이 모두 오프라인이 아닐 때이고(app이 정한다), UI는 `JoinLook::Live { latency_ms: None }`·`Down`으로 옮긴다(지연은 2h). UI의 `Toward`는 domain의 것으로 바꿨다. `Snapshot`이 커져 UI 채널의 `ToUi::Snapshot`은 `Box`에 담는다(`large_enum_variant`).
 - `ad47f115` 2f2a 창에서 놓기. 선반의 놓기 ↑를 누르면 고르는 중이 되고(`DeskScreen.picking`, 화면 모습이라 코어에 보내지 않는다), 단추는 accent로 채워져 "Cancel"이라 하고, 카드에 괄호가 선다. 배치판은 15칸마다 답한다: 빈 칸은 점선 accent 테두리와 조준 아이콘(누르면 `Msg::Place`, Tab·Enter로도), 찬 칸은 빗금이고 포인터가 오면 어두운 막과 X(`Theme::VEIL`·`ON_VEIL`, `draw::hatch_lines`). 다시 누르기, Escape(전역 `Cancel` 액션 → `Root::cancel`), 그 컴퓨터 무시하기, 스냅숏에서 그 컴퓨터가 새 카드가 아니게 되면 고르기가 끝난다. 놓은 카드의 되돌리기 ↶는 `Msg::UndoPlace`. 선반 단추는 이제 모두 동작한다. 괄호(`brackets`)는 `card_face`로 옮겨 배치판·선반 카드가 같이 쓴다. Library 이야기 `board-picking`, `board-picking-taken`, `shelf-picking`과 ui-compare의 짝 셋(밝음·어둠에서 시안과 같다).
 - `a707f747` 2f1 배치판에 놓기와 되돌리기(코어). 코어가 선반의 새 컴퓨터를 배치판 빈 칸에 놓고(`Msg::Place { computer, cell }`) 되돌린다(`Msg::UndoPlace`). 규칙은 domain에 있다: `Desk::place`는 이미 있는 컴퓨터와 차지된 칸을 거절하고, `Desk::remove`는 이 컴퓨터를 빼지 않는다(proptest: 한 칸에 둘, 한 컴퓨터 둘이 없다). 놓였는지는 `Desk`만 알고, 선반은 `&Desk`를 받아 `Standing::Placed`를 낸다(`Shelf::computers`, `Shelf::find`, `Shelf::waiting`은 지웠다). 놓은 컴퓨터는 무시할 수 없고, 계속 건다. 스냅숏 `desk`는 `OnDesk { computer, cell, status }`이고 `ComputerStatus`는 이 컴퓨터·연결됨·오프라인이다: 연결됨은 놓은(믿은) 컴퓨터와 연결이 서 있을 때만이고, 놓지 않은 컴퓨터와의 연결은 기다린다. 놓은 컴퓨터가 떠났다 돌아와도 "근처에서 찾음"을 알리지 않는다. UI는 값만 옮긴다(`CardLook::Connected`, `ShelfCardLook::Placed`의 `expect(dead_code)`를 지움). 테스트 11개(`tests/placing.rs`)와 domain·UI 테스트.
 - `31b794ec` 2e4 끊긴 연결 다시 걸기. 남겨 둔 연결이 끊겼는데 그 컴퓨터가 아직 선반에서 기다리면(무시하지 않음) 곧바로 다시 건다(`connection_closed`). 놓아준 연결(Replaces·Surplus)의 닫힘에는 걸지 않는다(`Connections::close`가 남겨 둔 것만 `Ended`를 돌려준다). 선 지 5초(`STEADY`)가 안 되어 끊긴 연결은 다시 걸지 않는다: 받자마자 닫는 상대가 이 컴퓨터를 끝없이 걸게 하지 못하게. 그래서 `Standing`이 선 때(`since`, `update`의 `now`)를 안다. 테스트 5개(`tests/dialing.rs`).
@@ -109,7 +110,7 @@
 - Log: 상자, 머리 줄의 아이콘·수·복사 단추, 줄의 시각·아이콘·글·warn 막대가 시안과 같다(`log`, 밝음·어둠). 몇 줄이 기기 픽셀 한 칸(CSS 0.5px) 위아래로 다르다. 26px 줄의 반올림 차이로 보고 그대로 둔다.
 - 디버그 창: 껍데기, 머리 줄, 고리 둘(점선 포함), 이름, 파형, 지연, 사실과 복사 단추의 자리·크기·색이 시안과 같다(`debug`, 밝음·어둠). 시안의 파형은 1초마다 한 칸씩 흐르므로(`AppWindow.svelte`의 `setInterval`) 시안 그림의 모양과 지연은 찍은 때에 따라 Library 표본과 다를 수 있다. 시안 그림의 깎인 모서리 밖은 페이지 바닥이고 앱 그림은 이야기 틀의 바탕이라 그 삼각형만 다르다.
 - 토스트와 묻는 창: 판, 깎인 모서리, 아이콘 상자, 글, 단추의 자리·크기·색이 시안과 같다(`toast`, `ask`, 밝음·어둠). 묻는 창 제목 글줄이 0.5px 아래, 설명이 0.5px 위에 앉는다(Chrome과 CoreText의 글줄 배치). 시안 토스트 그림 위 끝의 1px 줄은 시안 토스트가 소수 자리에 있어 생긴 것이다.
-- 알림 카드: 판, 깎인 모서리, 아이콘 상자와 새 고리, 이름, 줄, 화살표의 자리·크기·색이 시안과 같다(`notice`, 밝음·어둠, 시안의 "근처에서 발견"을 눌러 찍는다). 시안 그림 위 끝의 1px 줄은 시안 알림이 소수 자리에 있어 생긴 것이다. 로고는 창 그림에서 시안과 같다.
+- 알림 카드: 판, 깎인 모서리, 아이콘 상자와 새 고리, 이름, 줄, 화살표의 자리·크기·색이 시안과 같다(`notice`, `notice-connected`, `notice-disconnected`, 밝음·어둠, 시안의 "근처에서 발견", "연결됨", "연결 끊김"을 눌러 찍는다). 연결됨·끊김에서 화살표 자리가 비는 것도 같다. 시안 그림 위 끝의 1px 줄은 시안 알림이 소수 자리에 있어 생긴 것이다. 로고는 창 그림에서 시안과 같다.
 - 꾹 누르기 커서: 고리, 선, 가운데 점의 크기·색이 시안과 같다(`hold-cursor`, 밝음·어둠). 시안 그림에는 비치는 바탕 아래로 시작 단추의 테두리와 꺼짐 아이콘이 보이고, 앱 이야기는 고리만 그린다. 차는 호(`hold-cursor-held`)는 시안에서 누르는 800ms 동안만 보여 짝이 없어 눈으로 봤다(12시에서 시계방향).
 
 1. 2단계 연결(`PLAN.md` §0, §1, §3). 하위 단계마다 커밋 하나:
@@ -123,10 +124,9 @@
    - 2e4 끝남(`31b794ec`): 선반에 남은 컴퓨터와 5초 넘게 선 연결이 끊기면 다시 건다.
    - 2f1 끝남(`a707f747`): 코어가 놓기와 되돌리기를 하고, 배치판 카드마다 이 컴퓨터·연결됨·오프라인을 준다. 연결됨은 놓은 컴퓨터에만.
    - 2f2a 끝남(`ad47f115`): 놓기 ↑로 고르기, 배치판의 받는 칸과 찬 칸, 빈 칸을 누르면 놓기, 되돌리기 ↶.
-   - 2f2b 끝남(이번 커밋): 이웃 카드 사이 연결선(domain `Desk::joins`, live는 두 끝이 모두 오프라인이 아닐 때).
+   - 2f2b 끝남(`5f79ef64`): 이웃 카드 사이 연결선(domain `Desk::joins`, live는 두 끝이 모두 오프라인이 아닐 때).
    - 배치판의 나머지 동작(고르기와 상세 패널, 찬 칸의 토스트, 끌어서 놓기, 옮기기·밀기, 빼기)은 써 볼 수 있게 하는 것이 먼저라 아래 4번 "미룬 것"으로 옮겼다. 놓기와 되돌리기로 배치는 이미 된다.
-   - 2f3 연결 알림: 아래 2f의 알림 부분.
-   - 2f 믿음(2f1·2f2·2f3으로 나눔): 선반의 놓기와 배치판 카드를 잇고, 이 컴퓨터에서 배치판에 놓은 지문만 믿는다. 믿지 않은 연결은 기다림이다(입력·배치판·클립보드를 받지 않음). 연결 알림(연결됨·끊김, 시작 5초 안은 조용히)도 이때 붙인다. 시안에서 그것은 배치판에 놓인 컴퓨터의 소식이고(`desk.svelte.ts`의 "A computer on the desk comes back on the network and connects"), 찾자마자 거는 연결마다 알리면 "근처에서 찾음" 바로 뒤에 "연결됨"이 겹친다. `NoticeKind`, 알림 카드(시안 `NoticeCard.svelte`의 `connected`·`disconnected`), OS 알림 본문을 함께 더한다.
+   - 2f3 끝남(이번 커밋): 배치판에 놓은 컴퓨터의 연결됨·연결 끊김 알림(창 안 알림 카드, OS 배너), 시작 5초 안은 조용히. 이로써 2f 믿음(놓은 지문만 믿는다)이 끝났다.
    - 2g 저장: `burrow-store`가 신원(키)과 믿은 지문을 데이터 폴더에 소유자만 읽게 둔다. 한 번 믿은 컴퓨터는 다음부터 바로 들인다.
    - 2h 핸드셰이크 내용(버전, 배치판 rev와 해시, 조종 중, 할 수 있는 것)과 keep-alive 지연으로 툴바·디버그 창의 사실을 채운다. 시작 단추(꾹 누르기 커서와 함께)로 공유를 켜고 끈다.
 2. 3단계 마우스·키보드: 배치판의 가장자리를 넘으면 마우스와 키보드가 상대 컴퓨터로 넘어간다. 여기까지 되면 번들로 써 볼 수 있다. 실제 컴퓨터 두 대로 하는 시험과 OS 권한 창(macOS 손쉬운 사용·입력 모니터링)은 사람이 한다.
@@ -137,6 +137,7 @@
      - 고르는 중 찬 칸을 누르면 토스트 "<칸> is taken by <이름>."(시안 `refuse`). 토스트에 창의 자리를 준다.
      - 끌어서 놓기(선반에서 배치판으로), 카드 옮기기(끌기, 바꾸기)와 화살표로 밀기. 코어 `Msg`와 domain 규칙으로 한다.
      - 빼기(묻는 창).
+     - 연결됨·끊김 알림을 누르면 시안은 Desk 화면을 열고 그 카드를 고르며 포커스를 준다. 지금은 Desk 화면만 연다(`NoticeScreen::press`, OS 배너도 같다).
    - 걸기마다 번호: 잊었다가(`NearbyGone`) 5초 안에 다시 들은 컴퓨터에 같은 주소로 걸면, 앞서 건 것의 늦은 `Unreachable`이 새 걸기를 다음 주소로 넘겨 같은 쪽에서 건 둘이 함께 설 수 있다. 두 컴퓨터가 서로 다른 것을 남기면 둘 다 닫히고, 서자마자 닫혀 다시 걸지도 않는다(선반에서 다시 들려 `Updated`가 와야 건다). 드물어서 미룬다. 고치려면 코어가 걸기마다 번호를 매기고 transport가 `Unreachable`과 건 쪽의 `Connected`에 그 번호를 돌려준다(포트가 바뀐다).
    - Linux의 동작 줄이기(`app::motion`의 Linux 갈래): xdg 데스크톱 포털 Settings의 `org.freedesktop.appearance` `reduced-motion`을 ashpd(`Settings::reduced_motion`, `receive_reduced_motion_changed`)로 읽는다. ashpd 0.13·0.14는 GPUI의 Linux 플랫폼을 따라 이미 lock에 있다. 비동기라 GPUI 실행기에서 돌린다.
    - 1단계에 남은 것: 막혔을 때 `Discovery`가 `PermissionNeeded`를 돌려주게 한다. 지금은 모든 실패가 `Failed`이고, macOS 권한 거부는 데몬 안의 전송 오류로만 보인다(mdns-sd `monitor()`의 `DaemonEvent::Error`에서 가려낼 수 있는지 먼저 확인). 진짜 거부로 확인하려면 사람이 시스템 설정에서 Burrow Dev의 로컬 네트워크를 껐다 켠다.

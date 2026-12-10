@@ -11,7 +11,7 @@ use gpui::{
 use crate::app::window::{
     DebugWindow, Page, Running, ToolbarFacts, ToolbarState, WindowActions, WindowView, open_debug,
 };
-use crate::pages::desk::{DeskScreen, NoticeScreen, ShowShelf};
+use crate::pages::desk::{DeskScreen, NoticeScreen, ShowDesk, ShowShelf};
 use crate::pages::log::{LogState, LogView};
 use crate::pages::settings::{SettingsState, SettingsView};
 
@@ -45,8 +45,8 @@ pub(crate) struct Root {
     page: Page,
     debug: DebugWindowState,
     to_core: Outbox,
-    /// Hears the notice when it is pressed.
-    _notice_press: Subscription,
+    /// Hear the notice when it is pressed: to the shelf, or to the desk.
+    _notice_presses: [Subscription; 2],
 }
 
 impl Root {
@@ -57,10 +57,14 @@ impl Root {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let notice_press =
+        let notice_presses = [
             cx.subscribe_in(&notice, window, |root, _, _: &ShowShelf, window, cx| {
                 root.show_shelf(window, cx);
-            });
+            }),
+            cx.subscribe_in(&notice, window, |root, _, _: &ShowDesk, _, cx| {
+                root.open(Page::Desk, cx);
+            }),
+        ];
         // The debug window belongs to this one: it goes when this window does.
         cx.on_release(Self::close_debug_window).detach();
         Self {
@@ -69,7 +73,7 @@ impl Root {
             page: Page::Desk,
             debug: DebugWindowState::Closed,
             to_core,
-            _notice_press: notice_press,
+            _notice_presses: notice_presses,
         }
     }
 

@@ -4,7 +4,7 @@ use std::net::SocketAddr;
 
 use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Peer};
 use burrow_app::{Changed, ComputerStatus, Effect, Msg, OnDesk, State, update};
-use burrow_domain::{Cell, Nearby, Toward, WindowFocus};
+use burrow_domain::{Cell, Nearby, Notice, NoticeKind, Toward, WindowFocus};
 use burrow_testkit::build::{
     at, computer, computer_with_fingerprint, fingerprint, id, nearby, placed, port, waiting,
 };
@@ -272,7 +272,13 @@ fn a_placed_computer_is_dialed_again_when_a_steady_connection_closes() {
 
     assert_eq!(
         apply_at(&mut state, 10, closed(0)),
-        [Effect::Connect(socket("192.168.0.40:24801"))]
+        [
+            Effect::Notify(Notice {
+                kind: NoticeKind::Disconnected,
+                computer: computer_with_fingerprint(8, "air")
+            }),
+            Effect::Connect(socket("192.168.0.40:24801"))
+        ]
     );
 }
 

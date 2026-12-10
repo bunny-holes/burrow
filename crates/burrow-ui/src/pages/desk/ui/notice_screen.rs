@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use burrow_app::Snapshot;
+use burrow_domain::NoticeKind;
 use gpui::{
     ClickEvent, Context, EventEmitter, FocusHandle, IntoElement, Render, Subscription, Task,
     Window, div, prelude::*, px,
@@ -32,9 +33,12 @@ impl NoticeHolds {
 /// Asks the window to open the Desk page with the keyboard focus on the shelf, where the news waits.
 pub(crate) struct ShowShelf;
 
+/// Asks the window to open the Desk page, where the computer a notice is about stands on the board.
+pub(crate) struct ShowDesk;
+
 /// The notice over the window's panel. It draws the last snapshot's notice and holds no rule: that the notice shows
 /// in the window at all was decided by the core. It floats over whichever page is open, so the window puts it in the
-/// panel beside the pages and hears from it through [`ShowShelf`].
+/// panel beside the pages and hears from it through [`ShowShelf`] and [`ShowDesk`].
 pub(crate) struct NoticeScreen {
     /// The notice on show and whether it is arriving or fading out; none when nothing is shown.
     notice: Option<(NoticeCardState, NoticeMotion)>,
@@ -51,6 +55,7 @@ pub(crate) struct NoticeScreen {
 }
 
 impl EventEmitter<ShowShelf> for NoticeScreen {}
+impl EventEmitter<ShowDesk> for NoticeScreen {}
 
 impl NoticeScreen {
     pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -135,6 +140,18 @@ impl NoticeScreen {
         cx.notify();
     }
 
+    /// Answers a press: the notice goes, and the window is asked to go where its news is. The draft also picks the
+    /// computer's card on the board, but the board has no way to pick one yet, so the Desk page just opens.
+    fn press(&mut self, cx: &mut Context<Self>) {
+        let kind = self.notice.as_ref().map(|(state, _)| state.kind);
+        self.close(cx);
+        match kind {
+            Some(NoticeKind::FoundNearby) => cx.emit(ShowShelf),
+            Some(NoticeKind::Connected | NoticeKind::Disconnected) => cx.emit(ShowDesk),
+            None => {}
+        }
+    }
+
     fn remove(&mut self, cx: &mut Context<Self>) {
         self.notice = None;
         self.dismissal = None;
@@ -144,10 +161,7 @@ impl NoticeScreen {
     fn actions(cx: &mut Context<Self>) -> NoticeCardActions {
         NoticeCardActions {
             // Where the news waits is the window's to open, so the screen only says it was pressed.
-            on_press: Box::new(cx.listener(|notice, _: &ClickEvent, _, cx| {
-                notice.close(cx);
-                cx.emit(ShowShelf);
-            })),
+            on_press: Box::new(cx.listener(|notice, _: &ClickEvent, _, cx| notice.press(cx))),
             on_hover: Box::new(
                 cx.listener(|notice, over: &bool, _, cx| notice.hold_by_pointer(*over, cx)),
             ),

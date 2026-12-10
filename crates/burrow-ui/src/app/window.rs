@@ -270,12 +270,20 @@ mod tests {
     }
 
     fn snapshot_telling(number: u64, id: &str, name: &str, shelf: Vec<OnShelf>) -> Snapshot {
+        snapshot_telling_news(number, found(id, name), shelf)
+    }
+
+    fn snapshot_telling_news(number: u64, notice: Notice, shelf: Vec<OnShelf>) -> Snapshot {
         Snapshot {
-            notice: Some(WindowNotice {
-                number,
-                notice: found(id, name),
-            }),
+            notice: Some(WindowNotice { number, notice }),
             ..snapshot_with(shelf)
+        }
+    }
+
+    fn news_of(kind: NoticeKind, id: &str, name: &str) -> Notice {
+        Notice {
+            kind,
+            computer: computer(id, name),
         }
     }
 
@@ -1793,6 +1801,86 @@ mod tests {
         assert!(window_is_active(cx), "the window came forward");
         assert!(open_page_is(&mut window, "Desk"), "the Desk is open");
         assert!(shelf_is_focused(cx), "the shelf has the focus");
+    }
+
+    #[gpui::test]
+    fn pressing_a_connected_notice_opens_the_desk_page(cx: &mut TestAppContext) {
+        let (mut presenter, mut window) = the_desk(cx);
+        activate(cx);
+        press_tab(&mut window, "tab-settings");
+        presenter.present(snapshot_telling_news(
+            1,
+            news_of(NoticeKind::Connected, "thinkpad", "thinkpad"),
+            vec![],
+        ));
+        cx.run_until_parked();
+        assert!(open_page_is(&mut window, "Settings"), "Settings is open");
+        let center = notice_bounds(&mut window)
+            .expect("the notice is drawn")
+            .center();
+
+        window.simulate_click(center, Modifiers::none());
+
+        assert!(open_page_is(&mut window, "Desk"), "the Desk is open");
+        assert!(!shelf_is_focused(cx), "the shelf has no focus");
+        pass(cx, NOTICE_FADE);
+        assert_eq!(notice_bounds(&mut window), None, "the notice is gone");
+    }
+
+    #[gpui::test]
+    fn a_connected_notice_says_where_pressing_goes(cx: &mut TestAppContext) {
+        let (mut presenter, mut window) = the_desk(cx);
+        presenter.present(snapshot_telling_news(
+            1,
+            news_of(NoticeKind::Connected, "thinkpad", "thinkpad"),
+            vec![],
+        ));
+        cx.run_until_parked();
+
+        let nodes = accessibility_nodes(&mut window);
+
+        assert!(
+            node_named(&nodes, "Button", "thinkpad connected. Show it on the desk").is_some(),
+            "the notice is a button that says where it goes"
+        );
+    }
+
+    #[gpui::test]
+    fn a_banner_for_a_computer_that_connected_says_connected(cx: &mut TestAppContext) {
+        let mut ui = the_desk_with_an_app_identity(cx);
+
+        ui.notifier
+            .notify(&news_of(NoticeKind::Connected, "desk", "desk-pc"));
+        cx.run_until_parked();
+
+        assert_eq!(
+            cx.shown_system_notifications(),
+            [SystemNotification {
+                tag: "connected:desk".into(),
+                title: "desk-pc".into(),
+                body: "Connected.".into(),
+                actions: Vec::new(),
+            }]
+        );
+    }
+
+    #[gpui::test]
+    fn pressing_a_disconnected_banner_on_another_page_opens_the_desk(cx: &mut TestAppContext) {
+        let mut ui = the_desk_with_an_app_identity(cx);
+        let mut window = VisualTestContext::from_window(the_desk_window(cx).into(), cx);
+        press_tab(&mut window, "tab-log");
+        assert!(open_page_is(&mut window, "Log"), "the Log is open");
+        assert!(!window_is_active(cx), "the window starts behind");
+        ui.notifier
+            .notify(&news_of(NoticeKind::Disconnected, "desk", "desk-pc"));
+        cx.run_until_parked();
+        let tag = cx.shown_system_notifications()[0].tag.to_string();
+
+        press_banner_tagged(cx, &tag);
+
+        assert!(window_is_active(cx), "the window came forward");
+        assert!(open_page_is(&mut window, "Desk"), "the Desk is open");
+        assert!(!shelf_is_focused(cx), "the shelf has no focus");
     }
 
     /// Whether the Desk tab's dot is drawn 32px right of and 8px under the tab's corner, 8px square: the draft's

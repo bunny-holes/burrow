@@ -3,11 +3,15 @@ use std::time::Duration;
 use crate::computer::Computer;
 use crate::time::Timestamp;
 
-/// News from outside that Burrow announces. Control moving and what the user did are never news. Slice 1 has the
-/// first of the four in `PLAN.md` §5; the others come with the slices that make them happen.
+/// News from outside that Burrow announces. Control moving and what the user did are never news. Slice 1 brought the
+/// first of the four in `PLAN.md` §5 and slice 2 the next two; the clipboard's comes with slice 4.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum NoticeKind {
     FoundNearby,
+    /// A computer on the desk connected.
+    Connected,
+    /// A computer on the desk that was connected dropped off.
+    Disconnected,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -46,8 +50,8 @@ impl WindowFocus {
     }
 }
 
-/// How long after starting Burrow stays quiet. Every computer nearby answers at once when Burrow starts, and
-/// announcing each would greet every login with a burst of notifications; they go on the shelf without a word.
+/// How long after starting Burrow stays quiet. Every computer nearby answers and connects at once when Burrow starts,
+/// and announcing each would greet every login with a burst of notifications; it all happens without a word.
 pub const STARTUP_QUIET: Duration = Duration::from_secs(5);
 
 /// Whether something that happens at `now` is part of the burst that follows starting at `started`.

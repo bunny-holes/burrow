@@ -10,6 +10,7 @@ use gpui::{
 };
 
 use crate::app::root::Root;
+use crate::app::window::Page;
 
 /// What the core sends to the UI thread. One channel keeps the order between a snapshot and the notice beside it.
 pub(crate) enum ToUi {
@@ -104,6 +105,8 @@ fn banner(notice: &Notice) -> SystemNotification {
 fn kind_tag(kind: NoticeKind) -> &'static str {
     match kind {
         NoticeKind::FoundNearby => "found-nearby",
+        NoticeKind::Connected => "connected",
+        NoticeKind::Disconnected => "disconnected",
     }
 }
 
@@ -113,35 +116,39 @@ fn kind_of(tag: &str) -> Option<NoticeKind> {
     let (kind, _computer) = tag.split_once(':')?;
     match kind {
         "found-nearby" => Some(NoticeKind::FoundNearby),
+        "connected" => Some(NoticeKind::Connected),
+        "disconnected" => Some(NoticeKind::Disconnected),
         _ => None,
     }
 }
 
 /// Answers a press on a banner by going where its news is. For a computer found nearby that is the shelf: the app and
-/// the window come forward, the Desk page opens and the keyboard focus goes to the shelf. A window that was closed
-/// stays closed, since opening it again comes with the tray; and a press this app cannot read does nothing.
+/// the window come forward, the Desk page opens and the keyboard focus goes to the shelf. For one that connected or
+/// dropped off it is the desk: the same, without the focus on the shelf. A window that was closed stays closed, since
+/// opening it again comes with the tray; and a press this app cannot read does nothing.
 pub(crate) fn answer_presses(window: AnyWindowHandle, root: WeakEntity<Root>, cx: &mut App) {
     cx.on_system_notification_response(move |response: SystemNotificationResponse, cx| {
         let Some(kind) = kind_of(&response.tag) else {
             return;
         };
-        match kind {
-            NoticeKind::FoundNearby => {
-                cx.activate(true);
-                // Fails when the window is closed, and then there is nothing to bring forward.
-                let _ = window.update(cx, |_, window, cx| {
-                    window.activate_window();
-                    // The root is gone only with its window, so there is nothing to tell when it is.
-                    let _ = root.update(cx, |root, cx| root.show_shelf(window, cx));
-                });
-            }
-        }
+        cx.activate(true);
+        // Fails when the window is closed, and then there is nothing to bring forward.
+        let _ = window.update(cx, |_, window, cx| {
+            window.activate_window();
+            // The root is gone only with its window, so there is nothing to tell when it is.
+            let _ = root.update(cx, |root, cx| match kind {
+                NoticeKind::FoundNearby => root.show_shelf(window, cx),
+                NoticeKind::Connected | NoticeKind::Disconnected => root.open(Page::Desk, cx),
+            });
+        });
     });
 }
 
 fn line(kind: NoticeKind) -> &'static str {
     match kind {
         NoticeKind::FoundNearby => "Found nearby, waiting on the shelf.",
+        NoticeKind::Connected => "Connected.",
+        NoticeKind::Disconnected => "Disconnected.",
     }
 }
 
@@ -153,12 +160,18 @@ mod tests {
 
     #[test]
     fn every_kind_reads_back_from_its_banner_tag() {
-        let notice = Notice {
-            kind: NoticeKind::FoundNearby,
-            computer: computer("pi", "pi-zero"),
-        };
+        for kind in [
+            NoticeKind::FoundNearby,
+            NoticeKind::Connected,
+            NoticeKind::Disconnected,
+        ] {
+            let notice = Notice {
+                kind,
+                computer: computer("pi", "pi-zero"),
+            };
 
-        assert_eq!(kind_of(&banner(&notice).tag), Some(NoticeKind::FoundNearby));
+            assert_eq!(kind_of(&banner(&notice).tag), Some(kind), "{kind:?}");
+        }
     }
 
     #[test]

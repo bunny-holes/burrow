@@ -23,7 +23,7 @@ pub(crate) use notice_card_view::NOTICE_FADE;
 pub(crate) use notice_card_view::NoticeCardState;
 #[cfg(debug_assertions)]
 pub(crate) use notice_card_view::{NoticeCardActions, NoticeCardView, NoticeMotion};
-pub(crate) use notice_screen::{NoticeScreen, ShowShelf};
+pub(crate) use notice_screen::{NoticeScreen, ShowDesk, ShowShelf};
 pub(crate) use shelf_card_view::{ShelfCardLook, ShelfCardState};
 pub(crate) use shelf_view::ShelfState;
 #[cfg(debug_assertions)]

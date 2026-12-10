@@ -120,9 +120,14 @@ impl Desk {
             .collect()
     }
 
+    /// The computer on the desk with this id, and its cell.
+    pub fn find(&self, id: &ComputerId) -> Option<&Placed> {
+        self.placed.iter().find(|placed| &placed.computer.id == id)
+    }
+
     /// Whether the computer is on the desk.
     pub fn holds(&self, id: &ComputerId) -> bool {
-        self.placed.iter().any(|placed| &placed.computer.id == id)
+        self.find(id).is_some()
     }
 
     /// Puts a computer in a free cell. A computer stands on the desk once and a cell holds one computer, so when
@@ -208,6 +213,21 @@ mod tests {
         assert_eq!(desk.at(cell(0, 0)), None);
         assert!(desk.holds(&computer("air").id));
         assert!(!desk.holds(&computer("pi").id));
+    }
+
+    #[test]
+    fn a_computer_on_the_desk_is_found_by_its_id() {
+        let mut desk = Desk::new(computer("me"));
+        desk.place(computer("air"), cell(3, 1));
+
+        let this_computer = desk
+            .find(&computer("me").id)
+            .expect("this computer is on its desk");
+        let placed = desk.find(&computer("air").id).expect("air was placed");
+
+        assert_eq!(this_computer.cell, Cell::MIDDLE);
+        assert_eq!(placed.cell, cell(3, 1));
+        assert_eq!(desk.find(&computer("pi").id), None);
     }
 
     #[test]

@@ -2,14 +2,16 @@ use std::time::Duration;
 
 use burrow_domain::NoticeKind;
 use gpui::{
-    Animation, AnimationExt, App, BoxShadow, ClickEvent, FocusHandle, InteractiveElement,
-    IntoElement, ParentElement, RenderOnce, SharedString, StatefulInteractiveElement, Styled,
-    Window, div, point, prelude::FluentBuilder, px, svg,
+    Animation, AnimationExt, AnyElement, App, BoxShadow, ClickEvent, FocusHandle,
+    InteractiveElement, IntoElement, ParentElement, RenderOnce, SharedString,
+    StatefulInteractiveElement, Styled, Window, div, point, prelude::FluentBuilder, px, svg,
 };
 
 use crate::shared::assets::Icon;
 use crate::shared::callback::Callback;
-use crate::shared::draw::{Cut, NewRing, focus_ring, focus_visible, plate};
+use crate::shared::draw::{
+    Cut, NewRing, focus_ring, focus_visible, live_ring, offline_ring, plate,
+};
 use crate::shared::motion;
 use crate::shared::text::micro;
 use crate::shared::theme::{DISPLAY, Theme};
@@ -142,7 +144,7 @@ impl RenderOnce for NoticeCardView {
                     .items_center()
                     .justify_center()
                     .bg(theme.accent)
-                    .child(NewRing::new(22., theme.onaccent)),
+                    .child(ring(kind, &theme)),
             )
             .child(
                 div()
@@ -166,14 +168,7 @@ impl RenderOnce for NoticeCardView {
                             .text_color(theme.onplate.opacity(0.7)),
                     ),
             )
-            .child(
-                svg()
-                    .path(Icon::ArrowUp.path())
-                    .ml_auto()
-                    .size(px(18.))
-                    .flex_none()
-                    .text_color(theme.onplate),
-            )
+            .child(arrow(kind, &theme))
             .with_animation(
                 match motion {
                     NoticeMotion::Arriving => ("notice-in", number),
@@ -192,10 +187,38 @@ impl RenderOnce for NoticeCardView {
     }
 }
 
+/// The ring in the icon box: new, live or offline, as the draft's `Ring` draws each.
+fn ring(kind: NoticeKind, theme: &Theme) -> AnyElement {
+    match kind {
+        NoticeKind::FoundNearby => NewRing::new(22., theme.onaccent).into_any_element(),
+        NoticeKind::Connected => live_ring(22., theme.onaccent).into_any_element(),
+        NoticeKind::Disconnected => offline_ring(22., theme.onaccent).into_any_element(),
+    }
+}
+
+/// The arrow at the right edge points to the shelf, so only the news of a computer found nearby has one. The others
+/// keep its place empty, as the draft does with `invisible`, so the words stand where they do.
+fn arrow(kind: NoticeKind, theme: &Theme) -> AnyElement {
+    match kind {
+        NoticeKind::FoundNearby => svg()
+            .path(Icon::ArrowUp.path())
+            .ml_auto()
+            .size(px(18.))
+            .flex_none()
+            .text_color(theme.onplate)
+            .into_any_element(),
+        NoticeKind::Connected | NoticeKind::Disconnected => {
+            div().ml_auto().size(px(18.)).flex_none().into_any_element()
+        }
+    }
+}
+
 /// The small line under the computer's name.
 fn line(kind: NoticeKind) -> &'static str {
     match kind {
         NoticeKind::FoundNearby => "found nearby · on the shelf",
+        NoticeKind::Connected => "connected",
+        NoticeKind::Disconnected => "disconnected",
     }
 }
 
@@ -203,5 +226,7 @@ fn line(kind: NoticeKind) -> &'static str {
 fn say(kind: NoticeKind, name: &str) -> String {
     match kind {
         NoticeKind::FoundNearby => format!("{name} found nearby. Show the shelf"),
+        NoticeKind::Connected => format!("{name} connected. Show it on the desk"),
+        NoticeKind::Disconnected => format!("{name} disconnected. Show it on the desk"),
     }
 }

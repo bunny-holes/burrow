@@ -107,9 +107,12 @@ const SHOTS = [
     tab: 'settings',
     press: ['[role=radio]:has-text("Auto")', 'dialog button:has-text("Change")'],
   },
-  // Finding a computer adds pi-zero to the draft's shelf, so this goes last. The notice goes away after 4 seconds, so
-  // the picture is taken right after the press.
+  // Finding a computer adds pi-zero to the draft's shelf, so this goes after the other shots. The notice goes away
+  // after 4 seconds, so the picture is taken right after the press. The two after it change the draft's state too
+  // (thinkpad joins and desk-pc drops), so they go at the end.
   { name: 'notice', selector: '[data-notice] > button', tab: 'layout', press: 'button:has-text("근처에서 발견")' },
+  { name: 'notice-connected', selector: '[data-notice] > button', tab: 'layout', press: 'button:has-text("연결됨")' },
+  { name: 'notice-disconnected', selector: '[data-notice] > button', tab: 'layout', press: 'button:has-text("연결 끊김")' },
 ];
 
 // Which Library story stands beside which part of the draft. Each step that ports a part adds its pair.
@@ -137,6 +140,8 @@ const PAIRS = [
   { story: 'ask', shot: 'ask' },
   { story: 'toast', shot: 'toast' },
   { story: 'notice-found', shot: 'notice' },
+  { story: 'notice-connected', shot: 'notice-connected' },
+  { story: 'notice-disconnected', shot: 'notice-disconnected' },
   { story: 'log', shot: 'log' },
   { story: 'debug', shot: 'debug' },
 ];

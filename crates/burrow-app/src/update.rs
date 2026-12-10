@@ -2,8 +2,8 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use burrow_domain::{
-    Cell, ComputerId, Delivery, Heard, Nearby, Notice, NoticeKind, PortNumber, PortRange,
-    Timestamp, is_startup_burst,
+    Cell, ComputerId, Delivery, Fingerprint, Heard, Nearby, Notice, NoticeKind, PortNumber,
+    PortRange, Timestamp, is_startup_burst,
 };
 
 use crate::connections::{Arrival, Standing};
@@ -57,6 +57,7 @@ pub fn update(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Eff
             address,
         } => connected(
             state,
+            now,
             Standing {
                 id: connection,
                 peer,
@@ -110,7 +111,12 @@ fn listening_failed(state: &mut State, error: transport::Error) -> Changed {
     Changed::Yes
 }
 
-fn connected(state: &mut State, standing: Standing, effects: &mut Vec<Effect>) -> Changed {
+fn connected(
+    state: &mut State,
+    now: Timestamp,
+    standing: Standing,
+    effects: &mut Vec<Effect>,
+) -> Changed {
     let (id, peer, direction) = (standing.id, standing.peer, standing.direction);
     if direction == Direction::Dialed {
         state.dialing.reached(standing.address);
@@ -118,6 +124,7 @@ fn connected(state: &mut State, standing: Standing, effects: &mut Vec<Effect>) -
     match state.connections.arrive(state.this_fingerprint, standing) {
         Arrival::Kept => {
             record_key_exchange(peer, direction);
+            announce_on_desk(state, now, NoticeKind::Connected, peer.fingerprint, effects);
             Changed::Yes
         }
         Arrival::Replaces(old) => {
@@ -165,6 +172,7 @@ fn connection_closed(
     };
     let fingerprint = ended.fingerprint;
     tracing::debug!(?fingerprint, "a kept connection closed");
+    announce_on_desk(state, now, NoticeKind::Disconnected, fingerprint, effects);
     if now.since(ended.since) < STEADY {
         tracing::debug!(
             ?fingerprint,
@@ -234,7 +242,8 @@ fn hear(state: &mut State, now: Timestamp, nearby: Nearby, effects: &mut Vec<Eff
     let id = computer.id.clone();
     match state.shelf.hear(nearby) {
         Heard::Added => {
-            // A computer on the desk that comes back is not news: it was found before and the user placed it.
+            // A computer on the desk that comes back is not news: it was found before and the user placed it. It is
+            // told as "connected" when its connection stands.
             if !is_quiet(state.phase, now) && !state.desk.holds(&id) {
                 let notice = Notice {
                     kind: NoticeKind::FoundNearby,
@@ -264,6 +273,28 @@ fn is_quiet(phase: Phase, now: Timestamp) -> bool {
         Phase::Running { since } => is_startup_burst(since, now),
         Phase::NotStarted | Phase::Quit => true,
     }
+}
+
+/// News about a computer on the desk: it connected, or it dropped off. A computer not on the desk is not news, since
+/// its connection is not trusted (`PLAN.md` §0), and neither is the burst that follows starting.
+fn announce_on_desk(
+    state: &mut State,
+    now: Timestamp,
+    kind: NoticeKind,
+    fingerprint: Fingerprint,
+    effects: &mut Vec<Effect>,
+) {
+    if is_quiet(state.phase, now) {
+        return;
+    }
+    let Some(placed) = state.desk.find(&ComputerId::from_fingerprint(fingerprint)) else {
+        return;
+    };
+    let notice = Notice {
+        kind,
+        computer: placed.computer.clone(),
+    };
+    announce(state, notice, effects);
 }
 
 fn announce(state: &mut State, notice: Notice, effects: &mut Vec<Effect>) {

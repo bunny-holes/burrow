@@ -78,7 +78,7 @@ struct Story {
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 35] = [
+const STORIES: [Story; 37] = [
     Story {
         key: "window",
         title: "Window: the frame and its rows, with the toolbar sharing and an empty panel",
@@ -289,6 +289,20 @@ const STORIES: [Story; 35] = [
         frame: StoryFrame::Own,
         pointer: None,
         view: notice_found,
+    },
+    Story {
+        key: "notice-connected",
+        title: "Notice: a computer on the desk connected, at its own size",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: notice_connected,
+    },
+    Story {
+        key: "notice-disconnected",
+        title: "Notice: a computer on the desk dropped off, at its own size",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: notice_disconnected,
     },
     Story {
         key: "hold-cursor",
@@ -884,11 +898,24 @@ fn switches(_: Theme) -> AnyElement {
 }
 
 fn notice_found(_: Theme) -> AnyElement {
+    notice("pi-zero", NoticeKind::FoundNearby)
+}
+
+// The names are the draft's samples: its "connected" button joins thinkpad and its "disconnected" one drops desk-pc.
+fn notice_connected(_: Theme) -> AnyElement {
+    notice("thinkpad", NoticeKind::Connected)
+}
+
+fn notice_disconnected(_: Theme) -> AnyElement {
+    notice("desk-pc", NoticeKind::Disconnected)
+}
+
+fn notice(name: &'static str, kind: NoticeKind) -> AnyElement {
     NoticeCardView::new(
         NoticeCardState {
             number: 1,
-            name: "pi-zero".into(),
-            kind: NoticeKind::FoundNearby,
+            name: name.into(),
+            kind,
         },
         NoticeMotion::Arriving,
         NoticeCardActions {

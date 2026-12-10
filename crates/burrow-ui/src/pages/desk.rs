@@ -6,7 +6,7 @@ mod ui;
 
 #[cfg(test)]
 pub(crate) use ui::NOTICE_FADE;
-pub(crate) use ui::{DeskScreen, NoticeScreen, ShowShelf};
+pub(crate) use ui::{DeskScreen, NoticeScreen, ShowDesk, ShowShelf};
 // For the Library, which draws the shelf in every state it can be in.
 #[cfg(debug_assertions)]
 pub(crate) use ui::{
