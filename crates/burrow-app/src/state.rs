@@ -1,6 +1,7 @@
 use burrow_domain::{Computer, Desk, Fingerprint, Shelf, Timestamp, WindowFocus};
 
 use crate::connections::Connections;
+use crate::dialing::Dialing;
 use crate::snapshot::{DiscoveryStatus, ListeningStatus, Snapshot, WindowNotice};
 
 /// Everything the core knows. Only `update` changes it.
@@ -16,6 +17,7 @@ pub struct State {
     pub(crate) discovery: DiscoveryStatus,
     pub(crate) listening: ListeningStatus,
     pub(crate) connections: Connections,
+    pub(crate) dialing: Dialing,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -39,6 +41,7 @@ impl State {
             discovery: DiscoveryStatus::Off,
             listening: ListeningStatus::Off,
             connections: Connections::new(),
+            dialing: Dialing::new(),
         }
     }
 

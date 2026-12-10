@@ -29,6 +29,11 @@ fn later() -> Timestamp {
     at(60)
 }
 
+/// The dial to a computer made by `nearby`.
+fn dial_nearby() -> Effect {
+    Effect::Connect("192.168.0.40:24809".parse().expect("a test address"))
+}
+
 fn found(key: &str, name: &str) -> Notice {
     Notice {
         kind: NoticeKind::FoundNearby,
@@ -103,7 +108,7 @@ fn a_computer_heard_while_the_window_is_active_is_announced_in_the_window() {
     );
 
     assert_eq!(changed, Changed::Yes);
-    assert_eq!(effects, []);
+    assert_eq!(effects, [dial_nearby()]);
     let snapshot = state.snapshot();
     assert_eq!(snapshot.shelf, [waiting("air", "air-13")]);
     let shown = snapshot.notice.expect("the window shows the notice");
@@ -121,7 +126,10 @@ fn a_computer_heard_while_the_window_is_inactive_is_an_os_notification() {
         &mut effects,
     );
 
-    assert_eq!(effects, [Effect::Notify(found("air", "air-13"))]);
+    assert_eq!(
+        effects,
+        [Effect::Notify(found("air", "air-13")), dial_nearby()]
+    );
     assert_eq!(state.snapshot().notice, None);
 }
 
@@ -142,7 +150,11 @@ fn computers_heard_right_after_starting_go_on_the_shelf_without_a_word() {
         &mut effects,
     );
 
-    assert_eq!(effects, []);
+    assert_eq!(
+        effects,
+        [dial_nearby(), dial_nearby()],
+        "dialed, and no notice"
+    );
     let snapshot = state.snapshot();
     assert_eq!(snapshot.shelf.len(), 2);
     assert_eq!(snapshot.notice, None);

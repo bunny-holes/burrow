@@ -42,7 +42,7 @@ pub enum Direction {
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Event {
     /// A handshake ended, whichever side dialed. `address` is where the other computer is; an IPv4 address is written
-    /// as IPv4.
+    /// as IPv4. The side that dialed hears the address it dialed (the contract checks it).
     Connected {
         connection: ConnectionId,
         peer: Peer,

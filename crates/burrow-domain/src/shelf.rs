@@ -78,6 +78,14 @@ impl Shelf {
         self.computers.iter().any(|c| &c.computer.id == id)
     }
 
+    /// A computer on the shelf that waits to be placed: it is there and the user has not ignored it.
+    pub fn waiting(&self, id: &ComputerId) -> Option<&Nearby> {
+        self.computers
+            .iter()
+            .find(|nearby| &nearby.computer.id == id)
+            .filter(|_| !self.ignored.contains(id))
+    }
+
     /// Sets a new computer aside. Whether it changed: only a computer that is on the shelf and new can be ignored.
     pub fn ignore(&mut self, id: &ComputerId) -> bool {
         if !self.is_on_shelf(id) || self.ignored.contains(id) {
@@ -263,6 +271,28 @@ mod tests {
             Heard::Added,
             "taking it back made the shelf forget"
         );
+    }
+
+    #[test]
+    fn only_a_computer_on_the_shelf_and_not_ignored_is_waiting() {
+        let mut shelf = Shelf::new(id("me"));
+        assert_eq!(shelf.waiting(&id("pi")), None, "not on the shelf");
+
+        shelf.hear(nearby("pi", "pi-zero"));
+        assert_eq!(
+            shelf
+                .waiting(&id("pi"))
+                .map(|nearby| nearby.computer.name.as_str()),
+            Some("pi-zero")
+        );
+
+        shelf.ignore(&id("pi"));
+        assert_eq!(shelf.waiting(&id("pi")), None, "ignored");
+
+        shelf.restore(&id("pi"));
+        assert!(shelf.waiting(&id("pi")).is_some());
+        shelf.lose(&id("pi"));
+        assert_eq!(shelf.waiting(&id("pi")), None, "gone");
     }
 
     #[test]

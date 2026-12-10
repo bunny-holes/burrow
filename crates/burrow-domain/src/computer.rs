@@ -1,5 +1,5 @@
 use std::fmt;
-use std::net::IpAddr;
+use std::net::{IpAddr, SocketAddr};
 
 use crate::fingerprint::Fingerprint;
 use crate::port_number::PortNumber;
@@ -99,6 +99,33 @@ pub struct Nearby {
     pub port: PortNumber,
 }
 
+impl Nearby {
+    /// Where to dial this computer, in the order to try: IPv4 first, then IPv6, each sorted and without repeats, all
+    /// on `port`. Link-local IPv6 is left out because mDNS hands it over without its scope (the interface), so it
+    /// cannot be dialed. The rest is what the network claims, so what cannot be dialed at all (unspecified and
+    /// multicast addresses) is left out too.
+    pub fn addresses_to_dial(&self) -> Vec<SocketAddr> {
+        let mut dialable: Vec<IpAddr> = self
+            .addresses
+            .iter()
+            .copied()
+            .filter(|address| can_be_dialed(*address))
+            .collect();
+        // `false` sorts before `true`, so IPv4 comes first.
+        dialable.sort_by_key(|address| (address.is_ipv6(), *address));
+        dialable.dedup();
+        dialable
+            .into_iter()
+            .map(|address| SocketAddr::new(address, self.port.get()))
+            .collect()
+    }
+}
+
+fn can_be_dialed(address: IpAddr) -> bool {
+    let link_local = matches!(address, IpAddr::V6(v6) if v6.is_unicast_link_local());
+    !(link_local || address.is_unspecified() || address.is_multicast())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -138,6 +165,33 @@ mod tests {
         let name = ComputerName::from_claim(&long).expect("letters are left");
         assert_eq!(name.as_str().chars().count(), ComputerName::MAX_CHARS);
         assert!(ComputerName::from_claim(" \t\u{1b} ").is_none());
+    }
+
+    #[test]
+    fn addresses_to_dial_put_ipv4_first_and_leave_out_what_cannot_be_dialed() {
+        let addresses = [
+            "2001:db8::1",
+            "fe80::1",
+            "192.168.0.40",
+            "0.0.0.0",
+            "224.0.0.251",
+            "192.168.0.40",
+        ]
+        .map(|text| text.parse::<IpAddr>().expect("a test address is an IP"));
+        let nearby = Nearby {
+            computer: Computer {
+                id: ComputerId::from_claim("air").expect("a test id is valid"),
+                name: ComputerName::unnamed(),
+                os: Os::Mac,
+            },
+            addresses: addresses.to_vec(),
+            port: PortNumber::new(24801).expect("a test port is not 0"),
+        };
+
+        let expected: Vec<SocketAddr> = ["192.168.0.40:24801", "[2001:db8::1]:24801"]
+            .map(|text| text.parse().expect("a test address is an IP and a port"))
+            .to_vec();
+        assert_eq!(nearby.addresses_to_dial(), expected);
     }
 
     proptest! {

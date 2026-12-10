@@ -6,6 +6,7 @@
 pub mod port;
 
 mod connections;
+mod dialing;
 mod effect;
 mod mailbox;
 mod msg;

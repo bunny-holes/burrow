@@ -25,12 +25,13 @@ pub fn port(number: u16) -> PortNumber {
     PortNumber::new(number).expect("a test port is not 0")
 }
 
-/// A computer heard nearby on one LAN address, waiting on port 24800.
+/// A computer heard nearby on one LAN address. Its port is the last of the automatic range, so nobody listens there
+/// on a test `Wire`: the core does not end up dialing itself.
 pub fn nearby(key: &str, name: &str) -> Nearby {
     Nearby {
         computer: computer(key, name),
         addresses: vec![IpAddr::V4(Ipv4Addr::new(192, 168, 0, 40))],
-        port: port(24800),
+        port: port(24809),
     }
 }
 
@@ -47,6 +48,16 @@ pub fn ignored(key: &str, name: &str) -> OnShelf {
     OnShelf {
         nearby: nearby(key, name),
         standing: Standing::Ignored,
+    }
+}
+
+/// A computer whose id is its fingerprint `fingerprint(n)` in hex: the TLS-proved fingerprint and the id heard nearby
+/// are the same.
+pub fn computer_with_fingerprint(n: u8, name: &str) -> Computer {
+    Computer {
+        id: ComputerId::from_fingerprint(fingerprint(n)),
+        name: ComputerName::from_claim(name).expect("a test name has letters"),
+        os: Os::Mac,
     }
 }
 

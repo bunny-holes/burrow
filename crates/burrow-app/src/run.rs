@@ -66,6 +66,10 @@ fn perform(effect: Effect, ports: &mut Ports, outbox: &Outbox) -> Option<Msg> {
             ports.transport.stop();
             None
         }
+        Effect::Connect(address) => {
+            ports.transport.connect(address);
+            None
+        }
         Effect::CloseConnection(connection) => {
             ports.transport.close(connection);
             None

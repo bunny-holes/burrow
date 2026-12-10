@@ -1,6 +1,6 @@
 use std::net::SocketAddr;
 
-use burrow_domain::Fingerprint;
+use burrow_domain::{ComputerId, Fingerprint};
 
 use crate::port::transport::{ConnectionId, Direction, Peer};
 use crate::snapshot::Connection;
@@ -59,6 +59,13 @@ impl Connections {
         } else {
             Arrival::Surplus
         }
+    }
+
+    /// Whether a connection stands to the computer whose fingerprint is `computer`'s id.
+    pub(crate) fn is_connected_to(&self, computer: &ComputerId) -> bool {
+        self.standing
+            .iter()
+            .any(|kept| ComputerId::from_fingerprint(kept.peer.fingerprint) == *computer)
     }
 
     /// Forgets a connection that closed; whether it was kept.

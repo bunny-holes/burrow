@@ -1,7 +1,8 @@
 use std::net::SocketAddr;
 
 use burrow_domain::{
-    Delivery, Heard, Nearby, Notice, NoticeKind, PortNumber, PortRange, Timestamp, is_startup_burst,
+    ComputerId, Delivery, Heard, Nearby, Notice, NoticeKind, PortNumber, PortRange, Timestamp,
+    is_startup_burst,
 };
 
 use crate::connections::{Arrival, Standing};
@@ -27,10 +28,13 @@ pub fn update(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Eff
     match msg {
         Msg::Started => start(state, now, effects),
         Msg::NearbyHeard(nearby) => hear(state, now, nearby, effects),
-        Msg::NearbyGone(id) => changed_if(state.shelf.lose(&id)),
-        // The user's own doing: no notice and no effect (design/PLAN.md).
+        Msg::NearbyGone(id) => {
+            state.dialing.forget(&id);
+            changed_if(state.shelf.lose(&id))
+        }
+        // The user's own doing: no notice, and ignoring has no effect (design/PLAN.md).
         Msg::Ignore(id) => changed_if(state.shelf.ignore(&id)),
-        Msg::Restore(id) => changed_if(state.shelf.restore(&id)),
+        Msg::Restore(id) => restore(state, &id, effects),
         Msg::DiscoveryFailed(error) => {
             tracing::warn!(%error, "looking nearby stopped");
             state.discovery = DiscoveryStatus::Failed(error);
@@ -54,7 +58,7 @@ pub fn update(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Eff
             effects,
         ),
         Msg::ConnectionClosed(id) => changed_if(state.connections.close(id)),
-        Msg::Unreachable { address, reason } => unreachable(address, &reason),
+        Msg::Unreachable { address, reason } => unreachable(state, address, &reason, effects),
         Msg::WindowFocus(focus) => {
             state.window = focus;
             Changed::No
@@ -99,6 +103,9 @@ fn listening_failed(state: &mut State, error: transport::Error) -> Changed {
 
 fn connected(state: &mut State, standing: Standing, effects: &mut Vec<Effect>) -> Changed {
     let (id, peer, direction) = (standing.id, standing.peer, standing.direction);
+    if direction == Direction::Dialed {
+        state.dialing.reached(standing.address);
+    }
     match state.connections.arrive(state.this_fingerprint, standing) {
         Arrival::Kept => {
             record_key_exchange(peer, direction);
@@ -137,13 +144,46 @@ fn record_key_exchange(peer: Peer, direction: Direction) {
     }
 }
 
-fn unreachable(address: SocketAddr, reason: &str) -> Changed {
+fn unreachable(
+    state: &mut State,
+    address: SocketAddr,
+    reason: &str,
+    effects: &mut Vec<Effect>,
+) -> Changed {
     tracing::debug!(%address, reason, "dialing reached no Burrow");
+    if let Some(next) = state.dialing.missed(address) {
+        effects.push(Effect::Connect(next));
+    }
     Changed::No
+}
+
+fn restore(state: &mut State, id: &ComputerId, effects: &mut Vec<Effect>) -> Changed {
+    if !state.shelf.restore(id) {
+        return Changed::No;
+    }
+    dial(state, id, effects);
+    Changed::Yes
+}
+
+/// Dials a computer waiting on the shelf, unless a connection to it stands or it is being dialed already.
+fn dial(state: &mut State, computer: &ComputerId, effects: &mut Vec<Effect>) {
+    if state.connections.is_connected_to(computer) {
+        return;
+    }
+    let Some(nearby) = state.shelf.waiting(computer) else {
+        return;
+    };
+    if let Some(address) = state
+        .dialing
+        .start(computer.clone(), nearby.addresses_to_dial())
+    {
+        effects.push(Effect::Connect(address));
+    }
 }
 
 fn hear(state: &mut State, now: Timestamp, nearby: Nearby, effects: &mut Vec<Effect>) -> Changed {
     let computer = nearby.computer.clone();
+    let id = computer.id.clone();
     match state.shelf.hear(nearby) {
         Heard::Added => {
             if !is_quiet(state.phase, now) {
@@ -153,9 +193,14 @@ fn hear(state: &mut State, now: Timestamp, nearby: Nearby, effects: &mut Vec<Eff
                 };
                 announce(state, notice, effects);
             }
+            dial(state, &id, effects);
             Changed::Yes
         }
-        Heard::Updated | Heard::AddedIgnored => Changed::Yes,
+        Heard::Updated => {
+            dial(state, &id, effects);
+            Changed::Yes
+        }
+        Heard::AddedIgnored => Changed::Yes,
         Heard::Unchanged | Heard::ThisComputer => Changed::No,
         Heard::Full => {
             tracing::info!(name = %computer.name, "the shelf is full, so this computer stays off it");

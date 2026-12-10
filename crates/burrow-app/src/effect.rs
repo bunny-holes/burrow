@@ -1,3 +1,5 @@
+use std::net::SocketAddr;
+
 use burrow_domain::{Computer, Notice, PortNumber, PortRange};
 
 use crate::port::transport::ConnectionId;
@@ -16,6 +18,8 @@ pub enum Effect {
     Listen(PortRange),
     /// Close every connection and stop listening.
     StopListening,
+    /// Dial a computer at this address.
+    Connect(SocketAddr),
     /// Close one connection, as when another to the same computer is kept.
     CloseConnection(ConnectionId),
     /// Show an OS notification.

@@ -10,8 +10,10 @@ use burrow_app::port::transport::{ConnectionId, Direction, Event, Transport};
 use burrow_app::{
     DiscoveryStatus, ListeningStatus, Msg, Outbox, Ports, Snapshot, State, mailbox, run,
 };
-use burrow_domain::{Notice, NoticeKind, PortNumber, PortRange};
-use burrow_testkit::build::{at, computer, fingerprint, id, nearby, port, waiting};
+use burrow_domain::{ComputerId, Notice, NoticeKind, PortNumber, PortRange};
+use burrow_testkit::build::{
+    at, computer, computer_with_fingerprint, fingerprint, id, nearby, port, waiting,
+};
 use burrow_testkit::{
     FakeDiscovery, FakeTransport, ManualClock, NearbyNetwork, RecordingNotifier,
     RecordingPresenter, Wire, fake_discovery,
@@ -64,7 +66,10 @@ fn run_on_network(
     let transport = wire.join(fingerprint(fingerprint_number));
     let (ports, fakes) = ports(discovery, transport);
     let (outbox, inbox) = mailbox();
-    let state = State::new(computer(key, key), fingerprint(fingerprint_number));
+    let state = State::new(
+        computer_with_fingerprint(fingerprint_number, key),
+        fingerprint(fingerprint_number),
+    );
     let core = thread::spawn(move || run(state, ports, &inbox));
     Running {
         fakes,
@@ -163,12 +168,12 @@ fn two_computers_on_one_wire_listen_on_ports_of_their_own() {
     second.quit();
 }
 
-/// The port the computer `key` waits on, as the shelf in `snapshot` has it.
-fn port_on_shelf(snapshot: &Snapshot, key: &str) -> Option<PortNumber> {
+/// The port the computer `computer` waits on, as the shelf in `snapshot` has it.
+fn port_on_shelf(snapshot: &Snapshot, computer: &ComputerId) -> Option<PortNumber> {
     snapshot
         .shelf
         .iter()
-        .find(|on_shelf| on_shelf.nearby.computer.id == id(key))
+        .find(|on_shelf| &on_shelf.nearby.computer.id == computer)
         .map(|on_shelf| on_shelf.nearby.port)
 }
 
@@ -180,22 +185,55 @@ fn computers_on_one_network_find_each_other_on_the_ports_they_listen_on() {
     let air = run_on_network(&wire, &network, "air", 2);
     // Which of the two takes the first port of the range is a race; each is found on the one it took.
     let (studio_port, air_port) = (studio.listening_on(), air.listening_on());
+    let (studio_id, air_id) = (
+        ComputerId::from_fingerprint(fingerprint(1)),
+        ComputerId::from_fingerprint(fingerprint(2)),
+    );
 
     let heard_by_studio = studio
         .fakes
         .presenter
         .wait_for("air on the shelf", |snapshot| {
-            port_on_shelf(snapshot, "air").is_some()
+            port_on_shelf(snapshot, &air_id).is_some()
         });
     let heard_by_air = air
         .fakes
         .presenter
         .wait_for("studio on the shelf", |snapshot| {
-            port_on_shelf(snapshot, "studio").is_some()
+            port_on_shelf(snapshot, &studio_id).is_some()
         });
 
-    assert_eq!(port_on_shelf(&heard_by_studio, "air"), Some(air_port));
-    assert_eq!(port_on_shelf(&heard_by_air, "studio"), Some(studio_port));
+    assert_eq!(port_on_shelf(&heard_by_studio, &air_id), Some(air_port));
+    assert_eq!(port_on_shelf(&heard_by_air, &studio_id), Some(studio_port));
+
+    studio.quit();
+    air.quit();
+}
+
+#[test]
+fn computers_found_nearby_dial_each_other_and_keep_one_connection() {
+    let wire = Wire::new();
+    let network = NearbyNetwork::new();
+    let studio = run_on_network(&wire, &network, "studio", 1);
+    let air = run_on_network(&wire, &network, "air", 2);
+
+    // Which core takes which port, and who dials first, is a race. Both may dial; one connection is what is kept.
+    let one_connection_to = |peer: u8| {
+        move |snapshot: &Snapshot| {
+            matches!(
+                snapshot.connections.as_slice(),
+                [connection] if connection.peer.fingerprint == fingerprint(peer)
+            )
+        }
+    };
+    let _ = studio
+        .fakes
+        .presenter
+        .wait_for("one connection, to air", one_connection_to(2));
+    let _ = air
+        .fakes
+        .presenter
+        .wait_for("one connection, to studio", one_connection_to(1));
 
     studio.quit();
     air.quit();

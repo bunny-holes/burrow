@@ -1,0 +1,182 @@
+//! Which computers the core dials, at which address, and when it does not. `update` only: no threads, no clock. This
+//! computer is fingerprint 5; the one it dials is 8.
+
+use std::net::SocketAddr;
+
+use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Peer};
+use burrow_app::{Effect, Msg, State, update};
+use burrow_domain::Nearby;
+use burrow_testkit::build::{at, computer, computer_with_fingerprint, fingerprint, id, port};
+
+/// Started and listening at 0 s, so what is heard at 1 s is in the quiet start and brings no notice.
+fn started() -> State {
+    let mut state = State::new(computer("studio", "studio-mac"), fingerprint(5));
+    apply(&mut state, Msg::Started);
+    apply(&mut state, Msg::Listening(port(24800)));
+    state
+}
+
+fn apply(state: &mut State, msg: Msg) -> Vec<Effect> {
+    let mut effects = Vec::new();
+    let _ = update(state, at(1), msg, &mut effects);
+    effects
+}
+
+fn socket(text: &str) -> SocketAddr {
+    text.parse().expect("a test address is an IP and a port")
+}
+
+/// A computer heard on `addresses`, waiting on port 24801.
+fn heard(key: &str, name: &str, addresses: &[&str]) -> Msg {
+    Msg::NearbyHeard(Nearby {
+        computer: computer(key, name),
+        addresses: addresses
+            .iter()
+            .map(|text| text.parse().expect("a test address is an IP"))
+            .collect(),
+        port: port(24801),
+    })
+}
+
+fn unreachable(address: SocketAddr) -> Msg {
+    Msg::Unreachable {
+        address,
+        reason: "nobody listens there".to_owned(),
+    }
+}
+
+fn dialed_and_stood(connection: u64, other: u8, address: SocketAddr) -> Msg {
+    Msg::Connected {
+        connection: ConnectionId::new(connection),
+        peer: Peer {
+            fingerprint: fingerprint(other),
+            key_exchange: KeyExchange::PostQuantum,
+        },
+        direction: Direction::Dialed,
+        address,
+    }
+}
+
+#[test]
+fn a_computer_found_nearby_is_dialed_at_its_first_address_and_port() {
+    let mut state = started();
+
+    let effects = apply(&mut state, heard("air", "air-13", &["192.168.0.40"]));
+
+    assert_eq!(effects, [Effect::Connect(socket("192.168.0.40:24801"))]);
+}
+
+#[test]
+fn an_ipv6_link_local_address_is_not_dialed() {
+    let mut state = started();
+    let effects = apply(
+        &mut state,
+        heard("air", "air-13", &["fe80::1", "192.168.0.40"]),
+    );
+    assert_eq!(effects, [Effect::Connect(socket("192.168.0.40:24801"))]);
+
+    let effects = apply(&mut state, heard("pi", "pi-zero", &["fe80::2"]));
+    assert_eq!(effects, []);
+}
+
+#[test]
+fn a_computer_that_does_not_answer_is_dialed_at_its_next_address() {
+    let mut state = started();
+    let (v4, v6) = (socket("192.168.0.40:24801"), socket("[2001:db8::40]:24801"));
+
+    let effects = apply(
+        &mut state,
+        heard("air", "air-13", &["2001:db8::40", "192.168.0.40"]),
+    );
+    assert_eq!(effects, [Effect::Connect(v4)]);
+
+    assert_eq!(apply(&mut state, unreachable(v4)), [Effect::Connect(v6)]);
+    assert_eq!(apply(&mut state, unreachable(v6)), []);
+}
+
+#[test]
+fn a_computer_being_dialed_is_not_dialed_again_when_heard_anew() {
+    let mut state = started();
+    let _ = apply(&mut state, heard("air", "air-13", &["192.168.0.40"]));
+
+    let effects = apply(&mut state, heard("air", "air-15", &["192.168.0.40"]));
+
+    assert_eq!(effects, []);
+}
+
+#[test]
+fn a_computer_already_connected_is_not_dialed() {
+    let mut state = started();
+    let _ = apply(
+        &mut state,
+        Msg::Connected {
+            connection: ConnectionId::new(0),
+            peer: Peer {
+                fingerprint: fingerprint(8),
+                key_exchange: KeyExchange::PostQuantum,
+            },
+            direction: Direction::Accepted,
+            address: socket("192.168.0.40:24801"),
+        },
+    );
+
+    let air = computer_with_fingerprint(8, "air");
+    let effects = apply(
+        &mut state,
+        Msg::NearbyHeard(Nearby {
+            computer: air,
+            addresses: vec!["192.168.0.40".parse().expect("a test address is an IP")],
+            port: port(24801),
+        }),
+    );
+
+    assert_eq!(effects, []);
+}
+
+#[test]
+fn an_ignored_computer_is_not_dialed_until_it_is_restored() {
+    let mut state = started();
+    let air = || heard("air", "air-13", &["192.168.0.40"]);
+    let dial = Effect::Connect(socket("192.168.0.40:24801"));
+
+    assert_eq!(apply(&mut state, air()), std::slice::from_ref(&dial));
+    let _ = apply(&mut state, Msg::Ignore(id("air")));
+    let _ = apply(&mut state, Msg::NearbyGone(id("air")));
+    assert_eq!(apply(&mut state, air()), [], "ignored, so left alone");
+
+    assert_eq!(apply(&mut state, Msg::Restore(id("air"))), [dial]);
+}
+
+#[test]
+fn a_computer_whose_connection_ended_is_dialed_when_heard_anew() {
+    let mut state = started();
+    let first = socket("192.168.0.40:24801");
+    let second = socket("192.168.0.41:24801");
+
+    assert_eq!(
+        apply(&mut state, heard("air", "air-13", &["192.168.0.40"])),
+        [Effect::Connect(first)]
+    );
+    let _ = apply(&mut state, dialed_and_stood(0, 8, first));
+    let _ = apply(&mut state, Msg::ConnectionClosed(ConnectionId::new(0)));
+
+    let effects = apply(&mut state, heard("air", "air-13", &["192.168.0.41"]));
+
+    assert_eq!(effects, [Effect::Connect(second)]);
+}
+
+#[test]
+fn a_computer_that_left_is_not_dialed_at_its_next_address() {
+    let mut state = started();
+    let first = socket("192.168.0.40:24801");
+    assert_eq!(
+        apply(
+            &mut state,
+            heard("air", "air-13", &["192.168.0.40", "192.168.0.41"])
+        ),
+        [Effect::Connect(first)]
+    );
+    let _ = apply(&mut state, Msg::NearbyGone(id("air")));
+
+    assert_eq!(apply(&mut state, unreachable(first)), []);
+}
