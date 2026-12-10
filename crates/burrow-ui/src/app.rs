@@ -3,6 +3,7 @@
 mod keymap;
 #[cfg(debug_assertions)]
 pub(crate) mod library;
+mod motion;
 pub(crate) mod notifier;
 mod root;
 pub(crate) mod theme;

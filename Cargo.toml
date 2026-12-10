@@ -34,6 +34,8 @@ accesskit = "0.24"
 # GPUI gives every macOS window a titled frame; the window module takes it off through the AppKit window.
 objc2 = "0.6"
 raw-window-handle = "0.6"
+# GPUI does not read the Windows animation setting; the app layer does (`app::motion`). The version GPUI already builds.
+windows = { version = "0.62", default-features = false }
 
 thiserror = "2"
 tracing = { version = "0.1", default-features = false, features = ["std"] }

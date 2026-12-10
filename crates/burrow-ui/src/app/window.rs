@@ -19,6 +19,7 @@ use gpui::{
 };
 
 use crate::app::keymap;
+use crate::app::motion;
 use crate::app::notifier::{self, UiAdapters};
 use crate::app::root::Root;
 use crate::app::theme;
@@ -69,6 +70,7 @@ pub fn open_desk(cx: &mut App, to_core: Outbox) -> UiAdapters {
         let notice = cx.new(|cx| NoticeScreen::new(window, cx));
         let root = cx.new(|cx| {
             report_focus(window, &to_core, cx);
+            motion::follow_reduced_motion(window, cx);
             Root::new(desk, notice, to_core, window, cx)
         });
         notifier::deliver(from_core, root.downgrade(), cx);

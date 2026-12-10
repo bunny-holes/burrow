@@ -8,6 +8,7 @@ use gpui::{
     div, px, size,
 };
 
+use crate::app::motion;
 use crate::app::theme;
 use crate::app::window::{
     DESK_SIZE, HoldCursorView, Page, Running, TabsActions, TabsView, ToolbarFacts, ToolbarState,
@@ -364,7 +365,10 @@ pub fn open_library(cx: &mut App) {
     };
     cx.open_window(options, |window, cx| {
         theme::follow_appearance(window, cx);
-        cx.new(|_| Library)
+        cx.new(|cx| {
+            motion::follow_reduced_motion(window, cx);
+            Library
+        })
     })
     .detach();
 }

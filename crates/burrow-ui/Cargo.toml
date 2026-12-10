@@ -20,6 +20,10 @@ accesskit.workspace = true
 objc2.workspace = true
 raw-window-handle.workspace = true
 
+# GPUI does not read the animation effects setting of Windows, so the app layer reads it.
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { workspace = true, features = ["Win32_UI_WindowsAndMessaging"] }
+
 [dev-dependencies]
 burrow-testkit.workspace = true
 gpui = { workspace = true, features = ["test-support"] }
