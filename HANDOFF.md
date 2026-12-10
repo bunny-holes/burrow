@@ -217,6 +217,7 @@
 - GPUI 요소의 `aria_label`은 역할(`.role(...)`)이 없으면 접근성 트리에 노드가 생기지 않아 화면 읽기 프로그램에 닿지 않는다.
 - `Cargo.lock`에 ring과 x509-parser가 이름으로 들어 있지만 빌드되지 않는다. `cargo tree -p burrow-net -e normal -i ring --target all`에는 quinn-proto의 wasm 전용 의존만 보인다. ring을 실제로 끌어오는 의존(quinn 기본 기능 같은)은 들이지 않는다.
 - quinn의 `__rustls-post-quantum-test` 기능은 `rustls/prefer-post-quantum`을 거쳐 quinn의 `rustls` 기능(= `rustls-ring`)까지 켜서 ring이 빌드된다. 협상된 키 교환을 읽으려면 quinn-proto를 직접 의존으로 두고 같은 이름의 기능만 켠다. `Connection::handshake_data()`는 연결이 선 뒤에만 부른다(그 전에는 quinn 안의 `expect`가 터질 수 있고, 릴리스는 `panic = "abort"`다).
+- Windows는 다른 소켓이 IPv6 전용으로 쥔 포트(std `UdpSocket::bind("[::]:p")`, Windows의 기본은 v6 전용)에도 이중 스택 bind를 허락한다. 그래서 "남이 쥔 포트" 테스트는 이중 스택 소켓으로 쥔다. IPv4나 IPv6 하나로만 그 포트를 쥔 다른 프로그램이 있으면 Windows에서는 Burrow가 그 포트를 같이 잡을 수 있다(1.x와 Deskflow는 TCP라 겹치지 않는다).
 - Transport 계약은 47800–47899, 어댑터 테스트는 47900–47949에서 듣는다. 자동 범위(24800–24809)를 쓰면 이 컴퓨터에서 도는 Burrow에 걸리고, 동시에 도는 테스트가 열 개를 금방 다 쓴다.
 - aws-lc-sys는 이 Mac에서 Windows 타깃의 C를 빌드하지 못한다(`stdlib.h` 없음). 그래서 `burrow-net`의 Windows clippy는 Mac에서 돌릴 수 없고 Windows CI가 확인한다.
 - `motion::follow_reduced_motion`은 테스트 빌드에서 OS를 읽지 않는다(개발자의 설정이 테스트 결과를 바꾸지 않게). 줄인 움직임이 필요한 테스트는 `set_reduce_motion`을 직접 부르고, 읽기는 `follow`에 가짜 읽기를 줘서 본다.

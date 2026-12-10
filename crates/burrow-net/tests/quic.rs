@@ -1,7 +1,7 @@
 //! What the QUIC adapter does that the Transport contract does not ask of every adapter: the IPv6 side of its one
 //! socket, and the ports other programs hold. They need UDP sockets, so CI runs them with the ignored tests.
 
-use std::net::{Ipv6Addr, SocketAddr, UdpSocket};
+use std::net::{Ipv6Addr, SocketAddr};
 use std::sync::OnceLock;
 use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
@@ -10,6 +10,7 @@ use burrow_app::port::Sink;
 use burrow_app::port::transport::{Error, Event, Transport};
 use burrow_domain::{PortNumber, PortRange};
 use burrow_net::{Identity, QuicTransport};
+use socket2::{Domain, Protocol, Socket, Type};
 use tokio::runtime::{Builder, Runtime};
 
 /// Long enough for any machine CI runs on; a test that waits longer has hung.
@@ -54,13 +55,23 @@ fn wait_to_connect(ears: &Receiver<Event>) {
     }
 }
 
-/// A UDP socket on every address, held for the test, on a port the OS chose that leaves room for ten more above it.
-fn hold_a_port() -> (UdpSocket, u16) {
+/// A dual-stack UDP socket like Burrow's own, held for the test, on a port the OS chose that leaves room for ten more
+/// above it. Dual-stack because Windows lets a dual-stack bind share a port an IPv6-only socket holds.
+fn hold_a_port() -> (Socket, u16) {
     loop {
-        let socket = UdpSocket::bind((Ipv6Addr::UNSPECIFIED, 0)).expect("the OS gives a port");
+        let socket =
+            Socket::new(Domain::IPV6, Type::DGRAM, Some(Protocol::UDP)).expect("a UDP socket");
+        socket
+            .set_only_v6(false)
+            .expect("the socket takes IPv4 too");
+        socket
+            .bind(&SocketAddr::from((Ipv6Addr::UNSPECIFIED, 0)).into())
+            .expect("the OS gives a port");
         let port = socket
             .local_addr()
             .expect("a bound socket has an address")
+            .as_socket()
+            .expect("an IPv6 socket has an IP address")
             .port();
         if port <= u16::MAX - 10 {
             return (socket, port);
