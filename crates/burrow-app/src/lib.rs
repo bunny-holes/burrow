@@ -8,6 +8,7 @@ pub mod port;
 mod connections;
 mod dialing;
 mod effect;
+mod identity;
 mod mailbox;
 mod msg;
 mod run;
@@ -16,6 +17,7 @@ mod state;
 mod update;
 
 pub use effect::Effect;
+pub use identity::identity_key;
 pub use mailbox::{Inbox, Outbox, mailbox};
 pub use msg::Msg;
 pub use run::{Ports, run};

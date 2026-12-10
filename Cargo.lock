@@ -757,6 +757,7 @@ dependencies = [
  "burrow-discovery",
  "burrow-domain",
  "burrow-net",
+ "burrow-store",
  "burrow-testkit",
  "burrow-ui",
  "gethostname",
@@ -813,6 +814,16 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "burrow-store"
+version = "2.0.0-next.1"
+dependencies = [
+ "burrow-app",
+ "burrow-testkit",
+ "etcetera",
+ "tempfile",
 ]
 
 [[package]]
@@ -1663,6 +1674,16 @@ checksum = "fc89bf99e5dc15954a60f707c1e09d7540e5cd9af85fa75caa0b510bc08c5342"
 dependencies = [
  "euclid",
  "svg_fmt",
+]
+
+[[package]]
+name = "etcetera"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "de48cc4d1c1d97a20fd819def54b890cadde72ed3ad0c614822a0a433361be96"
+dependencies = [
+ "cfg-if",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

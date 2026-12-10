@@ -9,9 +9,22 @@ mod desk;
 mod logging;
 mod this_computer;
 
-use anyhow::anyhow;
+use anyhow::{Context, anyhow};
+use burrow_app::identity_key;
+use burrow_app::port::store::IdentityKey;
 use burrow_net::{Identity, QuicTransport};
+use burrow_store::FileStore;
 use tokio::runtime::Builder;
+
+/// The folder under the user's data folder that holds the identity key. Debug and release builds are different apps
+/// (`desk::APP_ID`) with a folder each, so a debug build never takes the key a release build trusts, or the other way
+/// round: one fingerprint is one computer, and a test run must not be able to spoil the real one. On macOS this is the
+/// last part of the bundle id.
+const DATA_FOLDER: &str = if cfg!(debug_assertions) {
+    "burrow.dev"
+} else {
+    "burrow"
+};
 
 fn main() -> anyhow::Result<()> {
     logging::start();
@@ -32,8 +45,16 @@ fn main() -> anyhow::Result<()> {
         .thread_name("net")
         .build()
         .map_err(|error| anyhow!("no runtime for the network: {error}"))?;
-    let identity = Identity::generate()
-        .map_err(|error| anyhow!("no certificate for this computer: {error}"))?;
+    let mut store = FileStore::in_data_folder(DATA_FOLDER)
+        .map_err(|error| anyhow!("no data folder for this computer: {error}"))?;
+    let key = identity_key(&mut store, || {
+        let new = Identity::generate().context("no key for this computer")?;
+        Ok::<_, anyhow::Error>(IdentityKey::new(new.key().to_vec()))
+    })
+    .context("the identity key of this computer could not be kept or read")?;
+    let identity = Identity::from_key(key.as_bytes()).map_err(|error| {
+        anyhow!("the identity key kept in the data folder cannot be read: {error}")
+    })?;
     let this_fingerprint = identity.fingerprint();
     let this_computer = this_computer::new(this_fingerprint);
     let transport = QuicTransport::new(identity, runtime.handle().clone());

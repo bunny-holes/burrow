@@ -14,8 +14,10 @@ use burrow_domain::{Computer, ComputerId, Nearby, Notice, PortNumber, Timestamp}
 
 use crate::PATIENCE;
 
+mod store;
 mod transport;
 
+pub use store::{FakeStore, MemoryFolder};
 pub use transport::{FakeTransport, Wire};
 
 /// The air a set of `FakeDiscovery` share: who is on it, and the addresses handed out.

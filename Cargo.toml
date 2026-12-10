@@ -17,6 +17,7 @@ burrow-domain = { path = "crates/burrow-domain" }
 burrow-app = { path = "crates/burrow-app" }
 burrow-discovery = { path = "crates/burrow-discovery" }
 burrow-net = { path = "crates/burrow-net" }
+burrow-store = { path = "crates/burrow-store" }
 burrow-ui = { path = "crates/burrow-ui" }
 burrow-testkit = { path = "crates/burrow-testkit" }
 
@@ -64,6 +65,11 @@ aws-lc-rs = { version = "1.19", default-features = false, features = ["aws-lc-sy
 # This computer's self-signed certificate; `aws_lc_rs` so `ring` stays out.
 rcgen = { version = "0.14.12", default-features = false, features = ["crypto", "aws_lc_rs"] }
 
+# Where each OS keeps an app's data, for the identity key. `native`: Application Support on macOS, not the XDG folders.
+etcetera = "0.11"
+# Writes a file whole or not at all (a temporary file, then a rename), so a crash never leaves half a key. Already in the
+# lock through proptest.
+tempfile = "3.27"
 anyhow = "1"
 # The name this computer goes by on the desk.
 gethostname = "1"

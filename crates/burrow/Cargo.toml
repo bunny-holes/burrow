@@ -13,6 +13,7 @@ burrow-domain.workspace = true
 burrow-app.workspace = true
 burrow-discovery.workspace = true
 burrow-net.workspace = true
+burrow-store.workspace = true
 burrow-ui.workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true
