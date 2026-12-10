@@ -86,7 +86,8 @@ fn starting_listens_on_the_automatic_range() {
         [
             Effect::RecallDesk,
             Effect::Listen(PortRange::AUTO),
-            Effect::StartInput
+            Effect::StartInput,
+            Effect::StartClipboard
         ]
     );
 }
@@ -254,7 +255,8 @@ fn quitting_stops_listening() {
         [
             Effect::StopDiscovery,
             Effect::StopListening,
-            Effect::StopInput
+            Effect::StopInput,
+            Effect::StopClipboard
         ]
     );
 }

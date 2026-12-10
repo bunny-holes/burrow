@@ -12,6 +12,7 @@ publish.workspace = true
 burrow-domain.workspace = true
 burrow-app.workspace = true
 burrow-discovery.workspace = true
+burrow-clipboard.workspace = true
 burrow-input.workspace = true
 burrow-net.workspace = true
 burrow-store.workspace = true

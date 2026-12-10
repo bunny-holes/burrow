@@ -760,6 +760,7 @@ dependencies = [
  "anyhow",
  "async-channel",
  "burrow-app",
+ "burrow-clipboard",
  "burrow-discovery",
  "burrow-domain",
  "burrow-input",
@@ -782,6 +783,19 @@ dependencies = [
  "burrow-domain",
  "burrow-testkit",
  "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
+name = "burrow-clipboard"
+version = "2.0.0-next.1"
+dependencies = [
+ "burrow-app",
+ "burrow-domain",
+ "burrow-testkit",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
  "tracing",
 ]
 

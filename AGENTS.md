@@ -103,7 +103,7 @@ The rules are in `design/UI.md`. The short version:
 - Before writing something, look for a maintained crate and judge it on GitHub. The picks, what to avoid and why are in `ARCHITECTURE.md` §5; record yours there with version, date and reason.
 - GPUI is the crates.io `gpui` from `zed-industries/gpui`, pinned exactly (`=0.3.0`) in `[workspace.dependencies]`, with `Cargo.lock` committed. Never add `gpui-pre` or gpui-kit beside it. Gaps, workarounds and bumping the pin: `ARCHITECTURE.md` §4.
 - Burrow 2.0 is GPL-3.0-or-later; `REUSE.toml` records every file's licence.
-- Allowed licences, as SPDX ids in `deny.toml`: `MIT`, `Apache-2.0`, `Apache-2.0 WITH LLVM-exception`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Zlib`, `MPL-2.0`, `Unicode-3.0`, `CC0-1.0`, `Unlicense`, `GPL-3.0-or-later`; fonts `OFL-1.1`. A new id is a licence decision: ask the user.
+- Allowed licences, as SPDX ids in `deny.toml`: `MIT`, `Apache-2.0`, `Apache-2.0 WITH LLVM-exception`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Zlib`, `MPL-2.0`, `Unicode-3.0`, `CC0-1.0`, `Unlicense`, `BSL-1.0`, `GPL-3.0-or-later`; fonts `OFL-1.1`. A new id is a licence decision: ask the user.
 - Never copy code from Deskflow or Burrow 1.x (GPL-2.0-only, still in this repo's history); write from `design/`. Ask before copying GPL-3.0-only code (such as oink): it would take away the "or later". Reuse lan-mouse (GPL-3.0-or-later) and MIT projects with their notices.
 
 # Don't

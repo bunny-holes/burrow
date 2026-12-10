@@ -15,6 +15,7 @@ publish = false
 [workspace.dependencies]
 burrow-domain = { path = "crates/burrow-domain" }
 burrow-app = { path = "crates/burrow-app" }
+burrow-clipboard = { path = "crates/burrow-clipboard" }
 burrow-discovery = { path = "crates/burrow-discovery" }
 burrow-input = { path = "crates/burrow-input" }
 burrow-net = { path = "crates/burrow-net" }
@@ -35,7 +36,10 @@ async-channel = "2"
 # Reads accessibility properties GPUI's div has no method for; today only "disabled" (`shared::a11y`). The version GPUI uses.
 accesskit = "0.24"
 # GPUI gives every macOS window a titled frame; the window module takes it off through the AppKit window.
-objc2 = "0.6"
+objc2 = "=0.6.5"
+# The macOS pasteboard for burrow-clipboard: its change count, types, access behaviour and text. The versions in the lock.
+objc2-app-kit = { version = "=0.3.2", default-features = false }
+objc2-foundation = { version = "=0.3.2", default-features = false }
 raw-window-handle = "0.6"
 # GPUI does not read the Windows animation setting; the app layer does (`app::motion`). The version GPUI already builds.
 windows = { version = "0.62", default-features = false }

@@ -44,6 +44,7 @@ pub(crate) fn open(
         presenter: Box::new(ui.presenter),
         notifier: Box::new(ui.notifier),
         store: Box::new(store),
+        clipboard: Box::new(burrow_clipboard::SystemClipboard::default()),
         input_capture: Box::new(LanMouseCapture::new()),
         input_emulation: Box::new(LanMouseEmulation::new()),
         clock: Box::new(SystemClock::start()),

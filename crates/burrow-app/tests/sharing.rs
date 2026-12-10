@@ -102,7 +102,8 @@ fn stopping_stops_listening_and_looking_nearby() {
         [
             Effect::StopDiscovery,
             Effect::StopListening,
-            Effect::StopInput
+            Effect::StopInput,
+            Effect::StopClipboard
         ]
     );
     let snapshot = state.snapshot();
@@ -200,7 +201,11 @@ fn starting_again_listens_and_then_tells_nearby() {
     assert_eq!(changed, Changed::Yes);
     assert_eq!(
         effects,
-        [Effect::Listen(PortRange::AUTO), Effect::StartInput]
+        [
+            Effect::Listen(PortRange::AUTO),
+            Effect::StartInput,
+            Effect::StartClipboard
+        ]
     );
     assert_eq!(state.snapshot().sharing, Sharing::On);
 
@@ -346,7 +351,8 @@ fn quitting_while_stopped_still_stops_the_ports() {
         [
             Effect::StopDiscovery,
             Effect::StopListening,
-            Effect::StopInput
+            Effect::StopInput,
+            Effect::StopClipboard
         ]
     );
 }

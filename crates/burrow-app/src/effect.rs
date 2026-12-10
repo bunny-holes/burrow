@@ -28,6 +28,10 @@ pub enum Effect {
     StartInput,
     /// Let go of the mouse and keyboard and stop.
     StopInput,
+    /// Watch this computer's clipboard for copies.
+    StartClipboard,
+    /// Stop watching the clipboard.
+    StopClipboard,
     /// Capture the pointer when it crosses one of these edges of this computer's screen. Replaces the ones before.
     WatchEdges(Vec<Edge>),
     /// Say `message` to the computer at the other end of a connection.

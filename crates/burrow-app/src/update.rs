@@ -116,6 +116,18 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
             control::capture_released(state, effects);
             Changed::No
         }
+        Msg::Copied(copied) => {
+            tracing::info!(
+                bytes = copied.bytes(),
+                too_big = matches!(copied, Copied::TooBig { .. }),
+                "copied on this computer"
+            );
+            Changed::No
+        }
+        Msg::ClipboardFailed(error) => {
+            tracing::warn!(%error, "clipboard watching could not start");
+            Changed::No
+        }
         Msg::CaptureFailed(error) => {
             tracing::warn!(%error, "the mouse and keyboard cannot be captured, so the pointer stays on this computer");
             Changed::No
@@ -136,6 +148,7 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
             effects.push(Effect::StopDiscovery);
             effects.push(Effect::StopListening);
             effects.push(Effect::StopInput);
+            effects.push(Effect::StopClipboard);
             Changed::No
         }
     }
@@ -157,6 +170,7 @@ fn is_told_by_a_port(msg: &Msg) -> bool {
             | Msg::ClipboardReceived { .. }
             | Msg::Received { .. }
             | Msg::Crossed(_)
+            | Msg::Copied(_)
             | Msg::Captured(_)
             | Msg::CaptureReleased
     )
@@ -189,6 +203,8 @@ fn begin_sharing(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>) {
     effects.push(Effect::Listen(PortRange::AUTO));
     tracing::info!("readying the mouse and keyboard");
     effects.push(Effect::StartInput);
+    tracing::info!("watching the clipboard");
+    effects.push(Effect::StartClipboard);
 }
 
 /// Stopping the ports sends no more events (no `Closed`, no `Gone`), so the core lets go of what stood on them itself.
@@ -202,6 +218,7 @@ fn stop_sharing(state: &mut State, effects: &mut Vec<Effect>) -> Changed {
     effects.push(Effect::StopDiscovery);
     effects.push(Effect::StopListening);
     effects.push(Effect::StopInput);
+    effects.push(Effect::StopClipboard);
     state.control = Control::Here;
     state.connections = Connections::new();
     state.dialing = Dialing::new();

@@ -1,6 +1,7 @@
 //! What the core needs from the world, one module per port, named after the need and not the mechanism. A port
 //! returns at once; any waiting happens inside its adapter.
 
+pub mod clipboard;
 pub mod clock;
 pub mod discovery;
 pub mod input_capture;

@@ -39,6 +39,7 @@ fn start(name: &str, runtime: &Runtime) -> Running {
         notifier: Box::new(RecordingNotifier::default()),
         store: Box::new(MemoryFolder::new().open()),
         input_capture: Box::new(FakeInputCapture::new()),
+        clipboard: Box::new(burrow_testkit::FakeClipboard::default()),
         input_emulation: Box::new(FakeInputEmulation::new()),
         clock: Box::new(ManualClock::default()),
     };

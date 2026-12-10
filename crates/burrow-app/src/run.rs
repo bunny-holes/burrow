@@ -4,6 +4,7 @@ use crate::effect::Effect;
 use crate::mailbox::{Inbox, Outbox};
 use crate::msg::Msg;
 use crate::port::Sink;
+use crate::port::clipboard::Clipboard;
 use crate::port::clock::Clock;
 use crate::port::discovery::Discovery;
 use crate::port::input_capture::InputCapture;
@@ -24,6 +25,7 @@ pub struct Ports {
     pub store: Box<dyn Store>,
     pub input_capture: Box<dyn InputCapture>,
     pub input_emulation: Box<dyn InputEmulation>,
+    pub clipboard: Box<dyn Clipboard>,
     pub clock: Box<dyn Clock>,
 }
 
@@ -74,6 +76,14 @@ fn perform(effect: Effect, ports: &mut Ports, outbox: &Outbox, replies: &mut Vec
         Effect::StopListening => ports.transport.stop(),
         Effect::Connect(address) => ports.transport.connect(address),
         Effect::CloseConnection(connection) => ports.transport.close(connection),
+        Effect::StartClipboard => replies.extend(
+            ports
+                .clipboard
+                .start(sink_to_core(outbox))
+                .err()
+                .map(Msg::ClipboardFailed),
+        ),
+        Effect::StopClipboard => ports.clipboard.stop(),
         Effect::StartInput => {
             replies.extend(
                 ports

@@ -62,7 +62,8 @@ fn this_computer_is_told_nearby_only_once_it_listens() {
         [
             Effect::RecallDesk,
             Effect::Listen(PortRange::AUTO),
-            Effect::StartInput
+            Effect::StartInput,
+            Effect::StartClipboard
         ]
     );
     assert_eq!(state.snapshot().discovery, DiscoveryStatus::Off);
@@ -362,7 +363,8 @@ fn quitting_takes_this_computer_off_the_network_and_then_nothing_happens() {
         [
             Effect::StopDiscovery,
             Effect::StopListening,
-            Effect::StopInput
+            Effect::StopInput,
+            Effect::StopClipboard
         ]
     );
     assert!(state.has_quit());

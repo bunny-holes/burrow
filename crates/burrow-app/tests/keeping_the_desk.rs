@@ -128,7 +128,8 @@ fn starting_recalls_the_kept_desk_before_listening() {
         [
             Effect::RecallDesk,
             Effect::Listen(PortRange::AUTO),
-            Effect::StartInput
+            Effect::StartInput,
+            Effect::StartClipboard
         ]
     );
 }

@@ -6,7 +6,7 @@ use burrow_domain::{
 };
 
 use crate::port::transport::{self, ConnectionId, Direction, Message, Peer};
-use crate::port::{discovery, input_capture, input_emulation, store};
+use crate::port::{clipboard, discovery, input_capture, input_emulation, store};
 
 /// Everything that happens to the app.
 #[derive(Clone, PartialEq, Debug)]
@@ -57,6 +57,10 @@ pub enum Msg {
     CaptureReleased,
     /// The mouse and keyboard could not be captured.
     CaptureFailed(input_capture::Error),
+    /// Something was copied on this computer, its size already held against the limit.
+    Copied(Copied),
+    /// Watching the clipboard could not start.
+    ClipboardFailed(clipboard::Error),
     /// The mouse and keyboard of another computer could not be put in.
     EmulationFailed(input_emulation::Error),
     /// The window gained or lost the OS focus.
@@ -129,6 +133,12 @@ impl From<transport::Event> for Msg {
                 message,
             },
         }
+    }
+}
+
+impl From<clipboard::Event> for Msg {
+    fn from(clipboard::Event::Copied(copied): clipboard::Event) -> Self {
+        Self::Copied(copied)
     }
 }
 

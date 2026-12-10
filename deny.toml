@@ -22,6 +22,8 @@ allow = [
   "Unicode-3.0",
   "CC0-1.0",
   "Unlicense",
+  # The owner allowed it on 2026-12-11 for clipboard-win and error-code, the Windows clipboard.
+  "BSL-1.0",
   "GPL-3.0-or-later",
 ]
 confidence-threshold = 0.93

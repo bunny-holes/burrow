@@ -58,6 +58,7 @@ fn ports_kept_in(
         notifier: Box::new(fakes.notifier.clone()),
         store: Box::new(folder.open()),
         input_capture: Box::new(fakes.input_capture.clone()),
+        clipboard: Box::new(burrow_testkit::FakeClipboard::default()),
         input_emulation: Box::new(fakes.input_emulation.clone()),
         clock: Box::new(fakes.clock.clone()),
     };
