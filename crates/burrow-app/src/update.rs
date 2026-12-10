@@ -127,6 +127,7 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
         Msg::StartSharing => start_sharing(state, now, effects),
         Msg::StopSharing => stop_sharing(state, effects),
         Msg::Quit => {
+            tracing::info!("quitting: stopping every port");
             state.phase = Phase::Quit;
             effects.push(Effect::StopDiscovery);
             effects.push(Effect::StopListening);
