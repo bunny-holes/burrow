@@ -56,7 +56,7 @@ const PLATE_CUT: f32 = 11.;
 const ICON_SIZE: f32 = 14.;
 const NAME_SIZE: f32 = 17.;
 /// The stand under the screen: a 9px stem and a 30px foot.
-const STEM: f32 = 9.;
+pub(super) const STEM: f32 = 9.;
 const FOOT: f32 = 30.;
 /// Selection brackets: four corners, each two bars of 9 by 1.5, standing 6px outside the card.
 const BRACKET_LENGTH: f32 = 9.;

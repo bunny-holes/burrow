@@ -22,6 +22,9 @@ pub(super) fn board_state(snapshot: &Snapshot) -> BoardState {
             .iter()
             .map(|placed| board_card_state(placed, snapshot))
             .collect(),
+        // Who is joined to whom comes with the second computer on the desk (slice 3), as a rule of the domain; the
+        // round trip comes from the keep-alive (slice 2).
+        joins: Vec::new(),
     }
 }
 
@@ -144,6 +147,13 @@ mod tests {
                 selected: true,
             }]
         );
+    }
+
+    #[test]
+    fn the_board_has_no_joins_while_this_computer_is_alone() {
+        let board = board_state(&snapshot_with(Vec::new()));
+
+        assert_eq!(board.joins, Vec::new());
     }
 
     #[test]

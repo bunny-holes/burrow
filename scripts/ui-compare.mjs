@@ -67,7 +67,6 @@ const PAIRS = [
   // The tip stands outside the tab strip, so neither picture holds it: this pair shows the icon turned ink under the pointer.
   { story: 'tabs-hover', shot: 'tabs-hover' },
   { story: 'tip', shot: 'tip' },
-  // The draft's board has the joins between its computers and their latency (U4b); the app's does not yet.
   { story: 'board', shot: 'board' },
   { story: 'inspector', shot: 'inspector' },
   { story: 'inspector-this-computer', shot: 'inspector-this-computer' },

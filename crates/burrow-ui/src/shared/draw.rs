@@ -288,7 +288,11 @@ pub(crate) fn hatch(cut: Cut, line: Hsla, ground: Hsla) -> impl IntoElement {
     .size_full()
 }
 
-fn circle(center: Point<Pixels>, radius: f32, mut builder: PathBuilder) -> Option<gpui::Path> {
+pub(crate) fn circle(
+    center: Point<Pixels>,
+    radius: f32,
+    mut builder: PathBuilder,
+) -> Option<gpui::Path> {
     let radius = px(radius);
     builder.move_to(point(center.x + radius, center.y));
     builder.arc_to(

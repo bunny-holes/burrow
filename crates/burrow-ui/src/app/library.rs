@@ -14,9 +14,9 @@ use crate::app::window::{
     WindowActions, WindowView,
 };
 use crate::pages::desk::{
-    BoardCardState, BoardState, BoardView, CardLook, InspectorState, InspectorView,
-    NoticeCardActions, NoticeCardState, NoticeCardView, NoticeMotion, ShelfCardState, ShelfState,
-    ShelfView,
+    BoardCardState, BoardState, BoardView, CardLook, InspectorState, InspectorView, JoinLook,
+    JoinState, NoticeCardActions, NoticeCardState, NoticeCardView, NoticeMotion, ShelfCardState,
+    ShelfState, ShelfView, Toward,
 };
 use crate::shared::assets;
 use crate::shared::logo::logo;
@@ -63,7 +63,7 @@ struct Story {
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 15] = [
+const STORIES: [Story; 16] = [
     Story {
         key: "window",
         title: "Window: the frame and its rows, with the toolbar sharing and an empty panel",
@@ -121,6 +121,13 @@ const STORIES: [Story; 15] = [
         frame: StoryFrame::Draft(DRAFT_DESK_WIDTH),
         pointer: None,
         view: board,
+    },
+    Story {
+        key: "board-down",
+        title: "Board: a join down, live and measured",
+        frame: StoryFrame::Draft(DRAFT_DESK_WIDTH),
+        pointer: None,
+        view: board_down,
     },
     Story {
         key: "inspector",
@@ -337,10 +344,17 @@ fn stopped_toolbar() -> ToolbarState {
     }
 }
 
-/// The draft's three computers: this one in control, one connected and chosen, one offline. Their cells and ids live
-/// only here.
-fn board(_: Theme) -> AnyElement {
-    let on_board = |id, name, os, (column, row), look, in_control, selected| BoardCardState {
+/// A computer of the sample boards.
+fn sample_card(
+    id: &str,
+    name: &str,
+    os: Os,
+    (column, row): (u8, u8),
+    look: CardLook,
+    in_control: bool,
+    selected: bool,
+) -> BoardCardState {
+    BoardCardState {
         id: ComputerId::from_claim(id).expect("the sample ids are short ASCII words and dashes"),
         name: String::from(name).into(),
         os,
@@ -348,10 +362,24 @@ fn board(_: Theme) -> AnyElement {
         look,
         in_control,
         selected,
-    };
+    }
+}
+
+/// A join from the computer in this cell of the sample boards.
+fn sample_join((column, row): (u8, u8), toward: Toward, look: JoinLook) -> JoinState {
+    JoinState {
+        from: Cell::new(column, row).expect("the sample cells are on the board"),
+        toward,
+        look,
+    }
+}
+
+/// The draft's three computers: this one in control, one connected and chosen, one offline; the join to the one
+/// connected is live and measured, the one from the offline computer is down. Their cells and ids live only here.
+fn board(_: Theme) -> AnyElement {
     BoardView::new(BoardState {
         cards: vec![
-            on_board(
+            sample_card(
                 "studio",
                 "studio-mac",
                 Os::Mac,
@@ -360,7 +388,7 @@ fn board(_: Theme) -> AnyElement {
                 true,
                 false,
             ),
-            on_board(
+            sample_card(
                 "desk",
                 "desk-pc",
                 Os::Windows,
@@ -369,7 +397,7 @@ fn board(_: Theme) -> AnyElement {
                 false,
                 true,
             ),
-            on_board(
+            sample_card(
                 "thinkpad",
                 "thinkpad",
                 Os::Windows,
@@ -379,6 +407,51 @@ fn board(_: Theme) -> AnyElement {
                 false,
             ),
         ],
+        joins: vec![
+            sample_join(
+                (2, 1),
+                Toward::Right,
+                JoinLook::Live {
+                    latency_ms: Some(2),
+                },
+            ),
+            sample_join((1, 1), Toward::Right, JoinLook::Down),
+        ],
+    })
+    .into_any_element()
+}
+
+/// The draft has no join down in its sample; this one shows how a live, measured join looks between two rows. It has no
+/// picture beside it.
+fn board_down(_: Theme) -> AnyElement {
+    BoardView::new(BoardState {
+        cards: vec![
+            sample_card(
+                "studio",
+                "studio-mac",
+                Os::Mac,
+                (2, 1),
+                CardLook::ThisComputer,
+                true,
+                false,
+            ),
+            sample_card(
+                "desk",
+                "desk-pc",
+                Os::Windows,
+                (2, 2),
+                CardLook::Connected,
+                false,
+                true,
+            ),
+        ],
+        joins: vec![sample_join(
+            (2, 1),
+            Toward::Down,
+            JoinLook::Live {
+                latency_ms: Some(3),
+            },
+        )],
     })
     .into_any_element()
 }
