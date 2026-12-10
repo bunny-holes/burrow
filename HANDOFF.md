@@ -16,7 +16,8 @@
 
 ## 끝난 것
 
-- 이번 커밋: U1 창 뼈대. 데스크 창이 시안 창의 크기(1312×841)와 줄이 되었다: 제목 줄, 툴바 줄(81), 왼쪽 64px 탭 줄과 패널 칸, 발밑 줄(36). 틀은 `app::window`의 `WindowView`가 그리고 `Root`는 그것에 Desk 화면을 넣기만 한다. 툴바·탭·발밑 줄은 비어 있다. 줄의 자리와 패널 오른쪽 위의 알림은 시안에서 잰 값으로 테스트한다(시안 테스트 "a computer found nearby is announced inside the window, at the top right of the panel"을 옮김). Library에 창 이야기(`window`)가 생겼고 시안 창과 나란히 본다.
+- 이번 커밋: U1a `micro` 글자 간격. `shared::text`의 `SpacedLine`이 한 줄 글을 `layout_line`으로 모양 짓고 글리프마다 0.14em씩 밀어 `paint_glyph`로 그린다(CSS `letter-spacing`처럼 마지막 글자 뒤에도 간격이 붙어 상자 너비에 든다). 글꼴·크기·색·`.truncate()`는 둘레의 글 스타일에서 읽고, 자리가 좁으면 줄어들어 말줄임을 그린다. `micro`의 줄 높이도 시안처럼 1.2em(13.8px)이 되었다. 제목 줄 "BURROW"와 알림 둘째 줄의 글자 사이와 너비가 시안과 같다(밝음·어둠). 접근성은 전과 같다: id 없는 글이라 트리에 나오지 않고, 알림 카드는 자기 `aria_label`이 있다. macOS 테스트 2개(CoreText로 잰 너비·높이, 좁은 상자에서 넘치지 않음).
+- `e0f03718` U1 창 뼈대. 데스크 창이 시안 창의 크기(1312×841)와 줄이 되었다: 제목 줄, 툴바 줄(81), 왼쪽 64px 탭 줄과 패널 칸, 발밑 줄(36). 틀은 `app::window`의 `WindowView`가 그리고 `Root`는 그것에 Desk 화면을 넣기만 한다. 툴바·탭·발밑 줄은 비어 있다. 줄의 자리와 패널 오른쪽 위의 알림은 시안에서 잰 값으로 테스트한다(시안 테스트 "a computer found nearby is announced inside the window, at the top right of the panel"을 옮김). Library에 창 이야기(`window`)가 생겼고 시안 창과 나란히 본다.
 - `ed368e07` U0 시안 비교 도구. `node scripts/ui-compare.mjs`가 Library 이야기를 헤드리스로 그리고(macOS ignore 테스트 `story_pictures`), 시안 부분을 Playwright로 찍어, 짝마다 나란히 붙인다(쓰는 법은 "다음" 위). Library 이야기는 표 하나(`STORIES`: 키, 제목, 시안 안에서의 너비, View)가 되어 창과 그림이 같은 것을 그린다. 새 dev 의존은 macOS의 `gpui_apple`(같은 GPUI 핀)과 `gpui_platform`의 `test-support`.
 - `38d2a466` 앱을 시안대로 가져가기로 한 결정과 그 규칙. `AGENTS.md`(UI 규칙 한 줄, "Build ahead"의 예외), `design/UI.md` "Porting the draft"(옮길 범위, 값의 출처, 지어낸 데이터 없음, 그리기만 한 컨트롤, 나란히 보기, `pages::log`), `ARCHITECTURE.md` §1의 이유, 이 파일의 U 단계와 "그리기만 한 컨트롤". 코드는 바꾸지 않았다.
 - `b9f8f6e0` 실제 컴퓨터 두 대(이 Mac과 같은 LAN의 Windows 11 PC)에서 1단계를 확인했고, 디버그 번들을 따로 떼고 앱 아이콘을 넣었다.
@@ -66,20 +67,19 @@
 
 지금 앱과 시안의 차이(1600px 페이지, 단계마다 고친다):
 - 창: 크기, 테두리, 깎인 모서리, 십자, 줄과 선의 자리는 시안과 같다. 툴바·탭·발밑 줄이 비었고, 패널 칸에는 선반만 있다(배치판, 상세 패널, 힌트 줄은 U4).
-- 제목 줄의 "BURROW"(`micro`): 시안은 글자 사이가 0.14em 벌어져 있고 앱은 붙어 있다. GPUI 글자에 간격이 없어서다(U1a).
+- 글자: 간격과 너비는 시안과 같다. 앱 글자가 시안 그림보다 조금 굵고 어둠에서 더하다. GPUI가 macOS의 글꼴 다듬기처럼 밝은 글자의 획을 굵게 그리기 때문이다(`ARCHITECTURE.md` §4). 맥 앱의 보통 모습이라 그대로 둔다.
 - 선반: 너비는 같고(914) 높이가 시안 151, 앱 120이다. 카드 아래 무시(×)·놓기(↑) 단추 줄과 그 아래 여백이 없고, 무시한 카드(점선 테두리, 흐린 이름, 되돌리기 ↶)가 없다. 선반 이야기의 표본은 배치판의 컴퓨터(studio-mac, desk-pc, thinkpad)인데 시안 선반은 air-13, surface-7, kiosk-02(무시함)다. 셋 다 U4에서 고친다.
 - 알림 카드: 시안에서는 데모 단추를 눌러야 보여서 아직 짝이 없다(U8). 로고는 창 그림에서 시안과 같다.
 
-1. U1a `micro` 글자 간격. 시안 `.micro`는 JetBrains Mono 500, 11.5px, 대문자, 글자 사이 0.14em. GPUI 글자에는 간격이 없다(`ARCHITECTURE.md` §4). `shared`에 한 줄 글 엘리먼트를 직접 만든다: `window.text_system().shape_line`으로 모양 짓고 글자마다 0.14em씩 밀어 `window.paint_glyph`로 그린다(고정폭 글꼴이라 정확하다). 접근성에는 글 그대로 한 덩이로 나와야 한다. `micro`를 쓰는 곳(제목 줄, 알림 카드 둘째 줄)이 함께 바뀌고, 둘 다 시안과 나란히 본다.
-2. U2 툴바. 지금 탭의 아이콘(28px)과 이름(26px Chakra Petch), 상태 다섯(연결 수, 조종 중인 컴퓨터, 지연, 포트, 키 교환: 칸마다 고정 너비, 멈춘 동안 흐림, 툴팁), 전원 단추(꺼짐 모양 O). 코어에 있는 값만 쓰고 없는 값은 `—`. 꾹 눌러 켜기·끄기는 2단계까지 그리기만.
-3. U3 탭 줄. 탭마다의 패널은 패널 칸 한 자리에 겹쳐, 창이 가장 큰 패널 크기를 지킨다. 알림은 지금 Desk 화면 안에 있어 그 탭에서만 보이니, 어느 탭에서나 패널 칸 오른쪽 위에 뜨도록 패널 칸 쪽으로 옮긴다. Desk·Settings·Log, 고른 탭의 accent 막대와 배경, 키보드(화살표, Home·End, Cmd-1·2·3), 다른 탭에 있을 때 선반에 새 컴퓨터가 있으면 Desk 탭의 점, 툴팁. 탭은 `app` 층의 지금 페이지라서 처음부터 바뀐다. 아직 없는 패널은 빈 칸.
-4. U4 Desk 패널(`LayoutView.svelte`). 배치판(5×3 격자, 모니터 모양 카드, 상태 고리, 연결선과 지연), 오른쪽 상세 패널, 그 아래 선반(칸 다섯, 카드 아래 무시·놓기 단추, 무시한 카드는 흐리게, 되돌리기), 힌트 줄. 지금의 선반을 이 자리로 옮기고, 1단계에 남은 선반의 접근성 역할도 여기서 준다. 배치판에 이 컴퓨터를 어디에 둘지는 배치 규칙이라 domain이 정한다(`desk.svelte.ts`에서 규칙을 가져온다, UI에서 정하지 않는다). 무시·되돌리기는 네트워크가 필요 없어 코어 규칙으로 넣어도 되고, 배치·놓기·빼기는 3단계까지 그리기만.
-5. U5 Settings 패널(`SettingsView.svelte`). 저장(`Store`)이 오기 전까지 컨트롤은 그리기만, 값은 시안의 기본값이 아니라 코어가 가진 값(없으면 빈 상태).
-6. U6 Log 패널(`LogView.svelte`). 코어에 기록이 생기기 전까지 빈 상태.
-7. U7 발밑 줄과 디버그 창(`DebugWindow.svelte`, `pages::debug`). 시안의 "Draft 04" 자리에는 앱 버전(`2.0.0-next.1`)을 쓴다.
-8. U8 토스트, 묻는 창(`AskDialog.svelte`), 꾹 누르기 커서(`HoldCursor.svelte`). 빈 상태가 없으니 View와 Library 이야기만, 쓰는 동작과 함께 잇는다.
-9. 1단계에 남은 것: 막혔을 때 `Discovery`가 `PermissionNeeded`를 돌려주게 한다. 지금은 모든 실패가 `Failed`이고, macOS 권한 거부는 데몬 안의 전송 오류로만 보인다(mdns-sd `monitor()`의 `DaemonEvent::Error`에서 가려낼 수 있는지 먼저 확인). 진짜 거부로 확인하려면 사람이 시스템 설정에서 Burrow Dev의 로컬 네트워크를 껐다 켠다.
-10. 2단계 연결(`PLAN.md` §0, §1, §3): 커밋 하나 크기의 하위 단계로 나누는 것부터 한다. 이때부터 그리기만 한 컨트롤을 차례로 잇는다.
+1. U2 툴바. 지금 탭의 아이콘(28px)과 이름(26px Chakra Petch), 상태 다섯(연결 수, 조종 중인 컴퓨터, 지연, 포트, 키 교환: 칸마다 고정 너비, 멈춘 동안 흐림, 툴팁), 전원 단추(꺼짐 모양 O). 코어에 있는 값만 쓰고 없는 값은 `—`. 꾹 눌러 켜기·끄기는 2단계까지 그리기만.
+2. U3 탭 줄. 탭마다의 패널은 패널 칸 한 자리에 겹쳐, 창이 가장 큰 패널 크기를 지킨다. 알림은 지금 Desk 화면 안에 있어 그 탭에서만 보이니, 어느 탭에서나 패널 칸 오른쪽 위에 뜨도록 패널 칸 쪽으로 옮긴다. Desk·Settings·Log, 고른 탭의 accent 막대와 배경, 키보드(화살표, Home·End, Cmd-1·2·3), 다른 탭에 있을 때 선반에 새 컴퓨터가 있으면 Desk 탭의 점, 툴팁. 탭은 `app` 층의 지금 페이지라서 처음부터 바뀐다. 아직 없는 패널은 빈 칸.
+3. U4 Desk 패널(`LayoutView.svelte`). 배치판(5×3 격자, 모니터 모양 카드, 상태 고리, 연결선과 지연), 오른쪽 상세 패널, 그 아래 선반(칸 다섯, 카드 아래 무시·놓기 단추, 무시한 카드는 흐리게, 되돌리기), 힌트 줄. 지금의 선반을 이 자리로 옮기고, 1단계에 남은 선반의 접근성 역할도 여기서 준다. 배치판에 이 컴퓨터를 어디에 둘지는 배치 규칙이라 domain이 정한다(`desk.svelte.ts`에서 규칙을 가져온다, UI에서 정하지 않는다). 무시·되돌리기는 네트워크가 필요 없어 코어 규칙으로 넣어도 되고, 배치·놓기·빼기는 3단계까지 그리기만.
+4. U5 Settings 패널(`SettingsView.svelte`). 저장(`Store`)이 오기 전까지 컨트롤은 그리기만, 값은 시안의 기본값이 아니라 코어가 가진 값(없으면 빈 상태).
+5. U6 Log 패널(`LogView.svelte`). 코어에 기록이 생기기 전까지 빈 상태.
+6. U7 발밑 줄과 디버그 창(`DebugWindow.svelte`, `pages::debug`). 시안의 "Draft 04" 자리에는 앱 버전(`2.0.0-next.1`)을 쓴다.
+7. U8 토스트, 묻는 창(`AskDialog.svelte`), 꾹 누르기 커서(`HoldCursor.svelte`). 빈 상태가 없으니 View와 Library 이야기만, 쓰는 동작과 함께 잇는다.
+8. 1단계에 남은 것: 막혔을 때 `Discovery`가 `PermissionNeeded`를 돌려주게 한다. 지금은 모든 실패가 `Failed`이고, macOS 권한 거부는 데몬 안의 전송 오류로만 보인다(mdns-sd `monitor()`의 `DaemonEvent::Error`에서 가려낼 수 있는지 먼저 확인). 진짜 거부로 확인하려면 사람이 시스템 설정에서 Burrow Dev의 로컬 네트워크를 껐다 켠다.
+9. 2단계 연결(`PLAN.md` §0, §1, §3): 커밋 하나 크기의 하위 단계로 나누는 것부터 한다. 이때부터 그리기만 한 컨트롤을 차례로 잇는다.
 
 남겨 둔 것: 켤 때 GPUI가 "RefCell already borrowed" 오류를 한 줄 남긴다. `open_window` 안에서 style mask를 바꾸면 AppKit이 그 자리에서 크기 바뀜을 보내는데, 그때 GPUI가 App을 빌리고 있다. 그 크기 바뀜 하나만 버려지고 창은 맞게 그려진다. App을 빌리지 않은 때로 옮기면 첫 프레임에 제목 줄이 비칠 수 있어 그대로 뒀다.
 
@@ -146,5 +146,8 @@
 - macOS 로컬 네트워크 권한 창은 앱 이름으로 `CFBundleName`이 아니라 번들 파일 이름("Burrow")을 쓴다. 디버그 번들도 그 창에서는 "Burrow"로 보인다.
 - macOS에서 `gpui_platform::bench_text_system`은 메인 스레드에서만 된다(플랫폼을 만들어서). 테스트에서 CoreText가 필요하면 `gpui_apple::AppleTextSystem::new()`를 직접 쓴다. `HeadlessAppContext`와 `gpui_platform::current_headless_renderer`(Metal)는 nextest의 테스트 스레드에서 된다.
 - 헤드리스 그림에서 테스트 포인터는 창의 (0,0)에 있어서 거기 놓인 것이 hover로 그려진다. 찍기 전에 창 밖으로 `MouseMove`를 보낸다. 애니메이션은 테스트 시계를 따르니 `advance_clock` 다음 `window.draw`로 다시 그려야 끝 모습이 찍힌다.
+- GPUI는 `request_measured_layout`이 돌려준 크기를 기기 픽셀로 올림한다(배율 2면 0.5px 단위). 직접 만든 엘리먼트의 크기를 테스트할 때는 올림한 값까지 허용한다. 글리프는 정확한 자리에 그려진다.
+- `TextStyle::line_height_in_pixels`는 반올림한다. 시안의 13.8px 같은 줄 높이는 `line_height.to_pixels(font_size, rem)`로 읽는다.
+- `#[gpui::test]`의 텍스트 시스템은 글자 너비가 0이다. 글자 크기를 재는 테스트는 macOS에서 `TestAppContext::build_with_text_system`에 `gpui_apple::AppleTextSystem`을 준다.
 - `vp dev`는 node 자식 프로세스를 띄운다. `vp`만 끄면 서버가 남으니 프로세스 묶음째 끈다.
 - 시제품에 pedantic을 켜면 경고가 153개 나온다. 그래서 pedantic은 허용 목록과 함께 켠다. 목록을 넓히기 전에 코드를 고친다.

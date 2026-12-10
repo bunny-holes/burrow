@@ -106,7 +106,9 @@ burrow (bin): 조립, 시스템 시계
   - macOS가 늘 Titled 창을 만든다 → objc2로 style mask를 고친다(`design/gpui/src/chrome.rs`).
   - style mask를 바꾸면 AppKit이 새 틀 뷰를 만들고 창 자신을 first responder로 둔다. 키 누름은 key equivalent로만 GPUI에 닿고 뗌은 사라져 키보드 클릭(Enter·Space)이 안 된다 → 바꾼 뒤 GPUI 뷰에 `makeFirstResponder:`.
   - `open_window` 안에서 style mask를 바꾸면 AppKit이 그 자리에서 크기 바뀜을 보내고, App을 빌리고 있던 GPUI가 "RefCell already borrowed"를 남긴다. 그 크기 바뀜 하나만 버려진다.
-  - 글자 간격 없음, div 변형 없음 → 필요하면 직접 엘리먼트.
+  - 글자 간격 없음 → `burrow-ui`의 `shared::text`가 글리프를 하나씩 밀어 그리는 엘리먼트(`SpacedLine`)를 둔다. 고정폭 글꼴이라 시안과 정확히 같다. 비례 글꼴이나 여러 줄에는 아직 쓰지 않는다.
+  - div 변형 없음 → 필요하면 직접 엘리먼트.
+  - macOS에서 GPUI는 CoreGraphics의 글꼴 다듬기를 따라 글자 색이 밝을수록 획을 굵게 그린다(`gpui_apple`의 `glyph_dilation_for_color`, 사용자의 다듬기 설정을 따름, 밖에서 바꿀 수 없음). 헤드리스 Chrome으로 찍은 시안보다 글자가 조금 굵고 어두운 테마에서 더하다. 맥 앱의 보통 모습이라 그대로 둔다.
   - 포인터 숨기기 없음(타이핑 중 숨기기만) → `burrow-input`이 OS 수준에서 숨긴다.
   - 트레이 없음 → tray-icon. Linux는 tray-icon의 `ksni` 기능(기본 기능 끔): 기본 AppIndicator 백엔드는 GPUI가 돌리지 않는 GTK 루프가 필요하다. macOS에서는 메인 스레드에서 만든다.
   - 플랫폼이 숨김으로 보고한 창(완전히 가려짐, 최소화, 다른 Space)은 프레임을 받지 않고, 보이지만 비활성인 창은 약 30fps로 묶인다(`inactive_frame_interval`). 처음부터 보여야 할 것을 애니메이션으로 띄우지 않는다.
