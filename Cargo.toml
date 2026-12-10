@@ -24,6 +24,9 @@ gpui = { git = "https://github.com/zed-industries/zed", rev = "9c4be0217f90527a8
 # The platform the bin runs GPUI on. `font-kit` is the real macOS text system (without it no text is drawn); `wayland` and
 # `x11` are the Linux backends (the defaults have none); the default `multithreaded` is for wasm only.
 gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "9c4be0217f90527a842a388200f8ef0bd88dacdd", default-features = false, features = ["font-kit", "wayland", "x11"] }
+# The macOS text system on its own, for the tests that draw the Library's stories to pictures off the main thread
+# (gpui_platform makes it only through a platform that must live on the main thread).
+gpui_apple = { git = "https://github.com/zed-industries/zed", rev = "9c4be0217f90527a842a388200f8ef0bd88dacdd", default-features = false, features = ["font-kit"] }
 # The channel GPUI already uses: the core thread hands snapshots to a GPUI foreground task through it.
 async-channel = "2"
 # GPUI gives every macOS window a titled frame; the window module takes it off through the AppKit window.

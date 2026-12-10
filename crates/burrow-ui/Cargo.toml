@@ -24,5 +24,10 @@ burrow-testkit.workspace = true
 gpui = { workspace = true, features = ["test-support"] }
 skrifa.workspace = true
 
+# Draws the Library's stories with Metal and CoreText, for the side-by-side check with the draft.
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+gpui_apple.workspace = true
+gpui_platform = { workspace = true, features = ["test-support"] }
+
 [lints]
 workspace = true

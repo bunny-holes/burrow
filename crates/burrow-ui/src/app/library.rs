@@ -3,7 +3,7 @@
 
 use burrow_domain::{ComputerId, NoticeKind, Os};
 use gpui::{
-    App, AppContext, Context, InteractiveElement, IntoElement, ParentElement, Render,
+    AnyElement, App, AppContext, Context, InteractiveElement, IntoElement, ParentElement, Render,
     StatefulInteractiveElement, Styled, Window, WindowOptions, div, px,
 };
 
@@ -16,15 +16,56 @@ use crate::shared::assets;
 use crate::shared::logo::logo;
 use crate::shared::theme::Theme;
 
-const SHELF_EMPTY: &str = "shelf-empty";
-const SHELF_THREE: &str = "shelf-three";
-const SHELF_SEVEN: &str = "shelf-seven";
-const NOTICE_FOUND: &str = "notice-found";
-const LOGO: &str = "logo";
+/// The width of the draft's shelf (`tray`) on a 1600-pixel-wide page, in pixels. The shelf stories are drawn this wide.
+const DRAFT_SHELF_WIDTH: f32 = 914.;
 
-/// Every story's key, in the order the window draws them.
-#[cfg(test)]
-const STORIES: [&str; 5] = [SHELF_EMPTY, SHELF_THREE, SHELF_SEVEN, NOTICE_FOUND, LOGO];
+/// How wide a story is drawn: at its own size, or at the width the draft's window gives the part.
+#[derive(Clone, Copy)]
+enum StoryWidth {
+    Own,
+    Draft(f32),
+}
+
+struct Story {
+    key: &'static str,
+    title: &'static str,
+    width: StoryWidth,
+    view: fn(Theme) -> AnyElement,
+}
+
+/// Every story, in the order the window draws them.
+const STORIES: [Story; 5] = [
+    Story {
+        key: "shelf-empty",
+        title: "Shelf: nothing heard yet",
+        width: StoryWidth::Draft(DRAFT_SHELF_WIDTH),
+        view: shelf_empty,
+    },
+    Story {
+        key: "shelf-three",
+        title: "Shelf: one computer for each system",
+        width: StoryWidth::Draft(DRAFT_SHELF_WIDTH),
+        view: shelf_three,
+    },
+    Story {
+        key: "shelf-seven",
+        title: "Shelf: seven computers, past the five cells, scrolling sideways",
+        width: StoryWidth::Draft(DRAFT_SHELF_WIDTH),
+        view: shelf_seven,
+    },
+    Story {
+        key: "notice-found",
+        title: "Notice: a computer found nearby, at its own size",
+        width: StoryWidth::Own,
+        view: notice_found,
+    },
+    Story {
+        key: "logo",
+        title: "Logo: the title bar's 20px and a large 64px",
+        width: StoryWidth::Own,
+        view: logos,
+    },
+];
 
 /// A computer sample: card ids differ between stories, so no two cards in the window share an element id.
 type Sample = (&'static str, &'static str, Os);
@@ -67,72 +108,76 @@ impl Render for Library {
                     .flex_col()
                     .gap(px(28.))
                     .p(px(24.))
-                    .child(story(
-                        SHELF_EMPTY,
-                        "Shelf: nothing heard yet",
-                        theme,
-                        ShelfView::new(ShelfState::default()),
-                    ))
-                    .child(story(
-                        SHELF_THREE,
-                        "Shelf: one computer for each system",
-                        theme,
-                        ShelfView::new(shelf_of(&THREE)),
-                    ))
-                    .child(story(
-                        SHELF_SEVEN,
-                        "Shelf: seven computers, past the five cells, scrolling sideways",
-                        theme,
-                        ShelfView::new(shelf_of(&SEVEN)),
-                    ))
-                    .child(story(
-                        NOTICE_FOUND,
-                        "Notice: a computer found nearby, at its own size",
-                        theme,
-                        NoticeCardView::new(
-                            NoticeCardState {
-                                number: 1,
-                                name: "pi-zero".into(),
-                                kind: NoticeKind::FoundNearby,
-                            },
-                            NoticeMotion::Arriving,
-                            NoticeCardActions {
-                                on_press: Box::new(|_, _, _| {}),
-                                on_hover: Box::new(|_, _, _| {}),
-                            },
-                        ),
-                    ))
-                    .child(story(
-                        LOGO,
-                        "Logo: the title bar's 20px and a large 64px",
-                        theme,
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(16.))
-                            .child(logo(20., &theme))
-                            .child(logo(64., &theme)),
-                    )),
+                    .children(STORIES.iter().map(|story| self::story(story, theme))),
             ),
         )
     }
 }
 
 /// A View under a title. The key scopes the View's element ids to its story.
-fn story(
-    key: &'static str,
-    title: &'static str,
-    theme: Theme,
-    view: impl IntoElement,
-) -> impl IntoElement {
+fn story(story: &'static Story, theme: Theme) -> impl IntoElement {
     div()
-        .id(key)
-        .debug_selector(|| key.to_owned())
+        .id(story.key)
+        .debug_selector(|| story.key.to_owned())
         .flex()
         .flex_col()
         .gap(px(8.))
-        .child(div().text_size(px(12.)).text_color(theme.ink).child(title))
-        .child(view)
+        .child(
+            div()
+                .text_size(px(12.))
+                .text_color(theme.ink)
+                .child(story.title),
+        )
+        .child(framed(story, theme))
+}
+
+/// A story's View on the window's panel, where the draft puts every part a story shows today, with no padding, so a
+/// picture of it is the size of the part.
+fn framed(story: &Story, theme: Theme) -> impl IntoElement {
+    let frame = div().bg(theme.panel);
+    let frame = match story.width {
+        StoryWidth::Own => frame.self_start(),
+        StoryWidth::Draft(width) => frame.w(px(width)),
+    };
+    frame.child((story.view)(theme))
+}
+
+fn shelf_empty(_: Theme) -> AnyElement {
+    ShelfView::new(ShelfState::default()).into_any_element()
+}
+
+fn shelf_three(_: Theme) -> AnyElement {
+    ShelfView::new(shelf_of(&THREE)).into_any_element()
+}
+
+fn shelf_seven(_: Theme) -> AnyElement {
+    ShelfView::new(shelf_of(&SEVEN)).into_any_element()
+}
+
+fn notice_found(_: Theme) -> AnyElement {
+    NoticeCardView::new(
+        NoticeCardState {
+            number: 1,
+            name: "pi-zero".into(),
+            kind: NoticeKind::FoundNearby,
+        },
+        NoticeMotion::Arriving,
+        NoticeCardActions {
+            on_press: Box::new(|_, _, _| {}),
+            on_hover: Box::new(|_, _, _| {}),
+        },
+    )
+    .into_any_element()
+}
+
+fn logos(theme: Theme) -> AnyElement {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(16.))
+        .child(logo(20., &theme))
+        .child(logo(64., &theme))
+        .into_any_element()
 }
 
 fn shelf_of(samples: &[Sample]) -> ShelfState {
@@ -151,6 +196,9 @@ fn card(id: &str, name: &str, os: Os) -> ShelfCardState {
         os,
     }
 }
+
+#[cfg(all(test, target_os = "macos"))]
+mod pictures;
 
 #[cfg(test)]
 mod tests {
@@ -186,7 +234,7 @@ mod tests {
     #[gpui::test]
     fn the_library_shows_every_story(cx: &mut TestAppContext) {
         let mut window = the_library_window(cx);
-        for key in STORIES {
+        for key in STORIES.iter().map(|story| story.key) {
             assert!(window.debug_bounds(key).is_some(), "{key} is drawn");
         }
     }

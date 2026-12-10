@@ -1,0 +1,192 @@
+#!/usr/bin/env node
+// Compares the app with the Svelte draft, part by part, in light and dark.
+//
+// 1. Draws every Library story to a PNG (the ignored test `story_pictures`, macOS only).
+// 2. Starts the draft with `vp dev` and captures each part by its `data-anchor` with Playwright, at device scale 2.
+// 3. Puts the draft's picture and the app's picture of each pair side by side.
+//
+// Run it from anywhere: `node scripts/ui-compare.mjs`. The pictures stay under `target/ui-compare/` and are never
+// committed:
+//   app/    one picture of each story, `<story>-<light|dark>.png`
+//   draft/  one picture of each part of the draft, `<shot>-<light|dark>.png`
+//   side/   the draft on the left and the app on the right, `<story>-<light|dark>.png`
+
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const designDir = join(root, 'design');
+const out = join(root, 'target', 'ui-compare');
+const dirs = { app: join(out, 'app'), draft: join(out, 'draft'), side: join(out, 'side') };
+
+const PORT = 5199;
+const SCHEMES = ['light', 'dark'];
+
+// Each part of the draft to capture: its name, the anchor, and the tab to open first.
+const SHOTS = [
+  { name: 'window', anchor: 'window', tab: 'layout' },
+  { name: 'toolbar', anchor: 'toolbar', tab: 'layout' },
+  { name: 'board', anchor: 'board', tab: 'layout' },
+  { name: 'tray', anchor: 'tray', tab: 'layout' },
+  { name: 'hint', anchor: 'hint', tab: 'layout' },
+  { name: 'inspector', anchor: 'inspector', tab: 'layout' },
+  { name: 'window-settings', anchor: 'window', tab: 'settings' },
+  { name: 'window-log', anchor: 'window', tab: 'log' },
+];
+
+// Which Library story stands beside which part of the draft. Each step that ports a part adds its pair.
+const PAIRS = [{ story: 'shelf-three', shot: 'tray' }];
+
+function drawApp() {
+  const run = spawnSync(
+    'cargo',
+    ['nextest', 'run', '-p', 'burrow-ui', '--run-ignored', 'only', 'story_pictures'],
+    { cwd: root, stdio: 'inherit' },
+  );
+  if (run.status !== 0) process.exit(run.status ?? 1);
+}
+
+function startDraft() {
+  // `vp` starts node children, so the whole process group is stopped later.
+  return spawn('vp', ['dev', '--port', String(PORT), '--strictPort'], {
+    cwd: designDir,
+    detached: true,
+    stdio: 'ignore',
+  });
+}
+
+function stopDraft(server) {
+  if (server?.pid === undefined) return;
+  try {
+    process.kill(-server.pid, 'SIGTERM');
+  } catch {
+    // The group is already gone.
+  }
+}
+
+async function waitForDraft(server) {
+  const deadline = Date.now() + 30_000;
+  let exited = false;
+  server.once('exit', () => (exited = true));
+  while (Date.now() < deadline) {
+    if (exited) throw new Error('vp dev stopped before the draft answered');
+    try {
+      const response = await fetch(`http://localhost:${PORT}/`);
+      if (response.status === 200) return;
+    } catch {
+      // Not listening yet.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error(`the draft did not answer on port ${PORT} within 30 seconds`);
+}
+
+async function captureDraft(browser) {
+  for (const scheme of SCHEMES) {
+    const context = await browser.newContext({
+      viewport: { width: 1600, height: 1000 },
+      deviceScaleFactor: 2,
+      colorScheme: scheme,
+      reducedMotion: 'reduce',
+    });
+    const page = await context.newPage();
+    await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'networkidle' });
+    for (const { name, anchor, tab } of SHOTS) {
+      await page.locator(`[data-anchor="nav-${tab}"]`).click();
+      await page.locator(`[data-anchor="${anchor}"]`).screenshot({
+        path: join(dirs.draft, `${name}-${scheme}.png`),
+        animations: 'disabled',
+      });
+    }
+    await context.close();
+  }
+}
+
+// A PNG's width in pixels, from its header.
+const pngWidth = (bytes) => bytes.readUInt32BE(16);
+
+const dataUrl = (bytes) => `data:image/png;base64,${bytes.toString('base64')}`;
+
+function sideBySide(draftBytes, appBytes, draftLabel, appLabel) {
+  // The pictures are at scale 2, so half their width in CSS pixels shows them 1:1 on a scale-2 page.
+  const figure = (bytes, label) => `
+    <figure>
+      <figcaption>${label}</figcaption>
+      <img src="${dataUrl(bytes)}" style="width:${pngWidth(bytes) / 2}px">
+    </figure>`;
+  return `<!doctype html><meta charset="utf-8">
+    <style>
+      body { margin: 0; padding: 16px; background: #808080; display: inline-flex; gap: 24px; align-items: flex-start; }
+      figure { margin: 0; }
+      figcaption { font: 12px sans-serif; color: #fff; margin-bottom: 6px; }
+      img { display: block; }
+    </style>
+    ${figure(draftBytes, draftLabel)}${figure(appBytes, appLabel)}`;
+}
+
+async function putSideBySide(browser) {
+  const missing = [];
+  let made = 0;
+  for (const scheme of SCHEMES) {
+    const context = await browser.newContext({
+      viewport: { width: 3600, height: 800 },
+      deviceScaleFactor: 2,
+    });
+    const page = await context.newPage();
+    for (const { story, shot } of PAIRS) {
+      const draftPath = join(dirs.draft, `${shot}-${scheme}.png`);
+      const appPath = join(dirs.app, `${story}-${scheme}.png`);
+      const absent = [draftPath, appPath].filter((path) => !existsSync(path));
+      if (absent.length > 0) {
+        missing.push(...absent);
+        continue;
+      }
+      await page.setContent(
+        sideBySide(readFileSync(draftPath), readFileSync(appPath), `draft · ${shot}`, `app · ${story}`),
+      );
+      // The body shrinks to the two pictures, so the capture has no empty margin.
+      await page.locator('body').screenshot({ path: join(dirs.side, `${story}-${scheme}.png`) });
+      made += 1;
+    }
+    await context.close();
+  }
+  return { missing, made };
+}
+
+const countFiles = (dir) => readdirSync(dir).length;
+
+drawApp();
+
+for (const dir of [dirs.draft, dirs.side]) {
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+}
+
+// Playwright lives with the draft, not in the repository root.
+const { chromium } = createRequire(join(designDir, 'package.json'))('playwright');
+
+let server;
+let browser;
+let result;
+try {
+  server = startDraft();
+  await waitForDraft(server);
+  browser = await chromium.launch();
+  await captureDraft(browser);
+  result = await putSideBySide(browser);
+} finally {
+  await browser?.close();
+  stopDraft(server);
+}
+
+if (result.missing.length > 0) {
+  console.error('missing pictures:');
+  for (const path of result.missing) console.error(`  ${path}`);
+  process.exit(1);
+}
+
+console.log(`${countFiles(dirs.app)} app, ${countFiles(dirs.draft)} draft, ${countFiles(dirs.side)} side-by-side pictures`);
+for (const [name, dir] of Object.entries(dirs)) console.log(`${name}: ${dir}`);
