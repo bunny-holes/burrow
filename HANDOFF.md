@@ -17,7 +17,8 @@
 
 ## 끝난 것
 
-- 이번 커밋: U3c 알림을 패널 칸으로. 창 안 알림이 `DeskScreen`에서 나와 `NoticeScreen`(`pages::desk`, `ShowShelf`를 내보낸다)이 되었고, `Root`가 그것을 `WindowView::notice`로 패널 칸 오른쪽 위(top 16, right 24)에 띄워 어느 페이지에서나 보인다. 알림을 누르면 `Root::show_shelf`가 Desk 페이지를 열고 선반에 포커스를 준다. OS 배너도 같다(`notifier::deliver`·`answer_presses`가 이제 `Root`를 잡는다). 다른 페이지가 열려 있고 선반에 컴퓨터가 있으면 Desk 탭 오른쪽 위에 8×8 accent 점(`TabsView::shelf_waiting`, 시안의 `badge`). 무시한 컴퓨터가 생기는 U4 전까지는 선반의 모든 컴퓨터가 새것이다(`DeskScreen::shelf_waiting`). 화면 읽기 프로그램에는 점을 알리지 않는다(시안과 같다). Library `tabs-settings`에 점. 테스트 4개(모든 페이지에서 알림 자리, 알림을 누르면 Desk와 선반 포커스, 다른 페이지에서 배너, 탭 점: 시안 spec 394–456줄).
+- 이번 커밋: U4a 배치판과 상세 패널. Desk 패널이 시안 `LayoutView`의 틀이 되었다: 왼쪽 열에 배치판(5×3 칸, 점선과 십자, 모니터 모양 카드), 그 아래 16px에 지금의 선반, 28px 힌트 줄 자리, 오른쪽 260px 열에 상세 패널. domain에 `Desk`·`Cell`·`Placed`가 생겼다: 새 desk는 이 컴퓨터만 가운데 칸(C2, `Cell::MIDDLE`)에 둔다. `Snapshot.desk`가 그것을 싣고, 앱 배치판은 이 컴퓨터 카드(주황, 고름 표시) 하나를 그린다. 카드 셋의 모양(이 컴퓨터 주황, 연결 흰 판, 끊김 빗금 `draw::hatch`), 조종 중 커서, 받침대, 고름 표시(`brackets`). 상세 패널은 고른 컴퓨터의 이름, OS 아이콘과 주소(코어가 모르면 —), 자물쇠와 암호화(없으면 흐린 —), 빼기 단추(이 컴퓨터는 0.45로 흐림). 카드와 빼기 단추는 그리기만. OS 아이콘·이름은 `pages::desk::lib`로 모였다. 새 아이콘 `trash`, 표시 `Corner::TopRight`·`BottomLeft`. Library `board`·`inspector`·`inspector-this-computer`(시안 표본), `ui-compare.mjs`에 `press`(누른 뒤 찍기). 테스트 15개(domain 2, app 1, api 3, 창 5, View 3, 빗금 자르기 1).
+- `2738f206` U3c 알림을 패널 칸으로. 창 안 알림이 `DeskScreen`에서 나와 `NoticeScreen`(`pages::desk`, `ShowShelf`를 내보낸다)이 되었고, `Root`가 그것을 `WindowView::notice`로 패널 칸 오른쪽 위(top 16, right 24)에 띄워 어느 페이지에서나 보인다. 알림을 누르면 `Root::show_shelf`가 Desk 페이지를 열고 선반에 포커스를 준다. OS 배너도 같다(`notifier::deliver`·`answer_presses`가 이제 `Root`를 잡는다). 다른 페이지가 열려 있고 선반에 컴퓨터가 있으면 Desk 탭 오른쪽 위에 8×8 accent 점(`TabsView::shelf_waiting`, 시안의 `badge`). 무시한 컴퓨터가 생기는 U4 전까지는 선반의 모든 컴퓨터가 새것이다(`DeskScreen::shelf_waiting`). 화면 읽기 프로그램에는 점을 알리지 않는다(시안과 같다). Library `tabs-settings`에 점. 테스트 4개(모든 페이지에서 알림 자리, 알림을 누르면 Desk와 선반 포커스, 다른 페이지에서 배너, 탭 점: 시안 spec 394–456줄).
 - `bf8865c1` U3b 탭 키보드와 툴팁. 열린 탭만 Tab 순서에 들고(탭 → 선반 → 알림), 탭 목록에서 화살표(끝에서 돌아감)·Home·End로 페이지를 열며 포커스가 따라간다(`page_for_key`). 탭을 누르면 시안의 단추처럼 그 탭이 포커스를 받는다(고리 없이). 창 어디서나 Cmd·Ctrl-1·2·3이 페이지를 연다(`keymap`의 전역 action이 활성 창을 `Root`로 읽어 `Root::open`). 키보드 포커스가 온 탭에 고리, 포인터나 키보드 포커스가 있는 탭 오른쪽 8px에 이름 툴팁(`TipAt::Right`). 탭 포커스 핸들과 hover는 View의 keyed state. Library 이야기에 `pointer`(그림을 찍을 때 포인터가 머무는 자리)를 더해 `tabs-hover`로 포인터를 올린 탭을 시안과 나란히 본다. 테스트 9개(Tab 순서 둘, 화살표, Cmd·Ctrl 숫자, 누르면 포커스, 툴팁 둘, 키 함수, 오른쪽 툴팁 자리). 처음 Tab이 이제 Desk 탭으로 가서 선반·알림 포커스 테스트 넷은 Tab을 한 번 더 누른다.
 - `92ae652e` U3a 탭 줄. 창 왼쪽에 시안의 탭 셋(Desk·Settings·Log)을 그린다(`app::window::TabsView`): 48px 탭, 고른 탭의 `panel2` 바탕과 왼쪽 accent 막대, 안 고른 탭은 흐린 아이콘에 포인터가 오면 `ink`. 탭을 누르면 `app` 층의 지금 페이지(`Page`, `Root`가 가진다)가 바뀌고, 툴바 제목(아이콘과 이름)과 패널 칸이 따른다. `PageTitle`은 `Page`로 바뀌었다. Settings·Log 패널은 아직 비었다. 화면 읽기 프로그램에는 탭 목록 "Sections"(세로), 탭마다 이름·선택·위치, 열린 페이지의 탭 패널이 나온다. 시안은 패널 셋을 한 칸에 겹치고 나머지를 숨기지만 창 크기가 고정이라 열린 것 하나만 그린다. 시안의 제목 `Swap`(이름 셋이 가장 넓은 자리를 차지)은 제목 뒤에 따라오는 것이 없어 옮기지 않았다. 새 아이콘 `settings`·`log`. Library에 `tabs-desk`·`tabs-settings`, `ui-compare.mjs`에 탭 칸 둘. 테스트 4개(자리, 처음 열린 페이지의 접근성 트리, 누르면 열림, 바꿔도 창이 움직이지 않음: 시안 spec 148줄).
 - `92219fe2` U2b 툴팁. 시안 `Tip.svelte`를 `shared::ui::tip`에 옮겼다: `Tip`은 집(호스트) 6px 아래 가운데에 떠서(`deferred`) 아무것도 밀지 않고, 150ms 기다린 뒤 Tailwind 기본 곡선(`shared::motion::standard`, cubic-bezier(0.4, 0, 0.2, 1))으로 150ms 스며든다. 사라질 때는 바로, 움직임 줄이기면 바로 보인다. 상자 `TipLabel`은 `plate` 바탕과 테두리, `onplate` 글, Mono 500 11px, 글자 사이 0.06em(`shared::text::spaced_line`). 툴바의 상태 칸 다섯이 포인터가 올라온 동안 이름을 띄운다(칸마다의 hover는 `use_keyed_state`의 보기 상태). 시작 단추에는 없다. 화면 읽기 프로그램에는 나오지 않는다(시안의 `aria-hidden`). Library에 `tip`, `ui-compare.mjs`는 시안의 칸에 포인터를 올려(`hover`) 툴팁을 찍는다. 테스트 5개(곡선, 기다림과 스며듦, 집보다 좁거나 넓을 때의 자리, 칸에 올리면 뜨고 나가면 사라짐, 시작 단추에는 없음).
@@ -73,21 +74,25 @@
 나란히 보기: 저장소 뿌리에서 `node scripts/ui-compare.mjs`. Library 이야기를 하나씩 헤드리스로 그리고(macOS ignore 테스트 `story_pictures`, Metal·CoreText, 배율 2, `target/ui-compare/app/`), `design/`에서 `vp dev`(포트 5199)를 띄워 Playwright로 시안 부분을 `data-anchor`로 밝음·어둠에서 찍고(`draft/`), 스크립트의 `PAIRS`에 적힌 짝을 나란히 붙인다(`side/`). 부분을 옮기는 단계는 이야기(`app::library`의 `STORIES`, 시안 창이 그 부분에 주는 너비), 찍을 곳(`SHOTS`), 짝(`PAIRS`)을 더한다. 시안에서 눌러야 나오는 상태(알림, 묻는 창)는 그 단계에서 `SHOTS`에 누르기를 더한다. 그림은 `target/` 밖으로 내지 않는다.
 
 지금 앱과 시안의 차이(1600px 페이지, 단계마다 고친다):
-- 창: 크기, 테두리, 깎인 모서리, 십자, 줄과 선의 자리는 시안과 같다. 발밑 줄이 비었고, 패널 칸에는 선반만 있다(배치판, 상세 패널, 힌트 줄은 U4).
+- 창: 크기, 테두리, 깎인 모서리, 십자, 줄과 선의 자리는 시안과 같다. 발밑 줄이 비었다. 창 이야기(`window`)의 패널은 비어 있다.
+- 배치판: 판, 칸 선, 십자, 카드 셋의 모양(빗금 포함), 조종 중 커서, 받침대, 고름 표시가 시안과 같다(밝음·어둠). 연결선, 가운데 고리, 지연 "2 ms"가 없다(U4b). 판 높이는 GPUI가 0.5px로 맞춰 411.5(시안 411.3). 시안 board 그림 왼쪽 위에 찍히는 검은 "sk" 조각은 시안 페이지의 다른 요소가 비친 것이라 앱과 상관없다.
+- 상세 패널: 상자, 표시 셋, 이름, 주소 줄, 자물쇠 줄, 빼기 단추와 그 흐림이 시안과 같다(desk-pc와 이 컴퓨터, 밝음·어둠). 앱에서 주소는 코어가 아직 몰라 —다.
 - 툴바: 자리, 크기, 아이콘, 색, 멈춤·공유 중 모양이 시안과 같다. 제목 "Desk"가 시안보다 1px쯤 위에 있어 보이는데, 시안 그림이 소수 자리에서 잘려 생긴 것인지 아직 가려내지 않았다.
 - 탭: 자리, 크기, 막대, 바탕, 아이콘 색, 포인터를 올린 탭의 색이 시안과 같다. 탭 툴팁의 자리는 테스트로 시안과 같다(탭 오른쪽 8px, 세로 가운데). `tabs-hover` 앱 그림 오른쪽 끝 한 기기 픽셀에 툴팁 왼쪽 끝이 비치는데 시안 그림에는 없다. 툴팁이 탭 칸 오른쪽 끝에서 0.5px 앞에서 시작하는 것은 둘이 같아 잘라 찍는 차이로 보고 그대로 둔다. 시안의 Settings 화면에서 Desk 탭의 점(데모 데이터에 새 컴퓨터가 있다)도 자리, 크기, 색이 같다.
 - 툴팁: 크기(Latency 69×21), 자리, 색이 시안과 같다. 시안 그림의 가장자리에 1px 선이 비치는 것은 시안 툴팁이 소수 자리(1140.30, 550.34)에 있어 캡처가 1px씩 넓어진 것이다.
 - 글자: 간격과 너비는 시안과 같다. 앱 글자가 시안 그림보다 조금 굵고 어둠에서 더하다. GPUI가 macOS의 글꼴 다듬기처럼 밝은 글자의 획을 굵게 그리기 때문이다(`ARCHITECTURE.md` §4). 맥 앱의 보통 모습이라 그대로 둔다.
-- 선반: 너비는 같고(914) 높이가 시안 151, 앱 120이다. 카드 아래 무시(×)·놓기(↑) 단추 줄과 그 아래 여백이 없고, 무시한 카드(점선 테두리, 흐린 이름, 되돌리기 ↶)가 없다. 선반 이야기의 표본은 배치판의 컴퓨터(studio-mac, desk-pc, thinkpad)인데 시안 선반은 air-13, surface-7, kiosk-02(무시함)다. 셋 다 U4에서 고친다.
+- 선반: 너비는 같고(914) 높이가 시안 151, 앱 120이다. 카드 아래 무시(×)·놓기(↑) 단추 줄과 그 아래 여백이 없고, 무시한 카드(점선 테두리, 흐린 이름, 되돌리기 ↶)가 없다. 선반 이야기의 표본은 배치판의 컴퓨터(studio-mac, desk-pc, thinkpad)인데 시안 선반은 air-13, surface-7, kiosk-02(무시함)다. 셋 다 U4c에서 고친다.
 - 알림 카드: 시안에서는 데모 단추를 눌러야 보여서 아직 짝이 없다(U8). 로고는 창 그림에서 시안과 같다.
 
-1. U4 Desk 패널(`LayoutView.svelte`). 배치판(5×3 격자, 모니터 모양 카드, 상태 고리, 연결선과 지연), 오른쪽 상세 패널, 그 아래 선반(칸 다섯, 카드 아래 무시·놓기 단추, 무시한 카드는 흐리게, 되돌리기), 힌트 줄. 지금의 선반을 이 자리로 옮기고, 1단계에 남은 선반의 접근성 역할도 여기서 준다. 배치판에 이 컴퓨터를 어디에 둘지는 배치 규칙이라 domain이 정한다(`desk.svelte.ts`에서 규칙을 가져온다, UI에서 정하지 않는다). 무시·되돌리기는 네트워크가 필요 없어 코어 규칙으로 넣어도 되고, 배치·놓기·빼기는 3단계까지 그리기만.
-2. U5 Settings 패널(`SettingsView.svelte`). 저장(`Store`)이 오기 전까지 컨트롤은 그리기만, 값은 시안의 기본값이 아니라 코어가 가진 값(없으면 빈 상태).
-3. U6 Log 패널(`LogView.svelte`). 코어에 기록이 생기기 전까지 빈 상태.
-4. U7 발밑 줄과 디버그 창(`DebugWindow.svelte`, `pages::debug`). 발밑 줄의 툴팁은 위 자리. 시안의 "Draft 04" 자리에는 앱 버전(`2.0.0-next.1`)을 쓴다.
-5. U8 토스트, 묻는 창(`AskDialog.svelte`), 꾹 누르기 커서(`HoldCursor.svelte`). 빈 상태가 없으니 View와 Library 이야기만, 쓰는 동작과 함께 잇는다.
-6. 1단계에 남은 것: 막혔을 때 `Discovery`가 `PermissionNeeded`를 돌려주게 한다. 지금은 모든 실패가 `Failed`이고, macOS 권한 거부는 데몬 안의 전송 오류로만 보인다(mdns-sd `monitor()`의 `DaemonEvent::Error`에서 가려낼 수 있는지 먼저 확인). 진짜 거부로 확인하려면 사람이 시스템 설정에서 Burrow Dev의 로컬 네트워크를 껐다 켠다.
-7. 2단계 연결(`PLAN.md` §0, §1, §3): 커밋 하나 크기의 하위 단계로 나누는 것부터 한다. 이때부터 그리기만 한 컨트롤을 차례로 잇는다. 시작 단추를 이을 때 툴팁도 단다.
+1. U4b 배치판의 연결선과 지연(`LayoutView.svelte` 137–148줄). 오른쪽·아래 이웃 사이에 선: 둘 다 켜져 있으면 accent 실선과 가운데 반지름 7.5 고리(바탕 `panel2`)에 반지름 2.5 점, 아니면 `hair` 점선(3 3)과 점선 고리(2 2). 살아 있는 선에는 지연 "N ms"(mono 11, `muted`, 가로선은 위 14 가운데, 세로선은 오른쪽 14). 선 끝은 시안 `box()` 기준. View는 받은 목록만 그린다: 코어에 연결이 없어 앱은 빈 목록이고, 시안 표본(thinkpad–studio 끊김, studio–desk 2 ms)은 Library에만. 누가 이웃인지는 연결이 오는 3단계에 domain 규칙으로 들인다.
+2. U4c 선반을 배치판의 다섯 칸으로(`LayoutView.svelte` 182–245줄). 칸은 판과 같은 너비(20%)에 4:3, 점선 `hair` 테두리와 칸 사이 점선, 빈 칸도 다섯까지 채운다. 카드는 판의 카드와 같은 자리(칸 안 margin), 상태 셋의 모양(새것: accent 테두리, `panel`, 고리 new / 무시함: 점선 `hair` 테두리, 흐린 글, 고리 empty / 놓음: 점선, `muted`, 고리 live)과 카드 아래 5px의 28px 단추(무시 ×·놓기 ↑, 무시함은 되돌리기 ↶, 놓음은 되돌리기). 단추는 그리기만. 화면 읽기 프로그램에 "Found nearby" 영역과 "N waiting". 높이가 시안(151)과 같아진다. Library 표본을 시안 선반(air-13, surface-7, kiosk-02 무시함)으로.
+3. U4d 무시·되돌리기를 코어 규칙으로. domain 선반에 무시함 상태와 규칙(새것만 무시, 무시함만 되돌림, 줄은 지우지 않음), `Msg`, 단추를 잇는다. Desk 탭의 점과 "N waiting"은 새것만 센다(`DeskScreen::shelf_waiting`의 "U4 전까지" 주석을 지운다). 놓기·놓음 되돌리기는 3단계까지 그리기만.
+4. U5 Settings 패널(`SettingsView.svelte`). 저장(`Store`)이 오기 전까지 컨트롤은 그리기만, 값은 시안의 기본값이 아니라 코어가 가진 값(없으면 빈 상태).
+5. U6 Log 패널(`LogView.svelte`). 코어에 기록이 생기기 전까지 빈 상태.
+6. U7 발밑 줄과 디버그 창(`DebugWindow.svelte`, `pages::debug`). 발밑 줄의 툴팁은 위 자리. 시안의 "Draft 04" 자리에는 앱 버전(`2.0.0-next.1`)을 쓴다.
+7. U8 토스트, 묻는 창(`AskDialog.svelte`), 꾹 누르기 커서(`HoldCursor.svelte`). 빈 상태가 없으니 View와 Library 이야기만, 쓰는 동작과 함께 잇는다.
+8. 1단계에 남은 것: 막혔을 때 `Discovery`가 `PermissionNeeded`를 돌려주게 한다. 지금은 모든 실패가 `Failed`이고, macOS 권한 거부는 데몬 안의 전송 오류로만 보인다(mdns-sd `monitor()`의 `DaemonEvent::Error`에서 가려낼 수 있는지 먼저 확인). 진짜 거부로 확인하려면 사람이 시스템 설정에서 Burrow Dev의 로컬 네트워크를 껐다 켠다.
+9. 2단계 연결(`PLAN.md` §0, §1, §3): 커밋 하나 크기의 하위 단계로 나누는 것부터 한다. 이때부터 그리기만 한 컨트롤을 차례로 잇는다. 시작 단추를 이을 때 툴팁도 단다.
 
 남겨 둔 것: 켤 때 GPUI가 "RefCell already borrowed" 오류를 한 줄 남긴다. `open_window` 안에서 style mask를 바꾸면 AppKit이 그 자리에서 크기 바뀜을 보내는데, 그때 GPUI가 App을 빌리고 있다. 그 크기 바뀜 하나만 버려지고 창은 맞게 그려진다. App을 빌리지 않은 때로 옮기면 첫 프레임에 제목 줄이 비칠 수 있어 그대로 뒀다.
 
@@ -96,6 +101,8 @@
 시안대로 그렸지만 아직 동작이 없는 것. 누를 수 없고 포커스를 받지 않으며 접근성에는 비활성으로 나온다. 동작을 들이는 단계가 이어 붙이고 여기서 지운다.
 
 - 툴바의 시작 단추(`app::window::ToolbarView`): 시안은 꾹 눌러 켜고 끈다. 2단계에서 코어의 공유와 함께 잇는다. 그때 `Running::On`의 `expect(dead_code)`도 지운다.
+- 배치판 카드(`pages::desk` `BoardCardView`): 시안은 누르면 고르고, 끌면 옮기고, 화살표로 한 칸씩 민다. 두 번째 컴퓨터가 desk에 오는 3단계에서 잇는다. 그때 `CardLook::Connected`의 `expect(dead_code)`와 api의 "다른 컴퓨터는 끊김" 주석도 정리한다.
+- 상세 패널의 빼기 단추(`pages::desk` `InspectorView`): 시안은 묻고 나서 고른 컴퓨터를 선반으로 돌려보낸다. 3단계에서 잇는다. 시안처럼 이 컴퓨터일 때는 흐리다(0.45). 시안은 흐린 단추에도 포인터가 오면 툴팁 "Remove"를 위에 띄우는데, 그리기만 하는 동안은 띄우지 않는다.
 
 ## 사람이 정할 것
 
@@ -136,6 +143,7 @@
 - 포커스된 요소의 `on_click`(`ClickEvent::Keyboard`)은 Enter·Space를 뗄 때 불린다. 테스트는 `simulate_keystrokes` 뒤에 `KeyUpEvent`를 따로 보낸다.
 - 알림을 누르면 닫히는 중(`Leaving`)에 포커스가 선반으로 옮겨 가 알림의 focus-out이 뒤늦게 온다. 그 때문에 떠나는 타이머를 지우지 않게 `NoticeScreen::wait_to_close`는 `Arriving`일 때만 손댄다.
 - 알림의 미끄러짐(`with_animation`)은 실제 시간으로 돌아 gpui 테스트가 멈춰 세우지 못한다. 알림의 자리를 재는 테스트는 `cx.update(|cx| cx.set_reduce_motion(true))`로 움직임을 꺼서 끝 자리를 정확히 잰다.
+- gpui `svg()`는 부모의 글자색을 이어받지 않는다. 아이콘마다 `text_color`를 준다(안 주면 아이콘이 안 그려진다).
 - 터미널에서 띄운 bin은 활성이 되지 않아 다른 창 뒤에 뜬다. 눈으로 볼 때는 창을 앞으로 가져온다.
 - `screencapture`는 화면 전체(사람의 다른 창까지)를 찍는다. 찍었으면 보고 바로 지우고, 저장소나 바깥에 내보내지 않는다. 시안 비교는 창 하나만 찍거나(`-l <창 id>`) 헤드리스로 그린다.
 - 루프에서 앱을 띄워 볼 때는 디버그 빌드의 `--library`만 띄운다(코어와 mDNS가 없어 권한 창이 뜨지 않는다). desk와 번들 앱은 사람이 보고 있을 때만, 띄운 것은 pid로 끈다.

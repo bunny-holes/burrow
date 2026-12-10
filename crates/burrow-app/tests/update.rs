@@ -2,7 +2,7 @@
 
 use burrow_app::port::discovery;
 use burrow_app::{Changed, DiscoveryStatus, Effect, Msg, State, update};
-use burrow_domain::{Notice, NoticeKind, SHELF_CAPACITY, Timestamp, WindowFocus};
+use burrow_domain::{Cell, Notice, NoticeKind, Placed, SHELF_CAPACITY, Timestamp, WindowFocus};
 use burrow_testkit::build::{at, computer, id, nearby};
 
 /// This computer, started at 0 s; returns the state and what starting asked for.
@@ -24,6 +24,19 @@ fn found(key: &str, name: &str) -> Notice {
         kind: NoticeKind::FoundNearby,
         computer: computer(key, name),
     }
+}
+
+#[test]
+fn the_snapshot_puts_this_computer_in_the_middle_of_the_desk() {
+    let state = State::new(computer("studio", "studio-mac"));
+
+    assert_eq!(
+        state.snapshot().desk,
+        [Placed {
+            computer: computer("studio", "studio-mac"),
+            cell: Cell::MIDDLE,
+        }]
+    );
 }
 
 #[test]

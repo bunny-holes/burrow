@@ -1,4 +1,4 @@
-use burrow_domain::{Computer, Shelf, Timestamp, WindowFocus};
+use burrow_domain::{Computer, Desk, Shelf, Timestamp, WindowFocus};
 
 use crate::snapshot::{DiscoveryStatus, Snapshot, WindowNotice};
 
@@ -6,6 +6,7 @@ use crate::snapshot::{DiscoveryStatus, Snapshot, WindowNotice};
 pub struct State {
     pub(crate) this_computer: Computer,
     pub(crate) phase: Phase,
+    pub(crate) desk: Desk,
     pub(crate) shelf: Shelf,
     pub(crate) window: WindowFocus,
     pub(crate) notice: Option<WindowNotice>,
@@ -23,6 +24,7 @@ pub(crate) enum Phase {
 impl State {
     pub fn new(this_computer: Computer) -> Self {
         Self {
+            desk: Desk::new(this_computer.clone()),
             shelf: Shelf::new(this_computer.id.clone()),
             this_computer,
             phase: Phase::NotStarted,
@@ -36,6 +38,7 @@ impl State {
     pub fn snapshot(&self) -> Snapshot {
         Snapshot {
             this_computer: self.this_computer.clone(),
+            desk: self.desk.placed().to_vec(),
             shelf: self.shelf.computers().to_vec(),
             notice: self.notice.clone(),
             discovery: self.discovery.clone(),

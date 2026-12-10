@@ -1,6 +1,7 @@
-//! The desk screen: the shelf of computers heard nearby.
+//! The desk screen: the board of computers, the shelf of computers heard nearby, and the chosen computer.
 
 mod api;
+mod lib;
 mod ui;
 
 #[cfg(test)]
@@ -9,6 +10,7 @@ pub(crate) use ui::{DeskScreen, NoticeScreen, ShowShelf};
 // For the Library, which draws the shelf in every state it can be in.
 #[cfg(debug_assertions)]
 pub(crate) use ui::{
+    BoardCardState, BoardState, BoardView, CardLook, InspectorState, InspectorView,
     NoticeCardActions, NoticeCardState, NoticeCardView, NoticeMotion, ShelfCardState, ShelfState,
     ShelfView,
 };

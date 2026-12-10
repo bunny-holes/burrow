@@ -22,10 +22,11 @@ pub(crate) enum Icon {
     Power,
     Settings,
     Log,
+    Trash,
 }
 
 impl Icon {
-    const ALL: [Icon; 13] = [
+    const ALL: [Icon; 14] = [
         Icon::Mac,
         Icon::Windows,
         Icon::ArrowUp,
@@ -39,6 +40,7 @@ impl Icon {
         Icon::Power,
         Icon::Settings,
         Icon::Log,
+        Icon::Trash,
     ];
 
     /// The path a `svg()` element asks the asset source for.
@@ -57,6 +59,7 @@ impl Icon {
             Icon::Power => "icons/power.svg",
             Icon::Settings => "icons/settings.svg",
             Icon::Log => "icons/log.svg",
+            Icon::Trash => "icons/trash.svg",
         }
     }
 
@@ -75,6 +78,7 @@ impl Icon {
             Icon::Power => include_bytes!("../../assets/icons/power.svg"),
             Icon::Settings => include_bytes!("../../assets/icons/settings.svg"),
             Icon::Log => include_bytes!("../../assets/icons/log.svg"),
+            Icon::Trash => include_bytes!("../../assets/icons/trash.svg"),
         }
     }
 }

@@ -1,7 +1,7 @@
 //! The stories of this app, in one window. Debug builds only; the bin reads `--library` and opens it. A `shared` View
 //! shows in every state it has, a slice View in the states it can be placed in.
 
-use burrow_domain::{ComputerId, NoticeKind, Os};
+use burrow_domain::{Cell, ComputerId, NoticeKind, Os};
 use gpui::{
     AnyElement, App, AppContext, Bounds, Context, InteractiveElement, IntoElement, ParentElement,
     Pixels, Render, Size, StatefulInteractiveElement, Styled, Window, WindowBounds, WindowOptions,
@@ -14,6 +14,7 @@ use crate::app::window::{
     WindowActions, WindowView,
 };
 use crate::pages::desk::{
+    BoardCardState, BoardState, BoardView, CardLook, InspectorState, InspectorView,
     NoticeCardActions, NoticeCardState, NoticeCardView, NoticeMotion, ShelfCardState, ShelfState,
     ShelfView,
 };
@@ -22,8 +23,12 @@ use crate::shared::logo::logo;
 use crate::shared::theme::Theme;
 use crate::shared::ui::tip::TipLabel;
 
-/// The width of the draft's shelf (`tray`) on a 1600-pixel-wide page, in pixels. The shelf stories are drawn this wide.
-const DRAFT_SHELF_WIDTH: f32 = 914.;
+/// The width of the draft's left column on a 1600-pixel-wide page, in pixels, which the board and the shelf fill. Their
+/// stories are drawn this wide.
+const DRAFT_DESK_WIDTH: f32 = 914.;
+
+/// The width of the draft's inspector, which is fixed.
+const DRAFT_INSPECTOR_WIDTH: f32 = 260.;
 
 /// The width of the draft's toolbar on a 1600-pixel-wide page: the window's width less its two 1px sides.
 const DRAFT_TOOLBAR_WIDTH: f32 = 1310.;
@@ -58,7 +63,7 @@ struct Story {
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 12] = [
+const STORIES: [Story; 15] = [
     Story {
         key: "window",
         title: "Window: the frame and its rows, with the toolbar sharing and an empty panel",
@@ -111,23 +116,44 @@ const STORIES: [Story; 12] = [
         view: tip,
     },
     Story {
+        key: "board",
+        title: "Board: the draft's three computers",
+        frame: StoryFrame::Draft(DRAFT_DESK_WIDTH),
+        pointer: None,
+        view: board,
+    },
+    Story {
+        key: "inspector",
+        title: "Inspector: desk-pc, connected",
+        frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
+        pointer: None,
+        view: inspector,
+    },
+    Story {
+        key: "inspector-this-computer",
+        title: "Inspector: this computer",
+        frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
+        pointer: None,
+        view: inspector_this_computer,
+    },
+    Story {
         key: "shelf-empty",
         title: "Shelf: nothing heard yet",
-        frame: StoryFrame::Draft(DRAFT_SHELF_WIDTH),
+        frame: StoryFrame::Draft(DRAFT_DESK_WIDTH),
         pointer: None,
         view: shelf_empty,
     },
     Story {
         key: "shelf-three",
         title: "Shelf: one computer for each system",
-        frame: StoryFrame::Draft(DRAFT_SHELF_WIDTH),
+        frame: StoryFrame::Draft(DRAFT_DESK_WIDTH),
         pointer: None,
         view: shelf_three,
     },
     Story {
         key: "shelf-seven",
         title: "Shelf: seven computers, past the five cells, scrolling sideways",
-        frame: StoryFrame::Draft(DRAFT_SHELF_WIDTH),
+        frame: StoryFrame::Draft(DRAFT_DESK_WIDTH),
         pointer: None,
         view: shelf_seven,
     },
@@ -309,6 +335,75 @@ fn stopped_toolbar() -> ToolbarState {
             key_exchange: Some("ML-KEM".into()),
         },
     }
+}
+
+/// The draft's three computers: this one in control, one connected and chosen, one offline. Their cells and ids live
+/// only here.
+fn board(_: Theme) -> AnyElement {
+    let on_board = |id, name, os, (column, row), look, in_control, selected| BoardCardState {
+        id: ComputerId::from_claim(id).expect("the sample ids are short ASCII words and dashes"),
+        name: String::from(name).into(),
+        os,
+        cell: Cell::new(column, row).expect("the sample cells are on the board"),
+        look,
+        in_control,
+        selected,
+    };
+    BoardView::new(BoardState {
+        cards: vec![
+            on_board(
+                "studio",
+                "studio-mac",
+                Os::Mac,
+                (2, 1),
+                CardLook::ThisComputer,
+                true,
+                false,
+            ),
+            on_board(
+                "desk",
+                "desk-pc",
+                Os::Windows,
+                (3, 1),
+                CardLook::Connected,
+                false,
+                true,
+            ),
+            on_board(
+                "thinkpad",
+                "thinkpad",
+                Os::Windows,
+                (1, 1),
+                CardLook::Offline,
+                false,
+                false,
+            ),
+        ],
+    })
+    .into_any_element()
+}
+
+fn inspector(_: Theme) -> AnyElement {
+    InspectorView::new(InspectorState {
+        name: "desk-pc".into(),
+        os: Os::Windows,
+        address: Some("192.168.0.21".into()),
+        encryption: Some("TLS 1.3 \u{b7} ML-KEM".into()),
+        removable: true,
+    })
+    .into_any_element()
+}
+
+/// The draft dims Remove for this computer, and says no link is secured to it.
+fn inspector_this_computer(_: Theme) -> AnyElement {
+    InspectorView::new(InspectorState {
+        name: "studio-mac".into(),
+        os: Os::Mac,
+        address: Some("192.168.0.12".into()),
+        encryption: None,
+        removable: false,
+    })
+    .into_any_element()
 }
 
 fn shelf_empty(_: Theme) -> AnyElement {

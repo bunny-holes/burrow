@@ -32,7 +32,8 @@ const HOLD_MS = 800;
 // id is held down first, which is how the draft stops sharing; so a shot that holds goes last, since what it changes
 // stays changed for the shots after it. With `selector`, the shot is of the element it matches rather than of the
 // `data-anchor`: a tip has no anchor. With `hover`, the pointer rests on the element it matches first, since that is
-// what shows a tip.
+// what shows a tip. With `press`, the element it matches is pressed first and the pointer put away, which changes the
+// draft's state, so a shot that presses goes last too.
 const SHOTS = [
   { name: 'window', anchor: 'window', tab: 'layout' },
   { name: 'toolbar', anchor: 'toolbar', tab: 'layout' },
@@ -52,6 +53,7 @@ const SHOTS = [
     tab: 'layout',
   },
   { name: 'toolbar-stopped', anchor: 'toolbar', tab: 'layout', hold: 'run-stop' },
+  { name: 'inspector-this-computer', anchor: 'inspector', tab: 'layout', press: '[data-anchor=card-studio]' },
 ];
 
 // Which Library story stands beside which part of the draft. Each step that ports a part adds its pair.
@@ -65,6 +67,10 @@ const PAIRS = [
   // The tip stands outside the tab strip, so neither picture holds it: this pair shows the icon turned ink under the pointer.
   { story: 'tabs-hover', shot: 'tabs-hover' },
   { story: 'tip', shot: 'tip' },
+  // The draft's board has the joins between its computers and their latency (U4b); the app's does not yet.
+  { story: 'board', shot: 'board' },
+  { story: 'inspector', shot: 'inspector' },
+  { story: 'inspector-this-computer', shot: 'inspector-this-computer' },
 ];
 
 function drawApp() {
@@ -123,6 +129,12 @@ async function holdDown(page, id) {
   await page.mouse.move(0, 0);
 }
 
+// Presses the element, then moves the pointer away so no hover is in the picture.
+async function pressOn(page, selector) {
+  await page.locator(selector).click();
+  await page.mouse.move(0, 0);
+}
+
 // Rests the pointer in the middle of the element for the draft's tip to show: its 150ms wait and 150ms fade are CSS
 // transitions, so the picture is taken well after both. Then the pointer goes to the corner, away from everything.
 const TIP_SETTLE_MS = 400;
@@ -146,9 +158,10 @@ async function captureDraft(browser) {
     });
     const page = await context.newPage();
     await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'networkidle' });
-    for (const { name, anchor, selector, tab, hold, hover } of SHOTS) {
+    for (const { name, anchor, selector, tab, hold, hover, press } of SHOTS) {
       await page.locator(`[data-anchor="nav-${tab}"]`).click();
       if (hold) await holdDown(page, hold);
+      if (press) await pressOn(page, press);
       const shoot = () =>
         page.locator(selector ?? `[data-anchor="${anchor}"]`).screenshot({
           path: join(dirs.draft, `${name}-${scheme}.png`),

@@ -1,14 +1,62 @@
 //! Presentation transforms: what the core presented, as what the desk draws.
 
 use burrow_app::Snapshot;
-use burrow_domain::Nearby;
+use burrow_domain::{Nearby, Placed};
 use gpui::SharedString;
 
-use super::ui::{NoticeCardState, ShelfCardState, ShelfState};
+use super::ui::{
+    BoardCardState, BoardState, CardLook, InspectorState, NoticeCardState, ShelfCardState,
+    ShelfState,
+};
 
 pub(super) fn shelf_state(snapshot: &Snapshot) -> ShelfState {
     ShelfState {
         cards: snapshot.shelf.iter().map(card_state).collect(),
+    }
+}
+
+pub(super) fn board_state(snapshot: &Snapshot) -> BoardState {
+    BoardState {
+        cards: snapshot
+            .desk
+            .iter()
+            .map(|placed| board_card_state(placed, snapshot))
+            .collect(),
+    }
+}
+
+fn board_card_state(placed: &Placed, snapshot: &Snapshot) -> BoardCardState {
+    let computer = &placed.computer;
+    let this_computer = computer.id == snapshot.this_computer.id;
+    BoardCardState {
+        id: computer.id.clone(),
+        name: SharedString::from(computer.name.to_string()),
+        os: computer.os,
+        cell: placed.cell,
+        // Nothing is connected before slice 2, so every other computer on the desk is offline.
+        look: if this_computer {
+            CardLook::ThisComputer
+        } else {
+            CardLook::Offline
+        },
+        // Control comes with sharing; while the toolbar is stopped, the draft draws no cursor either.
+        in_control: false,
+        // Only this computer can be chosen until a second one comes to the desk (slice 3).
+        selected: this_computer,
+    }
+}
+
+/// The inspector describes the chosen computer, which is this computer until a second one comes to the desk.
+pub(super) fn inspector_state(snapshot: &Snapshot) -> InspectorState {
+    let computer = &snapshot.this_computer;
+    InspectorState {
+        name: SharedString::from(computer.name.to_string()),
+        os: computer.os,
+        // The core does not know this computer's address yet.
+        address: None,
+        encryption: None,
+        // Nothing comes off the desk before slice 3; the draft does not take this computer off either.
+        removable: false,
     }
 }
 
@@ -33,7 +81,7 @@ fn card_state(nearby: &Nearby) -> ShelfCardState {
 #[cfg(test)]
 mod tests {
     use burrow_app::{DiscoveryStatus, WindowNotice};
-    use burrow_domain::{Notice, NoticeKind, Os};
+    use burrow_domain::{Cell, Notice, NoticeKind, Os, Placed};
     use burrow_testkit::build::{computer, nearby};
 
     use super::*;
@@ -41,6 +89,10 @@ mod tests {
     fn snapshot_with(shelf: Vec<Nearby>) -> Snapshot {
         Snapshot {
             this_computer: computer("this", "this-mac"),
+            desk: vec![Placed {
+                computer: computer("this", "this-mac"),
+                cell: Cell::MIDDLE,
+            }],
             shelf,
             notice: None,
             discovery: DiscoveryStatus::Looking,
@@ -70,6 +122,59 @@ mod tests {
                     os: Os::Linux,
                 },
             ]
+        );
+    }
+
+    #[test]
+    fn the_board_shows_this_computer_selected_in_its_cell() {
+        let snapshot = snapshot_with(Vec::new());
+        let this_computer = snapshot.this_computer.clone();
+
+        let board = board_state(&snapshot);
+
+        assert_eq!(
+            board.cards,
+            vec![BoardCardState {
+                id: this_computer.id,
+                name: "this-mac".into(),
+                os: Os::Mac,
+                cell: Cell::MIDDLE,
+                look: CardLook::ThisComputer,
+                in_control: false,
+                selected: true,
+            }]
+        );
+    }
+
+    #[test]
+    fn a_computer_on_the_desk_that_is_not_this_one_is_offline_and_not_chosen() {
+        let mut snapshot = snapshot_with(Vec::new());
+        snapshot.desk.push(Placed {
+            computer: computer("air", "air-13"),
+            cell: Cell::new(3, 1).expect("on the board"),
+        });
+
+        let board = board_state(&snapshot);
+
+        let air = &board.cards[1];
+        assert_eq!(air.look, CardLook::Offline);
+        assert!(!air.selected);
+        assert_eq!(air.cell, Cell::new(3, 1).expect("on the board"));
+    }
+
+    #[test]
+    fn the_inspector_shows_this_computer_with_no_address_and_no_secured_link() {
+        let inspector = inspector_state(&snapshot_with(Vec::new()));
+
+        assert_eq!(
+            inspector,
+            InspectorState {
+                name: "this-mac".into(),
+                os: Os::Mac,
+                address: None,
+                encryption: None,
+                removable: false,
+            }
         );
     }
 

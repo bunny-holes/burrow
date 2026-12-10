@@ -103,7 +103,7 @@ mod tests {
     use burrow_app::port::notifier::Notifier;
     use burrow_app::port::presenter::Presenter;
     use burrow_app::{DiscoveryStatus, Inbox, Ports, Snapshot, State, WindowNotice, mailbox, run};
-    use burrow_domain::{Nearby, Notice, NoticeKind};
+    use burrow_domain::{Cell, Nearby, Notice, NoticeKind, Placed};
     use burrow_testkit::build::{at, computer, nearby};
     use burrow_testkit::{
         ManualClock, NearbyNetwork, RecordingNotifier, RecordingPresenter, fake_discovery,
@@ -201,6 +201,10 @@ mod tests {
     fn snapshot_with(shelf: Vec<Nearby>) -> Snapshot {
         Snapshot {
             this_computer: computer("this", "this-mac"),
+            desk: vec![Placed {
+                computer: computer("this", "this-mac"),
+                cell: Cell::MIDDLE,
+            }],
             shelf,
             notice: None,
             discovery: DiscoveryStatus::Looking,
@@ -672,11 +676,113 @@ mod tests {
         let shelf = window.debug_bounds("shelf").expect("the shelf is drawn");
         let panel = row_bounds(&mut window, "window-panel");
 
+        // The board stands above the shelf now, so only the left edge is the desk's padding (the next test has the top).
         assert_eq!(
-            shelf.origin,
-            point(panel.left() + px(24.), panel.top() + px(24.)),
+            shelf.left(),
+            panel.left() + px(24.),
             "the desk's padding, inside the panel"
         );
+    }
+
+    /// The box with this key, from the top left of the box with the other key.
+    fn within(
+        window: &mut VisualTestContext,
+        key: &'static str,
+        ground: &'static str,
+    ) -> Bounds<Pixels> {
+        let (inner, ground) = (row_bounds(window, key), row_bounds(window, ground));
+        Bounds {
+            origin: point(inner.left() - ground.left(), inner.top() - ground.top()),
+            size: inner.size,
+        }
+    }
+
+    fn assert_near(actual: Bounds<Pixels>, key: &str, expected: [f32; 4]) {
+        let [x, y, width, height] = expected;
+        assert!(
+            is_near(actual, x, y, width, height),
+            "{key} is {actual:?}, the draft has {x}, {y}, {width} by {height}"
+        );
+    }
+
+    /// The desk with the core's first snapshot shown: this computer alone, in the middle of the board.
+    fn the_desk_with_this_computer(cx: &mut TestAppContext) -> VisualTestContext {
+        let (mut presenter, window) = the_desk(cx);
+        presenter.present(snapshot_with(Vec::new()));
+        cx.run_until_parked();
+        window
+    }
+
+    #[gpui::test]
+    fn the_board_and_the_inspector_sit_where_the_draft_puts_them(cx: &mut TestAppContext) {
+        let mut window = the_desk_with_this_computer(cx);
+
+        let board = within(&mut window, "board", "window-panel");
+        let inspector = within(&mut window, "inspector", "window-panel");
+
+        assert_near(board, "board", [24., 24., 914., 411.3]);
+        assert_near(inspector, "inspector", [962., 24., 260., 182.5]);
+    }
+
+    #[gpui::test]
+    fn this_computer_stands_in_the_middle_of_the_board(cx: &mut TestAppContext) {
+        let mut window = the_desk_with_this_computer(cx);
+
+        let card = within(&mut window, "board-card-this", "board");
+
+        assert_near(card, "board-card-this", [385.86, 156.56, 142.27, 81.73]);
+    }
+
+    #[gpui::test]
+    fn the_shelf_sits_under_the_board(cx: &mut TestAppContext) {
+        let mut window = the_desk_with_this_computer(cx);
+
+        let board = row_bounds(&mut window, "board");
+        let shelf = row_bounds(&mut window, "shelf");
+
+        assert!(
+            (f32::from(shelf.top() - board.bottom()) - 16.).abs() <= 0.5,
+            "the shelf is 16px under the board: {shelf:?} under {board:?}"
+        );
+        assert_eq!(shelf.left(), board.left(), "and as wide as the board");
+        assert_eq!(shelf.size.width, board.size.width);
+    }
+
+    #[gpui::test]
+    fn the_board_card_and_the_inspector_name_this_computer(cx: &mut TestAppContext) {
+        let mut window = the_desk_with_this_computer(cx);
+
+        let nodes = accessibility_nodes(&mut window);
+
+        let card = node_named(&nodes, "Button", "this-mac, column C, row 2, this computer")
+            .expect("the board card is a button in the tree");
+        assert_eq!(card["aria"]["toggled"], "True", "this computer is chosen");
+        assert!(
+            node_named(&nodes, "Heading", "this-mac").is_some(),
+            "the inspector's name is a heading"
+        );
+        assert!(
+            node_named(&nodes, "Label", "macOS, \u{2014}").is_some(),
+            "the inspector says the system and that it has no address"
+        );
+        assert!(
+            node_named(&nodes, "Label", "Encryption: \u{2014}").is_some(),
+            "no link is secured"
+        );
+        assert!(node_named(&nodes, "Button", "Remove from layout").is_some());
+    }
+
+    #[gpui::test]
+    fn the_inspector_waits_for_the_first_snapshot(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = the_desk(cx);
+
+        assert!(window.debug_bounds("board").is_some(), "the board is drawn");
+        assert_eq!(
+            window.debug_bounds("inspector"),
+            None,
+            "there is nobody to describe, and no name is made up"
+        );
+        assert_eq!(window.debug_bounds("board-card-this"), None);
     }
 
     #[gpui::test]

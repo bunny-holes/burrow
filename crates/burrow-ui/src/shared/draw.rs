@@ -189,7 +189,9 @@ pub(crate) fn plate(cut: Cut, fill: Option<Hsla>, border: Option<Hsla>) -> impl 
 #[derive(Clone, Copy)]
 pub(crate) enum Corner {
     TopLeft,
+    TopRight,
     BottomRight,
+    BottomLeft,
 }
 
 const MARK_SIZE: f32 = 9.;
@@ -206,8 +208,84 @@ pub(crate) fn mark(corner: Corner, color: Hsla) -> impl IntoElement {
         .child(line().top(middle).left_0().h(px(1.)).w(px(MARK_SIZE)));
     match corner {
         Corner::TopLeft => cross.top(px(MARK_INSET)).left(px(MARK_INSET)),
+        Corner::TopRight => cross.top(px(MARK_INSET)).right(px(MARK_INSET)),
         Corner::BottomRight => cross.bottom(px(MARK_INSET)).right(px(MARK_INSET)),
+        Corner::BottomLeft => cross.bottom(px(MARK_INSET)).left(px(MARK_INSET)),
     }
+}
+
+/// The draft's `hatch`, `repeating-linear-gradient(135deg, hair 0 1.4px, panel 1.4px 6px)`: lines at 45 degrees, 6px
+/// apart along their normal, each 1.4px thick, counted from the box's top left.
+const HATCH_PERIOD: f32 = 6.;
+const HATCH_LINE: f32 = 1.4;
+
+type Xy = (f32, f32);
+
+/// The part of a convex polygon that keeps `side(point) >= 0` (Sutherland-Hodgman, one edge of the clip).
+fn clip_to_side(polygon: &[Xy], side: impl Fn(Xy) -> f32) -> Vec<Xy> {
+    let mut kept = Vec::with_capacity(polygon.len() + 1);
+    for (index, &from) in polygon.iter().enumerate() {
+        let to = polygon[(index + 1) % polygon.len()];
+        let (d_from, d_to) = (side(from), side(to));
+        if d_from >= 0. {
+            kept.push(from);
+        }
+        if (d_from >= 0.) != (d_to >= 0.) {
+            let t = d_from / (d_from - d_to);
+            kept.push((from.0 + t * (to.0 - from.0), from.1 + t * (to.1 - from.1)));
+        }
+    }
+    kept
+}
+
+/// The part of a convex polygon between the lines `x + y = low` and `x + y = high`. Empty when none is.
+fn clip_to_band(polygon: &[Xy], low: f32, high: f32) -> Vec<Xy> {
+    let above = clip_to_side(polygon, |(x, y)| x + y - low);
+    if above.is_empty() {
+        return above;
+    }
+    clip_to_side(&above, |(x, y)| high - (x + y))
+}
+
+/// A cut-corner box filled with `ground` and crossed by the draft's hatch lines in `line`. Use it as a child of a
+/// relative box, under the border.
+pub(crate) fn hatch(cut: Cut, line: Hsla, ground: Hsla) -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        move |bounds, (), window: &mut Window, _: &mut App| {
+            let corners = outline(bounds, 0., cut);
+            if let Some(path) = polygon(&corners, PathBuilder::fill()) {
+                window.paint_path(path, ground);
+            }
+            let (left, top) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
+            let local: Vec<Xy> = corners
+                .iter()
+                .map(|corner| (f32::from(corner.x) - left, f32::from(corner.y) - top))
+                .collect();
+            // A line's thickness is measured across it, which is root 2 shorter than along `x + y`.
+            let (step, thickness) = (
+                HATCH_PERIOD * std::f32::consts::SQRT_2,
+                HATCH_LINE * std::f32::consts::SQRT_2,
+            );
+            let reach = f32::from(bounds.size.width + bounds.size.height);
+            let mut start = 0.;
+            while start < reach {
+                let band = clip_to_band(&local, start, start + thickness);
+                let band: Vec<Point<Pixels>> = band
+                    .iter()
+                    .map(|&(x, y)| point(px(x + left), px(y + top)))
+                    .collect();
+                if let Some(path) = polygon(&band, PathBuilder::fill()) {
+                    window.paint_path(path, line);
+                }
+                start += step;
+            }
+        },
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
 }
 
 fn circle(center: Point<Pixels>, radius: f32, mut builder: PathBuilder) -> Option<gpui::Path> {
@@ -255,6 +333,41 @@ mod tests {
     use gpui::{Bounds, Pixels, point, px, size};
 
     use super::*;
+
+    /// The area of a polygon, by the shoelace formula.
+    fn area(polygon: &[Xy]) -> f32 {
+        let twice: f32 = polygon
+            .iter()
+            .enumerate()
+            .map(|(index, &(x0, y0))| {
+                let (x1, y1) = polygon[(index + 1) % polygon.len()];
+                x0 * y1 - x1 * y0
+            })
+            .sum();
+        twice.abs() / 2.
+    }
+
+    #[test]
+    fn a_hatch_band_is_clipped_to_the_cut_corner() {
+        // A 10 by 10 box with its top right corner cut by 4.
+        let cut_box = [(0., 0.), (6., 0.), (10., 4.), (10., 10.), (0., 10.)];
+
+        let band = clip_to_band(&cut_box, 6., 10.);
+
+        // The band between x + y = 6 and x + y = 10 is 32 of the square; the cut takes 4 of it.
+        assert!((area(&band) - 28.).abs() < 1e-3, "got {}", area(&band));
+        for (x, y) in band {
+            assert!(
+                (6. - 1e-3..=10. + 1e-3).contains(&(x + y)),
+                "({x}, {y}) is in the band"
+            );
+            assert!(x - y <= 6. + 1e-3, "({x}, {y}) is not in the cut corner");
+        }
+        assert!(
+            clip_to_band(&cut_box, 40., 41.).is_empty(),
+            "a band past the box has nothing"
+        );
+    }
 
     #[test]
     fn the_window_cut_trims_the_top_right_and_bottom_left_corners() {

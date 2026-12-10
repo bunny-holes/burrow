@@ -1,12 +1,22 @@
 //! The desk's views and its screen.
 
+mod board_card_view;
+mod board_view;
 mod desk_screen;
+mod inspector_view;
 mod notice_card_view;
 mod notice_screen;
 mod shelf_card_view;
 mod shelf_view;
 
+pub(crate) use board_card_view::{BoardCardState, CardLook};
+pub(crate) use board_view::BoardState;
+#[cfg(debug_assertions)]
+pub(crate) use board_view::BoardView;
 pub(crate) use desk_screen::DeskScreen;
+pub(crate) use inspector_view::InspectorState;
+#[cfg(debug_assertions)]
+pub(crate) use inspector_view::InspectorView;
 #[cfg(test)]
 pub(crate) use notice_card_view::NOTICE_FADE;
 pub(crate) use notice_card_view::NoticeCardState;

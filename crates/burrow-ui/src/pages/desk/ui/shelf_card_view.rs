@@ -4,7 +4,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, div, px, svg,
 };
 
-use crate::shared::assets::Icon;
+use crate::pages::desk::lib::{os_icon, os_name};
 use crate::shared::draw::{Cut, new_ring, plate};
 use crate::shared::theme::{DISPLAY, Theme};
 
@@ -80,22 +80,5 @@ impl RenderOnce for ShelfCardView {
                     .line_height(px(18.7))
                     .child(name),
             )
-    }
-}
-
-// The draft draws the four panes for every system but macOS, so Linux and the rest share the Windows glyph.
-fn os_icon(os: Os) -> Icon {
-    match os {
-        Os::Mac => Icon::Mac,
-        Os::Windows | Os::Linux | Os::Other => Icon::Windows,
-    }
-}
-
-fn os_name(os: Os) -> &'static str {
-    match os {
-        Os::Mac => "macOS",
-        Os::Windows => "Windows",
-        Os::Linux => "Linux",
-        Os::Other => "another system",
     }
 }
