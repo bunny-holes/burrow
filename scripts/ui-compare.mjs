@@ -25,7 +25,12 @@ const dirs = { app: join(out, 'app'), draft: join(out, 'draft'), side: join(out,
 const PORT = 5199;
 const SCHEMES = ['light', 'dark'];
 
-// Each part of the draft to capture: its name, the anchor, and the tab to open first.
+// The draft's HOLD_MS (design/src/lib/components/hold.ts): how long its run button must be held down to act.
+const HOLD_MS = 800;
+
+// Each part of the draft to capture: its name, the anchor, and the tab to open first. With `hold`, the element with that
+// id is held down first, which is how the draft stops sharing; so a shot that holds goes last, since what it changes
+// stays changed for the shots after it.
 const SHOTS = [
   { name: 'window', anchor: 'window', tab: 'layout' },
   { name: 'toolbar', anchor: 'toolbar', tab: 'layout' },
@@ -35,12 +40,15 @@ const SHOTS = [
   { name: 'inspector', anchor: 'inspector', tab: 'layout' },
   { name: 'window-settings', anchor: 'window', tab: 'settings' },
   { name: 'window-log', anchor: 'window', tab: 'log' },
+  { name: 'toolbar-stopped', anchor: 'toolbar', tab: 'layout', hold: 'run-stop' },
 ];
 
 // Which Library story stands beside which part of the draft. Each step that ports a part adds its pair.
 const PAIRS = [
   { story: 'window', shot: 'window' },
   { story: 'shelf-three', shot: 'tray' },
+  { story: 'toolbar-sharing', shot: 'toolbar' },
+  { story: 'toolbar-stopped', shot: 'toolbar-stopped' },
 ];
 
 function drawApp() {
@@ -87,6 +95,18 @@ async function waitForDraft(server) {
   throw new Error(`the draft did not answer on port ${PORT} within 30 seconds`);
 }
 
+// Holds the element down for the draft's hold time and a little more, then moves the pointer away so no hover, tip or
+// hold ring is in the picture.
+async function holdDown(page, id) {
+  const box = await page.locator(`#${id}`).boundingBox();
+  if (box === null) throw new Error(`#${id} is not drawn, so it cannot be held`);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(HOLD_MS + 150);
+  await page.mouse.up();
+  await page.mouse.move(0, 0);
+}
+
 async function captureDraft(browser) {
   for (const scheme of SCHEMES) {
     const context = await browser.newContext({
@@ -97,8 +117,9 @@ async function captureDraft(browser) {
     });
     const page = await context.newPage();
     await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'networkidle' });
-    for (const { name, anchor, tab } of SHOTS) {
+    for (const { name, anchor, tab, hold } of SHOTS) {
       await page.locator(`[data-anchor="nav-${tab}"]`).click();
+      if (hold) await holdDown(page, hold);
       await page.locator(`[data-anchor="${anchor}"]`).screenshot({
         path: join(dirs.draft, `${name}-${scheme}.png`),
         animations: 'disabled',

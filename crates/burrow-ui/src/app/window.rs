@@ -2,6 +2,7 @@
 
 mod chrome;
 mod title_bar_view;
+mod toolbar_view;
 mod window_view;
 
 use burrow_app::{Msg, Outbox};
@@ -19,6 +20,7 @@ use crate::pages::desk::DeskScreen;
 use crate::shared::assets;
 
 pub(crate) use title_bar_view::TitleBarView;
+pub(crate) use toolbar_view::{PageTitle, Running, ToolbarFacts, ToolbarState, ToolbarView};
 pub(crate) use window_view::WindowView;
 
 /// The desk window's size: the draft's window, measured on a 1600px-wide page.
@@ -321,6 +323,105 @@ mod tests {
         assert_eq!(
             row_bounds(&mut window, "window-footer"),
             bounds_at(1., 804., 1310., 36.)
+        );
+    }
+
+    /// Whether `actual` is the box at (x, y) of size width by height, to half a pixel: the draft's numbers have
+    /// fractions that GPUI lays out in device pixels.
+    fn is_near(actual: Bounds<Pixels>, x: f32, y: f32, width: f32, height: f32) -> bool {
+        let expected = [x, y, width, height];
+        let actual = [
+            actual.origin.x,
+            actual.origin.y,
+            actual.size.width,
+            actual.size.height,
+        ]
+        .map(f32::from);
+        expected
+            .iter()
+            .zip(actual)
+            .all(|(expected, actual)| (expected - actual).abs() <= 0.5)
+    }
+
+    #[gpui::test]
+    fn the_toolbar_sits_where_the_draft_puts_it(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = the_desk(cx);
+
+        let draft_boxes = [
+            ("toolbar-title-icon", 21., 67., 28., 28.),
+            ("toolbar-fact-0", 807.27, 71.25, 60.98, 19.5),
+            ("toolbar-fact-1", 884.25, 71.25, 99.98, 19.5),
+            ("toolbar-fact-2", 1000.23, 71.25, 60.98, 19.5),
+            ("toolbar-fact-3", 1077.22, 71.25, 60.98, 19.5),
+            ("toolbar-fact-4", 1154.2, 71.25, 68.8, 19.5),
+            ("toolbar-run", 1243., 57., 48., 48.),
+        ];
+        for (key, x, y, width, height) in draft_boxes {
+            let actual = row_bounds(&mut window, key);
+            assert!(
+                is_near(actual, x, y, width, height),
+                "{key} is {actual:?}, the draft has {x}, {y}, {width} by {height}"
+            );
+        }
+        // The name's width depends on the font, which the test platform does not measure.
+        let name = row_bounds(&mut window, "toolbar-title-name");
+        assert!(
+            (f32::from(name.left()) - 61.).abs() <= 0.5
+                && (f32::from(name.top()) - 68.).abs() <= 0.5,
+            "the name starts at 61, 68: {name:?}"
+        );
+    }
+
+    /// The tree of the last frame, as GPUI dumps it for a screen reader's first look.
+    fn accessibility_nodes(window: &mut VisualTestContext) -> Vec<serde_json::Value> {
+        window.simulate_accessibility_activation();
+        window.run_until_parked();
+        let dump = window
+            .update(|window, _| window.debug_a11y_tree_json())
+            .expect("GPUI dumps the tree");
+        let tree: serde_json::Value = serde_json::from_str(&dump).expect("the dump is JSON");
+        tree["nodes"]
+            .as_object()
+            .expect("the dump has nodes")
+            .values()
+            .cloned()
+            .collect()
+    }
+
+    /// The node with this role and label, if the tree has one.
+    fn node_named<'a>(
+        nodes: &'a [serde_json::Value],
+        role: &str,
+        label: &str,
+    ) -> Option<&'a serde_json::Value> {
+        nodes
+            .iter()
+            .find(|node| node["aria"]["role"] == role && node["aria"]["label"] == label)
+    }
+
+    #[gpui::test]
+    fn the_toolbar_is_stopped_until_sharing_comes(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = the_desk(cx);
+        let nodes = accessibility_nodes(&mut window);
+
+        assert!(
+            node_named(&nodes, "Heading", "Desk").is_some_and(|node| node["aria"]["level"] == 1),
+            "the page's name is the level 1 heading"
+        );
+        assert!(
+            node_named(&nodes, "Status", "Stopped").is_some(),
+            "a screen reader is told it is stopped"
+        );
+        for name in ["Connected", "In control", "Latency", "Port", "Key exchange"] {
+            let fact = node_named(&nodes, "Label", name)
+                .unwrap_or_else(|| panic!("{name} is in the tree"));
+            assert_eq!(fact["aria"]["value"], "\u{2014}", "{name} has no value yet");
+        }
+        let start = node_named(&nodes, "Button", "Start").expect("the run button is in the tree");
+        assert_eq!(start["aria"]["description"], "Hold to start");
+        assert!(
+            node_named(&nodes, "Button", "Stop").is_none(),
+            "only one run button is drawn"
         );
     }
 

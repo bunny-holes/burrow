@@ -11,6 +11,8 @@ pub(crate) struct Theme {
     /// A step off the panel: what a control on the panel fills with under the pointer.
     pub(crate) panel2: Hsla,
     pub(crate) ink: Hsla,
+    /// The draft's `--muted` (surface 600 in light, 400 in dark): icons and the text that matters less.
+    pub(crate) muted: Hsla,
     pub(crate) hair: Hsla,
     pub(crate) accent: Hsla,
     /// The filled surface of a notice: the ink colour, so it stands out from the panel.
@@ -46,6 +48,7 @@ impl Theme {
             panel: rgb(0xf5f5f3).into(),
             panel2: rgb(0xebebe9).into(),
             ink: rgb(0x0d0d0f).into(),
+            muted: rgb(0x65656b).into(),
             hair: rgb(0xa1a1a1).into(),
             accent: rgb(0xf16222).into(),
             plate: rgb(0x0d0d0f).into(),
@@ -64,6 +67,7 @@ impl Theme {
             panel: rgb(0x1a1a1e).into(),
             panel2: rgb(0x26262a).into(),
             ink: rgb(0xf5f5f3).into(),
+            muted: rgb(0xa1a1a1).into(),
             hair: rgb(0x65656b).into(),
             accent: rgb(0xfd7f44).into(),
             plate: rgb(0xf5f5f3).into(),

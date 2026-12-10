@@ -6,16 +6,13 @@ use gpui::{
     Styled, Window, div, px,
 };
 
-use crate::app::window::TitleBarView;
+use crate::app::window::{TitleBarView, ToolbarState, ToolbarView};
 use crate::shared::callback::Callback;
 use crate::shared::draw::{Corner, Cut, mark, plate};
 use crate::shared::theme::Theme;
 
 /// How much the window's top right and bottom left corners are cut.
 const WINDOW_CUT: f32 = 30.;
-/// The power button's 48px and 16px above and below it, then the 1px line under the row. The row keeps the draft's
-/// height while it is empty.
-const TOOLBAR_HEIGHT: f32 = 81.;
 const TABS_WIDTH: f32 = 64.;
 const FOOTER_HEIGHT: f32 = 36.;
 
@@ -24,13 +21,19 @@ const FOOTER_HEIGHT: f32 = 36.;
 #[derive(IntoElement)]
 pub(crate) struct WindowView {
     on_close: Callback<ClickEvent>,
+    toolbar: ToolbarState,
     panel: AnyElement,
 }
 
 impl WindowView {
-    pub(crate) fn new(on_close: Callback<ClickEvent>, panel: impl IntoElement) -> Self {
+    pub(crate) fn new(
+        on_close: Callback<ClickEvent>,
+        toolbar: ToolbarState,
+        panel: impl IntoElement,
+    ) -> Self {
         Self {
             on_close,
+            toolbar,
             panel: panel.into_any_element(),
         }
     }
@@ -58,18 +61,7 @@ impl RenderOnce for WindowView {
                     .child(mark(Corner::TopLeft, theme.hair))
                     .child(mark(Corner::BottomRight, theme.hair))
                     .child(TitleBarView::new(self.on_close))
-                    .child(
-                        div()
-                            .debug_selector(|| "window-toolbar".to_owned())
-                            .flex()
-                            .flex_none()
-                            .items_center()
-                            .h(px(TOOLBAR_HEIGHT))
-                            .px(px(20.))
-                            .py(px(16.))
-                            .border_b_1()
-                            .border_color(theme.hair),
-                    )
+                    .child(ToolbarView::new(self.toolbar))
                     .child(
                         div()
                             .flex()

@@ -737,6 +737,7 @@ dependencies = [
 name = "burrow-ui"
 version = "2.0.0-next.1"
 dependencies = [
+ "accesskit",
  "async-channel",
  "burrow-app",
  "burrow-domain",
@@ -746,6 +747,7 @@ dependencies = [
  "gpui_platform_apple",
  "objc2 0.6.5",
  "raw-window-handle",
+ "serde_json",
  "skrifa 0.44.0",
 ]
 

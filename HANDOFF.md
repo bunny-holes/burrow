@@ -17,7 +17,8 @@
 
 ## 끝난 것
 
-- 이번 커밋: GPUI를 crates.io 0.3.0으로. 2026-12-09에 GPUI가 독립 저장소 zed-industries/gpui로 나와 crates.io에 0.3.0이 올라왔다. zed git 핀 대신 `=0.3.0`으로 묶었다. 코드는 그대로이고 `gpui_apple`이 `gpui_platform_apple`로 이름만 바뀌었다. lock에 git 출처가 없어져 `deny.toml`의 `allow-git`을 지웠다(font-kit·xim·scap 포크는 `zed-font-kit`·`zed-xim`·`zed-scap`으로 crates.io에 있다). 툴체인 1.100.0은 그 판과 같다. 이 Mac에서 check.sh, ignore 테스트, 릴리스 빌드, 나란히 보기(창 그림이 전과 같음)를 확인했다. gpui-kit은 아직 `gpui-pre`에 묶여 있어 그대로 들이지 않는다.
+- 이번 커밋: U2a 툴바. 툴바 줄에 시안의 툴바를 그린다(`app::window::ToolbarView`): 지금 페이지의 아이콘과 이름("Desk", Chakra Petch 26px), 상태 다섯 칸(Connected, In control, Latency, Port, Key exchange: 칸마다 고정 너비라 값이 바뀌어도 단추가 움직이지 않는다), 시작 단추. 코어에 공유가 없어 앱은 시안의 멈춘 상태다: 값은 모두 `—`, 흐린 글, 꺼짐 O 단추. 시작 단추는 그리기만 하고 접근성에는 비활성으로 나온다: GPUI div에 disabled가 없어 `shared::a11y::Disabled`가 accesskit 노드에 직접 적는다(새 의존 accesskit 0.24, 테스트에 serde_json). 화면 읽기 프로그램에는 상태 줄 "Stopped"(`Role::Status`)와 heading "Desk"가 나온다. 새 토큰 `muted`, 아이콘 여덟, 글꼴 JetBrains Mono 400. Library에 `toolbar-sharing`·`toolbar-stopped`, 창 이야기는 공유 중 표본. `ui-compare.mjs`는 시안의 단추를 꾹 눌러(`hold`) 멈춘 툴바도 찍는다. 테스트 5개(자리, 접근성 트리, 상태가 바뀌어도 움직이지 않음, 비활성 둘).
+- `ec687925` GPUI를 crates.io 0.3.0으로. 2026-12-09에 GPUI가 독립 저장소 zed-industries/gpui로 나와 crates.io에 0.3.0이 올라왔다. zed git 핀 대신 `=0.3.0`으로 묶었다. 코드는 그대로이고 `gpui_apple`이 `gpui_platform_apple`로 이름만 바뀌었다. lock에 git 출처가 없어져 `deny.toml`의 `allow-git`을 지웠다(font-kit·xim·scap 포크는 `zed-font-kit`·`zed-xim`·`zed-scap`으로 crates.io에 있다). 툴체인 1.100.0은 그 판과 같다. 이 Mac에서 check.sh, ignore 테스트, 릴리스 빌드, 나란히 보기(창 그림이 전과 같음)를 확인했다. gpui-kit은 아직 `gpui-pre`에 묶여 있어 그대로 들이지 않는다.
 - `54343a30` U1a `micro` 글자 간격. `shared::text`의 `SpacedLine`이 한 줄 글을 `layout_line`으로 모양 짓고 글리프마다 0.14em씩 밀어 `paint_glyph`로 그린다(CSS `letter-spacing`처럼 마지막 글자 뒤에도 간격이 붙어 상자 너비에 든다). 글꼴·크기·색·`.truncate()`는 둘레의 글 스타일에서 읽고, 자리가 좁으면 줄어들어 말줄임을 그린다. `micro`의 줄 높이도 시안처럼 1.2em(13.8px)이 되었다. 제목 줄 "BURROW"와 알림 둘째 줄의 글자 사이와 너비가 시안과 같다(밝음·어둠). 접근성은 전과 같다: id 없는 글이라 트리에 나오지 않고, 알림 카드는 자기 `aria_label`이 있다. macOS 테스트 2개(CoreText로 잰 너비·높이, 좁은 상자에서 넘치지 않음).
 - `e0f03718` U1 창 뼈대. 데스크 창이 시안 창의 크기(1312×841)와 줄이 되었다: 제목 줄, 툴바 줄(81), 왼쪽 64px 탭 줄과 패널 칸, 발밑 줄(36). 틀은 `app::window`의 `WindowView`가 그리고 `Root`는 그것에 Desk 화면을 넣기만 한다. 툴바·탭·발밑 줄은 비어 있다. 줄의 자리와 패널 오른쪽 위의 알림은 시안에서 잰 값으로 테스트한다(시안 테스트 "a computer found nearby is announced inside the window, at the top right of the panel"을 옮김). Library에 창 이야기(`window`)가 생겼고 시안 창과 나란히 본다.
 - `ed368e07` U0 시안 비교 도구. `node scripts/ui-compare.mjs`가 Library 이야기를 헤드리스로 그리고(macOS ignore 테스트 `story_pictures`), 시안 부분을 Playwright로 찍어, 짝마다 나란히 붙인다(쓰는 법은 "다음" 위). Library 이야기는 표 하나(`STORIES`: 키, 제목, 시안 안에서의 너비, View)가 되어 창과 그림이 같은 것을 그린다. 새 dev 의존은 macOS의 `gpui_apple`(같은 GPUI 핀)과 `gpui_platform`의 `test-support`.
@@ -68,12 +69,13 @@
 나란히 보기: 저장소 뿌리에서 `node scripts/ui-compare.mjs`. Library 이야기를 하나씩 헤드리스로 그리고(macOS ignore 테스트 `story_pictures`, Metal·CoreText, 배율 2, `target/ui-compare/app/`), `design/`에서 `vp dev`(포트 5199)를 띄워 Playwright로 시안 부분을 `data-anchor`로 밝음·어둠에서 찍고(`draft/`), 스크립트의 `PAIRS`에 적힌 짝을 나란히 붙인다(`side/`). 부분을 옮기는 단계는 이야기(`app::library`의 `STORIES`, 시안 창이 그 부분에 주는 너비), 찍을 곳(`SHOTS`), 짝(`PAIRS`)을 더한다. 시안에서 눌러야 나오는 상태(알림, 묻는 창)는 그 단계에서 `SHOTS`에 누르기를 더한다. 그림은 `target/` 밖으로 내지 않는다.
 
 지금 앱과 시안의 차이(1600px 페이지, 단계마다 고친다):
-- 창: 크기, 테두리, 깎인 모서리, 십자, 줄과 선의 자리는 시안과 같다. 툴바·탭·발밑 줄이 비었고, 패널 칸에는 선반만 있다(배치판, 상세 패널, 힌트 줄은 U4).
+- 창: 크기, 테두리, 깎인 모서리, 십자, 줄과 선의 자리는 시안과 같다. 탭·발밑 줄이 비었고, 패널 칸에는 선반만 있다(배치판, 상세 패널, 힌트 줄은 U4).
+- 툴바: 자리, 크기, 아이콘, 색, 멈춤·공유 중 모양이 시안과 같다. 툴팁이 없다(U2b). 제목 "Desk"가 시안보다 1px쯤 위에 있어 보이는데, 시안 그림이 소수 자리에서 잘려 생긴 것인지 아직 가려내지 않았다.
 - 글자: 간격과 너비는 시안과 같다. 앱 글자가 시안 그림보다 조금 굵고 어둠에서 더하다. GPUI가 macOS의 글꼴 다듬기처럼 밝은 글자의 획을 굵게 그리기 때문이다(`ARCHITECTURE.md` §4). 맥 앱의 보통 모습이라 그대로 둔다.
 - 선반: 너비는 같고(914) 높이가 시안 151, 앱 120이다. 카드 아래 무시(×)·놓기(↑) 단추 줄과 그 아래 여백이 없고, 무시한 카드(점선 테두리, 흐린 이름, 되돌리기 ↶)가 없다. 선반 이야기의 표본은 배치판의 컴퓨터(studio-mac, desk-pc, thinkpad)인데 시안 선반은 air-13, surface-7, kiosk-02(무시함)다. 셋 다 U4에서 고친다.
 - 알림 카드: 시안에서는 데모 단추를 눌러야 보여서 아직 짝이 없다(U8). 로고는 창 그림에서 시안과 같다.
 
-1. U2 툴바. 지금 탭의 아이콘(28px)과 이름(26px Chakra Petch), 상태 다섯(연결 수, 조종 중인 컴퓨터, 지연, 포트, 키 교환: 칸마다 고정 너비, 멈춘 동안 흐림, 툴팁), 전원 단추(꺼짐 모양 O). 코어에 있는 값만 쓰고 없는 값은 `—`. 꾹 눌러 켜기·끄기는 2단계까지 그리기만.
+1. U2b 툴팁. 시안 `Tip.svelte`: 가장 가까운 묶음에 포인터가 올라가거나 키보드 포커스가 오면 150ms 뒤 스며들며 뜨는 이름표. `plate` 바탕과 테두리, `onplate` 글, JetBrains Mono 500 11px, 줄 높이 1, 글자 사이 0.06em(`shared::text`의 `SpacedLine`), 여백 8×4, 아무것도 밀지 않게 떠 있다. 자리는 아래(6px 아래 가운데), 위, 오른쪽(8px), 왼쪽. 시안의 이름 붙은 부분이라 `shared`에 두고, 이번에는 툴바의 상태 칸 다섯에 단다(아래). 시작 단추는 그리기만 하는 동안 hover 변화가 없어야 하니 툴팁도 없다(2단계에서). 탭(오른쪽)과 발밑 줄(위)은 그 단계에서 단다.
 2. U3 탭 줄. 탭마다의 패널은 패널 칸 한 자리에 겹쳐, 창이 가장 큰 패널 크기를 지킨다. 알림은 지금 Desk 화면 안에 있어 그 탭에서만 보이니, 어느 탭에서나 패널 칸 오른쪽 위에 뜨도록 패널 칸 쪽으로 옮긴다. Desk·Settings·Log, 고른 탭의 accent 막대와 배경, 키보드(화살표, Home·End, Cmd-1·2·3), 다른 탭에 있을 때 선반에 새 컴퓨터가 있으면 Desk 탭의 점, 툴팁. 탭은 `app` 층의 지금 페이지라서 처음부터 바뀐다. 아직 없는 패널은 빈 칸.
 3. U4 Desk 패널(`LayoutView.svelte`). 배치판(5×3 격자, 모니터 모양 카드, 상태 고리, 연결선과 지연), 오른쪽 상세 패널, 그 아래 선반(칸 다섯, 카드 아래 무시·놓기 단추, 무시한 카드는 흐리게, 되돌리기), 힌트 줄. 지금의 선반을 이 자리로 옮기고, 1단계에 남은 선반의 접근성 역할도 여기서 준다. 배치판에 이 컴퓨터를 어디에 둘지는 배치 규칙이라 domain이 정한다(`desk.svelte.ts`에서 규칙을 가져온다, UI에서 정하지 않는다). 무시·되돌리기는 네트워크가 필요 없어 코어 규칙으로 넣어도 되고, 배치·놓기·빼기는 3단계까지 그리기만.
 4. U5 Settings 패널(`SettingsView.svelte`). 저장(`Store`)이 오기 전까지 컨트롤은 그리기만, 값은 시안의 기본값이 아니라 코어가 가진 값(없으면 빈 상태).
@@ -89,7 +91,7 @@
 
 시안대로 그렸지만 아직 동작이 없는 것. 누를 수 없고 포커스를 받지 않으며 접근성에는 비활성으로 나온다. 동작을 들이는 단계가 이어 붙이고 여기서 지운다.
 
-- 없음(U 단계가 채운다).
+- 툴바의 시작 단추(`app::window::ToolbarView`): 시안은 꾹 눌러 켜고 끈다. 2단계에서 코어의 공유와 함께 잇는다. 그때 `Running::On`의 `expect(dead_code)`도 지운다.
 
 ## 사람이 정할 것
 
@@ -152,5 +154,6 @@
 - GPUI는 `request_measured_layout`이 돌려준 크기를 기기 픽셀로 올림한다(배율 2면 0.5px 단위). 직접 만든 엘리먼트의 크기를 테스트할 때는 올림한 값까지 허용한다. 글리프는 정확한 자리에 그려진다.
 - `TextStyle::line_height_in_pixels`는 반올림한다. 시안의 13.8px 같은 줄 높이는 `line_height.to_pixels(font_size, rem)`로 읽는다.
 - `#[gpui::test]`의 텍스트 시스템은 글자 너비가 0이다. 글자 크기를 재는 테스트는 macOS에서 `TestAppContext::build_with_text_system`에 `gpui_platform_apple::AppleTextSystem`을 준다.
+- GPUI의 `debug_a11y_tree_json`에는 disabled가 나오지 않고, 테스트 플랫폼은 받은 접근성 트리를 버린다. 역할·이름·값·설명은 JSON으로 보고(`simulate_accessibility_activation` 다음), disabled는 요소의 `write_a11y_info`를 `accesskit::Node`에 불러 본다.
 - `vp dev`는 node 자식 프로세스를 띄운다. `vp`만 끄면 서버가 남으니 프로세스 묶음째 끈다.
 - 시제품에 pedantic을 켜면 경고가 153개 나온다. 그래서 pedantic은 허용 목록과 함께 켠다. 목록을 넓히기 전에 코드를 고친다.

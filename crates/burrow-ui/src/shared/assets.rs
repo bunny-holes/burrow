@@ -12,10 +12,30 @@ pub(crate) enum Icon {
     Mac,
     Windows,
     ArrowUp,
+    Layout,
+    Link,
+    Cursor,
+    Pulse,
+    Port,
+    Lock,
+    Off,
+    Power,
 }
 
 impl Icon {
-    const ALL: [Icon; 3] = [Icon::Mac, Icon::Windows, Icon::ArrowUp];
+    const ALL: [Icon; 11] = [
+        Icon::Mac,
+        Icon::Windows,
+        Icon::ArrowUp,
+        Icon::Layout,
+        Icon::Link,
+        Icon::Cursor,
+        Icon::Pulse,
+        Icon::Port,
+        Icon::Lock,
+        Icon::Off,
+        Icon::Power,
+    ];
 
     /// The path a `svg()` element asks the asset source for.
     pub(crate) fn path(self) -> &'static str {
@@ -23,6 +43,14 @@ impl Icon {
             Icon::Mac => "icons/mac.svg",
             Icon::Windows => "icons/windows.svg",
             Icon::ArrowUp => "icons/arrow-up.svg",
+            Icon::Layout => "icons/layout.svg",
+            Icon::Link => "icons/link.svg",
+            Icon::Cursor => "icons/cursor.svg",
+            Icon::Pulse => "icons/pulse.svg",
+            Icon::Port => "icons/port.svg",
+            Icon::Lock => "icons/lock.svg",
+            Icon::Off => "icons/off.svg",
+            Icon::Power => "icons/power.svg",
         }
     }
 
@@ -31,12 +59,20 @@ impl Icon {
             Icon::Mac => include_bytes!("../../assets/icons/mac.svg"),
             Icon::Windows => include_bytes!("../../assets/icons/windows.svg"),
             Icon::ArrowUp => include_bytes!("../../assets/icons/arrow-up.svg"),
+            Icon::Layout => include_bytes!("../../assets/icons/layout.svg"),
+            Icon::Link => include_bytes!("../../assets/icons/link.svg"),
+            Icon::Cursor => include_bytes!("../../assets/icons/cursor.svg"),
+            Icon::Pulse => include_bytes!("../../assets/icons/pulse.svg"),
+            Icon::Port => include_bytes!("../../assets/icons/port.svg"),
+            Icon::Lock => include_bytes!("../../assets/icons/lock.svg"),
+            Icon::Off => include_bytes!("../../assets/icons/off.svg"),
+            Icon::Power => include_bytes!("../../assets/icons/power.svg"),
         }
     }
 }
 
 /// Each font file with the family name it must carry.
-const FONTS: [(&str, &[u8]); 2] = [
+const FONTS: [(&str, &[u8]); 3] = [
     (
         DISPLAY,
         include_bytes!("../../assets/fonts/chakra-petch-600.ttf"),
@@ -44,6 +80,10 @@ const FONTS: [(&str, &[u8]); 2] = [
     (
         MONO,
         include_bytes!("../../assets/fonts/jetbrains-mono-500.ttf"),
+    ),
+    (
+        MONO,
+        include_bytes!("../../assets/fonts/jetbrains-mono-400.ttf"),
     ),
 ];
 
@@ -145,6 +185,7 @@ mod tests {
             [
                 (DISPLAY, DISPLAY.to_string(), FontWeight::SEMIBOLD.0),
                 (MONO, MONO.to_string(), FontWeight::MEDIUM.0),
+                (MONO, MONO.to_string(), FontWeight::NORMAL.0),
             ]
         );
     }
