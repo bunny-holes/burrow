@@ -3,6 +3,7 @@
 
 use burrow_domain::{ButtonCode, Edge, Input, KeyCode, Press, ScrollAxis};
 use input_capture::{CaptureHandle, Position};
+use input_event::scancode::Linux;
 use input_event::{Event, KeyboardEvent, PointerEvent};
 
 /// lan-mouse says a key or button is up with 0 and down with 1. A key held down may also be 2, which is the OS's own
@@ -132,6 +133,28 @@ pub(super) fn handle_of(edge: Edge) -> CaptureHandle {
         Edge::Top => 2,
         Edge::Bottom => 3,
     }
+}
+
+/// The keys that take the captured pointer and keyboard back to this computer, the same as lan-mouse's.
+pub(super) const RELEASE_KEYS: [Linux; 4] = [
+    Linux::KeyLeftCtrl,
+    Linux::KeyLeftShift,
+    Linux::KeyLeftAlt,
+    Linux::KeyLeftMeta,
+];
+
+/// The inputs that let go of `held` when capture ends, so no key stays down on the other computer. In the order of the
+/// key codes, because the set lan-mouse keeps has none.
+pub(super) fn key_ups(held: impl IntoIterator<Item = Linux>) -> Vec<Input> {
+    let mut codes: Vec<u32> = held.into_iter().map(|key| key as u32).collect();
+    codes.sort_unstable();
+    codes
+        .into_iter()
+        .map(|code| Input::Key {
+            key: KeyCode::new(code),
+            press: Press::Up,
+        })
+        .collect()
 }
 
 pub(super) fn edge_of(handle: CaptureHandle) -> Option<Edge> {
@@ -342,5 +365,28 @@ mod tests {
         numbers.dedup();
         assert_eq!(numbers.len(), EDGES.len());
         assert_eq!(edge_of(4), None);
+    }
+
+    #[test]
+    fn the_release_keys_are_the_left_control_shift_alt_and_meta() {
+        let codes: Vec<u32> = RELEASE_KEYS.into_iter().map(|key| key as u32).collect();
+
+        assert_eq!(codes, [29, 42, 56, 125]);
+    }
+
+    #[test]
+    fn every_held_key_is_let_go_in_the_order_of_its_code() {
+        let held = [Linux::KeyLeftMeta, Linux::KeyA, Linux::KeyLeftCtrl];
+
+        let up = |code| Input::Key {
+            key: KeyCode::new(code),
+            press: Press::Up,
+        };
+        assert_eq!(key_ups(held), [up(29), up(30), up(125)]);
+    }
+
+    #[test]
+    fn nothing_held_lets_go_of_nothing() {
+        assert_eq!(key_ups([]), []);
     }
 }

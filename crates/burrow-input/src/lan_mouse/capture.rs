@@ -8,6 +8,7 @@ use burrow_app::port::input_capture as port;
 use burrow_domain::Edge;
 use futures_core::Stream;
 use input_capture::{Backend, CaptureCreationError, CaptureError, CaptureEvent, CaptureHandle};
+use input_event::{Event, KeyboardEvent};
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::convert;
@@ -112,7 +113,12 @@ async fn serve(
                 None => break,
             },
             event = next(&mut capture) => match event {
-                Some(Ok((handle, event))) => forward(&sink, handle, event),
+                Some(Ok((handle, event))) => {
+                    forward(&sink, handle, event);
+                    if is_key(&event) && capture.keys_pressed(&convert::RELEASE_KEYS) {
+                        release_by_keys(&mut capture, &sink).await;
+                    }
+                }
                 Some(Err(error)) => tracing::warn!(%error, "the capture reported an error"),
                 None => {
                     tracing::warn!("the capture ended on its own");
@@ -168,6 +174,32 @@ async fn release(capture: &mut input_capture::InputCapture) {
     }
 }
 
+fn is_key(event: &CaptureEvent) -> bool {
+    matches!(
+        event,
+        CaptureEvent::Input(Event::Keyboard(KeyboardEvent::Key { .. }))
+    )
+}
+
+/// The release keys were pressed: this computer takes the pointer and keyboard back without asking the core. Keys
+/// still down are let go on the other computer first, while the core is still sending there.
+async fn release_by_keys(capture: &mut input_capture::InputCapture, sink: &SharedSink) {
+    // Before `release`, which empties the list.
+    let held = capture.take_pressed_keys();
+    for input in convert::key_ups(held) {
+        tell(sink, port::Event::Input(input));
+    }
+    release(capture).await;
+    tell(sink, port::Event::Released);
+    tracing::debug!("the release keys took the pointer and keyboard back");
+}
+
+fn tell(sink: &SharedSink, event: port::Event) {
+    if let Some(sink) = lock(sink).as_ref() {
+        sink.send(event);
+    }
+}
+
 fn forward(sink: &SharedSink, handle: CaptureHandle, event: CaptureEvent) {
     let Some(edge) = convert::edge_of(handle) else {
         return;
@@ -183,9 +215,7 @@ fn forward(sink: &SharedSink, handle: CaptureHandle, event: CaptureEvent) {
             port::Event::Input(input)
         }
     };
-    if let Some(sink) = lock(sink).as_ref() {
-        sink.send(told);
-    }
+    tell(sink, told);
 }
 
 #[cfg(target_os = "macos")]

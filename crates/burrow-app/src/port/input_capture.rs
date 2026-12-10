@@ -12,7 +12,8 @@ pub enum Event {
     Crossed { edge: Edge },
     /// What the user did while captured.
     Input(Input),
-    /// The user took the pointer and keyboard back with the release keys. Capture has ended already.
+    /// The user took the pointer and keyboard back with the release keys (left Control, Shift, Alt and Meta together).
+    /// Keys still down then were let go with `Input` just before, and capture has ended already.
     Released,
 }
 
