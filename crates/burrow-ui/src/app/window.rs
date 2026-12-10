@@ -74,7 +74,8 @@ pub fn open_desk(cx: &mut App, to_core: Outbox) -> UiAdapters {
     cx.open_window(desk_window_options(cx), move |window, cx| {
         chrome::frameless(window);
         theme::follow_appearance(window, cx);
-        let desk = cx.new(|cx| DeskScreen::new(to_core.clone(), window, cx));
+        let desk_outbox = to_core.clone();
+        let desk = cx.new(|cx| DeskScreen::new(move |msg| desk_outbox.send(msg), window, cx));
         let notice = cx.new(|cx| NoticeScreen::new(window, cx));
         let root = cx.new(|cx| {
             report_focus(window, &to_core, cx);
@@ -1998,6 +1999,16 @@ mod tests {
         );
     }
 
+    fn tab_to_the_board_card(cx: &mut TestAppContext, window: &mut VisualTestContext) {
+        tab_to_the_run_button(cx, window);
+        press_keys(cx, window, "tab");
+        press_keys(cx, window, "tab");
+        assert!(
+            ring_is_round(window, "board-card-this"),
+            "Tab reaches the board before the shelf"
+        );
+    }
+
     /// Lets go of a key that `press_keys` pressed, which is what a press on a focused control waits for.
     fn release_key(cx: &mut TestAppContext, window: &mut VisualTestContext, key: &'static str) {
         let keystroke = Keystroke::parse(key).expect("a key GPUI knows");
@@ -2015,24 +2026,23 @@ mod tests {
 
         // The run button is the first stop of the window, then the open tab, before the panel. The shelf is no stop, as in
         // the draft: Tab goes to the buttons on it.
-        tab_to_the_run_button(cx, &mut window);
-        press_keys(cx, &mut window, "tab");
+        tab_to_the_board_card(cx, &mut window);
         press_keys(cx, &mut window, "tab");
         assert!(
             ring_is_round(&mut window, "shelf-ignore-pi"),
-            "the second tab reaches the ignore button"
+            "Tab from the board reaches the ignore button"
         );
         assert!(!shelf_is_focused(cx), "the shelf itself is no stop");
 
         press_keys(cx, &mut window, "tab");
         assert!(
             ring_is_round(&mut window, "shelf-place-pi"),
-            "the third tab reaches the place button"
+            "Tab from Ignore reaches Place"
         );
         assert!(!ring_is_round(&mut window, "shelf-ignore-pi"));
 
         press_keys(cx, &mut window, "tab");
-        assert!(notice_is_focused(cx), "the fourth tab reaches the notice");
+        assert!(notice_is_focused(cx), "Tab from Place reaches the notice");
         assert!(!ring_is_round(&mut window, "shelf-place-pi"));
 
         press_keys(cx, &mut window, "shift-tab");
@@ -2046,8 +2056,7 @@ mod tests {
     #[gpui::test]
     fn a_notice_stays_while_the_keyboard_focus_is_on_it(cx: &mut TestAppContext) {
         let (_presenter, mut window) = a_desk_telling_pi_zero(cx);
-        tab_to_the_run_button(cx, &mut window);
-        press_keys(cx, &mut window, "tab");
+        tab_to_the_board_card(cx, &mut window);
         press_keys(cx, &mut window, "tab");
         press_keys(cx, &mut window, "tab");
         press_keys(cx, &mut window, "tab");
@@ -2069,8 +2078,7 @@ mod tests {
     #[gpui::test]
     fn enter_on_the_notice_presses_it(cx: &mut TestAppContext) {
         let (_presenter, mut window) = a_desk_telling_pi_zero(cx);
-        tab_to_the_run_button(cx, &mut window);
-        press_keys(cx, &mut window, "tab");
+        tab_to_the_board_card(cx, &mut window);
         press_keys(cx, &mut window, "tab");
         press_keys(cx, &mut window, "tab");
         press_keys(cx, &mut window, "tab");
@@ -2091,8 +2099,7 @@ mod tests {
             "nothing is focused"
         );
 
-        tab_to_the_run_button(cx, &mut window);
-        press_keys(cx, &mut window, "tab");
+        tab_to_the_board_card(cx, &mut window);
         press_keys(cx, &mut window, "tab");
         assert!(
             ring_is_round(&mut window, "shelf-ignore-pi"),
@@ -2159,8 +2166,8 @@ mod tests {
 
         press_keys(cx, &mut window, "tab");
         assert!(
-            ring_is_round(&mut window, "shelf-ignore-pi"),
-            "the second tab leaves the tabs behind"
+            ring_is_round(&mut window, "board-card-this"),
+            "Tab from the open tab reaches the board"
         );
         assert!(
             !ring_is_round(&mut window, "tab-settings") && !ring_is_round(&mut window, "tab-log"),
@@ -2216,8 +2223,7 @@ mod tests {
             assert!(open_page_is(&mut window, page), "{keys} opens {page}");
         }
 
-        tab_to_the_run_button(cx, &mut window);
-        press_keys(cx, &mut window, "tab");
+        tab_to_the_board_card(cx, &mut window);
         press_keys(cx, &mut window, "tab");
         assert!(
             ring_is_round(&mut window, "shelf-ignore-pi"),
@@ -2627,8 +2633,7 @@ mod tests {
         let (_presenter, mut window) = a_desk_telling_pi_zero(cx);
         activate(cx);
 
-        tab_to_the_run_button(cx, &mut window);
-        press_keys(cx, &mut window, "tab");
+        tab_to_the_board_card(cx, &mut window);
         press_keys(cx, &mut window, "tab");
         pass(cx, Duration::from_millis(300));
 
@@ -2811,8 +2816,7 @@ mod tests {
         let (to_core, core, _presenter, mut window) = the_desk_over_a_core_that_heard_pi(cx);
         activate(cx);
 
-        tab_to_the_run_button(cx, &mut window);
-        press_keys(cx, &mut window, "tab");
+        tab_to_the_board_card(cx, &mut window);
         press_keys(cx, &mut window, "tab");
         assert!(
             ring_is_round(&mut window, "shelf-ignore-pi"),

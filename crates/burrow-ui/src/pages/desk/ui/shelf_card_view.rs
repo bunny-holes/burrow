@@ -2,9 +2,9 @@ use std::rc::Rc;
 
 use burrow_domain::{ComputerId, Os};
 use gpui::{
-    AnyElement, App, ClickEvent, Hsla, InteractiveElement, IntoElement, ParentElement, RenderOnce,
-    Role, SharedString, Stateful, StatefulInteractiveElement, StyleRefinement, Styled, Toggled,
-    Window, div, prelude::FluentBuilder, px, svg,
+    AnyElement, App, ClickEvent, Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement,
+    RenderOnce, Role, SharedString, Stateful, StatefulInteractiveElement, StyleRefinement, Styled,
+    Toggled, Window, div, prelude::FluentBuilder, px, svg,
 };
 
 use super::card_face::{PLATE_CUT, brackets, icon_row, name_label};
@@ -92,14 +92,21 @@ pub(super) struct ShelfCardView {
     state: ShelfCardState,
     actions: Rc<ShelfActions>,
     picked: bool,
+    dragging: bool,
 }
 
 impl ShelfCardView {
-    pub(super) fn new(state: ShelfCardState, actions: Rc<ShelfActions>, picked: bool) -> Self {
+    pub(super) fn new(
+        state: ShelfCardState,
+        actions: Rc<ShelfActions>,
+        picked: bool,
+        dragging: bool,
+    ) -> Self {
         Self {
             state,
             actions,
             picked,
+            dragging,
         }
     }
 }
@@ -113,8 +120,7 @@ impl RenderOnce for ShelfCardView {
         let label = SharedString::from(format!("{name}, {}, {}", os_name(os), look.said()));
         let key = SharedString::from(format!("shelf-card-{}", id.as_str()));
         let buttons = controls(look, self.picked, &id, &name, theme, &self.actions);
-        div()
-            .id(key.clone())
+        let plate = div()
             .relative()
             .size_full()
             .flex()
@@ -122,17 +128,32 @@ impl RenderOnce for ShelfCardView {
             // The plate's 1px border.
             .p(px(1.))
             .text_color(face.name)
-            .debug_selector(|| key.to_string())
-            .role(Role::Group)
-            .aria_label(label)
+            .when(look == ShelfCardLook::New, |plate| {
+                plate
+                    .cursor_grab()
+                    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                        (self.actions.on_drag)(&id, window, cx);
+                    })
+            })
+            .when(self.dragging, |plate| plate.opacity(0.4))
             .child(edged_plate(
                 Cut::top_right(PLATE_CUT),
                 face.fill,
                 Some(face.border),
             ))
             .child(icon_row(os, face.icon).child(ring(look, theme)))
-            .child(name_label(name))
-            .when(self.picked, |card| card.child(brackets(theme)))
+            .child(name_label(name));
+        div()
+            .id(key.clone())
+            .debug_selector(|| key.to_string())
+            .role(Role::Group)
+            .aria_label(label)
+            .relative()
+            .size_full()
+            .child(plate)
+            .when(self.picked || self.dragging, |card| {
+                card.child(brackets(theme))
+            })
             .child(
                 // Centred under the card, 5px below it.
                 div()
@@ -480,6 +501,7 @@ mod tests {
 
     fn nothing_happens() -> Rc<ShelfActions> {
         Rc::new(ShelfActions {
+            on_drag: Box::new(|_, _, _| {}),
             on_ignore: Box::new(|_, _, _| {}),
             on_restore: Box::new(|_, _, _| {}),
             on_place: Box::new(|_, _, _| {}),

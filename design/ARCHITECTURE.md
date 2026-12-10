@@ -122,6 +122,7 @@ burrow (bin): 조립, 시스템 시계
   - `Window::resize`는 macOS에서 `setContentSize:`라 아래 끝(Cocoa 원점)을 두고 위로 자라고, Windows에서는 `SWP_NOMOVE`라 위 끝을 두고 아래로 자란다. 창을 옮기는 API는 없다. 그래서 디버그 창은 시안(`bottom-6`)처럼 아래에 붙어 컴퓨터 수만큼 위로 자라야 하는데, Windows에서는 아래로 자란다.
   - 창 그림자는 시안의 CSS 그림자(데스크 창 `0 18px 26px rgb(0 0 0 / .14)`, 디버그 창 `0 12px 24px rgb(0 0 0 / .18)`)가 아니라 macOS 시스템 그림자다. 투명 창에서 그린 모양을 따르지만 퍼짐과 짙기가 조금 다르다.
   - 테스트 플랫폼의 `start_window_move`는 구현되지 않아 패닉한다. 끌기는 손으로 본다.
+  - `on_drag`는 끄는 것을 따로 만든 뷰로 포인터 자리(누른 곳에서의 오프셋)에 그린다. 시안처럼 카드 자체가 칸에서 칸으로 붙어 다니게 하지 못한다. 또 요소의 `capture_any_mouse_up`은 포인터가 그 요소 위에 있을 때만 불린다(`div.rs` 229–239). 그래서 배치판 끌기는 무엇을 어느 칸에 그리는지를 `DeskScreen`에 두고 카드를 그 칸에 그린다. 움직임과 놓기는 판의 `canvas`가 그릴 때 창에 거는 `on_mouse_event`(캡처 단계)로 받아, 판 밖에서 놓아도 끄기가 끝난다. 포인터가 창을 떠나거나 창이 비활성이 되면 끄기를 버린다(U5a).
   - GPUI는 시스템의 동작 줄이기 설정을 읽지 않는다. macOS 플랫폼이 `App::set_reduce_motion`을 부르지 않아 `reduce_motion`은 앱이 넣어야 켜진다. 또 `reduce_motion`이면 반복 애니메이션(`Animation::repeat`)을 시작 모습(delta 0)으로 멈춰 그린다. 시안의 멈춘 모습이 시작 모습과 다르면(새 고리의 sweep) `with_animation`을 빼고 멈춘 모습을 직접 그린다. OS 설정은 `app::motion`이 macOS(`NSWorkspace`)와 Windows(`SPI_GETCLIENTAREAANIMATION`)에서 창을 열 때와 창이 활성이 될 때 읽어 넣는다. Linux는 아직 읽지 않는다.
 - **대안 비교** (요약): iced(MIT, 접근성 없음, 연 1회), Slint(GPL-3/상용, AccessKit), egui(MIT/Apache, 즉시 모드, kittest), Floem(정체), Makepad(드묾), Dioxus Native(알파), Xilem(Apache-2.0, 연 1회). 그림 자유도·다중 창·테스트·접근성을 다 갖춘 건 GPUI뿐이다.
 - **결정**: crates.io의 `gpui`를 `=x.y.z`로 정확히 고정하고 `Cargo.lock`을 커밋한다. `gpui-pre`·gpui-kit을 옆에 두지 않는다.

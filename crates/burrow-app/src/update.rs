@@ -3,7 +3,7 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use burrow_domain::{
-    Cell, ComputerId, Delivery, Desk, Fingerprint, Heard, Nearby, Notice, NoticeKind, Placed,
+    Cell, ComputerId, Delivery, Desk, Edge, Fingerprint, Heard, Nearby, Notice, NoticeKind, Placed,
     PortNumber, PortRange, Timestamp, is_startup_burst,
 };
 
@@ -11,7 +11,7 @@ use crate::connections::{Arrival, Connections, Standing};
 use crate::control;
 use crate::dialing::Dialing;
 use crate::effect::Effect;
-use crate::logged::{NOT_HEARD, Short, name_of, name_of_id, short_id};
+use crate::logged::{NOT_HEARD, Short, name_of, name_of_id, short_id, side};
 use crate::msg::Msg;
 use crate::port::store;
 use crate::port::transport::{self, ConnectionId, Direction, KeyExchange, Peer};
@@ -52,6 +52,8 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
         // shelf is dialed already.
         Msg::Ignore(id) => ignore(state, &id),
         Msg::Place { computer, cell } => place(state, &computer, cell, effects),
+        Msg::Move { computer, cell } => move_to(state, &computer, cell, effects),
+        Msg::Nudge { computer, toward } => nudge(state, &computer, toward, effects),
         Msg::UndoPlace(id) => take_off(state, &id, effects),
         Msg::DeskRecalled(kept) => desk_recalled(state, kept),
         Msg::DeskNotKept(error) => {
@@ -449,6 +451,48 @@ fn place(state: &mut State, id: &ComputerId, cell: Cell, effects: &mut Vec<Effec
         row = cell.row(),
         "placed on the desk"
     );
+    keep_desk(state, effects);
+    Changed::Yes
+}
+
+fn move_to(state: &mut State, id: &ComputerId, cell: Cell, effects: &mut Vec<Effect>) -> Changed {
+    let Some(from) = state.desk.find(id).map(|placed| placed.cell) else {
+        tracing::info!(name = %name_of_id(state, id), id = %short_id(id), "not moved: it is not on the desk");
+        return Changed::No;
+    };
+    if !state.desk.move_to(id, cell) {
+        tracing::info!(name = %name_of_id(state, id), column = cell.column(), row = cell.row(), "not moved: already in this cell");
+        return Changed::No;
+    }
+    let name = name_of_id(state, id);
+    if let Some(other) = state.desk.at(from) {
+        tracing::info!(%name, column = cell.column(), row = cell.row(), other = %other.computer.name,
+            other_column = from.column(), other_row = from.row(), "swapped on the desk");
+    } else {
+        tracing::info!(%name, column = cell.column(), row = cell.row(), "moved on the desk");
+    }
+    keep_desk(state, effects);
+    Changed::Yes
+}
+
+fn nudge(state: &mut State, id: &ComputerId, toward: Edge, effects: &mut Vec<Effect>) -> Changed {
+    let moved = state.desk.nudge(id, toward);
+    let Some(placed) = state.desk.find(id) else {
+        tracing::info!(name = %name_of_id(state, id), id = %short_id(id), "not nudged: it is not on the desk");
+        return Changed::No;
+    };
+    let name = &placed.computer.name;
+    let cell = placed.cell;
+    if !moved {
+        let reason = if state.desk.neighbour(id, toward).is_some() {
+            "the cell is taken"
+        } else {
+            "past the edge of the board"
+        };
+        tracing::info!(%name, column = cell.column(), row = cell.row(), toward = side(toward), reason, "not nudged");
+        return Changed::No;
+    }
+    tracing::info!(%name, column = cell.column(), row = cell.row(), toward = side(toward), "nudged");
     keep_desk(state, effects);
     Changed::Yes
 }

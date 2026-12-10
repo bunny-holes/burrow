@@ -1,13 +1,16 @@
-use burrow_domain::{Cell, ComputerId, Os};
+use std::rc::Rc;
+
+use burrow_domain::{Cell, ComputerId, Edge, Os};
 use gpui::{
-    App, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString,
-    StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::FluentBuilder, px, relative,
+    App, Div, InteractiveElement, IntoElement, MouseButton, ParentElement, RenderOnce, Role,
+    SharedString, Stateful, StatefulInteractiveElement, Styled, Toggled, Window, div,
+    prelude::FluentBuilder, px, relative,
 };
 
+use super::board_view::{BoardInput, OnBoardInput};
 use super::card_face::{PLATE_CUT, brackets, glyph, icon_row, name_label};
-use crate::shared::a11y::disabled;
 use crate::shared::assets::Icon;
-use crate::shared::draw::{Cut, hatch, plate};
+use crate::shared::draw::{Cut, focus_ring, focus_visible, hatch, plate};
 use crate::shared::theme::Theme;
 
 /// What the plate says, as in the draft: orange is this computer, white is connected, hatched is offline.
@@ -45,28 +48,74 @@ pub(crate) struct BoardCardState {
 pub(super) const STEM: f32 = 9.;
 const FOOT: f32 = 30.;
 
-/// A computer on the board, drawn as a screen on a stand. It fills the box its parent gives it; the stand hangs
-/// below. It is drawn only: choosing, dragging and the arrow keys come with moving computers, so it takes no focus
-/// and no press, and is reported disabled.
+/// A computer on the board. Its stand hangs below the plate until the user picks it up.
 #[derive(IntoElement)]
 pub(super) struct BoardCardView {
     state: BoardCardState,
+    dragging: bool,
+    on_input: Option<OnBoardInput>,
 }
 
 impl BoardCardView {
-    pub(super) fn new(state: BoardCardState) -> Self {
-        Self { state }
+    pub(super) fn new(
+        state: BoardCardState,
+        dragging: bool,
+        on_input: Option<OnBoardInput>,
+    ) -> Self {
+        Self {
+            state,
+            dragging,
+            on_input,
+        }
     }
 }
 
 impl RenderOnce for BoardCardView {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
-        card(self.state, *cx.global::<Theme>())
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = *cx.global::<Theme>();
+        let id = self.state.id.clone();
+        let face = card(self.state, theme)
+            .when(self.dragging, |face| face.cursor_grabbing().opacity(0.8))
+            .when(!self.dragging, |face| {
+                face.cursor_grab().child(stand(theme))
+            });
+        let Some(on_input) = self.on_input else {
+            return face;
+        };
+        let focus = window
+            .use_keyed_state(
+                SharedString::from(format!("board-card-focus-{}", id.as_str())),
+                cx,
+                |_, cx| cx.focus_handle().tab_stop(true),
+            )
+            .read(cx)
+            .clone();
+        let pressing = Rc::clone(&on_input);
+        let pressed_id = id.clone();
+        face.track_focus(&focus)
+            .when(focus_visible(&focus, window), |face| {
+                face.child(focus_ring(Cut::top_right(PLATE_CUT), theme.accent))
+            })
+            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                pressing(&BoardInput::Pressed(pressed_id.clone()), window, cx);
+            })
+            .on_key_down(move |event, window, cx| {
+                let toward = match event.keystroke.key.as_str() {
+                    "left" => Edge::Left,
+                    "right" => Edge::Right,
+                    "up" => Edge::Top,
+                    "down" => Edge::Bottom,
+                    _ => return,
+                };
+                window.prevent_default();
+                cx.stop_propagation();
+                on_input(&BoardInput::Nudged(id.clone(), toward), window, cx);
+            })
     }
 }
 
 /// The card: its plate, icons and name, the stand under it and, when chosen, the brackets around it.
-fn card(state: BoardCardState, theme: Theme) -> impl IntoElement {
+fn card(state: BoardCardState, theme: Theme) -> Stateful<Div> {
     let BoardCardState {
         id,
         name,
@@ -89,42 +138,39 @@ fn card(state: BoardCardState, theme: Theme) -> impl IntoElement {
         look.said(),
         if in_control { ", in control" } else { "" },
     ));
-    disabled(
-        div()
-            .id(key.clone())
-            .debug_selector(|| key.to_string())
-            .role(Role::Button)
-            .aria_label(label)
-            .aria_toggled(if selected {
-                Toggled::True
-            } else {
-                Toggled::False
-            })
-            .relative()
-            .size_full()
-            .flex()
-            .flex_col()
-            // The plate's 1px border.
-            .p(px(1.))
-            .text_color(foreground)
-            // An offline computer is hatched, like a plate with nothing behind it; the border goes over the hatch.
-            .when(look == CardLook::Offline, |card| {
-                card.child(hatch(Cut::top_right(PLATE_CUT), theme.hair, theme.panel))
-            })
-            .child(plate(
-                Cut::top_right(PLATE_CUT),
-                plate_fill,
-                Some(theme.ink),
-            ))
-            .child(
-                icon_row(os, foreground)
-                    .opacity(0.8)
-                    .when(in_control, |row| row.child(glyph(Icon::Cursor, foreground))),
-            )
-            .child(name_label(name))
-            .child(stand(theme))
-            .when(selected, |card| card.child(brackets(theme))),
-    )
+    div()
+        .id(key.clone())
+        .debug_selector(|| key.to_string())
+        .role(Role::Button)
+        .aria_label(label)
+        .aria_toggled(if selected {
+            Toggled::True
+        } else {
+            Toggled::False
+        })
+        .relative()
+        .size_full()
+        .flex()
+        .flex_col()
+        // The plate's 1px border.
+        .p(px(1.))
+        .text_color(foreground)
+        // An offline computer is hatched, like a plate with nothing behind it; the border goes over the hatch.
+        .when(look == CardLook::Offline, |card| {
+            card.child(hatch(Cut::top_right(PLATE_CUT), theme.hair, theme.panel))
+        })
+        .child(plate(
+            Cut::top_right(PLATE_CUT),
+            plate_fill,
+            Some(theme.ink),
+        ))
+        .child(
+            icon_row(os, foreground)
+                .opacity(0.8)
+                .when(in_control, |row| row.child(glyph(Icon::Cursor, foreground))),
+        )
+        .child(name_label(name))
+        .when(selected, |card| card.child(brackets(theme)))
 }
 
 /// The stand under the screen: a stem down from the middle, and a foot across its end.
@@ -171,14 +217,14 @@ mod tests {
     }
 
     #[test]
-    fn the_board_card_is_drawn_only() {
+    fn the_board_card_is_enabled_and_names_its_cell() {
         let mut node = accesskit::Node::new(Role::Button);
 
         card(this_computer(), Theme::light())
             .into_element()
             .write_a11y_info(&mut node);
 
-        assert!(node.is_disabled());
+        assert!(!node.is_disabled());
         assert_eq!(
             node.label(),
             Some("this-mac, column C, row 2, this computer")

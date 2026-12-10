@@ -1,10 +1,12 @@
 use std::rc::Rc;
 
-use burrow_domain::{Cell, DESK_COLUMNS, DESK_ROWS, Toward};
+use burrow_domain::{Cell, ComputerId, DESK_COLUMNS, DESK_ROWS, Edge, Toward};
 use gpui::{
-    AnyElement, App, ClickEvent, ContentMask, Div, InteractiveElement, IntoElement, ParentElement,
-    PathBuilder, Pixels, Point, RenderOnce, Role, SharedString, Size, StatefulInteractiveElement,
-    Styled, Window, canvas, div, point, prelude::FluentBuilder, px, relative, size, svg,
+    AnyElement, App, Bounds, ClickEvent, ContentMask, CursorStyle, Div, FontWeight,
+    InteractiveElement, IntoElement, MouseButton, MouseExitEvent, MouseMoveEvent, MouseUpEvent,
+    ParentElement, PathBuilder, Pixels, Point, RenderOnce, Role, SharedString, Size,
+    StatefulInteractiveElement, Styled, Window, canvas, div, point, prelude::FluentBuilder, px,
+    relative, size, svg,
 };
 
 use super::board_card_view::{BoardCardState, BoardCardView, STEM};
@@ -13,7 +15,7 @@ use crate::shared::a11y::disabled;
 use crate::shared::assets::Icon;
 use crate::shared::callback::Callback;
 use crate::shared::draw::{Cut, circle, focus_ring, focus_visible, hatch_lines, polygon};
-use crate::shared::theme::{MONO, Theme};
+use crate::shared::theme::{DISPLAY, MONO, Theme};
 
 /// The board is 80 to 36 across, so a cell is four to three.
 const ASPECT: f32 = 80. / 36.;
@@ -82,20 +84,36 @@ pub(crate) struct BoardState {
 }
 
 /// A computer being placed: the board shows where it can go.
-pub(crate) struct BoardPicking {
-    /// The computer's name, said by the free cells.
-    pub(crate) name: SharedString,
-    /// A free cell was pressed.
-    pub(crate) on_put: Callback<Cell>,
+pub(crate) enum BoardPicking {
+    Choosing {
+        name: SharedString,
+        on_put: Callback<Cell>,
+    },
+    FromShelf {
+        name: SharedString,
+        over: Option<Cell>,
+    },
 }
+
+pub(super) enum BoardInput {
+    Pressed(ComputerId),
+    Moved(Option<Cell>),
+    Released(Option<Cell>),
+    Cancelled,
+    Nudged(ComputerId, Edge),
+}
+
+pub(super) type OnBoardInput = Rc<dyn Fn(&BoardInput, &mut Window, &mut App)>;
 
 /// The desk's board: five cells across and three down, with a computer in each cell it holds, and a join between
 /// those that are next to each other. While a computer is being placed (`picking`), every cell answers: a free one
-/// takes it and a filled one refuses. The computers on the board are drawn only: moving them comes with the layout.
+/// takes it and a filled one refuses.
 #[derive(IntoElement)]
 pub(crate) struct BoardView {
     state: BoardState,
     picking: Option<BoardPicking>,
+    dragging: Option<(ComputerId, Cell)>,
+    on_input: Option<OnBoardInput>,
 }
 
 impl BoardView {
@@ -103,6 +121,8 @@ impl BoardView {
         Self {
             state,
             picking: None,
+            dragging: None,
+            on_input: None,
         }
     }
 
@@ -111,17 +131,29 @@ impl BoardView {
         self.picking = Some(picking);
         self
     }
+
+    pub(crate) fn dragging(mut self, computer: ComputerId, cell: Cell) -> Self {
+        self.dragging = Some((computer, cell));
+        self
+    }
+
+    pub(super) fn on_input(mut self, action: OnBoardInput) -> Self {
+        self.on_input = Some(action);
+        self
+    }
 }
 
 impl RenderOnce for BoardView {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
-        let held: Vec<(Cell, SharedString)> = self
-            .state
-            .cards
-            .iter()
-            .map(|card| (card.cell, card.name.clone()))
-            .collect();
+        let mut cards = self.state.cards;
+        let targets = self
+            .picking
+            .map(|picking| answering_cells(picking, &cards, theme));
+        // Later grid children paint on top, including when two cards share a cell during a drag.
+        if let Some((computer, _)) = &self.dragging {
+            cards.sort_by_key(|card| card.id == *computer);
+        }
         div()
             .debug_selector(|| "board".into())
             .relative()
@@ -135,24 +167,90 @@ impl RenderOnce for BoardView {
             .bg(theme.panel2)
             .child(cells(theme, self.state.joins.clone()))
             .children(
+                self.on_input
+                    .clone()
+                    .map(|action| track_pointer(action, self.dragging.is_some())),
+            )
+            .children(
                 self.state
                     .joins
                     .iter()
                     .filter_map(|join| latency(join, theme)),
             )
-            .children(
-                self.state
-                    .cards
-                    .into_iter()
-                    .map(|card| in_cell(card.cell).child(BoardCardView::new(card))),
-            )
+            .children(cards.into_iter().map(|card| {
+                let at = self
+                    .dragging
+                    .as_ref()
+                    .filter(|(id, _)| *id == card.id)
+                    .map(|(_, cell)| *cell);
+                in_cell(at.unwrap_or(card.cell)).child(BoardCardView::new(
+                    card,
+                    at.is_some(),
+                    self.on_input.clone(),
+                ))
+            }))
             // Over the cards, so a filled cell's hatch lies on its computer.
-            .children(
-                self.picking
-                    .into_iter()
-                    .flat_map(|picking| answering_cells(picking, &held, theme)),
-            )
+            .children(targets.into_iter().flatten())
     }
+}
+
+/// The board's full box decides the cell, even when the pointer is between the plates.
+fn cell_at(bounds: Bounds<Pixels>, position: Point<Pixels>) -> Option<Cell> {
+    if !bounds.contains(&position) {
+        return None;
+    }
+    let offset = position - bounds.origin;
+    Cell::new(
+        (offset.x / bounds.size.width * f32::from(DESK_COLUMNS)) as u8,
+        (offset.y / bounds.size.height * f32::from(DESK_ROWS)) as u8,
+    )
+}
+
+/// The listeners live on the window for this frame so a release outside the board still ends the gesture.
+fn track_pointer(on_input: OnBoardInput, dragging_card: bool) -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        move |inner, (), window, _| {
+            if dragging_card {
+                window.set_window_cursor_style(CursorStyle::ClosedHand);
+            }
+            let board = inner.dilate(px(BORDER));
+            let clip = window.content_mask().bounds;
+            let at = move |position| {
+                if clip.contains(&position) {
+                    cell_at(board, position)
+                } else {
+                    None
+                }
+            };
+            let moving = Rc::clone(&on_input);
+            window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
+                if phase.capture() {
+                    let input = if event.pressed_button == Some(MouseButton::Left) {
+                        BoardInput::Moved(at(event.position))
+                    } else {
+                        BoardInput::Cancelled
+                    };
+                    moving(&input, window, cx);
+                }
+            });
+            let releasing = Rc::clone(&on_input);
+            window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
+                if phase.capture() && event.button == MouseButton::Left {
+                    releasing(&BoardInput::Released(at(event.position)), window, cx);
+                }
+            });
+            window.on_mouse_event(move |_: &MouseExitEvent, phase, window, cx| {
+                if phase.capture() {
+                    on_input(&BoardInput::Cancelled, window, cx);
+                }
+            });
+        },
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
 }
 
 /// A box in the board's grid where a card stands in its cell: the same margins and place for a card and for what
@@ -181,24 +279,27 @@ fn every_cell() -> impl Iterator<Item = Cell> {
 /// One element over each cell: a free cell takes the computer being placed, a filled one is hatched and refuses it.
 fn answering_cells(
     picking: BoardPicking,
-    held: &[(Cell, SharedString)],
+    cards: &[BoardCardState],
     theme: Theme,
 ) -> Vec<AnyElement> {
-    let BoardPicking { name, on_put } = picking;
-    let on_put = Rc::new(on_put);
+    let (name, over, on_put) = match picking {
+        BoardPicking::Choosing { name, on_put } => (name, None, Some(Rc::new(on_put))),
+        BoardPicking::FromShelf { name, over } => (name, over, None),
+    };
     every_cell()
-        .map(
-            |cell| match held.iter().find(|(held_cell, _)| *held_cell == cell) {
-                Some((_, who)) => taken_cell(cell, who, theme).into_any_element(),
-                None => FreeCell {
-                    cell,
-                    computer: name.clone(),
-                    on_put: Rc::clone(&on_put),
-                    theme,
-                }
-                .into_any_element(),
-            },
-        )
+        .map(|cell| match cards.iter().find(|card| card.cell == cell) {
+            Some(card) => {
+                taken_cell(cell, &card.name, over == Some(cell), theme).into_any_element()
+            }
+            None => FreeCell {
+                cell,
+                computer: name.clone(),
+                on_put: on_put.clone(),
+                over: over == Some(cell),
+                theme,
+            }
+            .into_any_element(),
+        })
         .collect()
 }
 
@@ -209,7 +310,8 @@ struct FreeCell {
     cell: Cell,
     /// The name of the computer being placed.
     computer: SharedString,
-    on_put: Rc<Callback<Cell>>,
+    on_put: Option<Rc<Callback<Cell>>>,
+    over: bool,
     theme: Theme,
 }
 
@@ -219,6 +321,7 @@ impl RenderOnce for FreeCell {
             cell,
             computer,
             on_put,
+            over,
             theme,
         } = self;
         let key = SharedString::from(format!("board-put-{}", cell_name(cell)));
@@ -241,13 +344,17 @@ impl RenderOnce for FreeCell {
             .items_center()
             .justify_center()
             .border_1()
-            .border_dashed()
             .border_color(theme.accent)
             .cursor_pointer()
-            .hover(move |style| style.bg(theme.accent.opacity(FREE_HOVER_OPACITY)))
-            .track_focus(&focus.tab_stop(true))
-            // Enter and Space on the focused cell arrive here as a click too.
-            .on_click(move |_: &ClickEvent, window, cx| on_put(&cell, window, cx))
+            .when(!over, |free| {
+                free.border_dashed()
+                    .hover(move |style| style.bg(theme.accent.opacity(FREE_HOVER_OPACITY)))
+            })
+            .when(over, |free| free.bg(theme.accent.opacity(0.2)))
+            .when_some(on_put, |free, on_put| {
+                free.track_focus(&focus.tab_stop(true))
+                    .on_click(move |_: &ClickEvent, window, cx| on_put(&cell, window, cx))
+            })
             .when(ring, |free| {
                 // The ring stands off the border box, and an absolute child is placed from inside the border.
                 free.child(
@@ -260,18 +367,31 @@ impl RenderOnce for FreeCell {
                         .child(focus_ring(Cut::default(), theme.accent)),
                 )
             })
-            .child(
-                svg()
-                    .path(Icon::Crosshair.path())
-                    .size(px(FREE_ICON))
-                    .text_color(theme.accent),
-            )
+            .when(over, |free| {
+                free.child(
+                    div()
+                        .debug_selector(|| "board-over".into())
+                        .font_family(DISPLAY)
+                        .text_size(px(16.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(theme.ink)
+                        .child(computer),
+                )
+            })
+            .when(!over, |free| {
+                free.child(
+                    svg()
+                        .path(Icon::Crosshair.path())
+                        .size(px(FREE_ICON))
+                        .text_color(theme.accent),
+                )
+            })
     }
 }
 
 /// A cell a computer stands in: hatched, and under the pointer a veil with a cross over it. It takes nothing, as the
 /// draft's `aria-disabled` button, and is no stop of the Tab key.
-fn taken_cell(cell: Cell, who: &str, theme: Theme) -> impl IntoElement {
+fn taken_cell(cell: Cell, who: &str, dragged_over: bool, theme: Theme) -> impl IntoElement {
     let key = SharedString::from(format!("board-taken-{}", cell_name(cell)));
     let over = |element: Div| element.absolute().top_0().left_0().size_full();
     disabled(
@@ -284,9 +404,11 @@ fn taken_cell(cell: Cell, who: &str, theme: Theme) -> impl IntoElement {
             .role(Role::Button)
             .aria_label(format!("{} is taken by {who}", cell_name(cell)))
             .group(key.clone())
+            .occlude()
             .cursor_not_allowed()
             .child(
                 over(div())
+                    .when(dragged_over, Styled::invisible)
                     .group_hover(key.clone(), Styled::invisible)
                     .child(hatch_lines(
                         Cut::default(),
@@ -296,7 +418,7 @@ fn taken_cell(cell: Cell, who: &str, theme: Theme) -> impl IntoElement {
             )
             .child(
                 over(div())
-                    .invisible()
+                    .when(!dragged_over, Styled::invisible)
                     .group_hover(key, Styled::visible)
                     .child(veil()),
             ),
@@ -602,7 +724,7 @@ mod tests {
 
         let mut node = accesskit::Node::new(gpui::Role::Button);
 
-        taken_cell(cell(2, 1), "studio-mac", Theme::light())
+        taken_cell(cell(2, 1), "studio-mac", false, Theme::light())
             .into_element()
             .write_a11y_info(&mut node);
 

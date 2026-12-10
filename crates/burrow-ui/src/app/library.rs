@@ -78,7 +78,7 @@ struct Story {
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 38] = [
+const STORIES: [Story; 39] = [
     Story {
         key: "window",
         title: "Window: the frame and its rows, with the toolbar sharing and an empty panel",
@@ -144,6 +144,13 @@ const STORIES: [Story; 38] = [
         frame: StoryFrame::Draft(DRAFT_DESK_WIDTH),
         pointer: None,
         view: board,
+    },
+    Story {
+        key: "board-dragging",
+        title: "Dragging desk-pc over thinkpad",
+        frame: StoryFrame::Draft(DRAFT_DESK_WIDTH),
+        pointer: None,
+        view: board_dragging,
     },
     Story {
         key: "board-down",
@@ -595,10 +602,19 @@ fn board(_: Theme) -> AnyElement {
     BoardView::new(draft_board()).into_any_element()
 }
 
+fn board_dragging(_: Theme) -> AnyElement {
+    BoardView::new(draft_board())
+        .dragging(
+            ComputerId::from_claim("desk").expect("the sample id is valid"),
+            Cell::new(1, 1).expect("B2 is on the board"),
+        )
+        .into_any_element()
+}
+
 /// The draft's board while air-13 is being placed: its free cells take it and its filled ones are hatched.
 fn board_picking(_: Theme) -> AnyElement {
     BoardView::new(draft_board())
-        .picking(BoardPicking {
+        .picking(BoardPicking::Choosing {
             name: "air-13".into(),
             on_put: Box::new(|_, _, _| {}),
         })
@@ -1018,6 +1034,7 @@ fn logos(theme: Theme) -> AnyElement {
 /// The stories show the shelf and press nothing.
 fn no_actions() -> ShelfActions {
     ShelfActions {
+        on_drag: Box::new(|_, _, _| {}),
         on_ignore: Box::new(|_, _, _| {}),
         on_restore: Box::new(|_, _, _| {}),
         on_place: Box::new(|_, _, _| {}),

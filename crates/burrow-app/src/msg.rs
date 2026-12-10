@@ -63,6 +63,16 @@ pub enum Msg {
         computer: ComputerId,
         cell: Cell,
     },
+    /// The user dragged a board card and dropped it in this cell.
+    Move {
+        computer: ComputerId,
+        cell: Cell,
+    },
+    /// The user nudged a board card with an arrow key.
+    Nudge {
+        computer: ComputerId,
+        toward: Edge,
+    },
     /// The user took a computer they placed off the desk; it waits on the shelf again.
     UndoPlace(ComputerId),
     /// What the store answered when asked for the kept desk.

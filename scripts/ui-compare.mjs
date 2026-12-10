@@ -39,6 +39,7 @@ const SHOTS = [
   { name: 'window', anchor: 'window', tab: 'layout' },
   { name: 'toolbar', anchor: 'toolbar', tab: 'layout' },
   { name: 'board', anchor: 'board', tab: 'layout' },
+  { name: 'board-dragging', anchor: 'board', tab: 'layout', drag: { from: 'card-desk', to: 'card-thinkpad' } },
   // Pressing air-13's Place button shows where it can go. The pointer then rests on studio-mac's filled cell, the shelf is
   // taken in the same state, and Cancel ends the choosing, so the shots after start from the draft as it opens.
   { name: 'board-picking', anchor: 'board', tab: 'layout', press: 'button[aria-label="Place air-13"]' },
@@ -130,6 +131,7 @@ const PAIRS = [
   { story: 'tabs-hover', shot: 'tabs-hover' },
   { story: 'tip', shot: 'tip' },
   { story: 'board', shot: 'board' },
+  { story: 'board-dragging', shot: 'board-dragging' },
   { story: 'board-picking', shot: 'board-picking' },
   { story: 'board-picking-taken', shot: 'board-picking-taken' },
   { story: 'shelf-picking', shot: 'tray-picking' },
@@ -223,6 +225,23 @@ async function hoverOn(page, selector, shoot) {
   await page.mouse.move(0, 0);
 }
 
+// Return to the original cell before releasing so the next story sees the same layout.
+async function dragCard(page, { from, to }, shoot) {
+  const source = await page.locator(`[data-anchor="${from}"]`).boundingBox();
+  const target = await page.locator(`[data-anchor="${to}"]`).boundingBox();
+  if (!source || !target) throw new Error(`Missing board card for drag from ${from} to ${to}`);
+  const moveTo = (box) => page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await moveTo(source);
+  await page.mouse.down();
+  try {
+    await moveTo(target);
+    await shoot();
+  } finally {
+    await moveTo(source);
+    await page.mouse.up();
+  }
+}
+
 async function captureDraft(browser) {
   for (const scheme of SCHEMES) {
     const context = await browser.newContext({
@@ -233,7 +252,7 @@ async function captureDraft(browser) {
     });
     const page = await context.newPage();
     await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'networkidle' });
-    for (const { name, anchor, selector, tab, hold, hover, press, after } of SHOTS) {
+    for (const { name, anchor, selector, tab, hold, hover, press, after, drag } of SHOTS) {
       await page.locator(`[data-anchor="nav-${tab}"]`).click();
       // The pointer stays on the tab it pressed, and the draft shows that tab's name over the panel.
       await page.mouse.move(0, 0);
@@ -244,7 +263,8 @@ async function captureDraft(browser) {
           path: join(dirs.draft, `${name}-${scheme}.png`),
           animations: 'disabled',
         });
-      if (hover) await hoverOn(page, hover, shoot);
+      if (drag) await dragCard(page, drag, shoot);
+      else if (hover) await hoverOn(page, hover, shoot);
       else await shoot();
       if (after) await pressOn(page, after);
     }

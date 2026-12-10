@@ -28,6 +28,16 @@ impl Cell {
     pub fn row(self) -> u8 {
         self.row
     }
+
+    /// The adjacent cell on this side, if the board continues there.
+    fn toward(self, edge: Edge) -> Option<Self> {
+        match edge {
+            Edge::Left => Self::new(self.column.checked_sub(1)?, self.row),
+            Edge::Right => Self::new(self.column + 1, self.row),
+            Edge::Top => Self::new(self.column, self.row.checked_sub(1)?),
+            Edge::Bottom => Self::new(self.column, self.row + 1),
+        }
+    }
 }
 
 /// Which way a join runs from its first computer: to the one on its right, or to the one below.
@@ -152,14 +162,7 @@ impl Desk {
     /// The computer in the cell next to `of`'s on the `edge` side: where the pointer goes when it crosses that edge. None
     /// past the board, beside an empty cell, or when `of` is not on the desk.
     pub fn neighbour(&self, of: &ComputerId, edge: Edge) -> Option<&Placed> {
-        let from = self.find(of)?.cell;
-        let (column, row) = match edge {
-            Edge::Left => (from.column.checked_sub(1)?, from.row),
-            Edge::Right => (from.column + 1, from.row),
-            Edge::Top => (from.column, from.row.checked_sub(1)?),
-            Edge::Bottom => (from.column, from.row + 1),
-        };
-        self.at(Cell::new(column, row)?)
+        self.at(self.find(of)?.cell.toward(edge)?)
     }
 
     /// Whether the computer is on the desk.
@@ -175,6 +178,34 @@ impl Desk {
         }
         self.placed.push(Placed { computer, cell });
         true
+    }
+
+    /// Moves a placed computer to a different cell. An occupant takes the moving computer's old cell.
+    pub fn move_to(&mut self, id: &ComputerId, cell: Cell) -> bool {
+        let Some(index) = self
+            .placed
+            .iter()
+            .position(|placed| &placed.computer.id == id)
+        else {
+            return false;
+        };
+        let from = self.placed[index].cell;
+        if cell == from {
+            return false;
+        }
+        if let Some(other) = self.placed.iter_mut().find(|placed| placed.cell == cell) {
+            other.cell = from;
+        }
+        self.placed[index].cell = cell;
+        true
+    }
+
+    /// Moves one cell in the given direction if that cell is on the board and free.
+    pub fn nudge(&mut self, id: &ComputerId, toward: Edge) -> bool {
+        let Some(to) = self.find(id).and_then(|placed| placed.cell.toward(toward)) else {
+            return false;
+        };
+        self.at(to).is_none() && self.move_to(id, to)
     }
 
     /// Takes a computer off the desk; this computer never leaves its own desk. Whether it was taken off.
@@ -224,6 +255,71 @@ mod tests {
 
     fn cell(column: u8, row: u8) -> Cell {
         Cell::new(column, row).expect("a test cell is on the board")
+    }
+
+    #[test]
+    fn moving_to_a_free_cell_leaves_the_old_one_empty() {
+        let mut desk = Desk::new(computer("me"));
+
+        assert!(desk.move_to(&computer("me").id, cell(0, 2)));
+        assert_eq!(desk.placed(), [kept("me", 0, 2)]);
+        assert_eq!(desk.at(Cell::MIDDLE), None);
+    }
+
+    #[test]
+    fn moving_onto_another_computer_swaps_their_cells() {
+        let mut desk = Desk::restore(computer("me"), vec![kept("air", 4, 0), kept("pi", 0, 2)]);
+
+        assert!(desk.move_to(&computer("pi").id, cell(4, 0)));
+        assert_eq!(
+            desk.placed(),
+            [kept("me", 2, 1), kept("air", 0, 2), kept("pi", 4, 0)]
+        );
+    }
+
+    #[test]
+    fn moving_to_the_same_cell_or_moving_an_absent_computer_changes_nothing() {
+        let mut desk = Desk::new(computer("me"));
+
+        assert!(!desk.move_to(&computer("me").id, Cell::MIDDLE));
+        assert!(!desk.move_to(&computer("absent").id, Cell::MIDDLE));
+        assert_eq!(desk.placed(), [kept("me", 2, 1)]);
+    }
+
+    #[test]
+    fn this_computer_can_be_nudged_one_cell_in_each_direction() {
+        for (toward, column, row) in [
+            (Edge::Left, 1, 1),
+            (Edge::Right, 3, 1),
+            (Edge::Top, 2, 0),
+            (Edge::Bottom, 2, 2),
+        ] {
+            let mut desk = Desk::new(computer("me"));
+
+            assert!(desk.nudge(&computer("me").id, toward));
+            assert_eq!(desk.placed(), [kept("me", column, row)]);
+        }
+    }
+
+    #[test]
+    fn nudging_cannot_swap_computers_or_take_one_past_the_board() {
+        let mut desk = Desk::restore(
+            computer("me"),
+            vec![kept("air", 0, 0), kept("pi", 4, 2), kept("near", 1, 0)],
+        );
+        let before = desk.clone();
+
+        for (key, toward) in [
+            ("air", Edge::Right),
+            ("air", Edge::Left),
+            ("air", Edge::Top),
+            ("pi", Edge::Right),
+            ("pi", Edge::Bottom),
+            ("absent", Edge::Left),
+        ] {
+            assert!(!desk.nudge(&computer(key).id, toward));
+            assert_eq!(desk, before);
+        }
     }
 
     #[test]

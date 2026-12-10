@@ -4,7 +4,7 @@ use std::net::SocketAddr;
 
 use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Peer};
 use burrow_app::{Changed, ComputerStatus, Effect, Msg, OnDesk, State, update};
-use burrow_domain::{Cell, Nearby, Notice, NoticeKind, Placed, Toward, WindowFocus};
+use burrow_domain::{Cell, Edge, Nearby, Notice, NoticeKind, Placed, Toward, WindowFocus};
 use burrow_testkit::build::{
     at, computer, computer_with_fingerprint, fingerprint, id, nearby, placed, port, waiting,
 };
@@ -353,4 +353,145 @@ fn a_computer_placed_apart_is_not_joined() {
     let _ = apply(&mut state, place("air", cell(4, 0)));
 
     assert_eq!(joins_of(&state), []);
+}
+
+#[test]
+fn moving_and_nudging_keep_the_new_layout_while_sharing_is_stopped() {
+    let mut state = started();
+    apply(&mut state, Msg::StopSharing);
+    for (msg, destination) in [
+        (
+            Msg::Move {
+                computer: id("studio"),
+                cell: cell(0, 0),
+            },
+            cell(0, 0),
+        ),
+        (
+            Msg::Nudge {
+                computer: id("studio"),
+                toward: Edge::Bottom,
+            },
+            cell(0, 1),
+        ),
+    ] {
+        let mut effects = Vec::new();
+        assert_eq!(update(&mut state, at(2), msg, &mut effects), Changed::Yes);
+        assert_eq!(
+            effects,
+            [Effect::KeepDesk(vec![Placed {
+                cell: destination,
+                ..this_placed()
+            }])]
+        );
+        assert_eq!(state.snapshot().desk[0].cell, destination);
+    }
+}
+
+#[test]
+fn dropping_on_a_computer_keeps_both_swapped_cells() {
+    let mut state = with_air_on_the_shelf();
+    apply(&mut state, place("air", cell(3, 1)));
+    let mut effects = Vec::new();
+
+    let changed = update(
+        &mut state,
+        at(2),
+        Msg::Move {
+            computer: id("air"),
+            cell: Cell::MIDDLE,
+        },
+        &mut effects,
+    );
+
+    assert_eq!(changed, Changed::Yes);
+    assert_eq!(
+        effects,
+        [Effect::KeepDesk(vec![
+            Placed {
+                cell: cell(3, 1),
+                ..this_placed()
+            },
+            air_placed(Cell::MIDDLE)
+        ])]
+    );
+}
+
+#[test]
+fn refused_moves_and_nudges_have_no_effect() {
+    let mut state = with_air_on_the_shelf();
+    apply(&mut state, place("air", cell(2, 0)));
+    let before = state.snapshot();
+
+    for msg in [
+        Msg::Move {
+            computer: id("studio"),
+            cell: Cell::MIDDLE,
+        },
+        Msg::Move {
+            computer: id("missing"),
+            cell: cell(2, 0),
+        },
+        Msg::Nudge {
+            computer: id("studio"),
+            toward: Edge::Top,
+        },
+        Msg::Nudge {
+            computer: id("air"),
+            toward: Edge::Top,
+        },
+        Msg::Nudge {
+            computer: id("missing"),
+            toward: Edge::Bottom,
+        },
+    ] {
+        let mut effects = Vec::new();
+        assert_eq!(update(&mut state, at(2), msg, &mut effects), Changed::No);
+        assert_eq!(effects, []);
+        assert_eq!(state.snapshot(), before);
+    }
+}
+
+#[test]
+fn moving_a_connected_neighbour_changes_the_watched_edge() {
+    let mut state = started();
+    let computer = the_computer_with_fingerprint_8();
+    apply(&mut state, heard_with_fingerprint());
+    apply(
+        &mut state,
+        dialed_and_stood(0, 8, socket("192.168.0.40:24801")),
+    );
+    apply(
+        &mut state,
+        Msg::Place {
+            computer: computer.clone(),
+            cell: cell(3, 1),
+        },
+    );
+    let mut effects = Vec::new();
+
+    let changed = update(
+        &mut state,
+        at(2),
+        Msg::Move {
+            computer,
+            cell: cell(1, 1),
+        },
+        &mut effects,
+    );
+
+    assert_eq!(changed, Changed::Yes);
+    assert_eq!(
+        effects,
+        [
+            Effect::KeepDesk(vec![
+                this_placed(),
+                Placed {
+                    computer: computer_with_fingerprint(8, "air"),
+                    cell: cell(1, 1)
+                }
+            ]),
+            Effect::WatchEdges(vec![Edge::Left]),
+        ]
+    );
 }

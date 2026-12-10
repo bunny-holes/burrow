@@ -47,6 +47,8 @@ impl ShelfState {
     reason = "every View's callbacks are named `on_…`, as the others' are"
 )]
 pub(crate) struct ShelfActions {
+    /// A new computer's plate was pressed to drag it onto the board.
+    pub(crate) on_drag: Callback<ComputerId>,
     /// The ignore button was pressed.
     pub(crate) on_ignore: Callback<ComputerId>,
     /// The restore button was pressed.
@@ -65,6 +67,7 @@ pub(crate) struct ShelfView {
     focus: Option<FocusHandle>,
     /// The computer whose cell is being chosen.
     picking: Option<ComputerId>,
+    dragging: Option<ComputerId>,
 }
 
 impl ShelfView {
@@ -74,12 +77,18 @@ impl ShelfView {
             actions,
             focus: None,
             picking: None,
+            dragging: None,
         }
     }
 
     /// Draws the card of this computer as the one being placed.
     pub(crate) fn picking(mut self, computer: Option<ComputerId>) -> Self {
         self.picking = computer;
+        self
+    }
+
+    pub(super) fn dragging(mut self, computer: ComputerId) -> Self {
+        self.dragging = Some(computer);
         self
     }
 
@@ -93,11 +102,6 @@ impl ShelfView {
 impl RenderOnce for ShelfView {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
-        let cells = self.state.cards.len().max(MIN_CELLS);
-        // Counted to say it to a screen reader, as the draft's hidden "N waiting" does.
-        let waiting = self.state.waiting();
-        let actions = Rc::new(self.actions);
-        let cards = self.state.cards.into_iter();
         let ring = self
             .focus
             .as_ref()
@@ -109,48 +113,47 @@ impl RenderOnce for ShelfView {
             .when(ring, |frame| {
                 frame.child(focus_ring(Cut::default(), theme.accent))
             })
-            .child(scrolling_shelf(
-                self.focus.as_ref(),
-                theme,
-                (cells, waiting),
-                cards,
-                (&actions, self.picking.as_ref()),
-            ))
+            .child(self.scrolling_shelf(theme))
     }
 }
 
-fn scrolling_shelf(
-    handle: Option<&FocusHandle>,
-    theme: Theme,
-    (cells, waiting): (usize, usize),
-    mut cards: impl Iterator<Item = ShelfCardState>,
-    (actions, picking): (&Rc<ShelfActions>, Option<&ComputerId>),
-) -> impl IntoElement {
-    div()
-        .id("shelf")
-        .debug_selector(|| "shelf".into())
-        .role(Role::Region)
-        .aria_label("Found nearby")
-        .aria_description(format!("{waiting} waiting"))
-        .when_some(handle, InteractiveElement::track_focus)
-        .flex()
-        .w_full()
-        .overflow_x_scroll()
-        .border_1()
-        .border_dashed()
-        .border_color(theme.hair)
-        .children((0..cells).map(|index| {
-            div()
-                .w(relative(1. / MIN_CELLS as f32))
-                .flex_none()
-                .flex()
-                .flex_col()
-                .when(index > 0, |cell| {
-                    cell.border_l_1().border_dashed().border_color(theme.hair)
-                })
-                .child(cell_box(cards.next(), actions, picking))
-                .child(div().h(px(CELL_FOOT)))
-        }))
+impl ShelfView {
+    fn scrolling_shelf(self, theme: Theme) -> impl IntoElement {
+        let cells = self.state.cards.len().max(MIN_CELLS);
+        let waiting = self.state.waiting();
+        let mut cards = self.state.cards.into_iter();
+        let actions = Rc::new(self.actions);
+        div()
+            .id("shelf")
+            .debug_selector(|| "shelf".into())
+            .role(Role::Region)
+            .aria_label("Found nearby")
+            .aria_description(format!("{waiting} waiting"))
+            .when_some(self.focus.as_ref(), InteractiveElement::track_focus)
+            .flex()
+            .w_full()
+            .overflow_x_scroll()
+            .border_1()
+            .border_dashed()
+            .border_color(theme.hair)
+            .children((0..cells).map(|index| {
+                div()
+                    .w(relative(1. / MIN_CELLS as f32))
+                    .flex_none()
+                    .flex()
+                    .flex_col()
+                    .when(index > 0, |cell| {
+                        cell.border_l_1().border_dashed().border_color(theme.hair)
+                    })
+                    .child(cell_box(
+                        cards.next(),
+                        &actions,
+                        self.picking.as_ref(),
+                        self.dragging.as_ref(),
+                    ))
+                    .child(div().h(px(CELL_FOOT)))
+            }))
+    }
 }
 
 /// The four-to-three box of a cell, with its card standing in it where the board's card stands in its cell.
@@ -158,6 +161,7 @@ fn cell_box(
     card: Option<ShelfCardState>,
     actions: &Rc<ShelfActions>,
     picking: Option<&ComputerId>,
+    dragging: Option<&ComputerId>,
 ) -> impl IntoElement {
     div()
         .w_full()
@@ -166,11 +170,17 @@ fn cell_box(
         .flex_col()
         .children(card.map(|card| {
             let picked = picking == Some(&card.id);
+            let dragged = dragging == Some(&card.id);
             div()
                 .flex_1()
                 .mx(relative(MARGIN_SIDE))
                 .mt(relative(MARGIN_TOP))
                 .mb(relative(MARGIN_BOTTOM))
-                .child(ShelfCardView::new(card, Rc::clone(actions), picked))
+                .child(ShelfCardView::new(
+                    card,
+                    Rc::clone(actions),
+                    picked,
+                    dragged,
+                ))
         }))
 }

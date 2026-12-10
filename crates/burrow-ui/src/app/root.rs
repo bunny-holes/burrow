@@ -136,11 +136,14 @@ impl Root {
 
     /// Opens the page: from a tab, or from a key that works with the focus anywhere.
     pub(crate) fn open(&mut self, page: Page, cx: &mut Context<Self>) {
+        if self.page == Page::Desk && page != Page::Desk {
+            self.desk.update(cx, DeskScreen::cancel_drag);
+        }
         self.page = page;
         cx.notify();
     }
 
-    /// Escape: ends what the window is in the middle of, which is choosing a cell for a computer (the draft's Escape).
+    /// Escape ends a drag or choosing a cell with the Place button.
     pub(crate) fn cancel(&mut self, cx: &mut Context<Self>) {
         self.desk.update(cx, DeskScreen::stop_picking);
     }
