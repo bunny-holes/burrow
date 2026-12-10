@@ -17,6 +17,7 @@ use crate::shared::draw::{
     Border, Cut, edged_plate, empty_ring, focus_ring, focus_visible, live_ring, new_ring,
 };
 use crate::shared::theme::Theme;
+use crate::shared::ui::tip::{Tip, TipAt};
 
 /// What the card says of the computer, as the draft's shelf does: new, ignored, or placed on the board.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -92,7 +93,8 @@ impl Face {
 
 /// A computer heard nearby, as a card on the shelf. It fills the box its parent gives it; the buttons hang below.
 /// Ignoring and taking that back work through `actions`; placing and undoing a place come later (slice 3), so those
-/// buttons take no focus and no press, and are reported disabled.
+/// buttons take no focus and no press, and are reported disabled. A working button names itself in a tip over it while
+/// the pointer is on it or the keyboard has the focus; a drawn-only one has no tip, as it has no hover.
 #[derive(IntoElement)]
 pub(super) struct ShelfCardView {
     state: ShelfCardState,
@@ -124,6 +126,7 @@ impl RenderOnce for ShelfCardView {
             .p(px(1.))
             .text_color(face.name)
             .debug_selector(|| key.to_string())
+            .role(Role::Group)
             .aria_label(label)
             .child(edged_plate(
                 Cut::top_right(PLATE_CUT),
@@ -163,6 +166,8 @@ struct Control {
     /// Names its debug selector: `shelf-{kind}-{id}`.
     kind: &'static str,
     label: String,
+    /// The draft's `Tip` text, which floats over a working button while the pointer or the keyboard is on it.
+    tip: &'static str,
     icon: Icon,
     /// The button's border; none keeps the space and draws nothing.
     line: Option<Hsla>,
@@ -201,11 +206,22 @@ impl Button {
         ))
     }
 
+    /// Where the pointer's being on this button is kept: not the element's id or the focus key, which it would share a
+    /// scope with.
+    fn hover_key(&self) -> SharedString {
+        SharedString::from(format!(
+            "shelf-{}-hover-{}",
+            self.control.kind,
+            self.id.as_str()
+        ))
+    }
+
     /// The button without its focus, which needs the window.
     fn frame(&self) -> Stateful<gpui::Div> {
         let Control {
             kind: _,
             label,
+            tip: _,
             icon,
             line,
             color,
@@ -266,9 +282,18 @@ impl RenderOnce for Button {
             .read(cx)
             .clone();
         let ring = focus_visible(&focus, window);
+        let hovered = window.use_keyed_state(self.hover_key(), cx, |_, _| false);
+        let named = *hovered.read(cx) || ring;
+        let tip = self.control.tip;
         frame
             .track_focus(&focus.tab_stop(true))
             .relative()
+            .on_hover(move |&on, _, cx| {
+                hovered.update(cx, |hovered, cx| {
+                    *hovered = on;
+                    cx.notify();
+                });
+            })
             // Enter and Space on the focused button arrive here as a click too.
             .on_click(move |_: &ClickEvent, window, cx| press(window, cx))
             .when(ring, |button| {
@@ -283,6 +308,7 @@ impl RenderOnce for Button {
                         .child(focus_ring(Cut::default(), self.theme.accent)),
                 )
             })
+            .when(named, |button| button.child(Tip::new(tip).at(TipAt::Top)))
             .into_any_element()
     }
 }
@@ -305,11 +331,12 @@ fn controls(
     theme: Theme,
     actions: &Rc<ShelfActions>,
 ) -> Vec<Button> {
-    let quiet = |kind, label: String, icon, press| Button {
+    let quiet = |kind, label: String, tip, icon, press| Button {
         id: id.clone(),
         control: Control {
             kind,
             label,
+            tip,
             icon,
             line: None,
             color: theme.muted,
@@ -325,6 +352,7 @@ fn controls(
             quiet(
                 "ignore",
                 format!("Ignore {name}"),
+                "Ignore",
                 Icon::Close,
                 Some(ignore),
             ),
@@ -333,6 +361,7 @@ fn controls(
                 control: Control {
                     kind: "place",
                     label: format!("Place {name}"),
+                    tip: "Place",
                     icon: Icon::ArrowUp,
                     line: Some(theme.ink),
                     color: theme.ink,
@@ -345,12 +374,14 @@ fn controls(
         ShelfCardLook::Ignored => vec![quiet(
             "restore",
             format!("Restore {name}"),
+            "Restore",
             Icon::Undo,
             Some(restore),
         )],
         ShelfCardLook::Placed => vec![quiet(
             "undo",
             format!("Undo placing {name}"),
+            "Undo",
             Icon::Undo,
             None,
         )],

@@ -1798,10 +1798,100 @@ mod tests {
             "the card offers to take it back"
         );
         assert!(node_named(&nodes, "Button", "Ignore pi-zero").is_none());
+        assert!(
+            node_named(&nodes, "Group", "pi-zero, macOS, ignored").is_some(),
+            "the card says it is ignored"
+        );
         assert_eq!(
             window.debug_bounds("shelf-card-pi"),
             before,
             "the card keeps its place"
+        );
+    }
+
+    /// The tip stands 6px over the button's padding box, which is 5px over the button: its 1px border is in between.
+    /// It is centred on the button.
+    fn assert_tip_over(tip: Bounds<Pixels>, button: Bounds<Pixels>) {
+        assert!(
+            (f32::from(button.top() - tip.bottom()) - 5.).abs() <= 0.5,
+            "5px over the button: {tip:?} over {button:?}"
+        );
+        assert!(
+            f32::from(tip.center().x - button.center().x).abs() <= 0.5,
+            "centred on the button: {tip:?} over {button:?}"
+        );
+    }
+
+    #[gpui::test]
+    fn pointing_at_ignore_names_it_above(cx: &mut TestAppContext) {
+        let mut window = the_desk_with_pi_on_the_shelf(cx);
+        let button = row_bounds(&mut window, "shelf-ignore-pi");
+        assert_eq!(
+            window.debug_bounds("tip"),
+            None,
+            "no tip before the pointer comes"
+        );
+
+        window.simulate_mouse_move(button.center(), None, Modifiers::none());
+        window.run_until_parked();
+        pass(cx, Duration::from_millis(300));
+
+        let tip = window.debug_bounds("tip").expect("the tip is drawn");
+        assert_tip_over(tip, button);
+
+        let panel = row_bounds(&mut window, "window-panel");
+        window.simulate_mouse_move(
+            point(panel.left() + px(235.), panel.top() + px(378.)),
+            None,
+            Modifiers::none(),
+        );
+        window.run_until_parked();
+        assert_eq!(
+            window.debug_bounds("tip"),
+            None,
+            "the tip goes with the pointer"
+        );
+    }
+
+    #[gpui::test]
+    fn the_keyboard_focus_names_the_ignore_button_too(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = a_desk_telling_pi_zero(cx);
+        activate(cx);
+
+        press_keys(cx, &mut window, "tab");
+        press_keys(cx, &mut window, "tab");
+        pass(cx, Duration::from_millis(300));
+
+        let button = row_bounds(&mut window, "shelf-ignore-pi");
+        let tip = window.debug_bounds("tip").expect("the tip is drawn");
+        assert_tip_over(tip, button);
+    }
+
+    #[gpui::test]
+    fn a_drawn_only_button_has_no_tip(cx: &mut TestAppContext) {
+        let mut window = the_desk_with_pi_on_the_shelf(cx);
+        let button = row_bounds(&mut window, "shelf-place-pi");
+
+        window.simulate_mouse_move(button.center(), None, Modifiers::none());
+        window.run_until_parked();
+        pass(cx, Duration::from_millis(300));
+
+        assert_eq!(
+            window.debug_bounds("tip"),
+            None,
+            "a button that does nothing yet has no name floating"
+        );
+    }
+
+    #[gpui::test]
+    fn the_shelf_card_says_its_name_system_and_standing(cx: &mut TestAppContext) {
+        let mut window = the_desk_with_pi_on_the_shelf(cx);
+
+        let nodes = accessibility_nodes(&mut window);
+
+        assert!(
+            node_named(&nodes, "Group", "pi-zero, macOS, waiting").is_some(),
+            "the card is a group with its name, system and standing"
         );
     }
 

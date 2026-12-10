@@ -36,6 +36,8 @@ pub(crate) enum TipAt {
     Bottom,
     /// Right of the host, centred on its height.
     Right,
+    /// Over the host, centred on it.
+    Top,
 }
 
 /// The draft's `Tip`: the name of a control, floating beside it (6px under it, centred, unless told `at` another
@@ -78,6 +80,16 @@ impl RenderOnce for Tip {
                 .left_0()
                 .right_0()
                 .pt(px(GAP))
+                .flex()
+                .justify_center()
+                .child(label),
+            // The mirror of `Bottom`: the box's bottom edge is the host's top, so the label stands 6px over the host.
+            TipAt::Top => div()
+                .absolute()
+                .bottom(relative(1.))
+                .left_0()
+                .right_0()
+                .pb(px(GAP))
                 .flex()
                 .justify_center()
                 .child(label),
@@ -171,6 +183,22 @@ mod tests {
     /// A host at (100, 100), 48 by 48 as the draft's tab is, with its tip at the right.
     struct RightProbe;
 
+    /// A host at (100, 100), 28 by 28 as the draft's shelf button is, with its tip over it.
+    struct TopProbe;
+
+    impl Render for TopProbe {
+        fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+            div().absolute().left(px(100.)).top(px(100.)).child(
+                div()
+                    .id("host")
+                    .debug_selector(|| "host".to_owned())
+                    .relative()
+                    .size(px(28.))
+                    .child(Tip::new("Ignore").at(TipAt::Top)),
+            )
+        }
+    }
+
     impl Render for RightProbe {
         fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
             div().absolute().left(px(100.)).top(px(100.)).child(
@@ -245,6 +273,26 @@ mod tests {
         assert!(
             f32::from(tip.center().y - host.center().y).abs() <= 0.5,
             "centred on the host's height: {tip:?} beside {host:?}"
+        );
+    }
+
+    #[gpui::test]
+    fn a_tip_at_the_top_floats_six_pixels_over_its_host_centred(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.set_global(Theme::light()));
+        let (_probe, window) = cx.add_window_view(|_, _| TopProbe);
+        window.run_until_parked();
+        let mut window: VisualTestContext = window.clone();
+
+        let host = window.debug_bounds("host").expect("the host is drawn");
+        let tip = window.debug_bounds("tip").expect("the tip is drawn");
+
+        assert!(
+            (f32::from(host.top() - tip.bottom()) - 6.).abs() <= 0.5,
+            "6px over the host: {tip:?} over {host:?}"
+        );
+        assert!(
+            f32::from(tip.center().x - host.center().x).abs() <= 0.5,
+            "centred on the host: {tip:?} over {host:?}"
         );
     }
 }

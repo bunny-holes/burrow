@@ -54,6 +54,8 @@ const SHOTS = [
   },
   { name: 'toolbar-stopped', anchor: 'toolbar', tab: 'layout', hold: 'run-stop' },
   { name: 'inspector-this-computer', anchor: 'inspector', tab: 'layout', press: '[data-anchor=card-studio]' },
+  // The pointer rests on air-13's Ignore button while it is still new.
+  { name: 'tray-hover', anchor: 'tray', tab: 'layout', hover: 'button[aria-label="Ignore air-13"]' },
   // Placing air-13 takes two presses: the button under its card, then the cell it is to stand in.
   {
     name: 'tray-placed',
@@ -67,6 +69,7 @@ const SHOTS = [
 const PAIRS = [
   { story: 'window', shot: 'window' },
   { story: 'shelf-three', shot: 'tray' },
+  { story: 'shelf-hover', shot: 'tray-hover' },
   { story: 'shelf-placed', shot: 'tray-placed' },
   { story: 'toolbar-sharing', shot: 'toolbar' },
   { story: 'toolbar-stopped', shot: 'toolbar-stopped' },

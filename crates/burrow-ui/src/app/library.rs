@@ -63,7 +63,7 @@ struct Story {
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 17] = [
+const STORIES: [Story; 18] = [
     Story {
         key: "window",
         title: "Window: the frame and its rows, with the toolbar sharing and an empty panel",
@@ -155,6 +155,16 @@ const STORIES: [Story; 17] = [
         title: "Shelf: the draft's two new computers and one ignored",
         frame: StoryFrame::Draft(DRAFT_DESK_WIDTH),
         pointer: None,
+        view: shelf_three,
+    },
+    Story {
+        key: "shelf-hover",
+        title: "Shelf: the pointer on air-13's Ignore button",
+        frame: StoryFrame::Draft(DRAFT_DESK_WIDTH),
+        // The middle of air-13's Ignore button. A Draft frame adds nothing round its story, so the story's origin is the
+        // shelf's: the button stands 62.19px across and 107.22px down (the 28px square is the first card's, under it),
+        // and its middle is half of 28px more.
+        pointer: Some((62.19 + 14., 107.22 + 14.)),
         view: shelf_three,
     },
     Story {
