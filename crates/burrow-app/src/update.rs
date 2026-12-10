@@ -2,8 +2,8 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use burrow_domain::{
-    ComputerId, Delivery, Heard, Nearby, Notice, NoticeKind, PortNumber, PortRange, Timestamp,
-    is_startup_burst,
+    Cell, ComputerId, Delivery, Heard, Nearby, Notice, NoticeKind, PortNumber, PortRange,
+    Timestamp, is_startup_burst,
 };
 
 use crate::connections::{Arrival, Standing};
@@ -37,8 +37,11 @@ pub fn update(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Eff
             state.dialing.forget(&id);
             changed_if(state.shelf.lose(&id))
         }
-        // The user's own doing: no notice, and ignoring has no effect (design/PLAN.md).
-        Msg::Ignore(id) => changed_if(state.shelf.ignore(&id)),
+        // The user's own doing: no notice (design/PLAN.md). Ignoring and placing have no effect: a new computer on the
+        // shelf is dialed already.
+        Msg::Ignore(id) => changed_if(state.shelf.ignore(&id, &state.desk)),
+        Msg::Place { computer, cell } => place(state, &computer, cell),
+        Msg::UndoPlace(id) => changed_if(state.desk.remove(&id)),
         Msg::Restore(id) => restore(state, &id, effects),
         Msg::DiscoveryFailed(error) => {
             tracing::warn!(%error, "looking nearby stopped");
@@ -195,17 +198,32 @@ fn restore(state: &mut State, id: &ComputerId, effects: &mut Vec<Effect>) -> Cha
     Changed::Yes
 }
 
-/// Dials a computer waiting on the shelf, unless a connection to it stands or it is being dialed already.
+/// Only a new computer goes on the desk: one the user ignored, or one already there, does not.
+fn place(state: &mut State, id: &ComputerId, cell: Cell) -> Changed {
+    let Some(on_shelf) = state.shelf.find(id, &state.desk) else {
+        return Changed::No;
+    };
+    if on_shelf.standing != burrow_domain::Standing::New {
+        return Changed::No;
+    }
+    changed_if(state.desk.place(on_shelf.nearby.computer, cell))
+}
+
+/// Every computer on the shelf the user has not ignored is dialed, placed or not. Not when a connection to it stands
+/// or it is being dialed already.
 fn dial(state: &mut State, computer: &ComputerId, effects: &mut Vec<Effect>) {
     if state.connections.is_connected_to(computer) {
         return;
     }
-    let Some(nearby) = state.shelf.waiting(computer) else {
+    let Some(on_shelf) = state.shelf.find(computer, &state.desk) else {
         return;
     };
+    if on_shelf.standing == burrow_domain::Standing::Ignored {
+        return;
+    }
     if let Some(address) = state
         .dialing
-        .start(computer.clone(), nearby.addresses_to_dial())
+        .start(computer.clone(), on_shelf.nearby.addresses_to_dial())
     {
         effects.push(Effect::Connect(address));
     }
@@ -216,7 +234,8 @@ fn hear(state: &mut State, now: Timestamp, nearby: Nearby, effects: &mut Vec<Eff
     let id = computer.id.clone();
     match state.shelf.hear(nearby) {
         Heard::Added => {
-            if !is_quiet(state.phase, now) {
+            // A computer on the desk that comes back is not news: it was found before and the user placed it.
+            if !is_quiet(state.phase, now) && !state.desk.holds(&id) {
                 let notice = Notice {
                     kind: NoticeKind::FoundNearby,
                     computer,

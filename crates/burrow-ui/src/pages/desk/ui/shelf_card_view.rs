@@ -26,14 +26,7 @@ pub(crate) enum ShelfCardLook {
     New,
     /// Ignored: greyed out in its place, and it can be taken back.
     Ignored,
-    /// Placed on the board (slice 3): nothing is placed before that, so only the Library draws it.
-    #[cfg_attr(
-        not(debug_assertions),
-        expect(
-            dead_code,
-            reason = "only the Library draws a placed computer until slice 3"
-        )
-    )]
+    /// Placed on the board: it can be taken back.
     Placed,
 }
 

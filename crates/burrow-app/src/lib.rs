@@ -19,6 +19,8 @@ pub use effect::Effect;
 pub use mailbox::{Inbox, Outbox, mailbox};
 pub use msg::Msg;
 pub use run::{Ports, run};
-pub use snapshot::{Connection, DiscoveryStatus, ListeningStatus, Snapshot, WindowNotice};
+pub use snapshot::{
+    ComputerStatus, Connection, DiscoveryStatus, ListeningStatus, OnDesk, Snapshot, WindowNotice,
+};
 pub use state::State;
 pub use update::{Changed, update};

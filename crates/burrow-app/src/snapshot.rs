@@ -1,6 +1,6 @@
 use std::net::SocketAddr;
 
-use burrow_domain::{Computer, Notice, OnShelf, Placed, PortNumber};
+use burrow_domain::{Cell, Computer, Notice, OnShelf, PortNumber};
 
 use crate::port::discovery;
 use crate::port::transport::{self, Peer};
@@ -9,8 +9,8 @@ use crate::port::transport::{self, Peer};
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Snapshot {
     pub this_computer: Computer,
-    /// The computers on the desk, this computer among them.
-    pub desk: Vec<Placed>,
+    /// The computers on the desk, this computer among them, and whether each can be reached.
+    pub desk: Vec<OnDesk>,
     /// The computers heard nearby, in the order they were first heard, and what the user made of each.
     pub shelf: Vec<OnShelf>,
     /// The last notice for the window, if any. The window decides how long it stays.
@@ -20,6 +20,23 @@ pub struct Snapshot {
     pub listening: ListeningStatus,
     /// The connections that stand, one to each computer, in the order they stood.
     pub connections: Vec<Connection>,
+}
+
+/// A computer on the desk as the screen shows it.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct OnDesk {
+    pub computer: Computer,
+    pub cell: Cell,
+    pub status: ComputerStatus,
+}
+
+/// Whether a computer on the desk is this one, connected, or out of reach.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ComputerStatus {
+    ThisComputer,
+    /// A connection to it stands. Being on the desk is what makes this computer trust it (`PLAN.md` §1).
+    Connected,
+    Offline,
 }
 
 /// A notice for the window, numbered so that the same news again starts it over.

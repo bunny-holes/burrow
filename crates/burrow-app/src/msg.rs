@@ -1,6 +1,6 @@
 use std::net::SocketAddr;
 
-use burrow_domain::{ComputerId, Nearby, PortNumber, WindowFocus};
+use burrow_domain::{Cell, ComputerId, Nearby, PortNumber, WindowFocus};
 
 use crate::port::discovery;
 use crate::port::transport::{self, ConnectionId, Direction, Peer};
@@ -37,6 +37,13 @@ pub enum Msg {
     Ignore(ComputerId),
     /// The user took back ignoring a computer.
     Restore(ComputerId),
+    /// The user put a new computer from the shelf in a free cell of the desk.
+    Place {
+        computer: ComputerId,
+        cell: Cell,
+    },
+    /// The user took a computer they placed off the desk; it waits on the shelf again.
+    UndoPlace(ComputerId),
     Quit,
 }
 

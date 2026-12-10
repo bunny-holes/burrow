@@ -14,14 +14,6 @@ use crate::shared::theme::Theme;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum CardLook {
     ThisComputer,
-    /// Nothing is connected before slice 2, so only the Library draws it.
-    #[cfg_attr(
-        not(debug_assertions),
-        expect(
-            dead_code,
-            reason = "only the Library draws a connected computer until slice 2"
-        )
-    )]
     Connected,
     Offline,
 }

@@ -1,4 +1,5 @@
 use crate::computer::{ComputerId, Nearby};
+use crate::desk::Desk;
 
 /// How many computers the shelf holds. Past that, a new one is not added: a busy or hostile network cannot grow it
 /// without bound.
@@ -11,6 +12,8 @@ pub enum Standing {
     New,
     /// Greyed out and left in its place; it can be taken back.
     Ignored,
+    /// On the desk: placed from the shelf, and placing can be undone.
+    Placed,
 }
 
 /// A computer on the shelf, and what the user made of it.
@@ -56,18 +59,32 @@ impl Shelf {
     }
 
     /// In the order first heard, each with what the user made of it.
-    pub fn computers(&self) -> Vec<OnShelf> {
+    pub fn computers(&self, desk: &Desk) -> Vec<OnShelf> {
         self.computers
             .iter()
             .map(|nearby| OnShelf {
                 nearby: nearby.clone(),
-                standing: self.standing_of(&nearby.computer.id),
+                standing: self.standing_of(&nearby.computer.id, desk),
             })
             .collect()
     }
 
-    fn standing_of(&self, id: &ComputerId) -> Standing {
-        if self.ignored.contains(id) {
+    /// The computer on the shelf with this id, and what the user made of it.
+    pub fn find(&self, id: &ComputerId, desk: &Desk) -> Option<OnShelf> {
+        self.computers
+            .iter()
+            .find(|nearby| &nearby.computer.id == id)
+            .map(|nearby| OnShelf {
+                nearby: nearby.clone(),
+                standing: self.standing_of(id, desk),
+            })
+    }
+
+    /// Only the desk knows what it holds, so a computer is placed when the desk says so.
+    fn standing_of(&self, id: &ComputerId, desk: &Desk) -> Standing {
+        if desk.holds(id) {
+            Standing::Placed
+        } else if self.ignored.contains(id) {
             Standing::Ignored
         } else {
             Standing::New
@@ -78,17 +95,10 @@ impl Shelf {
         self.computers.iter().any(|c| &c.computer.id == id)
     }
 
-    /// A computer on the shelf that waits to be placed: it is there and the user has not ignored it.
-    pub fn waiting(&self, id: &ComputerId) -> Option<&Nearby> {
-        self.computers
-            .iter()
-            .find(|nearby| &nearby.computer.id == id)
-            .filter(|_| !self.ignored.contains(id))
-    }
-
-    /// Sets a new computer aside. Whether it changed: only a computer that is on the shelf and new can be ignored.
-    pub fn ignore(&mut self, id: &ComputerId) -> bool {
-        if !self.is_on_shelf(id) || self.ignored.contains(id) {
+    /// Sets a new computer aside. Whether it changed: only a computer that is on the shelf and new can be ignored,
+    /// so a placed one is not.
+    pub fn ignore(&mut self, id: &ComputerId, desk: &Desk) -> bool {
+        if !self.is_on_shelf(id) || self.ignored.contains(id) || desk.holds(id) {
             return false;
         }
         self.ignored.push(id.clone());
@@ -144,10 +154,19 @@ impl Shelf {
 mod tests {
     use super::*;
     use crate::computer::{Computer, ComputerName, Os};
+    use crate::desk::Cell;
     use crate::port_number::PortNumber;
 
     fn id(text: &str) -> ComputerId {
         ComputerId::from_claim(text).expect("a test id is valid")
+    }
+
+    fn desk() -> Desk {
+        Desk::new(Computer {
+            id: id("me"),
+            name: ComputerName::from_claim("studio").expect("a test name is valid"),
+            os: Os::Mac,
+        })
     }
 
     fn nearby(key: &str, name: &str) -> Nearby {
@@ -168,15 +187,18 @@ mod tests {
         assert_eq!(shelf.hear(nearby("air", "air-13")), Heard::Added);
         assert_eq!(shelf.hear(nearby("air", "air-13")), Heard::Unchanged);
         assert_eq!(shelf.hear(nearby("air", "air-15")), Heard::Updated);
-        assert_eq!(shelf.computers().len(), 1);
-        assert_eq!(shelf.computers()[0].nearby.computer.name.as_str(), "air-15");
+        assert_eq!(shelf.computers(&desk()).len(), 1);
+        assert_eq!(
+            shelf.computers(&desk())[0].nearby.computer.name.as_str(),
+            "air-15"
+        );
     }
 
     #[test]
     fn this_computer_is_never_on_its_own_shelf() {
         let mut shelf = Shelf::new(id("me"));
         assert_eq!(shelf.hear(nearby("me", "studio")), Heard::ThisComputer);
-        assert_eq!(shelf.computers(), []);
+        assert_eq!(shelf.computers(&desk()), []);
     }
 
     #[test]
@@ -187,7 +209,7 @@ mod tests {
         }
         assert_eq!(shelf.hear(nearby("late", "pc")), Heard::Full);
         assert_eq!(shelf.hear(nearby("c0", "renamed")), Heard::Updated);
-        assert_eq!(shelf.computers().len(), SHELF_CAPACITY);
+        assert_eq!(shelf.computers(&desk()).len(), SHELF_CAPACITY);
     }
 
     #[test]
@@ -197,13 +219,17 @@ mod tests {
         shelf.hear(nearby("pi", "pi-zero"));
         assert!(shelf.lose(&id("air")));
         assert!(!shelf.lose(&id("air")));
-        assert_eq!(shelf.computers().len(), 1);
-        assert_eq!(shelf.computers()[0].nearby.computer.id, id("pi"));
+        assert_eq!(shelf.computers(&desk()).len(), 1);
+        assert_eq!(shelf.computers(&desk())[0].nearby.computer.id, id("pi"));
     }
 
     fn order(shelf: &Shelf) -> Vec<(ComputerId, Standing)> {
+        order_on(shelf, &desk())
+    }
+
+    fn order_on(shelf: &Shelf, desk: &Desk) -> Vec<(ComputerId, Standing)> {
         shelf
-            .computers()
+            .computers(desk)
             .into_iter()
             .map(|on_shelf| (on_shelf.nearby.computer.id, on_shelf.standing))
             .collect()
@@ -216,7 +242,7 @@ mod tests {
         shelf.hear(nearby("pi", "pi-zero"));
         shelf.hear(nearby("nuc", "nuc-9"));
 
-        assert!(shelf.ignore(&id("pi")));
+        assert!(shelf.ignore(&id("pi"), &desk()));
         assert_eq!(
             order(&shelf),
             [
@@ -247,9 +273,12 @@ mod tests {
             !shelf.restore(&id("pi")),
             "a new one has nothing to take back"
         );
-        assert!(shelf.ignore(&id("pi")));
-        assert!(!shelf.ignore(&id("pi")), "ignored twice changes nothing");
-        assert!(!shelf.ignore(&id("ghost")), "not on the shelf");
+        assert!(shelf.ignore(&id("pi"), &desk()));
+        assert!(
+            !shelf.ignore(&id("pi"), &desk()),
+            "ignored twice changes nothing"
+        );
+        assert!(!shelf.ignore(&id("ghost"), &desk()), "not on the shelf");
         assert!(!shelf.restore(&id("ghost")), "not on the shelf");
     }
 
@@ -257,10 +286,10 @@ mod tests {
     fn an_ignored_computer_that_leaves_and_comes_back_stays_ignored() {
         let mut shelf = Shelf::new(id("me"));
         shelf.hear(nearby("pi", "pi-zero"));
-        shelf.ignore(&id("pi"));
+        shelf.ignore(&id("pi"), &desk());
 
         assert!(shelf.lose(&id("pi")));
-        assert_eq!(shelf.computers(), []);
+        assert_eq!(shelf.computers(&desk()), []);
         assert_eq!(shelf.hear(nearby("pi", "pi-zero")), Heard::AddedIgnored);
         assert_eq!(order(&shelf), [(id("pi"), Standing::Ignored)]);
 
@@ -274,37 +303,77 @@ mod tests {
     }
 
     #[test]
-    fn only_a_computer_on_the_shelf_and_not_ignored_is_waiting() {
+    fn find_tells_a_computer_on_the_shelf_and_its_standing() {
         let mut shelf = Shelf::new(id("me"));
-        assert_eq!(shelf.waiting(&id("pi")), None, "not on the shelf");
+        let mut desk = desk();
+        let standing = |shelf: &Shelf, desk: &Desk| {
+            shelf
+                .find(&id("pi"), desk)
+                .map(|on_shelf| on_shelf.standing)
+        };
+        assert_eq!(standing(&shelf, &desk), None, "not on the shelf");
 
         shelf.hear(nearby("pi", "pi-zero"));
+        assert_eq!(standing(&shelf, &desk), Some(Standing::New));
         assert_eq!(
             shelf
-                .waiting(&id("pi"))
-                .map(|nearby| nearby.computer.name.as_str()),
-            Some("pi-zero")
+                .find(&id("pi"), &desk)
+                .map(|on_shelf| on_shelf.nearby.computer.name.to_string()),
+            Some("pi-zero".to_owned())
         );
 
-        shelf.ignore(&id("pi"));
-        assert_eq!(shelf.waiting(&id("pi")), None, "ignored");
+        shelf.ignore(&id("pi"), &desk);
+        assert_eq!(standing(&shelf, &desk), Some(Standing::Ignored));
 
         shelf.restore(&id("pi"));
-        assert!(shelf.waiting(&id("pi")).is_some());
+        desk.place(
+            nearby("pi", "pi-zero").computer,
+            Cell::new(3, 1).expect("on the board"),
+        );
+        assert_eq!(standing(&shelf, &desk), Some(Standing::Placed));
+
         shelf.lose(&id("pi"));
-        assert_eq!(shelf.waiting(&id("pi")), None, "gone");
+        assert_eq!(standing(&shelf, &desk), None, "gone");
+    }
+
+    #[test]
+    fn a_computer_on_the_desk_stands_placed_and_cannot_be_ignored() {
+        let mut shelf = Shelf::new(id("me"));
+        let mut desk = desk();
+        shelf.hear(nearby("air", "air-13"));
+        shelf.hear(nearby("pi", "pi-zero"));
+        desk.place(
+            nearby("air", "air-13").computer,
+            Cell::new(3, 1).expect("on the board"),
+        );
+
+        assert!(
+            !shelf.ignore(&id("air"), &desk),
+            "placed, so it has no ignore"
+        );
+        assert_eq!(
+            order_on(&shelf, &desk),
+            [(id("air"), Standing::Placed), (id("pi"), Standing::New)]
+        );
+
+        desk.remove(&id("air"));
+        assert_eq!(
+            order_on(&shelf, &desk),
+            [(id("air"), Standing::New), (id("pi"), Standing::New)],
+            "taken back, it waits again"
+        );
     }
 
     #[test]
     fn an_ignored_computer_heard_again_with_news_stays_ignored() {
         let mut shelf = Shelf::new(id("me"));
         shelf.hear(nearby("pi", "pi-zero"));
-        shelf.ignore(&id("pi"));
+        shelf.ignore(&id("pi"), &desk());
 
         assert_eq!(shelf.hear(nearby("pi", "pi-five")), Heard::Updated);
         assert_eq!(order(&shelf), [(id("pi"), Standing::Ignored)]);
         assert_eq!(
-            shelf.computers()[0].nearby.computer.name.as_str(),
+            shelf.computers(&desk())[0].nearby.computer.name.as_str(),
             "pi-five"
         );
     }

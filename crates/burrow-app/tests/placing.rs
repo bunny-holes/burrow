@@ -1,0 +1,277 @@
+//! Placing a computer from the shelf on the desk, taking it back, and what the desk shows of each computer. `update` only.
+
+use std::net::SocketAddr;
+
+use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Peer};
+use burrow_app::{Changed, ComputerStatus, Effect, Msg, OnDesk, State, update};
+use burrow_domain::{Cell, Nearby, WindowFocus};
+use burrow_testkit::build::{
+    at, computer, computer_with_fingerprint, fingerprint, id, nearby, placed, port, waiting,
+};
+
+/// Started and listening at 1 s, so what is heard right after is in the quiet start and brings no notice.
+fn started() -> State {
+    let mut state = State::new(computer("studio", "studio-mac"), fingerprint(5));
+    apply(&mut state, Msg::Started);
+    apply(&mut state, Msg::Listening(port(24800)));
+    state
+}
+
+fn apply(state: &mut State, msg: Msg) -> Vec<Effect> {
+    apply_at(state, 1, msg)
+}
+
+fn apply_at(state: &mut State, secs: u64, msg: Msg) -> Vec<Effect> {
+    apply_changing_at(state, secs, msg).1
+}
+
+fn apply_changing_at(state: &mut State, secs: u64, msg: Msg) -> (Changed, Vec<Effect>) {
+    let mut effects = Vec::new();
+    let changed = update(state, at(secs), msg, &mut effects);
+    (changed, effects)
+}
+
+fn cell(column: u8, row: u8) -> Cell {
+    Cell::new(column, row).expect("a test cell is on the board")
+}
+
+fn place(key: &str, cell: Cell) -> Msg {
+    Msg::Place {
+        computer: id(key),
+        cell,
+    }
+}
+
+fn socket(text: &str) -> SocketAddr {
+    text.parse().expect("a test address is an IP and a port")
+}
+
+fn this_computer_on_desk() -> OnDesk {
+    OnDesk {
+        computer: computer("studio", "studio-mac"),
+        cell: Cell::MIDDLE,
+        status: ComputerStatus::ThisComputer,
+    }
+}
+
+fn air_on_desk(cell: Cell, status: ComputerStatus) -> OnDesk {
+    OnDesk {
+        computer: computer("air", "air-13"),
+        cell,
+        status,
+    }
+}
+
+/// `air` heard nearby, on the shelf and waiting.
+fn with_air_on_the_shelf() -> State {
+    let mut state = started();
+    let _ = apply(&mut state, Msg::NearbyHeard(nearby("air", "air-13")));
+    state
+}
+
+/// A computer whose id is fingerprint 8, heard at 192.168.0.40 on port 24801.
+fn heard_with_fingerprint() -> Msg {
+    Msg::NearbyHeard(Nearby {
+        computer: computer_with_fingerprint(8, "air"),
+        addresses: vec!["192.168.0.40".parse().expect("a test address is an IP")],
+        port: port(24801),
+    })
+}
+
+fn dialed_and_stood(connection: u64, other: u8, address: SocketAddr) -> Msg {
+    Msg::Connected {
+        connection: ConnectionId::new(connection),
+        peer: Peer {
+            fingerprint: fingerprint(other),
+            key_exchange: KeyExchange::PostQuantum,
+        },
+        direction: Direction::Dialed,
+        address,
+    }
+}
+
+fn closed(connection: u64) -> Msg {
+    Msg::ConnectionClosed(ConnectionId::new(connection))
+}
+
+fn the_computer_with_fingerprint_8() -> burrow_domain::ComputerId {
+    computer_with_fingerprint(8, "air").id
+}
+
+#[test]
+fn a_new_computer_goes_on_the_desk_in_a_free_cell_and_stands_placed_on_the_shelf() {
+    let mut state = with_air_on_the_shelf();
+
+    let (changed, effects) = apply_changing_at(&mut state, 1, place("air", cell(3, 1)));
+
+    assert_eq!(changed, Changed::Yes);
+    assert_eq!(effects, []);
+    let snapshot = state.snapshot();
+    assert_eq!(
+        snapshot.desk,
+        [
+            this_computer_on_desk(),
+            air_on_desk(cell(3, 1), ComputerStatus::Offline)
+        ]
+    );
+    assert_eq!(snapshot.shelf, [placed("air", "air-13")]);
+}
+
+#[test]
+fn a_computer_does_not_go_on_a_taken_cell() {
+    let mut state = with_air_on_the_shelf();
+
+    let (changed, effects) = apply_changing_at(&mut state, 1, place("air", Cell::MIDDLE));
+
+    assert_eq!(changed, Changed::No);
+    assert_eq!(effects, []);
+    assert_eq!(state.snapshot().desk, [this_computer_on_desk()]);
+}
+
+#[test]
+fn a_computer_is_placed_only_once() {
+    let mut state = with_air_on_the_shelf();
+    let _ = apply(&mut state, place("air", cell(3, 1)));
+
+    let (changed, _) = apply_changing_at(&mut state, 1, place("air", cell(4, 1)));
+
+    assert_eq!(changed, Changed::No);
+    assert_eq!(
+        state.snapshot().desk,
+        [
+            this_computer_on_desk(),
+            air_on_desk(cell(3, 1), ComputerStatus::Offline)
+        ]
+    );
+}
+
+#[test]
+fn only_a_new_computer_on_the_shelf_is_placed() {
+    let mut state = with_air_on_the_shelf();
+    let _ = apply(&mut state, Msg::NearbyHeard(nearby("pi", "pi-zero")));
+    let _ = apply(&mut state, Msg::Ignore(id("pi")));
+
+    let (not_on_the_shelf, _) = apply_changing_at(&mut state, 1, place("ghost", cell(3, 1)));
+    let (ignored, _) = apply_changing_at(&mut state, 1, place("pi", cell(3, 1)));
+
+    assert_eq!(not_on_the_shelf, Changed::No);
+    assert_eq!(ignored, Changed::No);
+    assert_eq!(state.snapshot().desk, [this_computer_on_desk()]);
+}
+
+#[test]
+fn a_placed_computer_cannot_be_ignored() {
+    let mut state = with_air_on_the_shelf();
+    let _ = apply(&mut state, place("air", cell(3, 1)));
+
+    let (changed, _) = apply_changing_at(&mut state, 1, Msg::Ignore(id("air")));
+
+    assert_eq!(changed, Changed::No);
+    assert_eq!(state.snapshot().shelf, [placed("air", "air-13")]);
+}
+
+#[test]
+fn undoing_a_placing_takes_the_computer_off_the_desk_and_it_waits_again() {
+    let mut state = with_air_on_the_shelf();
+    let _ = apply(&mut state, place("air", cell(3, 1)));
+
+    let (changed, effects) = apply_changing_at(&mut state, 1, Msg::UndoPlace(id("air")));
+
+    assert_eq!(changed, Changed::Yes);
+    assert_eq!(effects, []);
+    let snapshot = state.snapshot();
+    assert_eq!(snapshot.desk, [this_computer_on_desk()]);
+    assert_eq!(snapshot.shelf, [waiting("air", "air-13")]);
+}
+
+#[test]
+fn this_computer_never_comes_off_its_desk() {
+    let mut state = started();
+
+    let (changed, _) = apply_changing_at(&mut state, 1, Msg::UndoPlace(id("studio")));
+
+    assert_eq!(changed, Changed::No);
+    assert_eq!(state.snapshot().desk, [this_computer_on_desk()]);
+}
+
+#[test]
+fn a_computer_on_the_desk_is_connected_while_a_connection_to_it_stands() {
+    let mut state = started();
+    let dialed = socket("192.168.0.40:24801");
+    let _ = apply(&mut state, heard_with_fingerprint());
+    let _ = apply(&mut state, dialed_and_stood(0, 8, dialed));
+    let _ = apply(
+        &mut state,
+        Msg::Place {
+            computer: the_computer_with_fingerprint_8(),
+            cell: cell(3, 1),
+        },
+    );
+
+    let status = |state: &State| state.snapshot().desk[1].status;
+    assert_eq!(status(&state), ComputerStatus::Connected);
+
+    // Closed right after it stood, so it is not dialed again.
+    assert_eq!(apply_at(&mut state, 2, closed(0)), []);
+    assert_eq!(status(&state), ComputerStatus::Offline);
+}
+
+#[test]
+fn a_connection_alone_puts_nothing_on_the_desk() {
+    let mut state = started();
+    let _ = apply(&mut state, heard_with_fingerprint());
+
+    let _ = apply(
+        &mut state,
+        dialed_and_stood(0, 8, socket("192.168.0.40:24801")),
+    );
+
+    let snapshot = state.snapshot();
+    assert_eq!(snapshot.desk, [this_computer_on_desk()]);
+    assert_eq!(snapshot.connections.len(), 1, "an untrusted one waits");
+}
+
+#[test]
+fn a_computer_on_the_desk_that_comes_back_is_not_announced() {
+    let mut state = started();
+    let _ = apply_at(&mut state, 60, Msg::WindowFocus(WindowFocus::Active));
+    let _ = apply_at(&mut state, 60, Msg::NearbyHeard(nearby("air", "air-13")));
+    let number = state.snapshot().notice.expect("announced").number;
+    let _ = apply_at(&mut state, 60, place("air", cell(3, 1)));
+    let _ = apply_at(&mut state, 60, Msg::NearbyGone(id("air")));
+
+    let (changed, effects) =
+        apply_changing_at(&mut state, 60, Msg::NearbyHeard(nearby("air", "air-13")));
+
+    assert_eq!(changed, Changed::Yes, "it is on the shelf again");
+    assert_eq!(
+        effects,
+        [Effect::Connect(socket("192.168.0.40:24809"))],
+        "dialed, and no OS notification"
+    );
+    let snapshot = state.snapshot();
+    assert_eq!(snapshot.notice.expect("the old one").number, number);
+    assert_eq!(snapshot.shelf, [placed("air", "air-13")]);
+}
+
+#[test]
+fn a_placed_computer_is_dialed_again_when_a_steady_connection_closes() {
+    let mut state = started();
+    let _ = apply(&mut state, heard_with_fingerprint());
+    let _ = apply(
+        &mut state,
+        dialed_and_stood(0, 8, socket("192.168.0.40:24801")),
+    );
+    let _ = apply(
+        &mut state,
+        Msg::Place {
+            computer: the_computer_with_fingerprint_8(),
+            cell: cell(3, 1),
+        },
+    );
+
+    assert_eq!(
+        apply_at(&mut state, 10, closed(0)),
+        [Effect::Connect(socket("192.168.0.40:24801"))]
+    );
+}

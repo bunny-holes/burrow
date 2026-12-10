@@ -1,7 +1,7 @@
 //! Presentation transforms: what the core presented, as what the desk draws.
 
-use burrow_app::Snapshot;
-use burrow_domain::{OnShelf, Placed, Standing};
+use burrow_app::{ComputerStatus, OnDesk, Snapshot};
+use burrow_domain::{OnShelf, Standing};
 use gpui::SharedString;
 
 use super::ui::{
@@ -17,35 +17,29 @@ pub(super) fn shelf_state(snapshot: &Snapshot) -> ShelfState {
 
 pub(super) fn board_state(snapshot: &Snapshot) -> BoardState {
     BoardState {
-        cards: snapshot
-            .desk
-            .iter()
-            .map(|placed| board_card_state(placed, snapshot))
-            .collect(),
+        cards: snapshot.desk.iter().map(board_card_state).collect(),
         // Who is joined to whom comes with the second computer on the desk (slice 3), as a rule of the domain; the
         // round trip comes from the keep-alive (slice 2).
         joins: Vec::new(),
     }
 }
 
-fn board_card_state(placed: &Placed, snapshot: &Snapshot) -> BoardCardState {
-    let computer = &placed.computer;
-    let this_computer = computer.id == snapshot.this_computer.id;
+fn board_card_state(on_desk: &OnDesk) -> BoardCardState {
+    let computer = &on_desk.computer;
     BoardCardState {
         id: computer.id.clone(),
         name: SharedString::from(computer.name.to_string()),
         os: computer.os,
-        cell: placed.cell,
-        // Nothing is connected before slice 2, so every other computer on the desk is offline.
-        look: if this_computer {
-            CardLook::ThisComputer
-        } else {
-            CardLook::Offline
+        cell: on_desk.cell,
+        look: match on_desk.status {
+            ComputerStatus::ThisComputer => CardLook::ThisComputer,
+            ComputerStatus::Connected => CardLook::Connected,
+            ComputerStatus::Offline => CardLook::Offline,
         },
         // Control comes with sharing; while the toolbar is stopped, the draft draws no cursor either.
         in_control: false,
-        // Only this computer can be chosen until a second one comes to the desk (slice 3).
-        selected: this_computer,
+        // Only this computer is chosen until the desk takes clicks.
+        selected: on_desk.status == ComputerStatus::ThisComputer,
     }
 }
 
@@ -78,10 +72,10 @@ fn card_state(on_shelf: &OnShelf) -> ShelfCardState {
         id: computer.id.clone(),
         name: SharedString::from(computer.name.to_string()),
         os: computer.os,
-        // Placing a computer comes with slice 3, so nothing on the shelf is placed yet.
         look: match on_shelf.standing {
             Standing::New => ShelfCardLook::New,
             Standing::Ignored => ShelfCardLook::Ignored,
+            Standing::Placed => ShelfCardLook::Placed,
         },
     }
 }
@@ -89,17 +83,18 @@ fn card_state(on_shelf: &OnShelf) -> ShelfCardState {
 #[cfg(test)]
 mod tests {
     use burrow_app::{DiscoveryStatus, ListeningStatus, WindowNotice};
-    use burrow_domain::{Cell, Notice, NoticeKind, Os, Placed};
-    use burrow_testkit::build::{computer, ignored, waiting};
+    use burrow_domain::{Cell, Notice, NoticeKind, Os};
+    use burrow_testkit::build::{computer, ignored, placed, waiting};
 
     use super::*;
 
     fn snapshot_with(shelf: Vec<OnShelf>) -> Snapshot {
         Snapshot {
             this_computer: computer("this", "this-mac"),
-            desk: vec![Placed {
+            desk: vec![OnDesk {
                 computer: computer("this", "this-mac"),
                 cell: Cell::MIDDLE,
+                status: ComputerStatus::ThisComputer,
             }],
             shelf,
             notice: None,
@@ -181,9 +176,10 @@ mod tests {
     #[test]
     fn a_computer_on_the_desk_that_is_not_this_one_is_offline_and_not_chosen() {
         let mut snapshot = snapshot_with(Vec::new());
-        snapshot.desk.push(Placed {
+        snapshot.desk.push(OnDesk {
             computer: computer("air", "air-13"),
             cell: Cell::new(3, 1).expect("on the board"),
+            status: ComputerStatus::Offline,
         });
 
         let board = board_state(&snapshot);
@@ -192,6 +188,34 @@ mod tests {
         assert_eq!(air.look, CardLook::Offline);
         assert!(!air.selected);
         assert_eq!(air.cell, Cell::new(3, 1).expect("on the board"));
+    }
+
+    #[test]
+    fn a_connected_computer_on_the_desk_looks_connected() {
+        let mut snapshot = snapshot_with(Vec::new());
+        snapshot.desk.push(OnDesk {
+            computer: computer("air", "air-13"),
+            cell: Cell::new(3, 1).expect("on the board"),
+            status: ComputerStatus::Connected,
+        });
+
+        let board = board_state(&snapshot);
+
+        assert_eq!(board.cards[1].look, CardLook::Connected);
+        assert!(!board.cards[1].selected);
+    }
+
+    #[test]
+    fn a_placed_computer_looks_placed_on_the_shelf() {
+        let snapshot = snapshot_with(vec![placed("air", "air-13")]);
+
+        let looks: Vec<_> = shelf_state(&snapshot)
+            .cards
+            .iter()
+            .map(|card| card.look)
+            .collect();
+
+        assert_eq!(looks, [ShelfCardLook::Placed]);
     }
 
     #[test]

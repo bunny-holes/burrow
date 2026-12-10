@@ -18,7 +18,8 @@
 
 ## 끝난 것
 
-- 이번 커밋: 2e4 끊긴 연결 다시 걸기. 남겨 둔 연결이 끊겼는데 그 컴퓨터가 아직 선반에서 기다리면(무시하지 않음) 곧바로 다시 건다(`connection_closed`). 놓아준 연결(Replaces·Surplus)의 닫힘에는 걸지 않는다(`Connections::close`가 남겨 둔 것만 `Ended`를 돌려준다). 선 지 5초(`STEADY`)가 안 되어 끊긴 연결은 다시 걸지 않는다: 받자마자 닫는 상대가 이 컴퓨터를 끝없이 걸게 하지 못하게. 그래서 `Standing`이 선 때(`since`, `update`의 `now`)를 안다. 테스트 5개(`tests/dialing.rs`).
+- 이번 커밋: 2f1 배치판에 놓기와 되돌리기(코어). 코어가 선반의 새 컴퓨터를 배치판 빈 칸에 놓고(`Msg::Place { computer, cell }`) 되돌린다(`Msg::UndoPlace`). 규칙은 domain에 있다: `Desk::place`는 이미 있는 컴퓨터와 차지된 칸을 거절하고, `Desk::remove`는 이 컴퓨터를 빼지 않는다(proptest: 한 칸에 둘, 한 컴퓨터 둘이 없다). 놓였는지는 `Desk`만 알고, 선반은 `&Desk`를 받아 `Standing::Placed`를 낸다(`Shelf::computers`, `Shelf::find`, `Shelf::waiting`은 지웠다). 놓은 컴퓨터는 무시할 수 없고, 계속 건다. 스냅숏 `desk`는 `OnDesk { computer, cell, status }`이고 `ComputerStatus`는 이 컴퓨터·연결됨·오프라인이다: 연결됨은 놓은(믿은) 컴퓨터와 연결이 서 있을 때만이고, 놓지 않은 컴퓨터와의 연결은 기다린다. 놓은 컴퓨터가 떠났다 돌아와도 "근처에서 찾음"을 알리지 않는다. UI는 값만 옮긴다(`CardLook::Connected`, `ShelfCardLook::Placed`의 `expect(dead_code)`를 지움). 테스트 11개(`tests/placing.rs`)와 domain·UI 테스트.
+- `31b794ec` 2e4 끊긴 연결 다시 걸기. 남겨 둔 연결이 끊겼는데 그 컴퓨터가 아직 선반에서 기다리면(무시하지 않음) 곧바로 다시 건다(`connection_closed`). 놓아준 연결(Replaces·Surplus)의 닫힘에는 걸지 않는다(`Connections::close`가 남겨 둔 것만 `Ended`를 돌려준다). 선 지 5초(`STEADY`)가 안 되어 끊긴 연결은 다시 걸지 않는다: 받자마자 닫는 상대가 이 컴퓨터를 끝없이 걸게 하지 못하게. 그래서 `Standing`이 선 때(`since`, `update`의 `now`)를 안다. 테스트 5개(`tests/dialing.rs`).
 - `b2337952` 2e3 실제 어댑터로 두 컴퓨터, 끌 때 인사. `QuicTransport`를 버릴 때(Drop) `stop`이 닫은 endpoint의 `wait_idle()`을 1초(`FAREWELL`) 안에서 기다린다(`Handle::block_on`, tokio `time`). 런타임 안에서 버려지면 기다리지 않는다. `stop`은 그대로 바로 돌아온다. 기다림이 없으면 상대는 5초 조용함 뒤에야 끊김을 알았다: 새 ignore 테스트(버린 뒤 곧바로 런타임을 끄고, 상대가 3초 안에 `Closed`를 듣는다)가 기다림을 뺀 채로는 5번 모두 실패했다. bin 패키지에 실제 어댑터(`MdnsDiscovery`, `QuicTransport`)로 코어 둘을 한 프로세스에 돌리는 ignore 테스트 `crates/burrow/tests/two_computers.rs`를 두었다(testkit은 bin의 dev-dependency). 창 없이 서로 찾아 양자 내성 연결 하나를 남기고, 이 Mac에서 3초쯤 걸린다.
 - `4a4c3efe` 2e2 찾은 컴퓨터에 알아서 건다. 선반에 새로 온 컴퓨터(`Heard::Added`·`Updated`, 무시한 것은 빼고, 되돌리면 그때)에 코어가 `Effect::Connect(SocketAddr)`로 건다(`run`이 `Transport::connect`로). 이미 그 지문과 선 연결이 있거나(`Connections::is_connected_to`, `ComputerId::from_fingerprint`로 맞춘다) 거는 중이면 걸지 않는다. 한 컴퓨터에는 한 번에 한 주소만 건다(`dialing::Dialing`): 같은 쪽에서 동시에 건 둘은 두 컴퓨터에서 서는 순서가 달라 서로 다른 것을 남기고 둘 다 닫을 수 있어서다. 순서는 `Nearby::addresses_to_dial`(도메인): IPv4 먼저, 그다음 IPv6, 링크 로컬 IPv6(mDNS가 범위를 버린다)·미지정·멀티캐스트는 뺀다. 닿지 않으면(`Unreachable`) 다음 주소, 서면(건 쪽의 `Connected`, 건 주소로 맞춘다) 걸기가 끝나고, 컴퓨터가 떠나면 걸기를 잊는다. `Shelf::waiting`. 포트 문서: 건 쪽은 자기가 건 주소를 듣는다(계약이 이미 확인). testkit: `build::computer_with_fingerprint(n, name)`, `build::nearby`의 포트는 24809(테스트 `Wire`에서 아무도 듣지 않아 코어가 자기에게 걸지 않는다). 테스트: 걸기 8개(`tests/dialing.rs`), 같은 네트워크와 `Wire`의 코어 둘이 서로 걸고 연결 하나를 남기는 run 테스트.
 - `9bfc46da`, `fe7c2733` 2e1 근처에 지문과 실제 포트를 알린다. 이 컴퓨터의 `ComputerId`는 이제 지문을 소문자 16진수 64글자로 쓴 것이다(`ComputerId::from_fingerprint`). bin은 신원을 만든 뒤 그 지문으로 이 컴퓨터를 만들고, getrandom을 뺐다. mDNS SRV에 실제로 듣는 포트를 싣고(`ADVERTISED_PORT`를 지웠다), 들은 레코드의 SRV 포트를 `Nearby.port`(`PortNumber`)에 담는다. 포트가 0인 레코드는 버린다. 코어는 시작할 때 듣기만 하고(`Effect::Listen`), `Msg::Listening(port)`이 와야 근처에 알리고 찾는다(`Effect::StartDiscovery { this_computer, port }`, `Discovery::start`가 포트를 받는다). 듣지 못하면 알리지도 찾지도 않고 `DiscoveryStatus`는 `Off`로 남는다. testkit: `build::port(n)`, `build::nearby`는 포트 24800, `FakeDiscovery`가 알린 포트를 담는다. Discovery 계약은 들은 포트가 알린 포트인지도 본다(가짜와 실제 mDNS). 테스트: 듣기 전에는 알리지 않음, 듣지 못하면 알리지 않음, 같은 네트워크와 `Wire`의 코어 둘이 서로를 선반에서 상대가 듣는 포트로 찾음.
@@ -95,7 +96,7 @@
 
 지금 앱과 시안의 차이(1600px 페이지, 단계마다 고친다):
 - 창: 크기, 테두리, 깎인 모서리, 십자, 줄과 선의 자리는 시안과 같다. 발밑 줄의 디버그 단추도 자리, 크기, 색이 같고, 시안의 "DRAFT 04" 자리에 앱 버전이 나온다. 눌린 단추(accent)는 시안에서 디버그 창이 발밑 줄을 덮어 짝이 없고, `window-debug-open` 이야기로 본다. 창 이야기(`window`)의 패널은 비어 있다.
-- 배치판: 판, 칸 선, 십자, 카드 셋의 모양(빗금 포함), 조종 중 커서, 받침대, 고름 표시가 시안과 같다(밝음·어둠). 연결선, 가운데 고리, 지연 "2 ms"도 같다. 세로 연결은 시안 표본에 없어 `board-down` 이야기로만 본다. 앱은 연결이 생기는 3단계 전까지 선이 없다. 판 높이는 GPUI가 0.5px로 맞춰 411.5(시안 411.3). 시안 board 그림 왼쪽 위에 찍히는 검은 "sk" 조각은 시안 페이지의 다른 요소가 비친 것이라 앱과 상관없다.
+- 배치판: 판, 칸 선, 십자, 카드 셋의 모양(빗금 포함), 조종 중 커서, 받침대, 고름 표시가 시안과 같다(밝음·어둠). 연결선, 가운데 고리, 지연 "2 ms"도 같다. 세로 연결은 시안 표본에 없어 `board-down` 이야기로만 본다. 앱은 창에서 놓기를 잇는 2f2 전까지 선이 없다. 판 높이는 GPUI가 0.5px로 맞춰 411.5(시안 411.3). 시안 board 그림 왼쪽 위에 찍히는 검은 "sk" 조각은 시안 페이지의 다른 요소가 비친 것이라 앱과 상관없다.
 - 상세 패널: 상자, 표시 셋, 이름, 주소 줄, 자물쇠 줄, 빼기 단추와 그 흐림이 시안과 같다(desk-pc와 이 컴퓨터, 밝음·어둠). 앱에서 주소는 코어가 아직 몰라 —다.
 - 툴바: 자리, 크기, 아이콘, 색, 멈춤·공유 중 모양이 시안과 같다. 제목 "Desk"가 시안보다 1px쯤 위에 있어 보이는데, 시안 그림이 소수 자리에서 잘려 생긴 것인지 아직 가려내지 않았다.
 - 탭: 자리, 크기, 막대, 바탕, 아이콘 색, 포인터를 올린 탭의 색이 시안과 같다. 탭 툴팁의 자리는 테스트로 시안과 같다(탭 오른쪽 8px, 세로 가운데). `tabs-hover` 앱 그림 오른쪽 끝 한 기기 픽셀에 툴팁 왼쪽 끝이 비치는데 시안 그림에는 없다. 툴팁이 탭 칸 오른쪽 끝에서 0.5px 앞에서 시작하는 것은 둘이 같아 잘라 찍는 차이로 보고 그대로 둔다. 시안의 Settings 화면에서 Desk 탭의 점(데모 데이터에 새 컴퓨터가 있다)도 자리, 크기, 색이 같다.
@@ -117,8 +118,11 @@
    - 2e1 끝남(`9bfc46da`, `fe7c2733`): mDNS가 지문 id와 실제로 듣는 포트를 알리고, 들은 컴퓨터의 포트가 `Nearby`에 있다. 알리기는 듣기 시작한 뒤에 한다.
    - 2e2 끝남(`4a4c3efe`): 코어가 선반에 새로 온 컴퓨터에 한 번에 한 주소씩 건다(`Effect::Connect`). 이미 연결이 섰거나 거는 중이면 걸지 않는다.
    - 2e3 끝남(`b2337952`): 실제 어댑터로 코어 둘이 한 프로세스에서 서로 찾아 연결 하나를 남긴다(ignore 테스트). 끌 때 transport를 버리며 닫기가 나가기를 1초 안에서 기다린다. 남은 것: `stop` 바로 뒤 같은 범위로 `start`하면 아직 닫는 중인 포트를 건너뛸 수 있다(다시 시작하는 일이 생길 때 본다).
-   - 2e4 끝남(이번 커밋): 선반에 남은 컴퓨터와 5초 넘게 선 연결이 끊기면 다시 건다.
-   - 2f 믿음: 선반의 놓기와 배치판 카드를 잇고, 이 컴퓨터에서 배치판에 놓은 지문만 믿는다. 믿지 않은 연결은 기다림이다(입력·배치판·클립보드를 받지 않음). 연결 알림(연결됨·끊김, 시작 5초 안은 조용히)도 이때 붙인다. 시안에서 그것은 배치판에 놓인 컴퓨터의 소식이고(`desk.svelte.ts`의 "A computer on the desk comes back on the network and connects"), 찾자마자 거는 연결마다 알리면 "근처에서 찾음" 바로 뒤에 "연결됨"이 겹친다. `NoticeKind`, 알림 카드(시안 `NoticeCard.svelte`의 `connected`·`disconnected`), OS 알림 본문을 함께 더한다.
+   - 2e4 끝남(`31b794ec`): 선반에 남은 컴퓨터와 5초 넘게 선 연결이 끊기면 다시 건다.
+   - 2f1 끝남(이번 커밋): 코어가 놓기와 되돌리기를 하고, 배치판 카드마다 이 컴퓨터·연결됨·오프라인을 준다. 연결됨은 놓은 컴퓨터에만.
+   - 2f2 창에서 놓기(시안 `LayoutView.svelte` 185–221행, 252–268행): 선반의 놓기 ↑를 누르면 고르는 중(단추가 accent로 채워지고 툴팁 "Cancel", 다시 누르면 그만)이고, 배치판의 빈 칸은 점선 accent 테두리와 조준 아이콘으로 받고(누르면 `Msg::Place`), 차지된 칸은 빗금(호버하면 어둡게 하고 X)으로 거절하며 누르면 토스트 "<칸> is taken by <이름>". 되돌리기 ↶는 `Msg::UndoPlace`. 놓은 컴퓨터를 고르면 상세 패널이 그 컴퓨터를 보인다. 이웃 카드 사이 연결선(시안 `findLinks`: 오른쪽·아래 이웃, 둘 다 오프라인이 아니면 live)도 이때. 끌어서 놓기, 카드 옮기기·밀기, 빼기(묻는 창)는 크면 하위 단계로 나눈다.
+   - 2f3 연결 알림: 아래 2f의 알림 부분.
+   - 2f 믿음(2f1·2f2·2f3으로 나눔): 선반의 놓기와 배치판 카드를 잇고, 이 컴퓨터에서 배치판에 놓은 지문만 믿는다. 믿지 않은 연결은 기다림이다(입력·배치판·클립보드를 받지 않음). 연결 알림(연결됨·끊김, 시작 5초 안은 조용히)도 이때 붙인다. 시안에서 그것은 배치판에 놓인 컴퓨터의 소식이고(`desk.svelte.ts`의 "A computer on the desk comes back on the network and connects"), 찾자마자 거는 연결마다 알리면 "근처에서 찾음" 바로 뒤에 "연결됨"이 겹친다. `NoticeKind`, 알림 카드(시안 `NoticeCard.svelte`의 `connected`·`disconnected`), OS 알림 본문을 함께 더한다.
    - 2g 저장: `burrow-store`가 신원(키)과 믿은 지문을 데이터 폴더에 소유자만 읽게 둔다. 한 번 믿은 컴퓨터는 다음부터 바로 들인다.
    - 2h 핸드셰이크 내용(버전, 배치판 rev와 해시, 조종 중, 할 수 있는 것)과 keep-alive 지연으로 툴바·디버그 창의 사실을 채운다. 시작 단추(꾹 누르기 커서와 함께)로 공유를 켜고 끈다.
 2. 3단계 마우스·키보드: 배치판의 가장자리를 넘으면 마우스와 키보드가 상대 컴퓨터로 넘어간다. 여기까지 되면 번들로 써 볼 수 있다. 실제 컴퓨터 두 대로 하는 시험과 OS 권한 창(macOS 손쉬운 사용·입력 모니터링)은 사람이 한다.
@@ -138,8 +142,8 @@
 
 - 툴바의 시작 단추(`app::window::ToolbarView`): 시안은 꾹 눌러 켜고 끈다. 2단계에서 코어의 공유와 함께 잇는다. 그때 `Running::On`의 `expect(dead_code)`도 지운다.
 - 꾹 누르기 커서(`app::window::HoldCursorView`): 시작 단추를 이을 때 단다. 시안은 포인터가 꾹 누르기 단추 위에 오면 시스템 커서 대신 이 고리를 포인터 자리(고리 가운데)에 띄우고, 누르는 동안 호가 800ms에 고르게 차며, 일찍 놓으면 150ms ease-out으로 비며 사라지고, 키보드(Space·Enter)로 누르면 단추 가운데에 띄운다. 그때 `cfg(debug_assertions)`를 지운다.
-- 배치판 카드(`pages::desk` `BoardCardView`): 시안은 누르면 고르고, 끌면 옮기고, 화살표로 한 칸씩 민다. 두 번째 컴퓨터가 desk에 오는 3단계에서 잇는다. 그때 `CardLook::Connected`의 `expect(dead_code)`와 api의 "다른 컴퓨터는 끊김" 주석도 정리한다.
-- 선반 카드 아래 놓기 ↑와 놓기 되돌리기 ↶(`pages::desk` `ShelfCardView`): 시안은 놓기를 누르면 배치판의 빈 칸을 고르게 하고, 놓은 카드는 되돌릴 수 있다. 3단계에서 잇는다. 그때 `ShelfCardLook::Placed`의 `expect(dead_code)`도 지운다.
+- 배치판 카드(`pages::desk` `BoardCardView`): 시안은 누르면 고르고, 끌면 옮기고, 화살표로 한 칸씩 민다. 2f2에서 고르기를, 그 뒤 하위 단계에서 옮기기와 밀기를 잇는다. 상태(이 컴퓨터·연결됨·오프라인)는 이미 코어에서 온다.
+- 선반 카드 아래 놓기 ↑와 놓기 되돌리기 ↶(`pages::desk` `ShelfCardView`): 시안은 놓기를 누르면 배치판의 빈 칸을 고르게 하고, 놓은 카드는 되돌릴 수 있다. 코어의 `Msg::Place`·`UndoPlace`는 있고(2f1), 2f2에서 잇는다.
 - 상세 패널의 빼기 단추(`pages::desk` `InspectorView`): 시안은 묻고 나서 고른 컴퓨터를 선반으로 돌려보낸다. 3단계에서 잇는다. 시안처럼 이 컴퓨터일 때는 흐리다(0.45). 시안은 흐린 단추에도 포인터가 오면 툴팁 "Remove"를 위에 띄우는데, 그리기만 하는 동안은 띄우지 않는다.
 - 디버그 창의 지문 복사 단추(`pages::debug` `DebugView`): 시안은 이 컴퓨터의 지문을 클립보드에 넣고 체크 아이콘을 1.5초 보인다. 코어가 지문을 줄 때 `Msg` → `Effect` → `Clipboard` 포트로 잇는다.
 - 토스트와 묻는 창(`shared::ui::toast`, `shared::ui::ask_dialog`): 띄우는 동작(포트 바꾸기, 빼기, 칸이 찼음)을 이을 때 창에 자리를 준다. 토스트는 창 안쪽 아래에서 56px 위 가운데에 떠서 200ms에 나타나고 2.6초 뒤 사라지며 누를 수 없다. 묻는 창은 창 가운데에 뜨고 창을 덮는 막(black 55%, 새 토큰, 창의 깎인 모양을 따름)을 깔고, 처음 포커스는 Cancel, Escape는 Cancel이다. 단추에 포인터가 오면 Cancel은 테두리가 글자색, 예 단추는 accent-hover. 그때 `shared::ui`의 `cfg(debug_assertions)`를 지운다.

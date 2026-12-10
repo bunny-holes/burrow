@@ -1,8 +1,10 @@
-use burrow_domain::{Computer, Desk, Fingerprint, Shelf, Timestamp, WindowFocus};
+use burrow_domain::{Computer, Desk, Fingerprint, Placed, Shelf, Timestamp, WindowFocus};
 
 use crate::connections::Connections;
 use crate::dialing::Dialing;
-use crate::snapshot::{DiscoveryStatus, ListeningStatus, Snapshot, WindowNotice};
+use crate::snapshot::{
+    ComputerStatus, DiscoveryStatus, ListeningStatus, OnDesk, Snapshot, WindowNotice,
+};
 
 /// Everything the core knows. Only `update` changes it.
 pub struct State {
@@ -48,12 +50,33 @@ impl State {
     pub fn snapshot(&self) -> Snapshot {
         Snapshot {
             this_computer: self.this_computer.clone(),
-            desk: self.desk.placed().to_vec(),
-            shelf: self.shelf.computers(),
+            desk: self
+                .desk
+                .placed()
+                .iter()
+                .map(|placed| self.on_desk(placed))
+                .collect(),
+            shelf: self.shelf.computers(&self.desk),
             notice: self.notice.clone(),
             discovery: self.discovery.clone(),
             listening: self.listening.clone(),
             connections: self.connections.snapshot(),
+        }
+    }
+
+    fn on_desk(&self, placed: &Placed) -> OnDesk {
+        let id = &placed.computer.id;
+        let status = if *id == self.this_computer.id {
+            ComputerStatus::ThisComputer
+        } else if self.connections.is_connected_to(id) {
+            ComputerStatus::Connected
+        } else {
+            ComputerStatus::Offline
+        };
+        OnDesk {
+            computer: placed.computer.clone(),
+            cell: placed.cell,
+            status,
         }
     }
 

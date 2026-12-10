@@ -8,7 +8,7 @@ use burrow_app::{Effect, Msg, State, update};
 use burrow_domain::{Computer, Nearby};
 use burrow_testkit::build::{at, computer, computer_with_fingerprint, fingerprint, id, port};
 
-/// Started and listening at 0 s, so what is heard at 1 s is in the quiet start and brings no notice.
+/// Started and listening at 1 s, so what is heard right after is in the quiet start and brings no notice.
 fn started() -> State {
     let mut state = State::new(computer("studio", "studio-mac"), fingerprint(5));
     apply(&mut state, Msg::Started);

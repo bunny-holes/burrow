@@ -43,6 +43,14 @@ pub fn waiting(key: &str, name: &str) -> OnShelf {
     }
 }
 
+/// A computer heard nearby and placed on the desk.
+pub fn placed(key: &str, name: &str) -> OnShelf {
+    OnShelf {
+        nearby: nearby(key, name),
+        standing: Standing::Placed,
+    }
+}
+
 /// A computer on the shelf that the user ignored.
 pub fn ignored(key: &str, name: &str) -> OnShelf {
     OnShelf {

@@ -113,9 +113,10 @@ mod tests {
     use burrow_app::port::notifier::Notifier;
     use burrow_app::port::presenter::Presenter;
     use burrow_app::{
-        DiscoveryStatus, Inbox, ListeningStatus, Ports, Snapshot, State, WindowNotice, mailbox, run,
+        ComputerStatus, DiscoveryStatus, Inbox, ListeningStatus, OnDesk, Ports, Snapshot, State,
+        WindowNotice, mailbox, run,
     };
-    use burrow_domain::{Cell, Notice, NoticeKind, OnShelf, Placed};
+    use burrow_domain::{Cell, Notice, NoticeKind, OnShelf};
     use burrow_testkit::build::{at, computer, fingerprint, id, ignored, nearby, waiting};
     use burrow_testkit::{
         ManualClock, NearbyNetwork, RecordingNotifier, RecordingPresenter, Wire, fake_discovery,
@@ -218,9 +219,10 @@ mod tests {
     fn snapshot_with(shelf: Vec<OnShelf>) -> Snapshot {
         Snapshot {
             this_computer: computer("this", "this-mac"),
-            desk: vec![Placed {
+            desk: vec![OnDesk {
                 computer: computer("this", "this-mac"),
                 cell: Cell::MIDDLE,
+                status: ComputerStatus::ThisComputer,
             }],
             shelf,
             notice: None,
