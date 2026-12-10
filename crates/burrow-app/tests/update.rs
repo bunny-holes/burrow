@@ -2,12 +2,14 @@
 
 use burrow_app::port::discovery;
 use burrow_app::{Changed, DiscoveryStatus, Effect, Msg, State, update};
-use burrow_domain::{Cell, Notice, NoticeKind, Placed, SHELF_CAPACITY, Timestamp, WindowFocus};
-use burrow_testkit::build::{at, computer, id, ignored, nearby, waiting};
+use burrow_domain::{
+    Cell, Notice, NoticeKind, Placed, PortRange, SHELF_CAPACITY, Timestamp, WindowFocus,
+};
+use burrow_testkit::build::{at, computer, fingerprint, id, ignored, nearby, waiting};
 
 /// This computer, started at 0 s; returns the state and what starting asked for.
 fn started() -> (State, Vec<Effect>) {
-    let mut state = State::new(computer("studio", "studio-mac"));
+    let mut state = State::new(computer("studio", "studio-mac"), fingerprint(5));
     let mut effects = Vec::new();
     let changed = update(&mut state, at(0), Msg::Started, &mut effects);
     assert_eq!(changed, Changed::Yes);
@@ -28,7 +30,7 @@ fn found(key: &str, name: &str) -> Notice {
 
 #[test]
 fn the_snapshot_puts_this_computer_in_the_middle_of_the_desk() {
-    let state = State::new(computer("studio", "studio-mac"));
+    let state = State::new(computer("studio", "studio-mac"), fingerprint(5));
 
     assert_eq!(
         state.snapshot().desk,
@@ -44,7 +46,10 @@ fn starting_tells_the_network_about_this_computer() {
     let (state, effects) = started();
     assert_eq!(
         effects,
-        [Effect::StartDiscovery(computer("studio", "studio-mac"))]
+        [
+            Effect::StartDiscovery(computer("studio", "studio-mac")),
+            Effect::Listen(PortRange::AUTO),
+        ]
     );
     assert_eq!(state.snapshot().discovery, DiscoveryStatus::Looking);
 }
@@ -302,7 +307,7 @@ fn quitting_takes_this_computer_off_the_network_and_then_nothing_happens() {
     let (mut state, mut effects) = started();
     effects.clear();
     let _ = update(&mut state, later(), Msg::Quit, &mut effects);
-    assert_eq!(effects, [Effect::StopDiscovery]);
+    assert_eq!(effects, [Effect::StopDiscovery, Effect::StopListening]);
     assert!(state.has_quit());
 
     effects.clear();

@@ -10,6 +10,8 @@ mod logging;
 mod this_computer;
 
 use anyhow::anyhow;
+use burrow_net::{Identity, QuicTransport};
+use tokio::runtime::Builder;
 
 fn main() -> anyhow::Result<()> {
     logging::start();
@@ -26,6 +28,17 @@ fn main() -> anyhow::Result<()> {
         }
     }
 
-    app.run(move |cx| desk::open(cx, this_computer));
+    // The runtime lives until the window is closed: the connections run on it.
+    let runtime = Builder::new_multi_thread()
+        .enable_all()
+        .thread_name("net")
+        .build()
+        .map_err(|error| anyhow!("no runtime for the network: {error}"))?;
+    let identity = Identity::generate()
+        .map_err(|error| anyhow!("no certificate for this computer: {error}"))?;
+    let this_fingerprint = identity.fingerprint();
+    let transport = QuicTransport::new(identity, runtime.handle().clone());
+
+    app.run(move |cx| desk::open(cx, this_computer, this_fingerprint, transport));
     Ok(())
 }

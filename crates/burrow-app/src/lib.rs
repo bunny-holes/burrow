@@ -5,6 +5,7 @@
 
 pub mod port;
 
+mod connections;
 mod effect;
 mod mailbox;
 mod msg;
@@ -17,6 +18,6 @@ pub use effect::Effect;
 pub use mailbox::{Inbox, Outbox, mailbox};
 pub use msg::Msg;
 pub use run::{Ports, run};
-pub use snapshot::{DiscoveryStatus, Snapshot, WindowNotice};
+pub use snapshot::{Connection, DiscoveryStatus, ListeningStatus, Snapshot, WindowNotice};
 pub use state::State;
 pub use update::{Changed, update};

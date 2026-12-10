@@ -1,4 +1,6 @@
-use burrow_domain::{Computer, Notice};
+use burrow_domain::{Computer, Notice, PortRange};
+
+use crate::port::transport::ConnectionId;
 
 /// Everything the app wants done. The loop hands each one to a port.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -7,6 +9,12 @@ pub enum Effect {
     StartDiscovery(Computer),
     /// Take this computer off the network and stop listening.
     StopDiscovery,
+    /// Listen for connections on the first free port of the range.
+    Listen(PortRange),
+    /// Close every connection and stop listening.
+    StopListening,
+    /// Close one connection, as when another to the same computer is kept.
+    CloseConnection(ConnectionId),
     /// Show an OS notification.
     Notify(Notice),
 }

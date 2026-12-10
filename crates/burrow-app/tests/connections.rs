@@ -1,0 +1,232 @@
+//! Which connections stand, which one of two to the same computer stays, and what the screen is told. `update` only: no
+//! threads, no clock. This computer is fingerprint 5; the other is 3 (smaller) or 8 (larger).
+
+use std::net::SocketAddr;
+
+use burrow_app::port::transport::{ConnectionId, Direction, Error, KeyExchange, Peer};
+use burrow_app::{Changed, Connection, Effect, ListeningStatus, Msg, State, update};
+use burrow_domain::{PortNumber, PortRange};
+use burrow_testkit::build::{at, computer, fingerprint};
+
+fn new_state() -> State {
+    State::new(computer("studio", "studio-mac"), fingerprint(5))
+}
+
+/// This computer, started: what starting asked for is in `effects`.
+fn started() -> (State, Vec<Effect>) {
+    let mut state = new_state();
+    let mut effects = Vec::new();
+    let _ = update(&mut state, at(0), Msg::Started, &mut effects);
+    (state, effects)
+}
+
+/// Long past the quiet start; returns what `update` decided.
+fn apply(state: &mut State, msg: Msg) -> (Changed, Vec<Effect>) {
+    let mut effects = Vec::new();
+    let changed = update(state, at(60), msg, &mut effects);
+    (changed, effects)
+}
+
+fn peer(n: u8) -> Peer {
+    Peer {
+        fingerprint: fingerprint(n),
+        key_exchange: KeyExchange::PostQuantum,
+    }
+}
+
+fn address(host: u8) -> SocketAddr {
+    format!("192.168.0.{host}:24800")
+        .parse()
+        .expect("a test address is an IP and a port")
+}
+
+fn id(number: u64) -> ConnectionId {
+    ConnectionId::new(number)
+}
+
+fn stands(connection: u64, other: u8, direction: Direction, host: u8) -> Msg {
+    Msg::Connected {
+        connection: id(connection),
+        peer: peer(other),
+        direction,
+        address: address(host),
+    }
+}
+
+fn shown(other: u8, host: u8) -> Connection {
+    Connection {
+        peer: peer(other),
+        address: address(host),
+    }
+}
+
+fn port(number: u16) -> PortNumber {
+    PortNumber::new(number).expect("a test port is not 0")
+}
+
+#[test]
+fn starting_listens_on_the_automatic_range() {
+    let (_state, effects) = started();
+
+    assert_eq!(
+        effects,
+        [
+            Effect::StartDiscovery(computer("studio", "studio-mac")),
+            Effect::Listen(PortRange::AUTO),
+        ]
+    );
+}
+
+#[test]
+fn the_port_this_computer_listens_on_is_in_the_snapshot() {
+    let (mut state, _) = started();
+    assert_eq!(state.snapshot().listening, ListeningStatus::Off);
+
+    let (changed, effects) = apply(&mut state, Msg::Listening(port(24801)));
+
+    assert_eq!(changed, Changed::Yes);
+    assert_eq!(effects, []);
+    assert_eq!(state.snapshot().listening, ListeningStatus::On(port(24801)));
+}
+
+#[test]
+fn a_range_with_no_free_port_is_in_the_snapshot_as_failed() {
+    let (mut state, _) = started();
+    let error = Error::NoFreePort(PortRange::AUTO);
+
+    let (changed, _) = apply(&mut state, Msg::ListeningFailed(error.clone()));
+
+    assert_eq!(changed, Changed::Yes);
+    assert_eq!(state.snapshot().listening, ListeningStatus::Failed(error));
+}
+
+#[test]
+fn a_connection_that_stands_is_in_the_snapshot() {
+    let (mut state, _) = started();
+
+    let (changed, effects) = apply(&mut state, stands(1, 8, Direction::Dialed, 40));
+
+    assert_eq!(changed, Changed::Yes);
+    assert_eq!(effects, []);
+    assert_eq!(state.snapshot().connections, [shown(8, 40)]);
+}
+
+#[test]
+fn a_closed_connection_leaves_the_snapshot() {
+    let (mut state, _) = started();
+    let _ = apply(&mut state, stands(1, 8, Direction::Dialed, 40));
+
+    let (changed, effects) = apply(&mut state, Msg::ConnectionClosed(id(1)));
+
+    assert_eq!(changed, Changed::Yes);
+    assert_eq!(effects, []);
+    assert_eq!(state.snapshot().connections, []);
+}
+
+#[test]
+fn with_the_smaller_fingerprint_this_computer_keeps_the_connection_it_dialed() {
+    // Dialed first: the one it accepted is surplus.
+    let (mut state, _) = started();
+    let _ = apply(&mut state, stands(1, 8, Direction::Dialed, 40));
+    let (changed, effects) = apply(&mut state, stands(2, 8, Direction::Accepted, 41));
+    assert_eq!(changed, Changed::No);
+    assert_eq!(effects, [Effect::CloseConnection(id(2))]);
+    assert_eq!(state.snapshot().connections, [shown(8, 40)]);
+
+    // Accepted first: the one it dialed replaces it.
+    let (mut state, _) = started();
+    let _ = apply(&mut state, stands(1, 8, Direction::Accepted, 41));
+    let (changed, effects) = apply(&mut state, stands(2, 8, Direction::Dialed, 40));
+    assert_eq!(changed, Changed::Yes);
+    assert_eq!(effects, [Effect::CloseConnection(id(1))]);
+    assert_eq!(state.snapshot().connections, [shown(8, 40)]);
+}
+
+#[test]
+fn with_the_larger_fingerprint_this_computer_keeps_the_connection_it_accepted() {
+    // Accepted first: the one it dialed is surplus.
+    let (mut state, _) = started();
+    let _ = apply(&mut state, stands(1, 3, Direction::Accepted, 41));
+    let (changed, effects) = apply(&mut state, stands(2, 3, Direction::Dialed, 40));
+    assert_eq!(changed, Changed::No);
+    assert_eq!(effects, [Effect::CloseConnection(id(2))]);
+    assert_eq!(state.snapshot().connections, [shown(3, 41)]);
+
+    // Dialed first: the one it accepted replaces it.
+    let (mut state, _) = started();
+    let _ = apply(&mut state, stands(1, 3, Direction::Dialed, 40));
+    let (changed, effects) = apply(&mut state, stands(2, 3, Direction::Accepted, 41));
+    assert_eq!(changed, Changed::Yes);
+    assert_eq!(effects, [Effect::CloseConnection(id(1))]);
+    assert_eq!(state.snapshot().connections, [shown(3, 41)]);
+}
+
+#[test]
+fn of_two_connections_dialed_the_same_way_the_first_stays() {
+    for (other, direction) in [
+        (8, Direction::Dialed),
+        (8, Direction::Accepted),
+        (3, Direction::Dialed),
+        (3, Direction::Accepted),
+    ] {
+        let (mut state, _) = started();
+        let _ = apply(&mut state, stands(1, other, direction, 40));
+
+        let (changed, effects) = apply(&mut state, stands(2, other, direction, 41));
+
+        assert_eq!(changed, Changed::No, "{other} {direction:?}");
+        assert_eq!(effects, [Effect::CloseConnection(id(2))]);
+        assert_eq!(state.snapshot().connections, [shown(other, 40)]);
+    }
+}
+
+#[test]
+fn a_connection_back_to_this_computer_is_closed() {
+    let (mut state, _) = started();
+
+    let (changed, effects) = apply(&mut state, stands(1, 5, Direction::Dialed, 40));
+
+    assert_eq!(changed, Changed::No);
+    assert_eq!(effects, [Effect::CloseConnection(id(1))]);
+    assert_eq!(state.snapshot().connections, []);
+}
+
+#[test]
+fn the_close_of_a_connection_let_go_changes_nothing() {
+    let (mut state, _) = started();
+    let _ = apply(&mut state, stands(1, 8, Direction::Dialed, 40));
+    let _ = apply(&mut state, stands(2, 8, Direction::Accepted, 41));
+
+    let (changed, effects) = apply(&mut state, Msg::ConnectionClosed(id(2)));
+
+    assert_eq!(changed, Changed::No);
+    assert_eq!(effects, []);
+    assert_eq!(state.snapshot().connections, [shown(8, 40)]);
+}
+
+#[test]
+fn a_dial_nobody_answers_changes_nothing() {
+    let (mut state, _) = started();
+    let before = state.snapshot();
+
+    let (changed, effects) = apply(
+        &mut state,
+        Msg::Unreachable {
+            address: address(40),
+            reason: "nobody listens there".to_owned(),
+        },
+    );
+
+    assert_eq!(changed, Changed::No);
+    assert_eq!(effects, []);
+    assert_eq!(state.snapshot(), before);
+}
+
+#[test]
+fn quitting_stops_listening() {
+    let (mut state, _) = started();
+
+    let (_, effects) = apply(&mut state, Msg::Quit);
+
+    assert_eq!(effects, [Effect::StopDiscovery, Effect::StopListening]);
+}

@@ -112,11 +112,13 @@ mod tests {
 
     use burrow_app::port::notifier::Notifier;
     use burrow_app::port::presenter::Presenter;
-    use burrow_app::{DiscoveryStatus, Inbox, Ports, Snapshot, State, WindowNotice, mailbox, run};
+    use burrow_app::{
+        DiscoveryStatus, Inbox, ListeningStatus, Ports, Snapshot, State, WindowNotice, mailbox, run,
+    };
     use burrow_domain::{Cell, Notice, NoticeKind, OnShelf, Placed};
-    use burrow_testkit::build::{at, computer, id, ignored, nearby, waiting};
+    use burrow_testkit::build::{at, computer, fingerprint, id, ignored, nearby, waiting};
     use burrow_testkit::{
-        ManualClock, NearbyNetwork, RecordingNotifier, RecordingPresenter, fake_discovery,
+        ManualClock, NearbyNetwork, RecordingNotifier, RecordingPresenter, Wire, fake_discovery,
     };
     use gpui::{
         Bounds, InputEvent, KeyUpEvent, Keystroke, Modifiers, Pixels, SystemNotification,
@@ -144,12 +146,17 @@ mod tests {
         let clock = ManualClock::default();
         let ports = Ports {
             discovery: Box::new(discovery),
+            transport: Box::new(Wire::new().join(fingerprint(1))),
             presenter,
             notifier,
             clock: Box::new(clock.clone()),
         };
         let thread = thread::spawn(move || {
-            run(State::new(computer("studio", "studio-mac")), ports, &inbox);
+            run(
+                State::new(computer("studio", "studio-mac"), fingerprint(1)),
+                ports,
+                &inbox,
+            );
         });
         network.wait_until_started();
         clock.set(at(60));
@@ -218,6 +225,8 @@ mod tests {
             shelf,
             notice: None,
             discovery: DiscoveryStatus::Looking,
+            listening: ListeningStatus::Off,
+            connections: Vec::new(),
         }
     }
 

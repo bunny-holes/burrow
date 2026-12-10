@@ -3,7 +3,9 @@
 use std::net::{IpAddr, Ipv4Addr};
 use std::time::Duration;
 
-use burrow_domain::{Computer, ComputerId, ComputerName, Nearby, OnShelf, Os, Standing, Timestamp};
+use burrow_domain::{
+    Computer, ComputerId, ComputerName, Fingerprint, Nearby, OnShelf, Os, Standing, Timestamp,
+};
 
 pub fn id(text: &str) -> ComputerId {
     ComputerId::from_claim(text).expect("a test id is letters, digits and dashes")
@@ -39,6 +41,11 @@ pub fn ignored(key: &str, name: &str) -> OnShelf {
         nearby: nearby(key, name),
         standing: Standing::Ignored,
     }
+}
+
+/// A fingerprint whose order follows `n`.
+pub fn fingerprint(n: u8) -> Fingerprint {
+    Fingerprint::from_sha256([n; 32])
 }
 
 /// The moment `secs` seconds after the clock started.

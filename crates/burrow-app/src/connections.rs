@@ -1,0 +1,86 @@
+use std::net::SocketAddr;
+
+use burrow_domain::Fingerprint;
+
+use crate::port::transport::{ConnectionId, Direction, Peer};
+use crate::snapshot::Connection;
+
+/// The connections that stand, at most one to each computer.
+pub(crate) struct Connections {
+    /// In the order they stood.
+    standing: Vec<Standing>,
+}
+
+pub(crate) struct Standing {
+    pub(crate) id: ConnectionId,
+    pub(crate) peer: Peer,
+    pub(crate) direction: Direction,
+    pub(crate) address: SocketAddr,
+}
+
+/// What a connection that stood came to.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Arrival {
+    /// The first to its computer: kept.
+    Kept,
+    /// Kept, and the one it replaces is to be closed.
+    Replaces(ConnectionId),
+    /// Not kept: one to the same computer stays, or it leads back to this computer. To be closed.
+    Surplus,
+}
+
+impl Connections {
+    pub(crate) fn new() -> Self {
+        Self {
+            standing: Vec::new(),
+        }
+    }
+
+    /// Of two connections to one computer, both computers keep the one the smaller fingerprint dialed, so they agree
+    /// without asking each other. Two that are alike in that keep the first to stand.
+    pub(crate) fn arrive(&mut self, this: Fingerprint, standing: Standing) -> Arrival {
+        let other = standing.peer.fingerprint;
+        if other == this {
+            return Arrival::Surplus;
+        }
+        let Some(at) = self
+            .standing
+            .iter()
+            .position(|kept| kept.peer.fingerprint == other)
+        else {
+            self.standing.push(standing);
+            return Arrival::Kept;
+        };
+        let kept = &self.standing[at];
+        if is_preferred(this, &standing) && !is_preferred(this, kept) {
+            let replaced = self.standing.remove(at).id;
+            self.standing.push(standing);
+            Arrival::Replaces(replaced)
+        } else {
+            Arrival::Surplus
+        }
+    }
+
+    /// Forgets a connection that closed; whether it was kept.
+    pub(crate) fn close(&mut self, id: ConnectionId) -> bool {
+        let before = self.standing.len();
+        self.standing.retain(|kept| kept.id != id);
+        self.standing.len() != before
+    }
+
+    pub(crate) fn snapshot(&self) -> Vec<Connection> {
+        self.standing
+            .iter()
+            .map(|kept| Connection {
+                peer: kept.peer,
+                address: kept.address,
+            })
+            .collect()
+    }
+}
+
+/// The smaller fingerprint's dial is the one to keep.
+fn is_preferred(this: Fingerprint, standing: &Standing) -> bool {
+    let this_dialed_it = standing.direction == Direction::Dialed;
+    (this < standing.peer.fingerprint) == this_dialed_it
+}

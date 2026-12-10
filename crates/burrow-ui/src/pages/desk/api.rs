@@ -88,7 +88,7 @@ fn card_state(on_shelf: &OnShelf) -> ShelfCardState {
 
 #[cfg(test)]
 mod tests {
-    use burrow_app::{DiscoveryStatus, WindowNotice};
+    use burrow_app::{DiscoveryStatus, ListeningStatus, WindowNotice};
     use burrow_domain::{Cell, Notice, NoticeKind, Os, Placed};
     use burrow_testkit::build::{computer, ignored, waiting};
 
@@ -104,6 +104,8 @@ mod tests {
             shelf,
             notice: None,
             discovery: DiscoveryStatus::Looking,
+            listening: ListeningStatus::Off,
+            connections: Vec::new(),
         }
     }
 

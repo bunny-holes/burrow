@@ -1,8 +1,14 @@
-use burrow_domain::{Delivery, Heard, Nearby, Notice, NoticeKind, Timestamp, is_startup_burst};
+use std::net::SocketAddr;
 
+use burrow_domain::{
+    Delivery, Heard, Nearby, Notice, NoticeKind, PortNumber, PortRange, Timestamp, is_startup_burst,
+};
+
+use crate::connections::{Arrival, Standing};
 use crate::effect::Effect;
 use crate::msg::Msg;
-use crate::snapshot::{DiscoveryStatus, WindowNotice};
+use crate::port::transport::{self, Direction, KeyExchange, Peer};
+use crate::snapshot::{DiscoveryStatus, ListeningStatus, WindowNotice};
 use crate::state::{Phase, State};
 
 /// Whether the screen has something new to show.
@@ -30,6 +36,25 @@ pub fn update(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Eff
             state.discovery = DiscoveryStatus::Failed(error);
             Changed::Yes
         }
+        Msg::Listening(port) => listening(state, port),
+        Msg::ListeningFailed(error) => listening_failed(state, error),
+        Msg::Connected {
+            connection,
+            peer,
+            direction,
+            address,
+        } => connected(
+            state,
+            Standing {
+                id: connection,
+                peer,
+                direction,
+                address,
+            },
+            effects,
+        ),
+        Msg::ConnectionClosed(id) => changed_if(state.connections.close(id)),
+        Msg::Unreachable { address, reason } => unreachable(address, &reason),
         Msg::WindowFocus(focus) => {
             state.window = focus;
             Changed::No
@@ -37,6 +62,7 @@ pub fn update(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Eff
         Msg::Quit => {
             state.phase = Phase::Quit;
             effects.push(Effect::StopDiscovery);
+            effects.push(Effect::StopListening);
             Changed::No
         }
     }
@@ -49,7 +75,65 @@ fn start(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>) -> Change
     state.phase = Phase::Running { since: now };
     state.discovery = DiscoveryStatus::Looking;
     effects.push(Effect::StartDiscovery(state.this_computer.clone()));
+    effects.push(Effect::Listen(PortRange::AUTO));
     Changed::Yes
+}
+
+fn listening(state: &mut State, port: PortNumber) -> Changed {
+    tracing::info!(port = port.get(), "listening for connections");
+    state.listening = ListeningStatus::On(port);
+    Changed::Yes
+}
+
+fn listening_failed(state: &mut State, error: transport::Error) -> Changed {
+    tracing::warn!(%error, "not listening for connections");
+    state.listening = ListeningStatus::Failed(error);
+    Changed::Yes
+}
+
+fn connected(state: &mut State, standing: Standing, effects: &mut Vec<Effect>) -> Changed {
+    let (id, peer, direction) = (standing.id, standing.peer, standing.direction);
+    match state.connections.arrive(state.this_fingerprint, standing) {
+        Arrival::Kept => {
+            record_key_exchange(peer, direction);
+            Changed::Yes
+        }
+        Arrival::Replaces(old) => {
+            record_key_exchange(peer, direction);
+            effects.push(Effect::CloseConnection(old));
+            Changed::Yes
+        }
+        Arrival::Surplus => {
+            effects.push(Effect::CloseConnection(id));
+            Changed::No
+        }
+    }
+}
+
+/// How the keys were agreed is kept in the log, and a fall to the classic exchange is warned about (`PLAN.md` §1).
+fn record_key_exchange(peer: Peer, direction: Direction) {
+    let fingerprint = peer.fingerprint;
+    match peer.key_exchange {
+        KeyExchange::PostQuantum => {
+            tracing::info!(
+                ?fingerprint,
+                ?direction,
+                "connected with a post-quantum key exchange"
+            );
+        }
+        KeyExchange::Classic => {
+            tracing::warn!(
+                ?fingerprint,
+                ?direction,
+                "connected with the classic key exchange only"
+            );
+        }
+    }
+}
+
+fn unreachable(address: SocketAddr, reason: &str) -> Changed {
+    tracing::debug!(%address, reason, "dialing reached no Burrow");
+    Changed::No
 }
 
 fn hear(state: &mut State, now: Timestamp, nearby: Nearby, effects: &mut Vec<Effect>) -> Changed {

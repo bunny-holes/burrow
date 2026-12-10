@@ -1,10 +1,12 @@
-use burrow_domain::{Computer, Desk, Shelf, Timestamp, WindowFocus};
+use burrow_domain::{Computer, Desk, Fingerprint, Shelf, Timestamp, WindowFocus};
 
-use crate::snapshot::{DiscoveryStatus, Snapshot, WindowNotice};
+use crate::connections::Connections;
+use crate::snapshot::{DiscoveryStatus, ListeningStatus, Snapshot, WindowNotice};
 
 /// Everything the core knows. Only `update` changes it.
 pub struct State {
     pub(crate) this_computer: Computer,
+    pub(crate) this_fingerprint: Fingerprint,
     pub(crate) phase: Phase,
     pub(crate) desk: Desk,
     pub(crate) shelf: Shelf,
@@ -12,6 +14,8 @@ pub struct State {
     pub(crate) notice: Option<WindowNotice>,
     pub(crate) notices_shown: u64,
     pub(crate) discovery: DiscoveryStatus,
+    pub(crate) listening: ListeningStatus,
+    pub(crate) connections: Connections,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -22,16 +26,19 @@ pub(crate) enum Phase {
 }
 
 impl State {
-    pub fn new(this_computer: Computer) -> Self {
+    pub fn new(this_computer: Computer, this_fingerprint: Fingerprint) -> Self {
         Self {
             desk: Desk::new(this_computer.clone()),
             shelf: Shelf::new(this_computer.id.clone()),
             this_computer,
+            this_fingerprint,
             phase: Phase::NotStarted,
             window: WindowFocus::default(),
             notice: None,
             notices_shown: 0,
             discovery: DiscoveryStatus::Off,
+            listening: ListeningStatus::Off,
+            connections: Connections::new(),
         }
     }
 
@@ -42,6 +49,8 @@ impl State {
             shelf: self.shelf.computers(),
             notice: self.notice.clone(),
             discovery: self.discovery.clone(),
+            listening: self.listening.clone(),
+            connections: self.connections.snapshot(),
         }
     }
 

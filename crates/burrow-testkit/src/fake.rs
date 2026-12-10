@@ -2,7 +2,7 @@
 
 use std::net::{IpAddr, Ipv4Addr};
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 
 use burrow_app::Snapshot;
 use burrow_app::port::Sink;
@@ -166,22 +166,48 @@ impl Default for NearbyNetwork {
 /// A `Presenter` that keeps every snapshot it was given.
 #[derive(Clone, Default)]
 pub struct RecordingPresenter {
-    snapshots: Arc<Mutex<Vec<Snapshot>>>,
+    record: Arc<Record>,
+}
+
+/// The snapshots, and the signal that one more arrived.
+#[derive(Default)]
+struct Record {
+    snapshots: Mutex<Vec<Snapshot>>,
+    arrived: Condvar,
 }
 
 impl RecordingPresenter {
     pub fn last(&self) -> Option<Snapshot> {
-        lock(&self.snapshots).last().cloned()
+        lock(&self.record.snapshots).last().cloned()
     }
 
     pub fn count(&self) -> usize {
-        lock(&self.snapshots).len()
+        lock(&self.record.snapshots).len()
+    }
+
+    /// Waits, at most `PATIENCE`, for a snapshot that `ready` accepts, and returns it. Panics saying `what` when none
+    /// comes. A snapshot already given counts.
+    pub fn wait_for(&self, what: &str, ready: impl Fn(&Snapshot) -> bool) -> Snapshot {
+        let snapshots = lock(&self.record.snapshots);
+        let (snapshots, _) = self
+            .record
+            .arrived
+            .wait_timeout_while(snapshots, PATIENCE, |snapshots| {
+                !snapshots.iter().any(&ready)
+            })
+            .unwrap_or_else(PoisonError::into_inner);
+        snapshots
+            .iter()
+            .find(|snapshot| ready(snapshot))
+            .cloned()
+            .unwrap_or_else(|| panic!("no snapshot showed {what}"))
     }
 }
 
 impl Presenter for RecordingPresenter {
     fn present(&mut self, snapshot: Snapshot) {
-        lock(&self.snapshots).push(snapshot);
+        lock(&self.record.snapshots).push(snapshot);
+        self.record.arrived.notify_all();
     }
 }
 

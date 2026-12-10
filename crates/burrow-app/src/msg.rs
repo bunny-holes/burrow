@@ -1,6 +1,9 @@
-use burrow_domain::{ComputerId, Nearby, WindowFocus};
+use std::net::SocketAddr;
+
+use burrow_domain::{ComputerId, Nearby, PortNumber, WindowFocus};
 
 use crate::port::discovery;
+use crate::port::transport::{self, ConnectionId, Direction, Peer};
 
 /// Everything that happens to the app.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -10,6 +13,24 @@ pub enum Msg {
     NearbyHeard(Nearby),
     NearbyGone(ComputerId),
     DiscoveryFailed(discovery::Error),
+    /// This computer listens for connections on this port.
+    Listening(PortNumber),
+    /// No port of the range could be listened on.
+    ListeningFailed(transport::Error),
+    /// A connection stood: TLS proved who is at the other end.
+    Connected {
+        connection: ConnectionId,
+        peer: Peer,
+        direction: Direction,
+        address: SocketAddr,
+    },
+    /// Dialing `address` reached no Burrow.
+    Unreachable {
+        address: SocketAddr,
+        reason: String,
+    },
+    /// A connection ended, whoever ended it.
+    ConnectionClosed(ConnectionId),
     /// The window gained or lost the OS focus.
     WindowFocus(WindowFocus),
     /// The user set a computer on the shelf aside.
@@ -17,6 +38,28 @@ pub enum Msg {
     /// The user took back ignoring a computer.
     Restore(ComputerId),
     Quit,
+}
+
+impl From<transport::Event> for Msg {
+    fn from(event: transport::Event) -> Self {
+        match event {
+            transport::Event::Connected {
+                connection,
+                peer,
+                direction,
+                address,
+            } => Self::Connected {
+                connection,
+                peer,
+                direction,
+                address,
+            },
+            transport::Event::Unreachable { address, reason } => {
+                Self::Unreachable { address, reason }
+            }
+            transport::Event::Closed { connection } => Self::ConnectionClosed(connection),
+        }
+    }
 }
 
 impl From<discovery::Event> for Msg {

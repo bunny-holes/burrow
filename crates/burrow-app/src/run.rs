@@ -8,12 +8,14 @@ use crate::port::clock::Clock;
 use crate::port::discovery::Discovery;
 use crate::port::notifier::Notifier;
 use crate::port::presenter::Presenter;
+use crate::port::transport::Transport;
 use crate::state::State;
 use crate::update::{Changed, update};
 
 /// The adapters the loop drives: the real ones in the bin, fakes in the tests.
 pub struct Ports {
     pub discovery: Box<dyn Discovery>,
+    pub transport: Box<dyn Transport>,
     pub presenter: Box<dyn Presenter>,
     pub notifier: Box<dyn Notifier>,
     pub clock: Box<dyn Clock>,
@@ -44,17 +46,25 @@ pub fn run(mut state: State, mut ports: Ports, inbox: &Inbox) {
 
 fn perform(effect: Effect, ports: &mut Ports, outbox: &Outbox) -> Option<Msg> {
     match effect {
-        Effect::StartDiscovery(this_computer) => {
-            let to_core = outbox.clone();
-            let sink = Sink::new(move |event| to_core.send(Msg::from(event)));
-            ports
-                .discovery
-                .start(&this_computer, sink)
-                .err()
-                .map(Msg::DiscoveryFailed)
-        }
+        Effect::StartDiscovery(this_computer) => ports
+            .discovery
+            .start(&this_computer, sink_to_core(outbox))
+            .err()
+            .map(Msg::DiscoveryFailed),
         Effect::StopDiscovery => {
             ports.discovery.stop();
+            None
+        }
+        Effect::Listen(range) => Some(match ports.transport.start(range, sink_to_core(outbox)) {
+            Ok(port) => Msg::Listening(port),
+            Err(error) => Msg::ListeningFailed(error),
+        }),
+        Effect::StopListening => {
+            ports.transport.stop();
+            None
+        }
+        Effect::CloseConnection(connection) => {
+            ports.transport.close(connection);
             None
         }
         Effect::Notify(notice) => {
@@ -62,4 +72,14 @@ fn perform(effect: Effect, ports: &mut Ports, outbox: &Outbox) -> Option<Msg> {
             None
         }
     }
+}
+
+/// A port's events go into the mailbox as the messages they mean.
+fn sink_to_core<E>(outbox: &Outbox) -> Sink<E>
+where
+    Msg: From<E>,
+    E: 'static,
+{
+    let to_core = outbox.clone();
+    Sink::new(move |event| to_core.send(Msg::from(event)))
 }

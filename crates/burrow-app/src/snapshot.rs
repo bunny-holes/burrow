@@ -1,6 +1,9 @@
-use burrow_domain::{Computer, Notice, OnShelf, Placed};
+use std::net::SocketAddr;
+
+use burrow_domain::{Computer, Notice, OnShelf, Placed, PortNumber};
 
 use crate::port::discovery;
+use crate::port::transport::{self, Peer};
 
 /// What the screen shows, as plain values. Handed over only when it changed.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -13,6 +16,10 @@ pub struct Snapshot {
     /// The last notice for the window, if any. The window decides how long it stays.
     pub notice: Option<WindowNotice>,
     pub discovery: DiscoveryStatus,
+    /// Where this computer listens for connections.
+    pub listening: ListeningStatus,
+    /// The connections that stand, one to each computer, in the order they stood.
+    pub connections: Vec<Connection>,
 }
 
 /// A notice for the window, numbered so that the same news again starts it over.
@@ -28,4 +35,19 @@ pub enum DiscoveryStatus {
     Looking,
     /// It stopped and says why, so a blocked permission is shown rather than an empty shelf.
     Failed(discovery::Error),
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum ListeningStatus {
+    Off,
+    On(PortNumber),
+    /// It could not, and says why.
+    Failed(transport::Error),
+}
+
+/// A connection as the screen shows it.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Connection {
+    pub peer: Peer,
+    pub address: SocketAddr,
 }

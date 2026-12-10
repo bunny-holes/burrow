@@ -12,11 +12,13 @@ publish.workspace = true
 burrow-domain.workspace = true
 burrow-app.workspace = true
 burrow-discovery.workspace = true
+burrow-net.workspace = true
 burrow-ui.workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true
 async-channel.workspace = true
 anyhow.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread"] }
 tracing.workspace = true
 tracing-subscriber.workspace = true
 getrandom.workspace = true

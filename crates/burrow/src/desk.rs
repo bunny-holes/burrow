@@ -5,7 +5,8 @@ use std::thread;
 use async_channel::Receiver;
 use burrow_app::{Msg, Outbox, Ports, State, mailbox, run};
 use burrow_discovery::MdnsDiscovery;
-use burrow_domain::Computer;
+use burrow_domain::{Computer, Fingerprint};
+use burrow_net::QuicTransport;
 use gpui::{App, AsyncApp};
 
 use crate::clock::SystemClock;
@@ -25,12 +26,18 @@ const APP_NAME: &str = if cfg!(debug_assertions) {
 };
 
 /// Opens the desk window and starts the core on its own thread. When the core ends, this ends GPUI.
-pub(crate) fn open(cx: &mut App, this_computer: Computer) {
+pub(crate) fn open(
+    cx: &mut App,
+    this_computer: Computer,
+    this_fingerprint: Fingerprint,
+    transport: QuicTransport,
+) {
     cx.set_app_identity(APP_ID, APP_NAME);
     let (to_core, inbox) = mailbox();
     let ui = burrow_ui::open_desk(cx, to_core.clone());
     let ports = Ports {
         discovery: Box::new(MdnsDiscovery::new()),
+        transport: Box::new(transport),
         presenter: Box::new(ui.presenter),
         notifier: Box::new(ui.notifier),
         clock: Box::new(SystemClock::start()),
@@ -41,7 +48,7 @@ pub(crate) fn open(cx: &mut App, this_computer: Computer) {
     let (core_over, core_ended) = async_channel::bounded::<()>(1);
     let spawned = thread::Builder::new().name("core".into()).spawn(move || {
         let _core_over = core_over;
-        run(State::new(this_computer), ports, &inbox);
+        run(State::new(this_computer, this_fingerprint), ports, &inbox);
     });
     let core = match spawned {
         Ok(core) => core,
