@@ -36,7 +36,7 @@ pub fn update(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Eff
             state.discovery = DiscoveryStatus::Failed(error);
             Changed::Yes
         }
-        Msg::Listening(port) => listening(state, port),
+        Msg::Listening(port) => listening(state, port, effects),
         Msg::ListeningFailed(error) => listening_failed(state, error),
         Msg::Connected {
             connection,
@@ -73,18 +73,24 @@ fn start(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>) -> Change
         return Changed::No;
     }
     state.phase = Phase::Running { since: now };
-    state.discovery = DiscoveryStatus::Looking;
-    effects.push(Effect::StartDiscovery(state.this_computer.clone()));
+    // Computers nearby dial the port mDNS tells, so this computer is told only once it listens.
     effects.push(Effect::Listen(PortRange::AUTO));
     Changed::Yes
 }
 
-fn listening(state: &mut State, port: PortNumber) -> Changed {
+fn listening(state: &mut State, port: PortNumber, effects: &mut Vec<Effect>) -> Changed {
     tracing::info!(port = port.get(), "listening for connections");
     state.listening = ListeningStatus::On(port);
+    state.discovery = DiscoveryStatus::Looking;
+    effects.push(Effect::StartDiscovery {
+        this_computer: state.this_computer.clone(),
+        port,
+    });
     Changed::Yes
 }
 
+/// Without a port nobody can dial this computer, and it cannot dial out either (the same socket), so it is not told
+/// to the network.
 fn listening_failed(state: &mut State, error: transport::Error) -> Changed {
     tracing::warn!(%error, "not listening for connections");
     state.listening = ListeningStatus::Failed(error);

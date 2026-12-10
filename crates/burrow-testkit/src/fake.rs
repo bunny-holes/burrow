@@ -10,7 +10,7 @@ use burrow_app::port::clock::Clock;
 use burrow_app::port::discovery::{self, Discovery, Event};
 use burrow_app::port::notifier::Notifier;
 use burrow_app::port::presenter::Presenter;
-use burrow_domain::{Computer, ComputerId, Nearby, Notice, Timestamp};
+use burrow_domain::{Computer, ComputerId, Nearby, Notice, PortNumber, Timestamp};
 
 use crate::PATIENCE;
 
@@ -64,6 +64,7 @@ impl Discovery for FakeDiscovery {
     fn start(
         &mut self,
         this_computer: &Computer,
+        port: PortNumber,
         sink: Sink<Event>,
     ) -> Result<(), discovery::Error> {
         if let Some(error) = self.refusal.clone() {
@@ -77,6 +78,7 @@ impl Discovery for FakeDiscovery {
             let this_nearby = Nearby {
                 computer: this_computer.clone(),
                 addresses: vec![IpAddr::V4(Ipv4Addr::new(192, 168, 0, host))],
+                port,
             };
             for other in &air.on_air {
                 other.sink.send(Event::Heard(this_nearby.clone()));

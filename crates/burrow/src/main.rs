@@ -15,8 +15,6 @@ use tokio::runtime::Builder;
 
 fn main() -> anyhow::Result<()> {
     logging::start();
-    let this_computer = this_computer::new()
-        .map_err(|error| anyhow!("no random bytes for this computer's id: {error}"))?;
     let app = gpui_platform::application().with_assets(burrow_ui::Assets);
 
     // The Library is the app's stories with no core behind them.
@@ -37,6 +35,7 @@ fn main() -> anyhow::Result<()> {
     let identity = Identity::generate()
         .map_err(|error| anyhow!("no certificate for this computer: {error}"))?;
     let this_fingerprint = identity.fingerprint();
+    let this_computer = this_computer::new(this_fingerprint);
     let transport = QuicTransport::new(identity, runtime.handle().clone());
 
     app.run(move |cx| desk::open(cx, this_computer, this_fingerprint, transport));

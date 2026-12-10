@@ -65,8 +65,6 @@ aws-lc-rs = { version = "1.19", default-features = false, features = ["aws-lc-sy
 rcgen = { version = "0.14.12", default-features = false, features = ["crypto", "aws_lc_rs"] }
 
 anyhow = "1"
-# The random bytes of this computer's id: the OS's generator, no thread-local state.
-getrandom = "0.4"
 # The name this computer goes by on the desk.
 gethostname = "1"
 # Prints the tracing lines to stderr; its `log` bridge also takes the lines GPUI and mdns-sd write.

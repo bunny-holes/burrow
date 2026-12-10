@@ -1,14 +1,22 @@
 //! The decisions in `update`, one message at a time. No threads, no clock: time is the `now` argument.
 
-use burrow_app::port::discovery;
+use burrow_app::port::{discovery, transport};
 use burrow_app::{Changed, DiscoveryStatus, Effect, Msg, State, update};
 use burrow_domain::{
     Cell, Notice, NoticeKind, Placed, PortRange, SHELF_CAPACITY, Timestamp, WindowFocus,
 };
-use burrow_testkit::build::{at, computer, fingerprint, id, ignored, nearby, waiting};
+use burrow_testkit::build::{at, computer, fingerprint, id, ignored, nearby, port, waiting};
 
-/// This computer, started at 0 s; returns the state and what starting asked for.
+/// This computer, started at 0 s and listening; returns the state and what starting and listening asked for.
 fn started() -> (State, Vec<Effect>) {
+    let (mut state, mut effects) = just_started();
+    let changed = update(&mut state, at(0), Msg::Listening(port(24800)), &mut effects);
+    assert_eq!(changed, Changed::Yes);
+    (state, effects)
+}
+
+/// This computer, started at 0 s and not yet listening; returns the state and what starting asked for.
+fn just_started() -> (State, Vec<Effect>) {
     let mut state = State::new(computer("studio", "studio-mac"), fingerprint(5));
     let mut effects = Vec::new();
     let changed = update(&mut state, at(0), Msg::Started, &mut effects);
@@ -42,16 +50,39 @@ fn the_snapshot_puts_this_computer_in_the_middle_of_the_desk() {
 }
 
 #[test]
-fn starting_tells_the_network_about_this_computer() {
-    let (state, effects) = started();
+fn this_computer_is_told_nearby_only_once_it_listens() {
+    let (mut state, effects) = just_started();
+    assert_eq!(effects, [Effect::Listen(PortRange::AUTO)]);
+    assert_eq!(state.snapshot().discovery, DiscoveryStatus::Off);
+
+    let mut effects = Vec::new();
+    let changed = update(&mut state, at(0), Msg::Listening(port(24803)), &mut effects);
+
+    assert_eq!(changed, Changed::Yes);
     assert_eq!(
         effects,
-        [
-            Effect::StartDiscovery(computer("studio", "studio-mac")),
-            Effect::Listen(PortRange::AUTO),
-        ]
+        [Effect::StartDiscovery {
+            this_computer: computer("studio", "studio-mac"),
+            port: port(24803),
+        }]
     );
     assert_eq!(state.snapshot().discovery, DiscoveryStatus::Looking);
+}
+
+#[test]
+fn a_computer_that_cannot_listen_is_not_told_nearby() {
+    let (mut state, _) = just_started();
+    let mut effects = Vec::new();
+
+    let _ = update(
+        &mut state,
+        at(0),
+        Msg::ListeningFailed(transport::Error::NoFreePort(PortRange::AUTO)),
+        &mut effects,
+    );
+
+    assert_eq!(effects, []);
+    assert_eq!(state.snapshot().discovery, DiscoveryStatus::Off);
 }
 
 #[test]

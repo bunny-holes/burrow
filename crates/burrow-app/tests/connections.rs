@@ -68,13 +68,7 @@ fn port(number: u16) -> PortNumber {
 fn starting_listens_on_the_automatic_range() {
     let (_state, effects) = started();
 
-    assert_eq!(
-        effects,
-        [
-            Effect::StartDiscovery(computer("studio", "studio-mac")),
-            Effect::Listen(PortRange::AUTO),
-        ]
-    );
+    assert_eq!(effects, [Effect::Listen(PortRange::AUTO)]);
 }
 
 #[test]
@@ -85,7 +79,13 @@ fn the_port_this_computer_listens_on_is_in_the_snapshot() {
     let (changed, effects) = apply(&mut state, Msg::Listening(port(24801)));
 
     assert_eq!(changed, Changed::Yes);
-    assert_eq!(effects, []);
+    assert_eq!(
+        effects,
+        [Effect::StartDiscovery {
+            this_computer: computer("studio", "studio-mac"),
+            port: port(24801),
+        }]
+    );
     assert_eq!(state.snapshot().listening, ListeningStatus::On(port(24801)));
 }
 
@@ -94,9 +94,10 @@ fn a_range_with_no_free_port_is_in_the_snapshot_as_failed() {
     let (mut state, _) = started();
     let error = Error::NoFreePort(PortRange::AUTO);
 
-    let (changed, _) = apply(&mut state, Msg::ListeningFailed(error.clone()));
+    let (changed, effects) = apply(&mut state, Msg::ListeningFailed(error.clone()));
 
     assert_eq!(changed, Changed::Yes);
+    assert_eq!(effects, []);
     assert_eq!(state.snapshot().listening, ListeningStatus::Failed(error));
 }
 

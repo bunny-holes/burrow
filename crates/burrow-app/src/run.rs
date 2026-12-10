@@ -46,9 +46,12 @@ pub fn run(mut state: State, mut ports: Ports, inbox: &Inbox) {
 
 fn perform(effect: Effect, ports: &mut Ports, outbox: &Outbox) -> Option<Msg> {
     match effect {
-        Effect::StartDiscovery(this_computer) => ports
+        Effect::StartDiscovery {
+            this_computer,
+            port,
+        } => ports
             .discovery
-            .start(&this_computer, sink_to_core(outbox))
+            .start(&this_computer, port, sink_to_core(outbox))
             .err()
             .map(Msg::DiscoveryFailed),
         Effect::StopDiscovery => {

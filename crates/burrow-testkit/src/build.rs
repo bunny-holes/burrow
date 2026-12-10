@@ -4,7 +4,8 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::time::Duration;
 
 use burrow_domain::{
-    Computer, ComputerId, ComputerName, Fingerprint, Nearby, OnShelf, Os, Standing, Timestamp,
+    Computer, ComputerId, ComputerName, Fingerprint, Nearby, OnShelf, Os, PortNumber, Standing,
+    Timestamp,
 };
 
 pub fn id(text: &str) -> ComputerId {
@@ -19,11 +20,17 @@ pub fn computer(key: &str, name: &str) -> Computer {
     }
 }
 
-/// A computer heard nearby on one LAN address.
+/// A port for a test; never 0.
+pub fn port(number: u16) -> PortNumber {
+    PortNumber::new(number).expect("a test port is not 0")
+}
+
+/// A computer heard nearby on one LAN address, waiting on port 24800.
 pub fn nearby(key: &str, name: &str) -> Nearby {
     Nearby {
         computer: computer(key, name),
         addresses: vec![IpAddr::V4(Ipv4Addr::new(192, 168, 0, 40))],
+        port: port(24800),
     }
 }
 

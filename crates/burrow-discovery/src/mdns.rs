@@ -9,14 +9,10 @@ use std::time::Duration;
 
 use burrow_app::port::Sink;
 use burrow_app::port::discovery::{self, Discovery, Event};
-use burrow_domain::{Computer, ComputerId};
+use burrow_domain::{Computer, ComputerId, PortNumber};
 use mdns_sd::{Receiver, ResolvedService, ScopedIp, ServiceDaemon, ServiceEvent, ServiceInfo};
 
 use crate::record::{self, Claim, SERVICE_TYPE};
-
-/// Slice 1 listens on no socket. This is the first port of the automatic range, and slice 2 tells the one it
-/// really listens on.
-const ADVERTISED_PORT: u16 = 24800;
 
 /// How long to wait for the daemon to send its goodbye and end.
 const SHUTDOWN_PATIENCE: Duration = Duration::from_secs(1);
@@ -51,10 +47,11 @@ impl Discovery for MdnsDiscovery {
     fn start(
         &mut self,
         this_computer: &Computer,
+        port: PortNumber,
         sink: Sink<Event>,
     ) -> Result<(), discovery::Error> {
         self.stop();
-        self.running = Some(Running::begin(this_computer, sink)?);
+        self.running = Some(Running::begin(this_computer, port, sink)?);
         Ok(())
     }
 
@@ -74,9 +71,13 @@ impl Drop for MdnsDiscovery {
 }
 
 impl Running {
-    fn begin(this_computer: &Computer, sink: Sink<Event>) -> Result<Self, discovery::Error> {
+    fn begin(
+        this_computer: &Computer,
+        port: PortNumber,
+        sink: Sink<Event>,
+    ) -> Result<Self, discovery::Error> {
         let daemon = ServiceDaemon::new().map_err(failed)?;
-        match tell_and_listen(&daemon, this_computer, sink) {
+        match tell_and_listen(&daemon, this_computer, port, sink) {
             Ok(sink) => Ok(Self { daemon, sink }),
             Err(error) => {
                 shut_down(&daemon);
@@ -89,10 +90,11 @@ impl Running {
 fn tell_and_listen(
     daemon: &ServiceDaemon,
     this_computer: &Computer,
+    port: PortNumber,
     sink: Sink<Event>,
 ) -> Result<SharedSink, discovery::Error> {
     daemon
-        .register(service_info(this_computer).map_err(failed)?)
+        .register(service_info(this_computer, port).map_err(failed)?)
         .map_err(failed)?;
     let events = daemon.browse(SERVICE_TYPE).map_err(failed)?;
     let sink: SharedSink = Arc::new(Mutex::new(Some(sink)));
@@ -104,7 +106,7 @@ fn tell_and_listen(
     Ok(sink)
 }
 
-fn service_info(this_computer: &Computer) -> Result<ServiceInfo, mdns_sd::Error> {
+fn service_info(this_computer: &Computer, port: PortNumber) -> Result<ServiceInfo, mdns_sd::Error> {
     let label = record::label(&this_computer.id);
     // No address: `enable_addr_auto` makes mdns-sd fill in the host's own, and keep them current.
     Ok(ServiceInfo::new(
@@ -112,7 +114,7 @@ fn service_info(this_computer: &Computer) -> Result<ServiceInfo, mdns_sd::Error>
         label,
         &format!("{label}.local."),
         (),
-        ADVERTISED_PORT,
+        port.get(),
         &record::txt(this_computer)[..],
     )?
     .enable_addr_auto())
@@ -138,7 +140,7 @@ fn listen(events: &Receiver<ServiceEvent>, sink: &SharedSink) {
 fn hear(resolved: &ResolvedService, heard: &mut HashMap<String, ComputerId>, sink: &SharedSink) {
     let Some(nearby) = record::nearby(claim_of(resolved)) else {
         // A claim may hold anything, so it is shown only as Debug.
-        tracing::debug!(fullname = ?resolved.get_fullname(), "a record nearby had no valid id");
+        tracing::debug!(fullname = ?resolved.get_fullname(), "a record nearby had no valid id or port");
         return;
     };
     heard.insert(
@@ -153,6 +155,7 @@ fn claim_of(resolved: &ResolvedService) -> Claim<'_> {
         id: resolved.get_property_val_str("id"),
         name: resolved.get_property_val_str("name"),
         os: resolved.get_property_val_str("os"),
+        port: resolved.get_port(),
         addresses: resolved
             .get_addresses()
             .iter()
@@ -201,7 +204,9 @@ mod tests {
             name: ComputerName::from_claim(&"😀".repeat(63)).expect("emoji are visible"),
             os: Os::Other,
         };
-        let service = service_info(&this_computer).expect("mdns-sd accepts the longest service");
+        let port = PortNumber::new(24800).expect("a test port is not 0");
+        let service =
+            service_info(&this_computer, port).expect("mdns-sd accepts the longest service");
 
         let first_label = |name: &str| name.split('.').next().expect("a name has a label").len();
         assert!(first_label(service.get_fullname()) <= 63);

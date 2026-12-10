@@ -2,7 +2,7 @@
 
 use std::net::IpAddr;
 
-use burrow_domain::{Computer, ComputerId, ComputerName, Nearby, Os};
+use burrow_domain::{Computer, ComputerId, ComputerName, Nearby, Os, PortNumber};
 
 pub(crate) const SERVICE_TYPE: &str = "_burrow._udp.local.";
 
@@ -12,7 +12,7 @@ const PROTOCOL_VERSION: &str = "1";
 /// One TXT line is at most 255 bytes, and `name=` takes five of them. A 63-character emoji name is 252 bytes.
 const NAME_MAX_BYTES: usize = 250;
 
-/// The longest DNS label. In slice 2 an id is a 64-character fingerprint, one more than fits.
+/// The longest DNS label. An id is a 64-character fingerprint, one more than fits.
 const LABEL_MAX_BYTES: usize = 63;
 
 /// What a record says about a computer, as the network claims it: nothing is checked yet.
@@ -20,6 +20,7 @@ pub(crate) struct Claim<'a> {
     pub(crate) id: Option<&'a str>,
     pub(crate) name: Option<&'a str>,
     pub(crate) os: Option<&'a str>,
+    pub(crate) port: u16,
     pub(crate) addresses: Vec<IpAddr>,
 }
 
@@ -42,9 +43,10 @@ pub(crate) fn label(id: &ComputerId) -> &str {
     cut_to_bytes(id.as_str(), LABEL_MAX_BYTES)
 }
 
-/// The computer a record describes, or `None` when it has no id this version accepts and is dropped.
+/// The computer a record describes, or `None` when it has no id or port this version accepts and is dropped.
 pub(crate) fn nearby(claim: Claim<'_>) -> Option<Nearby> {
     let id = ComputerId::from_claim(claim.id?)?;
+    let port = PortNumber::new(claim.port)?;
     let name = claim
         .name
         .and_then(ComputerName::from_claim)
@@ -61,6 +63,7 @@ pub(crate) fn nearby(claim: Claim<'_>) -> Option<Nearby> {
             os: os_from_tag(claim.os),
         },
         addresses,
+        port,
     })
 }
 
@@ -95,7 +98,7 @@ fn cut_to_bytes(text: &str, max: usize) -> &str {
 mod tests {
     use std::net::{IpAddr, Ipv4Addr};
 
-    use burrow_domain::{Computer, ComputerId, ComputerName, Nearby, Os};
+    use burrow_domain::{Computer, ComputerId, ComputerName, Nearby, Os, PortNumber};
     use proptest::prelude::*;
 
     use super::{Claim, NAME_MAX_BYTES, label, nearby, txt};
@@ -117,6 +120,7 @@ mod tests {
             id,
             name,
             os,
+            port: 24801,
             addresses: vec![address(1)],
         }
     }
@@ -142,6 +146,7 @@ mod tests {
             id: Some("air"),
             name: Some("air-13"),
             os: Some("windows"),
+            port: 24801,
             addresses: vec![address(2), address(1), address(1)],
         });
         assert_eq!(
@@ -149,6 +154,7 @@ mod tests {
             Some(Nearby {
                 computer: computer("air", "air-13", Os::Windows),
                 addresses: vec![address(1), address(2)],
+                port: PortNumber::new(24801).expect("a test port is not 0"),
             })
         );
     }
@@ -158,6 +164,13 @@ mod tests {
         for id in [None, Some(""), Some("has space")] {
             assert_eq!(nearby(claim(id, Some("air-13"), Some("mac"))), None);
         }
+    }
+
+    #[test]
+    fn a_claim_without_a_port_is_dropped() {
+        let mut no_port = claim(Some("air"), Some("air-13"), Some("mac"));
+        no_port.port = 0;
+        assert_eq!(nearby(no_port), None);
     }
 
     #[test]

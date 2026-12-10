@@ -7,12 +7,14 @@ use std::time::Duration;
 use burrow_app::port::Sink;
 use burrow_app::port::discovery;
 use burrow_app::port::transport::{ConnectionId, Direction, Event, Transport};
-use burrow_app::{DiscoveryStatus, ListeningStatus, Msg, Outbox, Ports, State, mailbox, run};
+use burrow_app::{
+    DiscoveryStatus, ListeningStatus, Msg, Outbox, Ports, Snapshot, State, mailbox, run,
+};
 use burrow_domain::{Notice, NoticeKind, PortNumber, PortRange};
-use burrow_testkit::build::{at, computer, fingerprint, id, nearby, waiting};
+use burrow_testkit::build::{at, computer, fingerprint, id, nearby, port, waiting};
 use burrow_testkit::{
-    FakeDiscovery, FakeTransport, ManualClock, RecordingNotifier, RecordingPresenter, Wire,
-    fake_discovery,
+    FakeDiscovery, FakeTransport, ManualClock, NearbyNetwork, RecordingNotifier,
+    RecordingPresenter, Wire, fake_discovery,
 };
 
 /// Long enough for any machine; a test that waits longer has hung.
@@ -48,7 +50,17 @@ struct Running {
 }
 
 fn run_on(wire: &Wire, key: &str, fingerprint_number: u8) -> Running {
-    let (discovery, _network) = fake_discovery();
+    run_on_network(wire, &NearbyNetwork::new(), key, fingerprint_number)
+}
+
+/// Like `run_on`, and on `network` too: the computers on one network hear each other.
+fn run_on_network(
+    wire: &Wire,
+    network: &NearbyNetwork,
+    key: &str,
+    fingerprint_number: u8,
+) -> Running {
+    let discovery = network.join();
     let transport = wire.join(fingerprint(fingerprint_number));
     let (ports, fakes) = ports(discovery, transport);
     let (outbox, inbox) = mailbox();
@@ -79,10 +91,6 @@ impl Running {
         self.outbox.send(Msg::Quit);
         self.core.join().expect("the core loop ends on Quit");
     }
-}
-
-fn port(number: u16) -> PortNumber {
-    PortNumber::new(number).expect("a test port is not 0")
 }
 
 #[test]
@@ -153,6 +161,44 @@ fn two_computers_on_one_wire_listen_on_ports_of_their_own() {
 
     first.quit();
     second.quit();
+}
+
+/// The port the computer `key` waits on, as the shelf in `snapshot` has it.
+fn port_on_shelf(snapshot: &Snapshot, key: &str) -> Option<PortNumber> {
+    snapshot
+        .shelf
+        .iter()
+        .find(|on_shelf| on_shelf.nearby.computer.id == id(key))
+        .map(|on_shelf| on_shelf.nearby.port)
+}
+
+#[test]
+fn computers_on_one_network_find_each_other_on_the_ports_they_listen_on() {
+    let wire = Wire::new();
+    let network = NearbyNetwork::new();
+    let studio = run_on_network(&wire, &network, "studio", 1);
+    let air = run_on_network(&wire, &network, "air", 2);
+    let (studio_port, air_port) = (studio.listening_on(), air.listening_on());
+    assert_eq!((studio_port, air_port), (port(24800), port(24801)));
+
+    let heard_by_studio = studio
+        .fakes
+        .presenter
+        .wait_for("air on the shelf", |snapshot| {
+            port_on_shelf(snapshot, "air").is_some()
+        });
+    let heard_by_air = air
+        .fakes
+        .presenter
+        .wait_for("studio on the shelf", |snapshot| {
+            port_on_shelf(snapshot, "studio").is_some()
+        });
+
+    assert_eq!(port_on_shelf(&heard_by_studio, "air"), Some(air_port));
+    assert_eq!(port_on_shelf(&heard_by_air, "studio"), Some(studio_port));
+
+    studio.quit();
+    air.quit();
 }
 
 #[test]

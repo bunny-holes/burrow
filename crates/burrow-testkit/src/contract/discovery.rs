@@ -8,20 +8,31 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::Receiver;
 
 use burrow_app::port::discovery::{Discovery, Event};
-use burrow_domain::{Computer, ComputerId, ComputerName, Nearby, Os};
+use burrow_domain::{Computer, ComputerId, ComputerName, Nearby, Os, PortNumber};
 
 use super::{ears, wait_for};
+use crate::build::port;
 
 pub fn computers_nearby_hear_each_other(mut join: impl FnMut() -> Box<dyn Discovery>) {
     let studio = stranger("studio-mac", Os::Mac);
     let living = stranger("거실 PC", Os::Windows);
     let (mut studio_discovery, mut living_discovery) = (join(), join());
 
-    let studio_ears = start(studio_discovery.as_mut(), &studio);
-    let living_ears = start(living_discovery.as_mut(), &living);
+    let (studio_port, living_port) = (port(24801), port(24802));
 
-    assert_heard_as_started(&wait_to_hear(&studio_ears, &living.id), &living);
-    assert_heard_as_started(&wait_to_hear(&living_ears, &studio.id), &studio);
+    let studio_ears = start(studio_discovery.as_mut(), &studio, studio_port);
+    let living_ears = start(living_discovery.as_mut(), &living, living_port);
+
+    assert_heard_as_started(
+        &wait_to_hear(&studio_ears, &living.id),
+        &living,
+        living_port,
+    );
+    assert_heard_as_started(
+        &wait_to_hear(&living_ears, &studio.id),
+        &studio,
+        studio_port,
+    );
     studio_discovery.stop();
     living_discovery.stop();
 }
@@ -31,8 +42,8 @@ pub fn a_computer_that_stops_is_lost_nearby(mut join: impl FnMut() -> Box<dyn Di
     let living = stranger("거실 PC", Os::Windows);
     let (mut studio_discovery, mut living_discovery) = (join(), join());
 
-    let studio_ears = start(studio_discovery.as_mut(), &studio);
-    start(living_discovery.as_mut(), &living);
+    let studio_ears = start(studio_discovery.as_mut(), &studio, port(24801));
+    start(living_discovery.as_mut(), &living, port(24801));
     wait_to_hear(&studio_ears, &living.id);
 
     living_discovery.stop();
@@ -48,7 +59,11 @@ pub fn stopping_what_never_started_does_nothing(mut join: impl FnMut() -> Box<dy
 
 pub fn stopping_twice_does_nothing(mut join: impl FnMut() -> Box<dyn Discovery>) {
     let mut discovery = join();
-    start(discovery.as_mut(), &stranger("studio-mac", Os::Mac));
+    start(
+        discovery.as_mut(),
+        &stranger("studio-mac", Os::Mac),
+        port(24801),
+    );
     discovery.stop();
     discovery.stop();
 }
@@ -69,16 +84,17 @@ fn stranger(name: &str, os: Os) -> Computer {
     }
 }
 
-fn start(discovery: &mut dyn Discovery, computer: &Computer) -> Receiver<Event> {
+fn start(discovery: &mut dyn Discovery, computer: &Computer, port: PortNumber) -> Receiver<Event> {
     let (sink, ears) = ears();
     discovery
-        .start(computer, sink)
+        .start(computer, port, sink)
         .expect("the network lets a computer start");
     ears
 }
 
-fn assert_heard_as_started(heard: &Nearby, started: &Computer) {
+fn assert_heard_as_started(heard: &Nearby, started: &Computer, port: PortNumber) {
     assert_eq!(heard.computer, *started);
+    assert_eq!(heard.port, port, "a computer heard says where it listens");
     assert!(
         !heard.addresses.is_empty(),
         "a computer heard says where it can be reached"

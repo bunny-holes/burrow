@@ -1,8 +1,11 @@
 use std::fmt;
 use std::net::IpAddr;
 
-/// Who a computer is. Opaque on purpose: in slice 1 it is a value made when Burrow starts, from slice 2 it is the
-/// certificate fingerprint, and nothing outside should depend on which.
+use crate::fingerprint::Fingerprint;
+use crate::port_number::PortNumber;
+
+/// Who a computer is, as it tells the network: its fingerprint written in hex (`from_fingerprint`). An id the
+/// network claims is checked only for its shape (`from_claim`): it is shown, never believed.
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub struct ComputerId(String);
 
@@ -18,6 +21,19 @@ impl ComputerId {
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b == b'-');
         fits.then(|| Self(claim.to_owned()))
+    }
+
+    /// The id this computer tells nearby: its fingerprint in lowercase hex. An id heard over mDNS is still a claim;
+    /// only a connection proves the fingerprint.
+    pub fn from_fingerprint(fingerprint: Fingerprint) -> Self {
+        const DIGITS: &[u8; 16] = b"0123456789abcdef";
+        let hex = fingerprint
+            .as_bytes()
+            .iter()
+            .flat_map(|byte| [byte >> 4, byte & 0xf])
+            .map(|nibble| char::from(DIGITS[usize::from(nibble)]))
+            .collect();
+        Self(hex)
     }
 
     pub fn as_str(&self) -> &str {
@@ -79,6 +95,8 @@ pub struct Computer {
 pub struct Nearby {
     pub computer: Computer,
     pub addresses: Vec<IpAddr>,
+    /// The port that computer waits for connections on, as its record says.
+    pub port: PortNumber,
 }
 
 #[cfg(test)]
@@ -94,6 +112,18 @@ mod tests {
         assert!(ComputerId::from_claim(&"a".repeat(65)).is_none());
         assert!(ComputerId::from_claim("has space").is_none());
         assert!(ComputerId::from_claim("ünï").is_none());
+    }
+
+    #[test]
+    fn a_fingerprint_makes_an_id_of_64_lowercase_hex_digits() {
+        let bytes: [u8; 32] = std::array::from_fn(|n| u8::try_from(n).expect("0..32 fits a byte"));
+        let id = ComputerId::from_fingerprint(Fingerprint::from_sha256(bytes));
+
+        assert_eq!(
+            id.as_str(),
+            "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+        );
+        assert_eq!(ComputerId::from_claim(id.as_str()), Some(id));
     }
 
     #[test]

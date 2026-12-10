@@ -136,6 +136,7 @@ impl Shelf {
 mod tests {
     use super::*;
     use crate::computer::{Computer, ComputerName, Os};
+    use crate::port_number::PortNumber;
 
     fn id(text: &str) -> ComputerId {
         ComputerId::from_claim(text).expect("a test id is valid")
@@ -149,6 +150,7 @@ mod tests {
                 os: Os::Mac,
             },
             addresses: Vec::new(),
+            port: PortNumber::new(24800).expect("a test port is not 0"),
         }
     }
 
