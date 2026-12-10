@@ -757,6 +757,7 @@ dependencies = [
  "burrow-discovery",
  "burrow-domain",
  "burrow-net",
+ "burrow-testkit",
  "burrow-ui",
  "gethostname",
  "gpui",

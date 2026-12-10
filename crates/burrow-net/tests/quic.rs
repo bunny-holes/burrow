@@ -1,7 +1,7 @@
 //! What the QUIC adapter does that the Transport contract does not ask of every adapter: the IPv6 side of its one
 //! socket, and the ports other programs hold. They need UDP sockets, so CI runs them with the ignored tests.
 
-use std::net::{Ipv6Addr, SocketAddr};
+use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::OnceLock;
 use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
@@ -99,6 +99,46 @@ fn a_computer_can_be_dialed_over_ipv6() {
     wait_to_connect(&dialer_ears);
     listener.stop();
     dialer.stop();
+}
+
+#[test]
+#[ignore = "needs UDP sockets on loopback"]
+fn a_dropped_transport_tells_the_other_computer_before_its_runtime_ends() {
+    // Shorter than the quiet limit (5 s): hearing it sooner means the close itself arrived.
+    const HEARD_BY: Duration = Duration::from_secs(3);
+    let leaving_runtime = Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("a runtime starts");
+    let mut listener = transport();
+    let mut leaving = QuicTransport::new(
+        Identity::generate().expect("an identity is made"),
+        leaving_runtime.handle().clone(),
+    );
+    let (listener_sink, listener_ears) = ears();
+    let (leaving_sink, leaving_ears) = ears();
+    let ports = range(47900, 47949);
+    let port = listener
+        .start(ports, listener_sink)
+        .expect("a port in the range is free");
+    leaving
+        .start(ports, leaving_sink)
+        .expect("a port in the range is free");
+    leaving.connect(SocketAddr::from((Ipv4Addr::LOCALHOST, port.get())));
+    wait_to_connect(&listener_ears);
+    wait_to_connect(&leaving_ears);
+
+    drop(leaving);
+    leaving_runtime.shutdown_background();
+
+    loop {
+        match listener_ears.recv_timeout(HEARD_BY) {
+            Ok(Event::Closed { .. }) => break,
+            Ok(_) => {}
+            Err(error) => panic!("no close was heard within {HEARD_BY:?}: {error}"),
+        }
+    }
+    listener.stop();
 }
 
 #[test]

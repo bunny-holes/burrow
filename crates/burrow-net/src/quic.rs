@@ -13,6 +13,7 @@ use quinn::{
     TransportConfig, VarInt,
 };
 use rustls::pki_types::CertificateDer;
+use tokio::runtime::Handle;
 
 use crate::identity::Identity;
 use crate::peer::{PeerError, peer_from};
@@ -24,6 +25,9 @@ const KEEP_ALIVE: Duration = Duration::from_secs(1);
 /// How long a connection may hear nothing before it is over. With a keep-alive every second, five lost in a row means
 /// the other computer is gone. A dial to an address nobody listens on ends as `Unreachable` after this time.
 const QUIET_LIMIT_MS: u32 = 5_000;
+/// How long dropping the transport waits for the closes `stop` sent to reach the other computers. Past it they learn of
+/// the close when the connection goes quiet.
+const FAREWELL: Duration = Duration::from_secs(1);
 /// The code a computer closes its connections with when it stops.
 const CLOSE_STOPPED: VarInt = VarInt::from_u32(0);
 /// The code for a connection whose other end could not be read.
@@ -34,11 +38,14 @@ const CLOSE_LET_GO: VarInt = VarInt::from_u32(2);
 const SERVER_NAME: &str = "burrow";
 
 /// The Transport port over QUIC: one dual-stack UDP socket both listens and dials, so every computer does both
-/// (`PLAN.md` §0). Its tasks run on the runtime the bin hands in.
+/// (`PLAN.md` §0). Its tasks run on the runtime the bin hands in. `stop` returns at once; dropping the transport waits up
+/// to `FAREWELL` for the closes to go out.
 pub struct QuicTransport {
     identity: Identity,
-    runtime: tokio::runtime::Handle,
+    runtime: Handle,
     running: Option<Running>,
+    /// The endpoint `stop` closed, kept so that dropping the transport can wait for those closes to go out.
+    closing: Option<Endpoint>,
     /// Kept across starts, so a number is never handed out twice (the port promises it).
     next_connection: Arc<AtomicU64>,
 }
@@ -49,11 +56,12 @@ struct Running {
 }
 
 impl QuicTransport {
-    pub fn new(identity: Identity, runtime: tokio::runtime::Handle) -> Self {
+    pub fn new(identity: Identity, runtime: Handle) -> Self {
         Self {
             identity,
             runtime,
             running: None,
+            closing: None,
             next_connection: Arc::new(AtomicU64::new(0)),
         }
     }
@@ -123,12 +131,35 @@ impl Transport for QuicTransport {
         // First, so that no task of this computer tells the core about the closes it is about to cause.
         running.shared.outlet.close();
         running.endpoint.close(CLOSE_STOPPED, b"stopped");
+        self.closing = Some(running.endpoint);
     }
 }
 
 impl Drop for QuicTransport {
     fn drop(&mut self) {
         self.stop();
+        if let Some(endpoint) = self.closing.take() {
+            wait_for_closes(&self.runtime, &endpoint);
+        }
+    }
+}
+
+/// Waits, at most `FAREWELL`, until every connection the endpoint closed is gone, so the closes went out before the
+/// runtime may end. Inside the runtime it cannot block, and does not.
+fn wait_for_closes(runtime: &Handle, endpoint: &Endpoint) {
+    if endpoint.open_connections() == 0 {
+        return;
+    }
+    if Handle::try_current().is_ok() {
+        tracing::debug!("dropped inside the runtime, so the closes are not waited for");
+        return;
+    }
+    let waited = runtime.block_on(async {
+        // Made inside, because the timer needs the runtime's context.
+        tokio::time::timeout(FAREWELL, endpoint.wait_idle()).await
+    });
+    if waited.is_err() {
+        tracing::debug!("the closes were not all out after {FAREWELL:?}");
     }
 }
 
