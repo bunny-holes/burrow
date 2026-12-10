@@ -39,7 +39,7 @@ impl State {
         Snapshot {
             this_computer: self.this_computer.clone(),
             desk: self.desk.placed().to_vec(),
-            shelf: self.shelf.computers().to_vec(),
+            shelf: self.shelf.computers(),
             notice: self.notice.clone(),
             discovery: self.discovery.clone(),
         }

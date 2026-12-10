@@ -3,7 +3,7 @@
 use burrow_app::port::discovery;
 use burrow_app::{Changed, DiscoveryStatus, Effect, Msg, State, update};
 use burrow_domain::{Cell, Notice, NoticeKind, Placed, SHELF_CAPACITY, Timestamp, WindowFocus};
-use burrow_testkit::build::{at, computer, id, nearby};
+use burrow_testkit::build::{at, computer, id, ignored, nearby, waiting};
 
 /// This computer, started at 0 s; returns the state and what starting asked for.
 fn started() -> (State, Vec<Effect>) {
@@ -69,7 +69,7 @@ fn a_computer_heard_while_the_window_is_active_is_announced_in_the_window() {
     assert_eq!(changed, Changed::Yes);
     assert_eq!(effects, []);
     let snapshot = state.snapshot();
-    assert_eq!(snapshot.shelf, [nearby("air", "air-13")]);
+    assert_eq!(snapshot.shelf, [waiting("air", "air-13")]);
     let shown = snapshot.notice.expect("the window shows the notice");
     assert_eq!(shown.notice, found("air", "air-13"));
 }
@@ -138,7 +138,7 @@ fn hearing_a_computer_again_is_news_only_on_the_screen_and_only_when_it_changed(
 
     assert_eq!((same, renamed), (Changed::No, Changed::Yes));
     assert_eq!(effects, []);
-    assert_eq!(state.snapshot().shelf, [nearby("air", "air-15")]);
+    assert_eq!(state.snapshot().shelf, [waiting("air", "air-15")]);
 }
 
 #[test]
@@ -190,6 +190,73 @@ fn a_computer_that_comes_back_is_announced_again_with_a_new_number() {
     );
     let second = state.snapshot().notice.expect("announced again").number;
     assert!(second > first);
+}
+
+#[test]
+fn ignoring_and_restoring_change_only_the_shelf() {
+    let (mut state, mut effects) = started();
+    let _ = update(
+        &mut state,
+        later(),
+        Msg::NearbyHeard(nearby("air", "air-13")),
+        &mut effects,
+    );
+    effects.clear();
+    let notices_before = state.snapshot().notice;
+
+    let ignoring = update(&mut state, later(), Msg::Ignore(id("air")), &mut effects);
+    assert_eq!(ignoring, Changed::Yes);
+    assert_eq!(state.snapshot().shelf, [ignored("air", "air-13")]);
+    let again = update(&mut state, later(), Msg::Ignore(id("air")), &mut effects);
+    assert_eq!(again, Changed::No);
+
+    let restoring = update(&mut state, later(), Msg::Restore(id("air")), &mut effects);
+    assert_eq!(restoring, Changed::Yes);
+    assert_eq!(state.snapshot().shelf, [waiting("air", "air-13")]);
+    let again = update(&mut state, later(), Msg::Restore(id("air")), &mut effects);
+    assert_eq!(again, Changed::No);
+
+    assert_eq!(effects, [], "it is the user's own doing: no effect");
+    assert_eq!(state.snapshot().notice, notices_before, "and no notice");
+}
+
+#[test]
+fn an_ignored_computer_that_comes_back_is_not_announced() {
+    let (mut state, mut effects) = started();
+    let _ = update(
+        &mut state,
+        later(),
+        Msg::WindowFocus(WindowFocus::Active),
+        &mut effects,
+    );
+    let _ = update(
+        &mut state,
+        later(),
+        Msg::NearbyHeard(nearby("air", "air-13")),
+        &mut effects,
+    );
+    let number = state.snapshot().notice.expect("announced").number;
+    let _ = update(&mut state, later(), Msg::Ignore(id("air")), &mut effects);
+    let _ = update(
+        &mut state,
+        later(),
+        Msg::NearbyGone(id("air")),
+        &mut effects,
+    );
+    effects.clear();
+
+    let changed = update(
+        &mut state,
+        later(),
+        Msg::NearbyHeard(nearby("air", "air-13")),
+        &mut effects,
+    );
+
+    assert_eq!(changed, Changed::Yes, "it is on the shelf again");
+    assert_eq!(effects, [], "no OS notification");
+    let snapshot = state.snapshot();
+    assert_eq!(snapshot.notice.expect("the old one").number, number);
+    assert_eq!(snapshot.shelf, [ignored("air", "air-13")]);
 }
 
 #[test]

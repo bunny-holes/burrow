@@ -1,3 +1,6 @@
+use std::rc::Rc;
+
+use burrow_domain::ComputerId;
 use gpui::{
     App, FocusHandle, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, relative,
@@ -5,6 +8,7 @@ use gpui::{
 
 use super::card_face::{MARGIN_BOTTOM, MARGIN_SIDE, MARGIN_TOP};
 use super::shelf_card_view::{ShelfCardLook, ShelfCardState, ShelfCardView};
+use crate::shared::callback::Callback;
 use crate::shared::draw::{Cut, focus_ring, focus_visible};
 use crate::shared::theme::Theme;
 
@@ -20,6 +24,14 @@ pub(crate) struct ShelfState {
 }
 
 impl ShelfState {
+    /// How many computers wait to be placed or ignored: the new ones.
+    pub(crate) fn waiting(&self) -> usize {
+        self.cards
+            .iter()
+            .filter(|card| card.look == ShelfCardLook::New)
+            .count()
+    }
+
     #[cfg(test)]
     pub(in crate::pages::desk) fn card_names(&self) -> Vec<String> {
         self.cards
@@ -29,16 +41,29 @@ impl ShelfState {
     }
 }
 
+/// What the shelf's buttons do, given the computer they are under.
+pub(crate) struct ShelfActions {
+    /// The ignore button was pressed.
+    pub(crate) on_ignore: Callback<ComputerId>,
+    /// The restore button was pressed.
+    pub(crate) on_restore: Callback<ComputerId>,
+}
+
 /// The computers heard nearby, one in each cell.
 #[derive(IntoElement)]
 pub(crate) struct ShelfView {
     state: ShelfState,
+    actions: ShelfActions,
     focus: Option<FocusHandle>,
 }
 
 impl ShelfView {
-    pub(crate) fn new(state: ShelfState) -> Self {
-        Self { state, focus: None }
+    pub(crate) fn new(state: ShelfState, actions: ShelfActions) -> Self {
+        Self {
+            state,
+            actions,
+            focus: None,
+        }
     }
 
     /// Lets the keyboard focus rest on the shelf, through `handle`.
@@ -53,12 +78,8 @@ impl RenderOnce for ShelfView {
         let theme = *cx.global::<Theme>();
         let cells = self.state.cards.len().max(MIN_CELLS);
         // Counted to say it to a screen reader, as the draft's hidden "N waiting" does.
-        let waiting = self
-            .state
-            .cards
-            .iter()
-            .filter(|card| card.look == ShelfCardLook::New)
-            .count();
+        let waiting = self.state.waiting();
+        let actions = Rc::new(self.actions);
         let cards = self.state.cards.into_iter();
         let ring = self
             .focus
@@ -76,6 +97,7 @@ impl RenderOnce for ShelfView {
                 theme,
                 (cells, waiting),
                 cards,
+                &actions,
             ))
     }
 }
@@ -85,6 +107,7 @@ fn scrolling_shelf(
     theme: Theme,
     (cells, waiting): (usize, usize),
     mut cards: impl Iterator<Item = ShelfCardState>,
+    actions: &Rc<ShelfActions>,
 ) -> impl IntoElement {
     div()
         .id("shelf")
@@ -108,13 +131,13 @@ fn scrolling_shelf(
                 .when(index > 0, |cell| {
                     cell.border_l_1().border_dashed().border_color(theme.hair)
                 })
-                .child(cell_box(cards.next()))
+                .child(cell_box(cards.next(), actions))
                 .child(div().h(px(CELL_FOOT)))
         }))
 }
 
 /// The four-to-three box of a cell, with its card standing in it where the board's card stands in its cell.
-fn cell_box(card: Option<ShelfCardState>) -> impl IntoElement {
+fn cell_box(card: Option<ShelfCardState>, actions: &Rc<ShelfActions>) -> impl IntoElement {
     div()
         .w_full()
         .aspect_ratio(CELL_ASPECT)
@@ -126,6 +149,6 @@ fn cell_box(card: Option<ShelfCardState>) -> impl IntoElement {
                 .mx(relative(MARGIN_SIDE))
                 .mt(relative(MARGIN_TOP))
                 .mb(relative(MARGIN_BOTTOM))
-                .child(ShelfCardView::new(card))
+                .child(ShelfCardView::new(card, Rc::clone(actions)))
         }))
 }

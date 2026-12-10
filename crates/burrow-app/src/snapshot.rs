@@ -1,4 +1,4 @@
-use burrow_domain::{Computer, Nearby, Notice, Placed};
+use burrow_domain::{Computer, Notice, OnShelf, Placed};
 
 use crate::port::discovery;
 
@@ -8,8 +8,8 @@ pub struct Snapshot {
     pub this_computer: Computer,
     /// The computers on the desk, this computer among them.
     pub desk: Vec<Placed>,
-    /// The computers heard nearby, in the order they were first heard.
-    pub shelf: Vec<Nearby>,
+    /// The computers heard nearby, in the order they were first heard, and what the user made of each.
+    pub shelf: Vec<OnShelf>,
     /// The last notice for the window, if any. The window decides how long it stays.
     pub notice: Option<WindowNotice>,
     pub discovery: DiscoveryStatus,

@@ -5,7 +5,7 @@ use std::thread;
 use burrow_app::port::discovery;
 use burrow_app::{DiscoveryStatus, Msg, Ports, State, mailbox, run};
 use burrow_domain::{Notice, NoticeKind};
-use burrow_testkit::build::{at, computer, id, nearby};
+use burrow_testkit::build::{at, computer, id, nearby, waiting};
 use burrow_testkit::{
     FakeDiscovery, ManualClock, RecordingNotifier, RecordingPresenter, fake_discovery,
 };
@@ -52,7 +52,7 @@ fn the_loop_puts_what_it_hears_on_the_shelf_and_leaves_the_network_on_quit() {
         .presenter
         .last()
         .expect("the screen was given a snapshot");
-    assert_eq!(snapshot.shelf, [nearby("air", "air-13")]);
+    assert_eq!(snapshot.shelf, [waiting("air", "air-13")]);
     let found = Notice {
         kind: NoticeKind::FoundNearby,
         computer: computer("air", "air-13"),

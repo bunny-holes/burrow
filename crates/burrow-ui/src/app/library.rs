@@ -15,8 +15,8 @@ use crate::app::window::{
 };
 use crate::pages::desk::{
     BoardCardState, BoardState, BoardView, CardLook, InspectorState, InspectorView, JoinLook,
-    JoinState, NoticeCardActions, NoticeCardState, NoticeCardView, NoticeMotion, ShelfCardLook,
-    ShelfCardState, ShelfState, ShelfView, Toward,
+    JoinState, NoticeCardActions, NoticeCardState, NoticeCardView, NoticeMotion, ShelfActions,
+    ShelfCardLook, ShelfCardState, ShelfState, ShelfView, Toward,
 };
 use crate::shared::assets;
 use crate::shared::logo::logo;
@@ -505,19 +505,19 @@ fn inspector_this_computer(_: Theme) -> AnyElement {
 }
 
 fn shelf_empty(_: Theme) -> AnyElement {
-    ShelfView::new(ShelfState::default()).into_any_element()
+    ShelfView::new(ShelfState::default(), no_actions()).into_any_element()
 }
 
 fn shelf_three(_: Theme) -> AnyElement {
-    ShelfView::new(shelf_of(&THREE)).into_any_element()
+    ShelfView::new(shelf_of(&THREE), no_actions()).into_any_element()
 }
 
 fn shelf_placed(_: Theme) -> AnyElement {
-    ShelfView::new(shelf_of(&PLACED)).into_any_element()
+    ShelfView::new(shelf_of(&PLACED), no_actions()).into_any_element()
 }
 
 fn shelf_seven(_: Theme) -> AnyElement {
-    ShelfView::new(shelf_of(&SEVEN)).into_any_element()
+    ShelfView::new(shelf_of(&SEVEN), no_actions()).into_any_element()
 }
 
 fn notice_found(_: Theme) -> AnyElement {
@@ -544,6 +544,14 @@ fn logos(theme: Theme) -> AnyElement {
         .child(logo(20., &theme))
         .child(logo(64., &theme))
         .into_any_element()
+}
+
+/// The stories show the shelf and press nothing.
+fn no_actions() -> ShelfActions {
+    ShelfActions {
+        on_ignore: Box::new(|_, _, _| {}),
+        on_restore: Box::new(|_, _, _| {}),
+    }
 }
 
 fn shelf_of(samples: &[Sample]) -> ShelfState {

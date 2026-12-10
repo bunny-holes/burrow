@@ -57,7 +57,7 @@ pub fn open_desk(cx: &mut App, to_core: Outbox) -> UiAdapters {
     cx.open_window(desk_window_options(cx), move |window, cx| {
         chrome::frameless(window);
         theme::follow_appearance(window, cx);
-        let desk = cx.new(|cx| DeskScreen::new(window, cx));
+        let desk = cx.new(|cx| DeskScreen::new(to_core.clone(), window, cx));
         let notice = cx.new(|cx| NoticeScreen::new(window, cx));
         let root = cx.new(|cx| {
             report_focus(window, &to_core, cx);
@@ -103,8 +103,8 @@ mod tests {
     use burrow_app::port::notifier::Notifier;
     use burrow_app::port::presenter::Presenter;
     use burrow_app::{DiscoveryStatus, Inbox, Ports, Snapshot, State, WindowNotice, mailbox, run};
-    use burrow_domain::{Cell, Nearby, Notice, NoticeKind, Placed};
-    use burrow_testkit::build::{at, computer, nearby};
+    use burrow_domain::{Cell, Notice, NoticeKind, OnShelf, Placed};
+    use burrow_testkit::build::{at, computer, id, ignored, nearby, waiting};
     use burrow_testkit::{
         ManualClock, NearbyNetwork, RecordingNotifier, RecordingPresenter, fake_discovery,
     };
@@ -198,7 +198,7 @@ mod tests {
         cx.run_until_parked();
     }
 
-    fn snapshot_with(shelf: Vec<Nearby>) -> Snapshot {
+    fn snapshot_with(shelf: Vec<OnShelf>) -> Snapshot {
         Snapshot {
             this_computer: computer("this", "this-mac"),
             desk: vec![Placed {
@@ -247,7 +247,7 @@ mod tests {
             .collect()
     }
 
-    fn snapshot_telling(number: u64, id: &str, name: &str, shelf: Vec<Nearby>) -> Snapshot {
+    fn snapshot_telling(number: u64, id: &str, name: &str, shelf: Vec<OnShelf>) -> Snapshot {
         Snapshot {
             notice: Some(WindowNotice {
                 number,
@@ -751,7 +751,7 @@ mod tests {
     /// A desk whose shelf holds pi-zero alone, with this computer on the board.
     fn the_desk_with_pi_on_the_shelf(cx: &mut TestAppContext) -> VisualTestContext {
         let (mut presenter, window) = the_desk(cx);
-        presenter.present(snapshot_with(vec![nearby("pi", "pi-zero")]));
+        presenter.present(snapshot_with(vec![waiting("pi", "pi-zero")]));
         cx.run_until_parked();
         window
     }
@@ -786,7 +786,12 @@ mod tests {
 
     #[gpui::test]
     fn the_shelf_says_how_many_wait(cx: &mut TestAppContext) {
-        let mut window = the_desk_with_pi_on_the_shelf(cx);
+        let (mut presenter, mut window) = the_desk(cx);
+        presenter.present(snapshot_with(vec![
+            waiting("pi", "pi-zero"),
+            ignored("kiosk", "kiosk-02"),
+        ]));
+        cx.run_until_parked();
 
         let nodes = accessibility_nodes(&mut window);
 
@@ -840,8 +845,8 @@ mod tests {
         assert_eq!(card_names(cx), Vec::<String>::new());
 
         presenter.present(snapshot_with(vec![
-            nearby("air", "air-13"),
-            nearby("pi", "pi-zero"),
+            waiting("air", "air-13"),
+            waiting("pi", "pi-zero"),
         ]));
         cx.run_until_parked();
 
@@ -857,12 +862,12 @@ mod tests {
         let mut presenter = cx.update(|cx| open_desk(cx, to_core)).presenter;
         cx.run_until_parked();
 
-        presenter.present(snapshot_with(vec![nearby("air", "air-13")]));
+        presenter.present(snapshot_with(vec![waiting("air", "air-13")]));
         presenter.present(snapshot_with(vec![
-            nearby("air", "air-13"),
-            nearby("pi", "pi-zero"),
+            waiting("air", "air-13"),
+            waiting("pi", "pi-zero"),
         ]));
-        presenter.present(snapshot_with(vec![nearby("pi", "pi-zero")]));
+        presenter.present(snapshot_with(vec![waiting("pi", "pi-zero")]));
         cx.run_until_parked();
 
         assert_eq!(card_names(cx), ["pi-zero"]);
@@ -879,9 +884,9 @@ mod tests {
         cx.run_until_parked();
 
         // The task outlives the window, so it finds no desk for a snapshot and drops it; the sender never fails.
-        presenter.present(snapshot_with(vec![nearby("air", "air-13")]));
+        presenter.present(snapshot_with(vec![waiting("air", "air-13")]));
         cx.run_until_parked();
-        presenter.present(snapshot_with(vec![nearby("pi", "pi-zero")]));
+        presenter.present(snapshot_with(vec![waiting("pi", "pi-zero")]));
         cx.run_until_parked();
 
         assert_eq!(cx.windows(), vec![]);
@@ -922,10 +927,10 @@ mod tests {
         let mut ui = the_desk_with_an_app_identity(cx);
 
         ui.presenter
-            .present(snapshot_with(vec![nearby("air", "air-13")]));
+            .present(snapshot_with(vec![waiting("air", "air-13")]));
         ui.notifier.notify(&found("air", "air-13"));
         ui.presenter
-            .present(snapshot_with(vec![nearby("pi", "pi-zero")]));
+            .present(snapshot_with(vec![waiting("pi", "pi-zero")]));
         ui.notifier.notify(&found("pi", "pi-zero"));
         cx.run_until_parked();
 
@@ -1052,7 +1057,7 @@ mod tests {
             1,
             "air",
             "air-13",
-            vec![nearby("air", "air-13")],
+            vec![waiting("air", "air-13")],
         ));
         cx.run_until_parked();
         assert!(
@@ -1109,7 +1114,7 @@ mod tests {
             1,
             "air",
             "air-13",
-            vec![nearby("air", "air-13")],
+            vec![waiting("air", "air-13")],
         ));
         cx.run_until_parked();
         assert_eq!(
@@ -1147,7 +1152,7 @@ mod tests {
             1,
             "pi",
             "pi-zero",
-            vec![nearby("pi", "pi-zero")],
+            vec![waiting("pi", "pi-zero")],
         ));
         cx.run_until_parked();
         assert!(!shelf_is_focused(cx), "nothing has the focus yet");
@@ -1170,7 +1175,7 @@ mod tests {
             1,
             "pi",
             "pi-zero",
-            vec![nearby("pi", "pi-zero")],
+            vec![waiting("pi", "pi-zero")],
         ));
         cx.run_until_parked();
         let center = notice_bounds(&mut window)
@@ -1287,7 +1292,7 @@ mod tests {
     #[gpui::test]
     fn a_notice_moves_nothing(cx: &mut TestAppContext) {
         let (mut presenter, mut window) = the_desk(cx);
-        presenter.present(snapshot_with(vec![nearby("air", "air-13")]));
+        presenter.present(snapshot_with(vec![waiting("air", "air-13")]));
         cx.run_until_parked();
         let before = window.debug_bounds("shelf-card-air");
         assert!(before.is_some(), "the card is drawn");
@@ -1296,7 +1301,7 @@ mod tests {
             1,
             "air",
             "air-13",
-            vec![nearby("air", "air-13")],
+            vec![waiting("air", "air-13")],
         ));
         cx.run_until_parked();
 
@@ -1317,7 +1322,7 @@ mod tests {
             1,
             "pi",
             "pi-zero",
-            vec![nearby("pi", "pi-zero")],
+            vec![waiting("pi", "pi-zero")],
         ));
         cx.run_until_parked();
         (presenter, window)
@@ -1338,20 +1343,31 @@ mod tests {
     }
 
     #[gpui::test]
-    fn tab_goes_to_the_shelf_then_to_the_notice_and_shift_tab_comes_back(cx: &mut TestAppContext) {
+    fn tab_goes_to_the_ignore_button_then_to_the_notice_and_shift_tab_comes_back(
+        cx: &mut TestAppContext,
+    ) {
         let (_presenter, mut window) = a_desk_telling_pi_zero(cx);
 
-        // The open tab is the first stop of the window, before the panel.
+        // The open tab is the first stop of the window, before the panel. The shelf is no stop, as in the draft: Tab
+        // goes to the buttons on it.
         press_keys(cx, &mut window, "tab");
         press_keys(cx, &mut window, "tab");
-        assert!(shelf_is_focused(cx), "the second tab reaches the shelf");
+        assert!(
+            ring_is_round(&mut window, "shelf-ignore-pi"),
+            "the second tab reaches the ignore button"
+        );
+        assert!(!shelf_is_focused(cx), "the shelf itself is no stop");
 
         press_keys(cx, &mut window, "tab");
         assert!(notice_is_focused(cx), "the third tab reaches the notice");
-        assert!(!shelf_is_focused(cx));
+        assert!(!ring_is_round(&mut window, "shelf-ignore-pi"));
 
         press_keys(cx, &mut window, "shift-tab");
-        assert!(shelf_is_focused(cx), "shift-tab comes back to the shelf");
+        assert!(
+            ring_is_round(&mut window, "shelf-ignore-pi"),
+            "shift-tab comes back to the ignore button"
+        );
+        assert!(!shelf_is_focused(cx));
     }
 
     #[gpui::test]
@@ -1400,8 +1416,8 @@ mod tests {
         press_keys(cx, &mut window, "tab");
         press_keys(cx, &mut window, "tab");
         assert!(
-            window.debug_bounds("focus-ring").is_some(),
-            "the shelf has a ring"
+            ring_is_round(&mut window, "shelf-ignore-pi"),
+            "the ignore button has a ring"
         );
 
         press_keys(cx, &mut window, "tab");
@@ -1409,6 +1425,7 @@ mod tests {
             window.debug_bounds("focus-ring").is_some(),
             "the notice has a ring"
         );
+        assert!(!ring_is_round(&mut window, "shelf-ignore-pi"));
 
         let center = notice_bounds(&mut window)
             .expect("the notice is drawn")
@@ -1446,7 +1463,7 @@ mod tests {
 
     #[gpui::test]
     fn only_the_open_tab_is_in_the_tab_order(cx: &mut TestAppContext) {
-        let (_presenter, mut window) = the_desk(cx);
+        let mut window = the_desk_with_pi_on_the_shelf(cx);
         activate(cx);
 
         press_keys(cx, &mut window, "tab");
@@ -1457,7 +1474,7 @@ mod tests {
 
         press_keys(cx, &mut window, "tab");
         assert!(
-            shelf_is_focused(cx),
+            ring_is_round(&mut window, "shelf-ignore-pi"),
             "the second tab leaves the tabs behind"
         );
         assert!(
@@ -1504,7 +1521,7 @@ mod tests {
 
     #[gpui::test]
     fn cmd_or_ctrl_and_a_number_opens_its_page_from_anywhere(cx: &mut TestAppContext) {
-        let (_presenter, mut window) = the_desk(cx);
+        let mut window = the_desk_with_pi_on_the_shelf(cx);
         activate(cx);
 
         for (keys, page) in [("cmd-2", "Settings"), ("ctrl-3", "Log"), ("cmd-1", "Desk")] {
@@ -1514,7 +1531,10 @@ mod tests {
 
         press_keys(cx, &mut window, "tab");
         press_keys(cx, &mut window, "tab");
-        assert!(shelf_is_focused(cx), "the shelf has the focus");
+        assert!(
+            ring_is_round(&mut window, "shelf-ignore-pi"),
+            "the ignore button has the focus"
+        );
         press_keys(cx, &mut window, "ctrl-2");
         assert!(
             open_page_is(&mut window, "Settings"),
@@ -1623,7 +1643,7 @@ mod tests {
             1,
             "pi",
             "pi-zero",
-            vec![nearby("pi", "pi-zero")],
+            vec![waiting("pi", "pi-zero")],
         ));
         cx.run_until_parked();
         assert!(notice_at_the_panels_top_right(&mut window), "on the Desk");
@@ -1647,7 +1667,7 @@ mod tests {
             1,
             "pi",
             "pi-zero",
-            vec![nearby("pi", "pi-zero")],
+            vec![waiting("pi", "pi-zero")],
         ));
         cx.run_until_parked();
         assert!(open_page_is(&mut window, "Settings"), "Settings is open");
@@ -1705,7 +1725,7 @@ mod tests {
     #[gpui::test]
     fn the_desk_tab_has_a_dot_while_a_computer_waits_on_another_page(cx: &mut TestAppContext) {
         let (mut presenter, mut window) = the_desk(cx);
-        presenter.present(snapshot_with(vec![nearby("pi", "pi-zero")]));
+        presenter.present(snapshot_with(vec![waiting("pi", "pi-zero")]));
         cx.run_until_parked();
         assert_eq!(
             window.debug_bounds("tab-dot"),
@@ -1724,7 +1744,7 @@ mod tests {
             "no dot with nobody on the shelf"
         );
 
-        presenter.present(snapshot_with(vec![nearby("pi", "pi-zero")]));
+        presenter.present(snapshot_with(vec![waiting("pi", "pi-zero")]));
         cx.run_until_parked();
         assert!(dot_is_on_the_desk_tab(&mut window), "a computer came again");
         press_tab(&mut window, "tab-log");
@@ -1736,6 +1756,105 @@ mod tests {
             None,
             "the Desk is open again"
         );
+    }
+
+    /// The desk over a core that has heard pi-zero on its network, with the screen shown pi-zero waiting.
+    fn the_desk_over_a_core_that_heard_pi(
+        cx: &mut TestAppContext,
+    ) -> (Outbox, RunningCore, UiPresenter, VisualTestContext) {
+        let (to_core, inbox) = mailbox();
+        let core = start_core(inbox);
+        let mut ui = cx.update(|cx| open_desk(cx, to_core.clone()));
+        cx.run_until_parked();
+        let window = VisualTestContext::from_window(the_desk_window(cx).into(), cx);
+        core.network.hear(&nearby("pi", "pi-zero"));
+        ui.presenter
+            .present(snapshot_with(vec![waiting("pi", "pi-zero")]));
+        cx.run_until_parked();
+        (to_core, core, ui.presenter, window)
+    }
+
+    fn press_button(window: &mut VisualTestContext, key: &'static str) {
+        let button = row_bounds(window, key);
+        window.simulate_click(button.center(), Modifiers::none());
+        window.run_until_parked();
+    }
+
+    #[gpui::test]
+    fn pressing_ignore_tells_the_core_and_the_card_greys_out_in_place(cx: &mut TestAppContext) {
+        let (to_core, core, mut presenter, mut window) = the_desk_over_a_core_that_heard_pi(cx);
+        let before = window.debug_bounds("shelf-card-pi");
+
+        press_button(&mut window, "shelf-ignore-pi");
+
+        let (snapshot, _) = core.quit(&to_core);
+        assert_eq!(snapshot.shelf, [ignored("pi", "pi-zero")]);
+        // The test shows the screen what the core decided, as the presenter would.
+        presenter.present(snapshot);
+        cx.run_until_parked();
+        let nodes = accessibility_nodes(&mut window);
+        assert!(
+            node_named(&nodes, "Button", "Restore pi-zero").is_some(),
+            "the card offers to take it back"
+        );
+        assert!(node_named(&nodes, "Button", "Ignore pi-zero").is_none());
+        assert_eq!(
+            window.debug_bounds("shelf-card-pi"),
+            before,
+            "the card keeps its place"
+        );
+    }
+
+    #[gpui::test]
+    fn pressing_restore_takes_the_computer_back(cx: &mut TestAppContext) {
+        let (to_core, core, mut presenter, mut window) = the_desk_over_a_core_that_heard_pi(cx);
+        to_core.send(Msg::Ignore(id("pi")));
+        presenter.present(snapshot_with(vec![ignored("pi", "pi-zero")]));
+        cx.run_until_parked();
+
+        press_button(&mut window, "shelf-restore-pi");
+
+        let (snapshot, _) = core.quit(&to_core);
+        assert_eq!(snapshot.shelf, [waiting("pi", "pi-zero")]);
+    }
+
+    #[gpui::test]
+    fn enter_on_a_focused_ignore_button_ignores_the_computer(cx: &mut TestAppContext) {
+        let (to_core, core, _presenter, mut window) = the_desk_over_a_core_that_heard_pi(cx);
+        activate(cx);
+
+        press_keys(cx, &mut window, "tab");
+        press_keys(cx, &mut window, "tab");
+        assert!(
+            ring_is_round(&mut window, "shelf-ignore-pi"),
+            "the ignore button has the focus and its ring"
+        );
+        press_keys(cx, &mut window, "enter");
+        release_key(cx, &mut window, "enter");
+
+        let (snapshot, _) = core.quit(&to_core);
+        assert_eq!(snapshot.shelf, [ignored("pi", "pi-zero")]);
+    }
+
+    #[gpui::test]
+    fn the_desk_tab_dot_leaves_out_ignored_computers(cx: &mut TestAppContext) {
+        let (mut presenter, mut window) = the_desk(cx);
+        presenter.present(snapshot_with(vec![ignored("pi", "pi-zero")]));
+        cx.run_until_parked();
+
+        press_tab(&mut window, "tab-settings");
+        assert_eq!(
+            window.debug_bounds("tab-dot"),
+            None,
+            "an ignored computer is no news"
+        );
+
+        presenter.present(snapshot_with(vec![
+            ignored("pi", "pi-zero"),
+            waiting("air", "air-13"),
+        ]));
+        cx.run_until_parked();
+        assert!(dot_is_on_the_desk_tab(&mut window), "a new one is");
     }
 
     #[gpui::test]

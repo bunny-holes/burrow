@@ -1,7 +1,7 @@
 //! Presentation transforms: what the core presented, as what the desk draws.
 
 use burrow_app::Snapshot;
-use burrow_domain::{Nearby, Placed};
+use burrow_domain::{OnShelf, Placed, Standing};
 use gpui::SharedString;
 
 use super::ui::{
@@ -72,14 +72,17 @@ pub(super) fn notice_state(snapshot: &Snapshot) -> Option<NoticeCardState> {
     })
 }
 
-fn card_state(nearby: &Nearby) -> ShelfCardState {
-    let computer = &nearby.computer;
+fn card_state(on_shelf: &OnShelf) -> ShelfCardState {
+    let computer = &on_shelf.nearby.computer;
     ShelfCardState {
         id: computer.id.clone(),
         name: SharedString::from(computer.name.to_string()),
         os: computer.os,
-        // Ignoring a computer comes with U4d and placing one with slice 3, so every computer heard is still new.
-        look: ShelfCardLook::New,
+        // Placing a computer comes with slice 3, so nothing on the shelf is placed yet.
+        look: match on_shelf.standing {
+            Standing::New => ShelfCardLook::New,
+            Standing::Ignored => ShelfCardLook::Ignored,
+        },
     }
 }
 
@@ -87,11 +90,11 @@ fn card_state(nearby: &Nearby) -> ShelfCardState {
 mod tests {
     use burrow_app::{DiscoveryStatus, WindowNotice};
     use burrow_domain::{Cell, Notice, NoticeKind, Os, Placed};
-    use burrow_testkit::build::{computer, nearby};
+    use burrow_testkit::build::{computer, ignored, waiting};
 
     use super::*;
 
-    fn snapshot_with(shelf: Vec<Nearby>) -> Snapshot {
+    fn snapshot_with(shelf: Vec<OnShelf>) -> Snapshot {
         Snapshot {
             this_computer: computer("this", "this-mac"),
             desk: vec![Placed {
@@ -106,9 +109,9 @@ mod tests {
 
     #[test]
     fn a_shelf_shows_each_computer_heard_in_order() {
-        let mut pi = nearby("pi", "pi-zero");
-        pi.computer.os = Os::Linux;
-        let air = nearby("air", "air-13");
+        let mut pi = waiting("pi", "pi-zero");
+        pi.nearby.computer.os = Os::Linux;
+        let air = waiting("air", "air-13");
         let snapshot = snapshot_with(vec![air.clone(), pi.clone()]);
 
         let shelf = shelf_state(&snapshot);
@@ -117,19 +120,32 @@ mod tests {
             shelf.cards,
             vec![
                 ShelfCardState {
-                    id: air.computer.id,
+                    id: air.nearby.computer.id,
                     name: "air-13".into(),
                     os: Os::Mac,
                     look: ShelfCardLook::New,
                 },
                 ShelfCardState {
-                    id: pi.computer.id,
+                    id: pi.nearby.computer.id,
                     name: "pi-zero".into(),
                     os: Os::Linux,
                     look: ShelfCardLook::New,
                 },
             ]
         );
+    }
+
+    #[test]
+    fn an_ignored_computer_looks_ignored() {
+        let snapshot = snapshot_with(vec![waiting("air", "air-13"), ignored("pi", "pi-zero")]);
+
+        let looks: Vec<_> = shelf_state(&snapshot)
+            .cards
+            .iter()
+            .map(|card| card.look)
+            .collect();
+
+        assert_eq!(looks, [ShelfCardLook::New, ShelfCardLook::Ignored]);
     }
 
     #[test]

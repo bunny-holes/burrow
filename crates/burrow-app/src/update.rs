@@ -22,6 +22,9 @@ pub fn update(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Eff
         Msg::Started => start(state, now, effects),
         Msg::NearbyHeard(nearby) => hear(state, now, nearby, effects),
         Msg::NearbyGone(id) => changed_if(state.shelf.lose(&id)),
+        // The user's own doing: no notice and no effect (design/PLAN.md).
+        Msg::Ignore(id) => changed_if(state.shelf.ignore(&id)),
+        Msg::Restore(id) => changed_if(state.shelf.restore(&id)),
         Msg::DiscoveryFailed(error) => {
             tracing::warn!(%error, "looking nearby stopped");
             state.discovery = DiscoveryStatus::Failed(error);
@@ -62,7 +65,7 @@ fn hear(state: &mut State, now: Timestamp, nearby: Nearby, effects: &mut Vec<Eff
             }
             Changed::Yes
         }
-        Heard::Updated => Changed::Yes,
+        Heard::Updated | Heard::AddedIgnored => Changed::Yes,
         Heard::Unchanged | Heard::ThisComputer => Changed::No,
         Heard::Full => {
             tracing::info!(name = %computer.name, "the shelf is full, so this computer stays off it");

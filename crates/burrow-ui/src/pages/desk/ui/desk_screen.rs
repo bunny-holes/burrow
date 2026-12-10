@@ -1,9 +1,9 @@
-use burrow_app::Snapshot;
+use burrow_app::{Msg, Outbox, Snapshot};
 use gpui::{Context, FocusHandle, IntoElement, Render, Subscription, Window, div, prelude::*, px};
 
 use super::board_view::{BoardState, BoardView};
 use super::inspector_view::{InspectorState, InspectorView};
-use super::shelf_view::{ShelfState, ShelfView};
+use super::shelf_view::{ShelfActions, ShelfState, ShelfView};
 use crate::pages::desk::api;
 
 /// The desk page's content. It draws the last snapshot's board, shelf and chosen computer and holds no rule: that a
@@ -13,6 +13,8 @@ pub(crate) struct DeskScreen {
     shelf: ShelfState,
     /// None until the first snapshot, so that no name is made up.
     inspector: Option<InspectorState>,
+    /// Where the app's decisions go when a button on the shelf is pressed.
+    to_core: Outbox,
     /// What the keyboard focus is on when the shelf has it, as when a notice about a computer is pressed.
     shelf_focus: FocusHandle,
     /// What the screen listens to: the focus coming and going decides where a ring shows.
@@ -20,13 +22,16 @@ pub(crate) struct DeskScreen {
 }
 
 impl DeskScreen {
-    pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let shelf_focus = cx.focus_handle().tab_stop(true);
+    pub(crate) fn new(to_core: Outbox, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        // Not a stop of the Tab key, like the draft's `tabindex="-1"`: Tab goes to the buttons on the shelf, and a
+        // pressed notice brings the focus here. The ring shows only when the keyboard brought it.
+        let shelf_focus = cx.focus_handle();
         let focus_watch = [
             cx.on_focus_in(&shelf_focus, window, |_, _, cx| cx.notify()),
             cx.on_focus_out(&shelf_focus, window, |_, _, _, cx| cx.notify()),
         ];
         Self {
+            to_core,
             shelf_focus,
             _focus_watch: focus_watch,
             board: BoardState::default(),
@@ -42,10 +47,18 @@ impl DeskScreen {
         cx.notify();
     }
 
-    /// Whether a computer waits on the shelf: the draft's `newcomers`. Until computers can be ignored (U4), every
-    /// computer on the shelf is new.
+    /// Whether a computer waits on the shelf: the draft's `newcomers`.
     pub(crate) fn shelf_waiting(&self) -> bool {
-        !self.shelf.cards.is_empty()
+        self.shelf.waiting() > 0
+    }
+
+    /// The shelf's buttons send what the user did to the core, which decides what it means.
+    fn shelf_actions(&self) -> ShelfActions {
+        let (ignoring, restoring) = (self.to_core.clone(), self.to_core.clone());
+        ShelfActions {
+            on_ignore: Box::new(move |id, _, _| ignoring.send(Msg::Ignore(id.clone()))),
+            on_restore: Box::new(move |id, _, _| restoring.send(Msg::Restore(id.clone()))),
+        }
     }
 
     /// Puts the keyboard focus on the shelf.
@@ -83,9 +96,12 @@ impl Render for DeskScreen {
                         div()
                             .pb(px(8.))
                             .child(BoardView::new(self.board.clone()))
-                            .child(div().mt(px(16.)).child(
-                                ShelfView::new(self.shelf.clone()).focus(&self.shelf_focus),
-                            )),
+                            .child(
+                                div().mt(px(16.)).child(
+                                    ShelfView::new(self.shelf.clone(), self.shelf_actions())
+                                        .focus(&self.shelf_focus),
+                                ),
+                            ),
                     )
                     // The line under the board where a removed computer is said (slice 3); empty until then.
                     .child(div().debug_selector(|| "desk-hint".into()).h(px(28.))),

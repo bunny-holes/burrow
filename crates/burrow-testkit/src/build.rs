@@ -3,7 +3,7 @@
 use std::net::{IpAddr, Ipv4Addr};
 use std::time::Duration;
 
-use burrow_domain::{Computer, ComputerId, ComputerName, Nearby, Os, Timestamp};
+use burrow_domain::{Computer, ComputerId, ComputerName, Nearby, OnShelf, Os, Standing, Timestamp};
 
 pub fn id(text: &str) -> ComputerId {
     ComputerId::from_claim(text).expect("a test id is letters, digits and dashes")
@@ -22,6 +22,22 @@ pub fn nearby(key: &str, name: &str) -> Nearby {
     Nearby {
         computer: computer(key, name),
         addresses: vec![IpAddr::V4(Ipv4Addr::new(192, 168, 0, 40))],
+    }
+}
+
+/// A computer heard nearby and waiting on the shelf.
+pub fn waiting(key: &str, name: &str) -> OnShelf {
+    OnShelf {
+        nearby: nearby(key, name),
+        standing: Standing::New,
+    }
+}
+
+/// A computer on the shelf that the user ignored.
+pub fn ignored(key: &str, name: &str) -> OnShelf {
+    OnShelf {
+        nearby: nearby(key, name),
+        standing: Standing::Ignored,
     }
 }
 

@@ -12,6 +12,10 @@ pub enum Msg {
     DiscoveryFailed(discovery::Error),
     /// The window gained or lost the OS focus.
     WindowFocus(WindowFocus),
+    /// The user set a computer on the shelf aside.
+    Ignore(ComputerId),
+    /// The user took back ignoring a computer.
+    Restore(ComputerId),
     Quit,
 }
 

@@ -27,4 +27,4 @@ pub(crate) use notice_screen::{NoticeScreen, ShowShelf};
 pub(crate) use shelf_card_view::{ShelfCardLook, ShelfCardState};
 pub(crate) use shelf_view::ShelfState;
 #[cfg(debug_assertions)]
-pub(crate) use shelf_view::ShelfView;
+pub(crate) use shelf_view::{ShelfActions, ShelfView};
