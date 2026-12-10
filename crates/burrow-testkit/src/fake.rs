@@ -192,16 +192,28 @@ impl RecordingPresenter {
     /// Waits, at most `PATIENCE`, for a snapshot that `ready` accepts, and returns it. Panics saying `what` when none
     /// comes. A snapshot already given counts.
     pub fn wait_for(&self, what: &str, ready: impl Fn(&Snapshot) -> bool) -> Snapshot {
+        self.wait_for_after(0, what, ready)
+    }
+
+    /// Like `wait_for`, among the snapshots given after the first `seen` only: take `count()` before a step to wait
+    /// for what the step brought.
+    pub fn wait_for_after(
+        &self,
+        seen: usize,
+        what: &str,
+        ready: impl Fn(&Snapshot) -> bool,
+    ) -> Snapshot {
         let snapshots = lock(&self.record.snapshots);
         let (snapshots, _) = self
             .record
             .arrived
             .wait_timeout_while(snapshots, PATIENCE, |snapshots| {
-                !snapshots.iter().any(&ready)
+                !snapshots.iter().skip(seen).any(&ready)
             })
             .unwrap_or_else(PoisonError::into_inner);
         snapshots
             .iter()
+            .skip(seen)
             .find(|snapshot| ready(snapshot))
             .cloned()
             .unwrap_or_else(|| panic!("no snapshot showed {what}"))

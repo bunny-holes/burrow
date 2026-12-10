@@ -9,8 +9,8 @@ use burrow_app::port::discovery;
 use burrow_app::port::store::Store;
 use burrow_app::port::transport::{ConnectionId, Direction, Event, Transport};
 use burrow_app::{
-    ComputerStatus, DiscoveryStatus, ListeningStatus, Msg, Outbox, Ports, Snapshot, State, mailbox,
-    run,
+    ComputerStatus, DiscoveryStatus, ListeningStatus, Msg, Outbox, Ports, Sharing, Snapshot, State,
+    mailbox, run,
 };
 use burrow_domain::{Cell, ComputerId, Notice, NoticeKind, Placed, PortNumber, PortRange};
 use burrow_testkit::build::{
@@ -179,6 +179,16 @@ fn two_computers_on_one_wire_listen_on_ports_of_their_own() {
     second.quit();
 }
 
+/// A snapshot that shows exactly one connection, to the computer with fingerprint `peer`.
+fn one_connection_to(peer: u8) -> impl Fn(&Snapshot) -> bool {
+    move |snapshot| {
+        matches!(
+            snapshot.connections.as_slice(),
+            [connection] if connection.peer.fingerprint == fingerprint(peer)
+        )
+    }
+}
+
 /// The port the computer `computer` waits on, as the shelf in `snapshot` has it.
 fn port_on_shelf(snapshot: &Snapshot, computer: &ComputerId) -> Option<PortNumber> {
     snapshot
@@ -229,14 +239,6 @@ fn computers_found_nearby_dial_each_other_and_keep_one_connection() {
     let air = run_on_network(&wire, &network, "air", 2);
 
     // Which core takes which port, and who dials first, is a race. Both may dial; one connection is what is kept.
-    let one_connection_to = |peer: u8| {
-        move |snapshot: &Snapshot| {
-            matches!(
-                snapshot.connections.as_slice(),
-                [connection] if connection.peer.fingerprint == fingerprint(peer)
-            )
-        }
-    };
     let _ = studio
         .fakes
         .presenter
@@ -420,4 +422,63 @@ fn a_measured_round_trip_reaches_the_screen() {
 
     outbox.send(Msg::Quit);
     core.join().expect("the core loop ends on Quit");
+}
+
+#[test]
+fn a_computer_that_stops_sharing_is_let_go_and_found_again_when_it_starts() {
+    let wire = Wire::new();
+    let network = NearbyNetwork::new();
+    let studio = run_on_network(&wire, &network, "studio", 1);
+    let air = run_on_network(&wire, &network, "air", 2);
+    let _ = studio
+        .fakes
+        .presenter
+        .wait_for("one connection, to air", one_connection_to(2));
+    let _ = air
+        .fakes
+        .presenter
+        .wait_for("one connection, to studio", one_connection_to(1));
+    let (studio_seen, air_seen) = (studio.fakes.presenter.count(), air.fakes.presenter.count());
+
+    studio.outbox.send(Msg::StopSharing);
+
+    let stopped =
+        studio
+            .fakes
+            .presenter
+            .wait_for_after(studio_seen, "studio stopped", |snapshot| {
+                snapshot.sharing == Sharing::Stopped
+            });
+    assert_eq!(stopped.connections, []);
+    assert_eq!(stopped.shelf, []);
+    assert_eq!(stopped.listening, ListeningStatus::Off);
+    let studio_id = ComputerId::from_fingerprint(fingerprint(1));
+    let _ = air.fakes.presenter.wait_for_after(
+        air_seen,
+        "studio let go and off the shelf",
+        |snapshot| {
+            snapshot.connections.is_empty()
+                && snapshot
+                    .shelf
+                    .iter()
+                    .all(|on_shelf| on_shelf.nearby.computer.id != studio_id)
+        },
+    );
+
+    let (studio_seen, air_seen) = (studio.fakes.presenter.count(), air.fakes.presenter.count());
+    studio.outbox.send(Msg::StartSharing);
+
+    let _ = studio.fakes.presenter.wait_for_after(
+        studio_seen,
+        "one connection again, to air",
+        one_connection_to(2),
+    );
+    let _ = air.fakes.presenter.wait_for_after(
+        air_seen,
+        "one connection again, to studio",
+        one_connection_to(1),
+    );
+
+    studio.quit();
+    air.quit();
 }

@@ -98,7 +98,7 @@ fn card_state(on_shelf: &OnShelf) -> ShelfCardState {
 mod tests {
     use std::time::Duration;
 
-    use burrow_app::{DiscoveryStatus, ListeningStatus, WindowNotice};
+    use burrow_app::{DiscoveryStatus, ListeningStatus, Sharing, WindowNotice};
     use burrow_domain::{Cell, Desk, Notice, NoticeKind, Os, Toward};
     use burrow_testkit::build::{computer, fingerprint, ignored, placed, waiting};
 
@@ -108,6 +108,7 @@ mod tests {
         Snapshot {
             this_computer: computer("this", "this-mac"),
             this_fingerprint: fingerprint(1),
+            sharing: Sharing::On,
             desk: vec![OnDesk {
                 computer: computer("this", "this-mac"),
                 cell: Cell::MIDDLE,

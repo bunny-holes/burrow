@@ -7,7 +7,8 @@ use burrow_domain::{
     PortNumber, PortRange, Timestamp, is_startup_burst,
 };
 
-use crate::connections::{Arrival, Standing};
+use crate::connections::{Arrival, Connections, Standing};
+use crate::dialing::Dialing;
 use crate::effect::Effect;
 use crate::msg::Msg;
 use crate::port::store;
@@ -30,6 +31,9 @@ pub enum Changed {
 /// Every decision the app makes. `now` is the only time it knows; what it wants done goes into `effects`.
 pub fn update(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>) -> Changed {
     if state.has_quit() {
+        return Changed::No;
+    }
+    if state.phase == Phase::Stopped && is_from_the_network(&msg) {
         return Changed::No;
     }
     match msg {
@@ -85,6 +89,8 @@ pub fn update(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Eff
             state.window = focus;
             Changed::No
         }
+        Msg::StartSharing => start_sharing(state, now, effects),
+        Msg::StopSharing => stop_sharing(state, effects),
         Msg::Quit => {
             state.phase = Phase::Quit;
             effects.push(Effect::StopDiscovery);
@@ -94,16 +100,63 @@ pub fn update(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Eff
     }
 }
 
+/// What a port tells. Once it is stopped, what it told before is still in the mailbox, and none of it stands any more.
+fn is_from_the_network(msg: &Msg) -> bool {
+    matches!(
+        msg,
+        Msg::NearbyHeard(_)
+            | Msg::NearbyGone(_)
+            | Msg::DiscoveryFailed(_)
+            | Msg::Listening(_)
+            | Msg::ListeningFailed(_)
+            | Msg::Connected { .. }
+            | Msg::Unreachable { .. }
+            | Msg::ConnectionClosed(_)
+            | Msg::RoundTrip { .. }
+    )
+}
+
 fn start(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>) -> Changed {
     if state.phase != Phase::NotStarted {
         return Changed::No;
     }
-    state.phase = Phase::Running { since: now };
     // The kept desk is read before anything is heard, so a computer trusted at an earlier start is on the desk when it
     // is found, and is dialed without being told as news.
     effects.push(Effect::RecallDesk);
+    begin_sharing(state, now, effects);
+    Changed::Yes
+}
+
+fn start_sharing(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>) -> Changed {
+    if state.phase != Phase::Stopped {
+        return Changed::No;
+    }
+    tracing::info!("sharing started again");
+    begin_sharing(state, now, effects);
+    Changed::Yes
+}
+
+fn begin_sharing(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>) {
+    state.phase = Phase::Sharing { since: now };
     // Computers nearby dial the port mDNS tells, so this computer is told only once it listens.
     effects.push(Effect::Listen(PortRange::AUTO));
+}
+
+/// Stopping the ports sends no more events (no `Closed`, no `Gone`), so the core lets go of what stood on them itself.
+/// The desk stays: it is what the user placed, not what the network showed.
+fn stop_sharing(state: &mut State, effects: &mut Vec<Effect>) -> Changed {
+    if !matches!(state.phase, Phase::Sharing { .. }) {
+        return Changed::No;
+    }
+    tracing::info!("sharing stopped");
+    state.phase = Phase::Stopped;
+    effects.push(Effect::StopDiscovery);
+    effects.push(Effect::StopListening);
+    state.connections = Connections::new();
+    state.dialing = Dialing::new();
+    state.shelf.forget_heard();
+    state.listening = ListeningStatus::Off;
+    state.discovery = DiscoveryStatus::Off;
     Changed::Yes
 }
 
@@ -330,8 +383,8 @@ fn hear(state: &mut State, now: Timestamp, nearby: Nearby, effects: &mut Vec<Eff
 /// Right after starting, every computer nearby answers at once: none of that is news.
 fn is_quiet(phase: Phase, now: Timestamp) -> bool {
     match phase {
-        Phase::Running { since } => is_startup_burst(since, now),
-        Phase::NotStarted | Phase::Quit => true,
+        Phase::Sharing { since } => is_startup_burst(since, now),
+        Phase::NotStarted | Phase::Stopped | Phase::Quit => true,
     }
 }
 

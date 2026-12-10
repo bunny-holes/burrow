@@ -148,6 +148,12 @@ impl Shelf {
         self.computers.retain(|c| &c.computer.id != id);
         self.computers.len() != before
     }
+
+    /// Forgets every computer heard nearby, as when this computer stops looking. Which ones the user ignored is kept,
+    /// so they come back ignored when heard again.
+    pub fn forget_heard(&mut self) {
+        self.computers.clear();
+    }
 }
 
 #[cfg(test)]
@@ -376,5 +382,19 @@ mod tests {
             shelf.computers(&desk())[0].nearby.computer.name.as_str(),
             "pi-five"
         );
+    }
+
+    #[test]
+    fn forgetting_what_was_heard_keeps_who_was_ignored() {
+        let mut shelf = Shelf::new(id("me"));
+        shelf.hear(nearby("air", "air-13"));
+        shelf.hear(nearby("pi", "pi-zero"));
+        shelf.ignore(&id("pi"), &desk());
+
+        shelf.forget_heard();
+
+        assert_eq!(shelf.computers(&desk()), []);
+        assert_eq!(shelf.hear(nearby("pi", "pi-zero")), Heard::AddedIgnored);
+        assert_eq!(order(&shelf), [(id("pi"), Standing::Ignored)]);
     }
 }

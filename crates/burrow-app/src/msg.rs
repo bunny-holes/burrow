@@ -54,6 +54,10 @@ pub enum Msg {
     DeskRecalled(Result<Vec<Placed>, store::Error>),
     /// The desk could not be kept.
     DeskNotKept(store::Error),
+    /// The user held the run button to start sharing again.
+    StartSharing,
+    /// The user held the run button to stop sharing.
+    StopSharing,
     Quit,
 }
 

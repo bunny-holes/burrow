@@ -12,6 +12,8 @@ pub struct Snapshot {
     pub this_computer: Computer,
     /// This computer's fingerprint, for the user to read out when a computer is first trusted.
     pub this_fingerprint: Fingerprint,
+    /// Whether this computer shares. On from the start; the user stops and starts it with the run button.
+    pub sharing: Sharing,
     /// The computers on the desk, this computer among them, and whether each can be reached.
     pub desk: Vec<OnDesk>,
     /// The computers on the desk that are side by side, in the desk's order.
@@ -28,6 +30,14 @@ pub struct Snapshot {
     /// How the connections that stand agreed their keys. One that fell back to classic makes it `Classic`, so the
     /// fall is seen (`PLAN.md` §1). `None` while no connection stands.
     pub key_exchange: Option<KeyExchange>,
+}
+
+/// Whether this computer shares with the desk. The user turns it on and off; it is on from the start.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Sharing {
+    On,
+    /// Not listening, not told to computers nearby, and no connection stands.
+    Stopped,
 }
 
 /// A computer on the desk as the screen shows it.

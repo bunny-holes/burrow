@@ -83,7 +83,7 @@ fn fingerprint_text(fingerprint: Fingerprint) -> SharedString {
 #[cfg(test)]
 mod tests {
     use burrow_app::port::transport::Peer;
-    use burrow_app::{Connection, DiscoveryStatus};
+    use burrow_app::{Connection, DiscoveryStatus, Sharing};
     use burrow_domain::{Cell, PortNumber};
     use burrow_testkit::build::{computer, fingerprint};
 
@@ -103,6 +103,11 @@ mod tests {
         Snapshot {
             this_computer: computer("this", "this-mac"),
             this_fingerprint: Fingerprint::from_sha256(std::array::from_fn(|at| at as u8)),
+            // The idle snapshot is a stopped computer; one that listens, or tried to, shares.
+            sharing: match listening {
+                ListeningStatus::Off => Sharing::Stopped,
+                ListeningStatus::On(_) | ListeningStatus::Failed(_) => Sharing::On,
+            },
             desk: vec![
                 on_desk("thinkpad", "thinkpad", 1, ComputerStatus::Offline),
                 on_desk("this", "this-mac", 2, ComputerStatus::ThisComputer),

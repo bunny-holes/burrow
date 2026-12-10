@@ -5,7 +5,7 @@
 use std::thread::{self, JoinHandle};
 
 use burrow_app::port::transport::KeyExchange;
-use burrow_app::{Msg, Outbox, Ports, Snapshot, State, mailbox, run};
+use burrow_app::{Msg, Outbox, Ports, Sharing, Snapshot, State, mailbox, run};
 use burrow_discovery::MdnsDiscovery;
 use burrow_domain::{Computer, ComputerId, ComputerName, Fingerprint, Os};
 use burrow_net::{Identity, QuicTransport};
@@ -49,15 +49,24 @@ fn start(name: &str, runtime: &Runtime) -> Running {
 
 impl Running {
     fn wait_for_one_connection_to(&self, other: &Running) -> Snapshot {
+        self.wait_for_one_connection_to_after(0, other)
+    }
+
+    /// Among the snapshots given after the first `seen` only.
+    fn wait_for_one_connection_to_after(&self, seen: usize, other: &Running) -> Snapshot {
         let peer = other.fingerprint;
-        self.presenter.wait_for(
+        self.presenter.wait_for_after(
+            seen,
             "one post-quantum connection, to the other computer",
             |snapshot| {
+                // Others on the network, such as the other test's computers, may be connected too.
+                let mut to_peer = snapshot
+                    .connections
+                    .iter()
+                    .filter(|connection| connection.peer.fingerprint == peer);
                 matches!(
-                    snapshot.connections.as_slice(),
-                    [connection]
-                        if connection.peer.fingerprint == peer
-                            && connection.peer.key_exchange == KeyExchange::PostQuantum
+                    (to_peer.next(), to_peer.next()),
+                    (Some(connection), None) if connection.peer.key_exchange == KeyExchange::PostQuantum
                 )
             },
         )
@@ -81,6 +90,47 @@ fn two_computers_nearby_find_each_other_and_keep_one_connection() {
 
     let _ = studio.wait_for_one_connection_to(&air);
     let _ = air.wait_for_one_connection_to(&studio);
+
+    studio.quit();
+    air.quit();
+}
+
+#[test]
+#[ignore = "needs mDNS and UDP on this computer's network"]
+fn a_computer_that_stops_and_starts_again_is_connected_again() {
+    let runtime = Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("a runtime starts");
+    let studio = start("studio", &runtime);
+    let air = start("air", &runtime);
+    let _ = studio.wait_for_one_connection_to(&air);
+    let _ = air.wait_for_one_connection_to(&studio);
+    let (studio_seen, air_seen) = (studio.presenter.count(), air.presenter.count());
+
+    studio.outbox.send(Msg::StopSharing);
+
+    let _ =
+        studio
+            .presenter
+            .wait_for_after(studio_seen, "studio stopped, no connection", |snapshot| {
+                snapshot.sharing == Sharing::Stopped && snapshot.connections.is_empty()
+            });
+    let _ = air
+        .presenter
+        .wait_for_after(air_seen, "no connection to studio", |snapshot| {
+            snapshot
+                .connections
+                .iter()
+                .all(|connection| connection.peer.fingerprint != studio.fingerprint)
+        });
+    let (studio_seen, air_seen) = (studio.presenter.count(), air.presenter.count());
+
+    // The transport may take another port than before; mDNS tells air the new one.
+    studio.outbox.send(Msg::StartSharing);
+
+    let _ = studio.wait_for_one_connection_to_after(studio_seen, &air);
+    let _ = air.wait_for_one_connection_to_after(air_seen, &studio);
 
     studio.quit();
     air.quit();

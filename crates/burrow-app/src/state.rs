@@ -7,7 +7,8 @@ use burrow_domain::{
 use crate::connections::Connections;
 use crate::dialing::Dialing;
 use crate::snapshot::{
-    ComputerStatus, DeskJoin, DiscoveryStatus, ListeningStatus, OnDesk, Snapshot, WindowNotice,
+    ComputerStatus, DeskJoin, DiscoveryStatus, ListeningStatus, OnDesk, Sharing, Snapshot,
+    WindowNotice,
 };
 
 /// Everything the core knows. Only `update` changes it.
@@ -29,7 +30,12 @@ pub struct State {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Phase {
     NotStarted,
-    Running { since: Timestamp },
+    /// Sharing since the last start, at launch or by the user.
+    Sharing {
+        since: Timestamp,
+    },
+    /// The user stopped sharing. The app runs on: the desk can still be changed.
+    Stopped,
     Quit,
 }
 
@@ -61,6 +67,7 @@ impl State {
         Snapshot {
             this_computer: self.this_computer.clone(),
             this_fingerprint: self.this_fingerprint,
+            sharing: self.sharing(),
             joins: self.desk_joins(&desk),
             desk,
             shelf: self.shelf.computers(&self.desk),
@@ -69,6 +76,13 @@ impl State {
             listening: self.listening.clone(),
             connections: self.connections.snapshot(),
             key_exchange: self.connections.weakest_key_exchange(),
+        }
+    }
+
+    fn sharing(&self) -> Sharing {
+        match self.phase {
+            Phase::Sharing { .. } => Sharing::On,
+            Phase::NotStarted | Phase::Stopped | Phase::Quit => Sharing::Stopped,
         }
     }
 

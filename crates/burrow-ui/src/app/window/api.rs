@@ -1,7 +1,7 @@
 //! Presentation transforms of the window: what the core presented, as what the toolbar draws.
 
 use burrow_app::port::transport::KeyExchange;
-use burrow_app::{ComputerStatus, ListeningStatus, Snapshot};
+use burrow_app::{ComputerStatus, ListeningStatus, Sharing, Snapshot};
 use gpui::SharedString;
 
 use super::toolbar_view::{Running, SharingState, ToolbarFacts};
@@ -24,12 +24,11 @@ pub(crate) fn sharing_state(snapshot: &Snapshot) -> SharingState {
         ListeningStatus::Off | ListeningStatus::Failed(_) => None,
     };
     SharingState {
-        // The core has no stop yet (`Stop` comes with the run button), so listening is what being on means.
-        running: match port {
-            Some(_) => Running::On {
+        running: match snapshot.sharing {
+            Sharing::On => Running::On {
                 said: format!("Sharing with {connected} of {on_desk}").into(),
             },
-            None => Running::Off,
+            Sharing::Stopped => Running::Off,
         },
         facts: ToolbarFacts {
             connected: Some(format!("{connected}/{on_desk}").into()),
@@ -93,11 +92,16 @@ mod tests {
         }
     }
 
-    /// This computer with one computer connected and one out of reach, listening as `listening` says.
-    fn snapshot(listening: ListeningStatus, key_exchange: Option<KeyExchange>) -> Snapshot {
+    /// This computer with one computer connected and one out of reach, sharing and listening as given.
+    fn snapshot(
+        sharing: Sharing,
+        listening: ListeningStatus,
+        key_exchange: Option<KeyExchange>,
+    ) -> Snapshot {
         Snapshot {
             this_computer: computer("this", "this-mac"),
             this_fingerprint: fingerprint(1),
+            sharing,
             desk: vec![
                 on_desk("this", "this-mac", 2, ComputerStatus::ThisComputer),
                 on_desk("desk", "desk-pc", 3, ComputerStatus::Connected),
@@ -132,8 +136,8 @@ mod tests {
     }
 
     #[test]
-    fn a_computer_that_listens_shares_with_the_computers_connected_on_the_desk() {
-        let snapshot = snapshot(on(24801), Some(KeyExchange::PostQuantum));
+    fn a_computer_that_shares_shows_the_computers_connected_on_the_desk() {
+        let snapshot = snapshot(Sharing::On, on(24801), Some(KeyExchange::PostQuantum));
 
         let sharing = sharing_state(&snapshot);
 
@@ -144,30 +148,48 @@ mod tests {
     }
 
     #[test]
-    fn a_computer_that_does_not_listen_is_stopped() {
-        for listening in [
-            ListeningStatus::Off,
-            ListeningStatus::Failed(burrow_app::port::transport::Error::NoFreePort(
-                burrow_domain::PortRange::AUTO,
-            )),
-        ] {
-            let sharing = sharing_state(&snapshot(listening, None));
+    fn a_stopped_computer_is_stopped_with_no_port() {
+        let mut stopped = snapshot(Sharing::Stopped, ListeningStatus::Off, None);
+        stopped.desk[1].status = ComputerStatus::Offline;
 
-            assert_eq!(said(&sharing), None);
-            assert_eq!(text(sharing.facts.port.as_ref()), None);
-        }
+        let sharing = sharing_state(&stopped);
+
+        assert_eq!(said(&sharing), None);
+        assert_eq!(text(sharing.facts.connected.as_ref()), Some("0/2"));
+        assert_eq!(text(sharing.facts.port.as_ref()), None);
+        assert_eq!(text(sharing.facts.key_exchange.as_ref()), None);
+    }
+
+    #[test]
+    fn sharing_stays_on_while_no_port_could_be_listened_on() {
+        let no_port = ListeningStatus::Failed(burrow_app::port::transport::Error::NoFreePort(
+            burrow_domain::PortRange::AUTO,
+        ));
+
+        let sharing = sharing_state(&snapshot(Sharing::On, no_port, None));
+
+        assert!(said(&sharing).is_some());
+        assert_eq!(text(sharing.facts.port.as_ref()), None);
     }
 
     #[test]
     fn a_classic_key_exchange_reads_x25519() {
-        let sharing = sharing_state(&snapshot(on(24801), Some(KeyExchange::Classic)));
+        let sharing = sharing_state(&snapshot(
+            Sharing::On,
+            on(24801),
+            Some(KeyExchange::Classic),
+        ));
 
         assert_eq!(text(sharing.facts.key_exchange.as_ref()), Some("X25519"));
     }
 
     #[test]
     fn what_the_core_does_not_know_yet_is_left_out() {
-        let sharing = sharing_state(&snapshot(on(24801), Some(KeyExchange::PostQuantum)));
+        let sharing = sharing_state(&snapshot(
+            Sharing::On,
+            on(24801),
+            Some(KeyExchange::PostQuantum),
+        ));
 
         assert_eq!(text(sharing.facts.in_control.as_ref()), None);
         assert_eq!(text(sharing.facts.latency.as_ref()), None);
@@ -185,7 +207,7 @@ mod tests {
 
     #[test]
     fn the_latency_is_the_slowest_round_trip_on_the_desk() {
-        let mut snapshot = snapshot(on(24801), Some(KeyExchange::PostQuantum));
+        let mut snapshot = snapshot(Sharing::On, on(24801), Some(KeyExchange::PostQuantum));
         snapshot
             .desk
             .push(on_desk("laptop", "laptop", 4, ComputerStatus::Connected));
@@ -201,7 +223,7 @@ mod tests {
     #[test]
     fn a_computer_out_of_reach_does_not_set_the_latency() {
         let snapshot = with_round_trips(
-            snapshot(on(24801), Some(KeyExchange::PostQuantum)),
+            snapshot(Sharing::On, on(24801), Some(KeyExchange::PostQuantum)),
             "thinkpad",
             &[90],
         );

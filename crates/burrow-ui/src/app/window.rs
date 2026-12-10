@@ -120,7 +120,7 @@ mod tests {
     use burrow_app::port::transport::{KeyExchange, Peer};
     use burrow_app::{
         ComputerStatus, Connection, DiscoveryStatus, Inbox, ListeningStatus, OnDesk, Ports,
-        Snapshot, State, WindowNotice, mailbox, run,
+        Sharing, Snapshot, State, WindowNotice, mailbox, run,
     };
     use burrow_domain::{Cell, Notice, NoticeKind, OnShelf, PortNumber};
     use burrow_testkit::build::{at, computer, fingerprint, id, ignored, nearby, placed, waiting};
@@ -228,6 +228,8 @@ mod tests {
         Snapshot {
             this_computer: computer("this", "this-mac"),
             this_fingerprint: fingerprint(1),
+            // Just started: sharing is on before the core has a port.
+            sharing: Sharing::On,
             desk: vec![OnDesk {
                 computer: computer("this", "this-mac"),
                 cell: Cell::MIDDLE,
@@ -476,7 +478,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn the_toolbar_is_stopped_until_the_core_listens(cx: &mut TestAppContext) {
+    fn the_toolbar_is_stopped_until_the_core_shares(cx: &mut TestAppContext) {
         let (_presenter, mut window) = the_desk(cx);
         let nodes = accessibility_nodes(&mut window);
 
@@ -576,6 +578,37 @@ mod tests {
         assert_eq!(stop["aria"]["description"], "Hold to stop");
         assert!(
             node_named(&nodes, "Button", "Start").is_none(),
+            "only one run button is drawn"
+        );
+    }
+
+    #[gpui::test]
+    fn a_core_that_stopped_shows_stopped_in_the_toolbar(cx: &mut TestAppContext) {
+        let (mut presenter, mut window) = the_desk(cx);
+        let mut stopped = listening_snapshot(&[
+            ("desk-pc", ComputerStatus::Offline),
+            ("thinkpad", ComputerStatus::Offline),
+        ]);
+        stopped.sharing = Sharing::Stopped;
+        stopped.listening = ListeningStatus::Off;
+
+        presenter.present(stopped);
+        cx.run_until_parked();
+        let nodes = accessibility_nodes(&mut window);
+
+        assert!(
+            node_named(&nodes, "Status", "Stopped").is_some(),
+            "a screen reader is told it is stopped"
+        );
+        for (name, value) in [("Connected", "0/2"), ("Port", "\u{2014}")] {
+            let fact = node_named(&nodes, "Label", name)
+                .unwrap_or_else(|| panic!("{name} is in the tree"));
+            assert_eq!(fact["aria"]["value"], value, "{name}");
+        }
+        let start = node_named(&nodes, "Button", "Start").expect("the run button says Start");
+        assert_eq!(start["aria"]["description"], "Hold to start");
+        assert!(
+            node_named(&nodes, "Button", "Stop").is_none(),
             "only one run button is drawn"
         );
     }
