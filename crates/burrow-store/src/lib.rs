@@ -41,6 +41,11 @@ impl FileStore {
         Self { folder }
     }
 
+    /// The folder this store keeps its files in.
+    pub fn folder(&self) -> &Path {
+        &self.folder
+    }
+
     fn identity_key_path(&self) -> PathBuf {
         self.folder.join(IDENTITY_KEY_FILE)
     }

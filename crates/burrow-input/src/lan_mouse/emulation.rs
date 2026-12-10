@@ -88,6 +88,7 @@ async fn serve(ready: Ready<port::Error>, mut commands: UnboundedReceiver<Comman
     };
     // lan-mouse drops the keys of a handle it has not been given.
     emulation.create(HANDLE).await;
+    tracing::info!("putting in the mouse and keyboard is ready");
     let _ = ready.send(Ok(()));
     let mut buttons = HashSet::new();
     while let Some(command) = commands.recv().await {
@@ -120,6 +121,7 @@ async fn release_all(
     emulation: &mut input_emulation::InputEmulation,
     buttons: &mut HashSet<ButtonCode>,
 ) {
+    let held = buttons.len();
     for button in buttons.drain().collect::<Vec<_>>() {
         let up = Input::Button {
             button,
@@ -129,7 +131,9 @@ async fn release_all(
     }
     if let Err(error) = emulation.release_keys(HANDLE).await {
         tracing::warn!(%error, "keys were not let go");
+        return;
     }
+    tracing::info!(buttons = held, "every key and button put in was let go");
 }
 
 async fn consume(emulation: &mut input_emulation::InputEmulation, event: Event) {

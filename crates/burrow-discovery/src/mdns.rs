@@ -96,7 +96,13 @@ fn tell_and_listen(
     daemon
         .register(service_info(this_computer, port).map_err(failed)?)
         .map_err(failed)?;
+    tracing::info!(
+        instance = record::label(&this_computer.id),
+        port = port.get(),
+        "telling computers nearby about this one"
+    );
     let events = daemon.browse(SERVICE_TYPE).map_err(failed)?;
+    tracing::info!("looking for computers nearby");
     let sink: SharedSink = Arc::new(Mutex::new(Some(sink)));
     let listening = Arc::clone(&sink);
     thread::Builder::new()
@@ -140,7 +146,7 @@ fn listen(events: &Receiver<ServiceEvent>, sink: &SharedSink) {
 fn hear(resolved: &ResolvedService, heard: &mut HashMap<String, ComputerId>, sink: &SharedSink) {
     let Some(nearby) = record::nearby(claim_of(resolved)) else {
         // A claim may hold anything, so it is shown only as Debug.
-        tracing::debug!(fullname = ?resolved.get_fullname(), "a record nearby had no valid id or port");
+        tracing::info!(fullname = ?resolved.get_fullname(), "a record nearby was left out: it had no valid id or port");
         return;
     };
     heard.insert(

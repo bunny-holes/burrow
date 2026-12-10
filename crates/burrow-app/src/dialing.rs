@@ -41,6 +41,14 @@ impl Dialing {
         Some(at)
     }
 
+    /// The computer being dialed at `address`.
+    pub(crate) fn computer_at(&self, address: SocketAddr) -> Option<&ComputerId> {
+        self.dials
+            .iter()
+            .find(|dial| dial.at == address)
+            .map(|dial| &dial.computer)
+    }
+
     /// A dial to `address` stood: that computer is no longer being dialed.
     pub(crate) fn reached(&mut self, address: SocketAddr) {
         self.dials.retain(|dial| dial.at != address);

@@ -103,6 +103,7 @@ async fn serve(
             return;
         }
     };
+    tracing::info!(backend = ?BACKEND, "capturing the mouse and keyboard is ready");
     let _ = ready.send(Ok(()));
     let mut watched = Vec::new();
     loop {
@@ -152,25 +153,28 @@ async fn watch(
         }
     }
     for edge in watched.iter().filter(|edge| !now.contains(edge)) {
-        if let Err(error) = capture.destroy(convert::handle_of(*edge)).await {
-            tracing::warn!(?edge, %error, "an edge was not let go");
+        match capture.destroy(convert::handle_of(*edge)).await {
+            Ok(()) => tracing::info!(?edge, "no longer watching an edge"),
+            Err(error) => tracing::warn!(?edge, %error, "an edge was not let go"),
         }
     }
     for edge in now.iter().filter(|edge| !watched.contains(edge)) {
-        if let Err(error) = capture
+        match capture
             .create(convert::handle_of(*edge), convert::position_of(*edge))
             .await
         {
+            Ok(()) => tracing::info!(?edge, "watching an edge"),
             // lan-mouse has the handle by now, so the edge counts as watched: creating it again would panic.
-            tracing::warn!(?edge, %error, "an edge cannot be watched");
+            Err(error) => tracing::warn!(?edge, %error, "an edge cannot be watched"),
         }
     }
     *watched = now;
 }
 
 async fn release(capture: &mut input_capture::InputCapture) {
-    if let Err(error) = capture.release().await {
-        tracing::warn!(%error, "the pointer and keyboard were not given back");
+    match capture.release().await {
+        Ok(()) => tracing::info!("the pointer and keyboard were given back"),
+        Err(error) => tracing::warn!(%error, "the pointer and keyboard were not given back"),
     }
 }
 
@@ -191,7 +195,7 @@ async fn release_by_keys(capture: &mut input_capture::InputCapture, sink: &Share
     }
     release(capture).await;
     tell(sink, port::Event::Released);
-    tracing::debug!("the release keys took the pointer and keyboard back");
+    tracing::info!("the release keys took the pointer and keyboard back");
 }
 
 fn tell(sink: &SharedSink, event: port::Event) {
@@ -205,7 +209,10 @@ fn forward(sink: &SharedSink, handle: CaptureHandle, event: CaptureEvent) {
         return;
     };
     let told = match event {
-        CaptureEvent::Begin => port::Event::Crossed { edge },
+        CaptureEvent::Begin => {
+            tracing::info!(?edge, "the capture began at an edge");
+            port::Event::Crossed { edge }
+        }
         CaptureEvent::Input(event) => {
             let Some(input) = convert::input_of(event) else {
                 tracing::trace!(%event, "captured, and left out");

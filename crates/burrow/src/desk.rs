@@ -21,7 +21,7 @@ const APP_ID: &str = if cfg!(debug_assertions) {
 } else {
     "io.github.bunny-holes.burrow"
 };
-const APP_NAME: &str = if cfg!(debug_assertions) {
+pub(crate) const APP_NAME: &str = if cfg!(debug_assertions) {
     "Burrow Dev"
 } else {
     "Burrow"

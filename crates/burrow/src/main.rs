@@ -47,6 +47,12 @@ fn main() -> anyhow::Result<()> {
         .map_err(|error| anyhow!("no runtime for the network: {error}"))?;
     let mut store = FileStore::in_data_folder(DATA_FOLDER)
         .map_err(|error| anyhow!("no data folder for this computer: {error}"))?;
+    tracing::info!(
+        data_folder = %store.folder().display(),
+        "{} {} starting",
+        desk::APP_NAME,
+        env!("CARGO_PKG_VERSION")
+    );
     let key = identity_key(&mut store, || {
         let new = Identity::generate().context("no key for this computer")?;
         Ok::<_, anyhow::Error>(IdentityKey::new(new.key().to_vec()))

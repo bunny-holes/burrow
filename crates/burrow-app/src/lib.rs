@@ -10,6 +10,7 @@ mod control;
 mod dialing;
 mod effect;
 mod identity;
+mod logged;
 mod mailbox;
 mod msg;
 mod run;

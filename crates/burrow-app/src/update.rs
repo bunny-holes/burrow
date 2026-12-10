@@ -11,6 +11,7 @@ use crate::connections::{Arrival, Connections, Standing};
 use crate::control;
 use crate::dialing::Dialing;
 use crate::effect::Effect;
+use crate::logged::{NOT_HEARD, Short, name_of, name_of_id, short_id};
 use crate::msg::Msg;
 use crate::port::store;
 use crate::port::transport::{self, ConnectionId, Direction, KeyExchange, Peer};
@@ -46,13 +47,10 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
     match msg {
         Msg::Started => start(state, now, effects),
         Msg::NearbyHeard(nearby) => hear(state, now, nearby, effects),
-        Msg::NearbyGone(id) => {
-            state.dialing.forget(&id);
-            changed_if(state.shelf.lose(&id))
-        }
+        Msg::NearbyGone(id) => gone(state, &id),
         // The user's own doing: no notice (design/PLAN.md). Ignoring and placing have no effect: a new computer on the
         // shelf is dialed already.
-        Msg::Ignore(id) => changed_if(state.shelf.ignore(&id, &state.desk)),
+        Msg::Ignore(id) => ignore(state, &id),
         Msg::Place { computer, cell } => place(state, &computer, cell, effects),
         Msg::UndoPlace(id) => take_off(state, &id, effects),
         Msg::DeskRecalled(kept) => desk_recalled(state, kept),
@@ -181,6 +179,7 @@ fn begin_sharing(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>) {
     state.control = Control::Here;
     // Computers nearby dial the port mDNS tells, so this computer is told only once it listens.
     effects.push(Effect::Listen(PortRange::AUTO));
+    tracing::info!("readying the mouse and keyboard");
     effects.push(Effect::StartInput);
 }
 
@@ -208,6 +207,9 @@ fn desk_recalled(state: &mut State, kept: Result<Vec<Placed>, store::Error>) -> 
     match kept {
         Ok(kept) => {
             state.desk = Desk::restore(state.this_computer.clone(), kept);
+            // This computer stands on every desk.
+            let others = state.desk.placed().len().saturating_sub(1);
+            tracing::info!("the kept desk has {others} other computers");
             Changed::Yes
         }
         Err(error) => {
@@ -245,43 +247,76 @@ fn connected(
     standing: Standing,
     effects: &mut Vec<Effect>,
 ) -> Changed {
-    let (id, peer, direction) = (standing.id, standing.peer, standing.direction);
+    let (id, peer, direction, address) = (
+        standing.id,
+        standing.peer,
+        standing.direction,
+        standing.address,
+    );
     if direction == Direction::Dialed {
-        state.dialing.reached(standing.address);
+        state.dialing.reached(address);
     }
     match state.connections.arrive(state.this_fingerprint, standing) {
         Arrival::Kept => {
-            record_key_exchange(peer, direction);
+            record_key_exchange(state, peer, direction, address);
+            if !is_on_desk(state, peer.fingerprint) {
+                tracing::info!(
+                    name = %name_of(state, peer.fingerprint),
+                    fingerprint = %Short(peer.fingerprint),
+                    "connected, but it is not on the desk, so it is not trusted with input"
+                );
+            }
             announce_on_desk(state, now, NoticeKind::Connected, peer.fingerprint, effects);
             Changed::Yes
         }
         Arrival::Replaces(old) => {
-            record_key_exchange(peer, direction);
+            tracing::info!(
+                name = %name_of(state, peer.fingerprint),
+                "a second connection replaced the first"
+            );
+            record_key_exchange(state, peer, direction, address);
             effects.push(Effect::CloseConnection(old));
             Changed::Yes
         }
         Arrival::Surplus => {
+            tracing::debug!(
+                name = %name_of(state, peer.fingerprint),
+                "a surplus connection to a computer that is connected already was closed"
+            );
             effects.push(Effect::CloseConnection(id));
             Changed::No
         }
     }
 }
 
+fn is_on_desk(state: &State, fingerprint: Fingerprint) -> bool {
+    state
+        .desk
+        .placed()
+        .iter()
+        .any(|placed| placed.computer.id.is_fingerprint(fingerprint))
+}
+
 /// How the keys were agreed is kept in the log, and a fall to the classic exchange is warned about (`PLAN.md` §1).
-fn record_key_exchange(peer: Peer, direction: Direction) {
-    let fingerprint = peer.fingerprint;
+fn record_key_exchange(state: &State, peer: Peer, direction: Direction, address: SocketAddr) {
+    let name = name_of(state, peer.fingerprint);
+    let fingerprint = Short(peer.fingerprint);
     match peer.key_exchange {
         KeyExchange::PostQuantum => {
             tracing::info!(
-                ?fingerprint,
+                name = %name,
+                fingerprint = %fingerprint,
                 ?direction,
+                %address,
                 "connected with a post-quantum key exchange"
             );
         }
         KeyExchange::Classic => {
             tracing::warn!(
-                ?fingerprint,
+                name = %name,
+                fingerprint = %fingerprint,
                 ?direction,
+                %address,
                 "connected with the classic key exchange only"
             );
         }
@@ -299,12 +334,18 @@ fn connection_closed(
         return Changed::No;
     };
     let fingerprint = ended.fingerprint;
-    tracing::debug!(?fingerprint, "a kept connection closed");
+    let stood = now.since(ended.since);
+    tracing::info!(
+        name = %name_of(state, fingerprint),
+        fingerprint = %Short(fingerprint),
+        seconds = stood.as_secs(),
+        "the connection closed"
+    );
     control::control_lost(state, fingerprint, effects);
     announce_on_desk(state, now, NoticeKind::Disconnected, fingerprint, effects);
-    if now.since(ended.since) < STEADY {
-        tracing::debug!(
-            ?fingerprint,
+    if stood < STEADY {
+        tracing::info!(
+            name = %name_of(state, fingerprint),
             "closed right after it stood, so it is not dialed again"
         );
         return Changed::Yes;
@@ -332,9 +373,21 @@ fn unreachable(
     reason: &str,
     effects: &mut Vec<Effect>,
 ) -> Changed {
-    tracing::debug!(%address, reason, "dialing reached no Burrow");
-    if let Some(next) = state.dialing.missed(address) {
-        effects.push(Effect::Connect(next));
+    let computer = state.dialing.computer_at(address).cloned();
+    let name = computer
+        .as_ref()
+        .map_or(NOT_HEARD, |id| name_of_id(state, id))
+        .to_owned();
+    tracing::info!(name = %name, %address, reason, "dialing reached no Burrow");
+    match state.dialing.missed(address) {
+        Some(next) => {
+            tracing::info!(name = %name, address = %next, "trying the next address");
+            effects.push(Effect::Connect(next));
+        }
+        None if computer.is_some() => {
+            tracing::info!(name = %name, "no address of it answered");
+        }
+        None => {}
     }
     Changed::No
 }
@@ -343,29 +396,69 @@ fn restore(state: &mut State, id: &ComputerId, effects: &mut Vec<Effect>) -> Cha
     if !state.shelf.restore(id) {
         return Changed::No;
     }
+    tracing::info!(name = %name_of_id(state, id), id = %short_id(id), "taken back from the ignored");
     dial(state, id, effects);
     Changed::Yes
+}
+
+fn ignore(state: &mut State, id: &ComputerId) -> Changed {
+    if !state.shelf.ignore(id, &state.desk) {
+        return Changed::No;
+    }
+    tracing::info!(name = %name_of_id(state, id), id = %short_id(id), "ignored");
+    Changed::Yes
+}
+
+fn gone(state: &mut State, id: &ComputerId) -> Changed {
+    state.dialing.forget(id);
+    if state
+        .shelf
+        .heard()
+        .iter()
+        .any(|nearby| &nearby.computer.id == id)
+    {
+        tracing::info!(name = %name_of_id(state, id), id = %short_id(id), "a computer nearby went away");
+    }
+    changed_if(state.shelf.lose(id))
 }
 
 /// Only a new computer goes on the desk: one the user ignored, or one already there, does not.
 fn place(state: &mut State, id: &ComputerId, cell: Cell, effects: &mut Vec<Effect>) -> Changed {
     let Some(on_shelf) = state.shelf.find(id, &state.desk) else {
+        tracing::info!(id = %short_id(id), "not placed: it is not on the shelf");
         return Changed::No;
     };
-    if on_shelf.standing != burrow_domain::Standing::New {
-        return Changed::No;
+    match on_shelf.standing {
+        burrow_domain::Standing::New => {}
+        burrow_domain::Standing::Ignored => {
+            tracing::info!(name = %on_shelf.nearby.computer.name, "not placed: the user ignored it");
+            return Changed::No;
+        }
+        burrow_domain::Standing::Placed => {
+            tracing::info!(name = %on_shelf.nearby.computer.name, "not placed: it is on the desk already");
+            return Changed::No;
+        }
     }
     if !state.desk.place(on_shelf.nearby.computer, cell) {
+        tracing::info!(id = %short_id(id), "not placed: the cell is taken");
         return Changed::No;
     }
+    tracing::info!(
+        name = %name_of_id(state, id),
+        column = cell.column(),
+        row = cell.row(),
+        "placed on the desk"
+    );
     keep_desk(state, effects);
     Changed::Yes
 }
 
 fn take_off(state: &mut State, id: &ComputerId, effects: &mut Vec<Effect>) -> Changed {
+    let name = name_of_id(state, id).to_owned();
     if !state.desk.remove(id) {
         return Changed::No;
     }
+    tracing::info!(name = %name, "taken off the desk");
     if let Some(peer) = state.control.peer()
         && id.is_fingerprint(peer)
     {
@@ -384,27 +477,41 @@ fn keep_desk(state: &State, effects: &mut Vec<Effect>) {
 /// or it is being dialed already.
 fn dial(state: &mut State, computer: &ComputerId, effects: &mut Vec<Effect>) {
     if state.connections.is_connected_to(computer) {
+        tracing::debug!(id = %short_id(computer), "not dialing: a connection stands to it");
         return;
     }
     let Some(on_shelf) = state.shelf.find(computer, &state.desk) else {
+        tracing::debug!(id = %short_id(computer), "not dialing: it is not on the shelf");
         return;
     };
     if on_shelf.standing == burrow_domain::Standing::Ignored {
+        tracing::debug!(id = %short_id(computer), "not dialing: the user ignored it");
         return;
     }
-    if let Some(address) = state
+    let Some(address) = state
         .dialing
         .start(computer.clone(), on_shelf.nearby.addresses_to_dial())
-    {
-        effects.push(Effect::Connect(address));
-    }
+    else {
+        tracing::debug!(id = %short_id(computer), "not dialing: it is being dialed already, or has no address to dial");
+        return;
+    };
+    tracing::info!(name = %on_shelf.nearby.computer.name, %address, "dialing");
+    effects.push(Effect::Connect(address));
 }
 
 fn hear(state: &mut State, now: Timestamp, nearby: Nearby, effects: &mut Vec<Effect>) -> Changed {
     let computer = nearby.computer.clone();
     let id = computer.id.clone();
+    let (addresses, port) = (nearby.addresses.len(), nearby.port);
     match state.shelf.hear(nearby) {
         Heard::Added => {
+            tracing::info!(
+                name = %computer.name,
+                id = %short_id(&id),
+                addresses,
+                port = port.get(),
+                "heard a computer nearby"
+            );
             // A computer on the desk that comes back is not news: it was found before and the user placed it. It is
             // told as "connected" when its connection stands.
             if !is_quiet(state.phase, now) && !state.desk.holds(&id) {
@@ -418,10 +525,14 @@ fn hear(state: &mut State, now: Timestamp, nearby: Nearby, effects: &mut Vec<Eff
             Changed::Yes
         }
         Heard::Updated => {
+            tracing::debug!(name = %computer.name, id = %short_id(&id), "a computer nearby told something new");
             dial(state, &id, effects);
             Changed::Yes
         }
-        Heard::AddedIgnored => Changed::Yes,
+        Heard::AddedIgnored => {
+            tracing::info!(name = %computer.name, id = %short_id(&id), "heard a computer the user ignored");
+            Changed::Yes
+        }
         Heard::Unchanged | Heard::ThisComputer => Changed::No,
         Heard::Full => {
             tracing::info!(name = %computer.name, "the shelf is full, so this computer stays off it");

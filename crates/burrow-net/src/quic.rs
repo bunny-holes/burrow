@@ -116,6 +116,7 @@ impl Transport for QuicTransport {
             tracing::warn!("asked to connect to {address} before starting");
             return;
         };
+        tracing::debug!("dialing {address}");
         self.runtime.spawn(dial(
             running.endpoint.clone(),
             address,
@@ -298,7 +299,7 @@ async fn accept(endpoint: Endpoint, shared: Arc<Shared>) {
             match incoming.await {
                 Ok(connection) => hold(connection, Side::Accepted, &shared).await,
                 // A handshake that fails is the other computer's trouble, not something the core acts on.
-                Err(error) => tracing::debug!("an incoming connection failed: {error}"),
+                Err(error) => tracing::info!("an incoming connection failed: {error}"),
             }
         });
     }
@@ -330,7 +331,7 @@ async fn hold(connection: Connection, side: Side, shared: &Arc<Shared>) {
     let peer = match peer_of(&connection) {
         Ok(peer) => peer,
         Err(error) => {
-            tracing::debug!(
+            tracing::info!(
                 "a connection from {} was dropped: {error}",
                 connection.remote_address()
             );

@@ -69,6 +69,11 @@ impl Shelf {
             .collect()
     }
 
+    /// The computers heard nearby, in the order first heard, borrowed: for a name in a log line.
+    pub fn heard(&self) -> &[Nearby] {
+        &self.computers
+    }
+
     /// The computer on the shelf with this id, and what the user made of it.
     pub fn find(&self, id: &ComputerId, desk: &Desk) -> Option<OnShelf> {
         self.computers

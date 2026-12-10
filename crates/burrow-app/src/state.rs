@@ -26,6 +26,8 @@ pub struct State {
     pub(crate) connections: Connections,
     pub(crate) dialing: Dialing,
     pub(crate) control: Control,
+    /// How many inputs were sent, or put in, since `control` last changed. Only for the log.
+    pub(crate) inputs: u64,
     /// Which edges are watched now, in the order of `Edge::ALL`.
     pub(crate) watched: [bool; Edge::ALL.len()],
 }
@@ -79,6 +81,7 @@ impl State {
             connections: Connections::new(),
             dialing: Dialing::new(),
             control: Control::Here,
+            inputs: 0,
             watched: [false; Edge::ALL.len()],
         }
     }
