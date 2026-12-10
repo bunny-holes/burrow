@@ -9,7 +9,10 @@ use burrow_app::{Msg, Outbox, Ports, Sharing, Snapshot, State, mailbox, run};
 use burrow_discovery::MdnsDiscovery;
 use burrow_domain::{Computer, ComputerId, ComputerName, Fingerprint, Os};
 use burrow_net::{Identity, QuicTransport};
-use burrow_testkit::{ManualClock, MemoryFolder, RecordingNotifier, RecordingPresenter};
+use burrow_testkit::{
+    FakeInputCapture, FakeInputEmulation, ManualClock, MemoryFolder, RecordingNotifier,
+    RecordingPresenter,
+};
 use tokio::runtime::{Builder, Runtime};
 
 /// A computer with its core running on a thread.
@@ -35,6 +38,8 @@ fn start(name: &str, runtime: &Runtime) -> Running {
         presenter: Box::new(presenter.clone()),
         notifier: Box::new(RecordingNotifier::default()),
         store: Box::new(MemoryFolder::new().open()),
+        input_capture: Box::new(FakeInputCapture::new()),
+        input_emulation: Box::new(FakeInputEmulation::new()),
         clock: Box::new(ManualClock::default()),
     };
     let (outbox, inbox) = mailbox();

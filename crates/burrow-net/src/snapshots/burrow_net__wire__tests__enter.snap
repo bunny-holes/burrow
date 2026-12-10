@@ -2,4 +2,4 @@
 source: crates/burrow-net/src/wire.rs
 expression: hex(&frame(&sent))
 ---
-00040000c413
+00020000

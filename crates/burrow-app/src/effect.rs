@@ -24,6 +24,10 @@ pub enum Effect {
     CloseConnection(ConnectionId),
     /// Show an OS notification.
     Notify(Notice),
+    /// Ready the mouse and keyboard of this computer: capturing them and putting in those of another.
+    StartInput,
+    /// Let go of the mouse and keyboard and stop.
+    StopInput,
     /// Read the desk kept at an earlier start.
     RecallDesk,
     /// Keep the desk as it is now, for the next start.

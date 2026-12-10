@@ -33,7 +33,7 @@ pub fn update(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Eff
     if state.has_quit() {
         return Changed::No;
     }
-    if state.phase == Phase::Stopped && is_from_the_network(&msg) {
+    if state.phase == Phase::Stopped && is_told_by_a_port(&msg) {
         return Changed::No;
     }
     match msg {
@@ -85,8 +85,19 @@ pub fn update(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Eff
             round_trip,
         } => round_trip_measured(state, connection, round_trip),
         Msg::Unreachable { address, reason } => unreachable(state, address, &reason, effects),
-        // What another computer says is acted on with control, in the next step (`HANDOFF.md` 3b).
-        Msg::Received { .. } => Changed::No,
+        // What another computer says, and what the capture tells, is acted on with control, in the next step
+        // (`HANDOFF.md` 3b, 3c): the pointer is sent on, or taken back.
+        Msg::Received { .. } | Msg::Crossed(_) | Msg::Captured(_) | Msg::CaptureReleased => {
+            Changed::No
+        }
+        Msg::CaptureFailed(error) => {
+            tracing::warn!(%error, "the mouse and keyboard cannot be captured, so the pointer stays on this computer");
+            Changed::No
+        }
+        Msg::EmulationFailed(error) => {
+            tracing::warn!(%error, "the mouse and keyboard of another computer cannot be put in");
+            Changed::No
+        }
         Msg::WindowFocus(focus) => {
             state.window = focus;
             Changed::No
@@ -97,13 +108,14 @@ pub fn update(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Eff
             state.phase = Phase::Quit;
             effects.push(Effect::StopDiscovery);
             effects.push(Effect::StopListening);
+            effects.push(Effect::StopInput);
             Changed::No
         }
     }
 }
 
 /// What a port tells. Once it is stopped, what it told before is still in the mailbox, and none of it stands any more.
-fn is_from_the_network(msg: &Msg) -> bool {
+fn is_told_by_a_port(msg: &Msg) -> bool {
     matches!(
         msg,
         Msg::NearbyHeard(_)
@@ -116,6 +128,9 @@ fn is_from_the_network(msg: &Msg) -> bool {
             | Msg::ConnectionClosed(_)
             | Msg::RoundTrip { .. }
             | Msg::Received { .. }
+            | Msg::Crossed(_)
+            | Msg::Captured(_)
+            | Msg::CaptureReleased
     )
 }
 
@@ -143,6 +158,7 @@ fn begin_sharing(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>) {
     state.phase = Phase::Sharing { since: now };
     // Computers nearby dial the port mDNS tells, so this computer is told only once it listens.
     effects.push(Effect::Listen(PortRange::AUTO));
+    effects.push(Effect::StartInput);
 }
 
 /// Stopping the ports sends no more events (no `Closed`, no `Gone`), so the core lets go of what stood on them itself.
@@ -155,6 +171,7 @@ fn stop_sharing(state: &mut State, effects: &mut Vec<Effect>) -> Changed {
     state.phase = Phase::Stopped;
     effects.push(Effect::StopDiscovery);
     effects.push(Effect::StopListening);
+    effects.push(Effect::StopInput);
     state.connections = Connections::new();
     state.dialing = Dialing::new();
     state.shelf.forget_heard();

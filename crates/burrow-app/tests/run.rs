@@ -5,9 +5,9 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use burrow_app::port::Sink;
-use burrow_app::port::discovery;
 use burrow_app::port::store::Store;
 use burrow_app::port::transport::{ConnectionId, Direction, Event, Transport};
+use burrow_app::port::{discovery, input_capture, input_emulation};
 use burrow_app::{
     ComputerStatus, DiscoveryStatus, ListeningStatus, Msg, Outbox, Ports, Sharing, Snapshot, State,
     mailbox, run,
@@ -17,8 +17,8 @@ use burrow_testkit::build::{
     at, computer, computer_with_fingerprint, fingerprint, id, nearby, port, waiting,
 };
 use burrow_testkit::{
-    FakeDiscovery, FakeTransport, ManualClock, MemoryFolder, NearbyNetwork, RecordingNotifier,
-    RecordingPresenter, Wire, fake_discovery,
+    FakeDiscovery, FakeInputCapture, FakeInputEmulation, FakeTransport, ManualClock, MemoryFolder,
+    NearbyNetwork, RecordingNotifier, RecordingPresenter, Wire, fake_discovery,
 };
 
 /// Long enough for any machine; a test that waits longer has hung.
@@ -27,6 +27,8 @@ const PATIENCE: Duration = Duration::from_secs(10);
 struct Fakes {
     presenter: RecordingPresenter,
     notifier: RecordingNotifier,
+    input_capture: FakeInputCapture,
+    input_emulation: FakeInputEmulation,
     clock: ManualClock,
 }
 
@@ -42,6 +44,8 @@ fn ports_kept_in(
     let fakes = Fakes {
         presenter: RecordingPresenter::default(),
         notifier: RecordingNotifier::default(),
+        input_capture: FakeInputCapture::new(),
+        input_emulation: FakeInputEmulation::new(),
         clock: ManualClock::default(),
     };
     let ports = Ports {
@@ -50,6 +54,8 @@ fn ports_kept_in(
         presenter: Box::new(fakes.presenter.clone()),
         notifier: Box::new(fakes.notifier.clone()),
         store: Box::new(folder.open()),
+        input_capture: Box::new(fakes.input_capture.clone()),
+        input_emulation: Box::new(fakes.input_emulation.clone()),
         clock: Box::new(fakes.clock.clone()),
     };
     (ports, fakes)
@@ -481,4 +487,66 @@ fn a_computer_that_stops_sharing_is_let_go_and_found_again_when_it_starts() {
 
     studio.quit();
     air.quit();
+}
+
+#[test]
+fn the_loop_starts_and_stops_the_mouse_and_keyboard() {
+    let (discovery, _network) = fake_discovery();
+    let (ports, fakes) = ports(discovery, Wire::new().join(fingerprint(5)));
+    let (outbox, inbox) = mailbox();
+    let core = thread::spawn(move || {
+        run(
+            State::new(computer("studio", "studio-mac"), fingerprint(5)),
+            ports,
+            &inbox,
+        );
+    });
+
+    fakes.input_capture.wait_for_starts(1);
+    fakes.input_emulation.wait_for_starts(1);
+
+    outbox.send(Msg::StopSharing);
+    fakes.input_capture.wait_for_stops(1);
+    fakes.input_emulation.wait_for_stops(1);
+
+    outbox.send(Msg::StartSharing);
+    fakes.input_capture.wait_for_starts(2);
+    fakes.input_emulation.wait_for_starts(2);
+
+    outbox.send(Msg::Quit);
+    core.join().expect("the core loop ends on Quit");
+    assert_eq!(fakes.input_capture.stops(), 2);
+    assert_eq!(fakes.input_emulation.stops(), 2);
+}
+
+#[test]
+fn a_refused_permission_does_not_stop_the_loop() {
+    let (discovery, _network) = fake_discovery();
+    let (mut ports, fakes) = ports(discovery, Wire::new().join(fingerprint(5)));
+    let capture = FakeInputCapture::new().refusing(input_capture::Error::PermissionNeeded(
+        "Accessibility".to_owned(),
+    ));
+    let emulation =
+        FakeInputEmulation::new().refusing(input_emulation::Error::Failed("no way in".to_owned()));
+    ports.input_capture = Box::new(capture.clone());
+    ports.input_emulation = Box::new(emulation.clone());
+    let (outbox, inbox) = mailbox();
+    let core = thread::spawn(move || {
+        run(
+            State::new(computer("studio", "studio-mac"), fingerprint(5)),
+            ports,
+            &inbox,
+        );
+    });
+
+    // Both failures come back as messages, and the network side goes on.
+    let _ = fakes
+        .presenter
+        .wait_for("the port it listens on", |snapshot| {
+            matches!(snapshot.listening, ListeningStatus::On(_))
+        });
+    outbox.send(Msg::Quit);
+    core.join().expect("the core loop ends on Quit");
+
+    assert_eq!((capture.starts(), emulation.starts()), (0, 0));
 }

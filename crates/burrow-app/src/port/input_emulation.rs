@@ -1,0 +1,26 @@
+//! Putting input from the computer in control into this one, as if the user did it here.
+
+use burrow_domain::Input;
+
+#[derive(Clone, PartialEq, Eq, Debug, thiserror::Error)]
+pub enum Error {
+    /// The OS asks the user first, such as macOS for Accessibility. Says where to allow it.
+    #[error("Burrow needs a permission to put in the mouse and keyboard of another computer: {0}")]
+    PermissionNeeded(String),
+    #[error("putting in the mouse and keyboard of another computer failed: {0}")]
+    Failed(String),
+}
+
+pub trait InputEmulation: Send {
+    /// Readies the OS's way in. Asks for nothing yet: the OS asks the user when it needs to.
+    fn start(&mut self) -> Result<(), Error>;
+
+    /// Puts `input` into this computer. Returns at once.
+    fn emulate(&mut self, input: Input);
+
+    /// Lets go of every key and button it holds down (`PLAN.md` §0: when control leaves or the connection ends).
+    fn release_all(&mut self);
+
+    /// Releases what it holds and stops. Calling it when nothing was started does nothing.
+    fn stop(&mut self);
+}

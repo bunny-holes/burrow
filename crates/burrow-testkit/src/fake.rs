@@ -14,9 +14,11 @@ use burrow_domain::{Computer, ComputerId, Nearby, Notice, PortNumber, Timestamp}
 
 use crate::PATIENCE;
 
+mod input;
 mod store;
 mod transport;
 
+pub use input::{FakeInputCapture, FakeInputEmulation};
 pub use store::{FakeStore, MemoryFolder};
 pub use transport::{FakeTransport, Wire};
 

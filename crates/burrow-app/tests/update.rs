@@ -59,7 +59,11 @@ fn this_computer_is_told_nearby_only_once_it_listens() {
     let (mut state, effects) = just_started();
     assert_eq!(
         effects,
-        [Effect::RecallDesk, Effect::Listen(PortRange::AUTO)]
+        [
+            Effect::RecallDesk,
+            Effect::Listen(PortRange::AUTO),
+            Effect::StartInput
+        ]
     );
     assert_eq!(state.snapshot().discovery, DiscoveryStatus::Off);
 
@@ -353,7 +357,14 @@ fn quitting_takes_this_computer_off_the_network_and_then_nothing_happens() {
     let (mut state, mut effects) = started();
     effects.clear();
     let _ = update(&mut state, later(), Msg::Quit, &mut effects);
-    assert_eq!(effects, [Effect::StopDiscovery, Effect::StopListening]);
+    assert_eq!(
+        effects,
+        [
+            Effect::StopDiscovery,
+            Effect::StopListening,
+            Effect::StopInput
+        ]
+    );
     assert!(state.has_quit());
 
     effects.clear();

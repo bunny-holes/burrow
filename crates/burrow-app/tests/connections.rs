@@ -5,7 +5,7 @@ use std::net::SocketAddr;
 
 use burrow_app::port::transport::{ConnectionId, Direction, Error, KeyExchange, Message, Peer};
 use burrow_app::{Changed, Connection, Effect, ListeningStatus, Msg, State, update};
-use burrow_domain::{Along, Edge, Input, PortNumber, PortRange};
+use burrow_domain::{Edge, Input, PortNumber, PortRange};
 use burrow_testkit::build::{at, computer, fingerprint};
 
 fn new_state() -> State {
@@ -83,7 +83,11 @@ fn starting_listens_on_the_automatic_range() {
 
     assert_eq!(
         effects,
-        [Effect::RecallDesk, Effect::Listen(PortRange::AUTO)]
+        [
+            Effect::RecallDesk,
+            Effect::Listen(PortRange::AUTO),
+            Effect::StartInput
+        ]
     );
 }
 
@@ -245,7 +249,14 @@ fn quitting_stops_listening() {
 
     let (_, effects) = apply(&mut state, Msg::Quit);
 
-    assert_eq!(effects, [Effect::StopDiscovery, Effect::StopListening]);
+    assert_eq!(
+        effects,
+        [
+            Effect::StopDiscovery,
+            Effect::StopListening,
+            Effect::StopInput
+        ]
+    );
 }
 
 #[test]
@@ -295,15 +306,9 @@ fn a_message_from_another_computer_changes_nothing_yet() {
     let _ = apply(&mut state, stands(1, 8, Direction::Dialed, 40));
     let before = state.snapshot();
     let told = [
-        Message::Enter {
-            edge: Edge::Left,
-            along: Along::START,
-        },
+        Message::Enter { edge: Edge::Left },
         Message::Input(Input::Motion { dx: 1.0, dy: 2.0 }),
-        Message::ReachedEdge {
-            edge: Edge::Right,
-            along: Along::END,
-        },
+        Message::ReachedEdge { edge: Edge::Right },
         Message::Leave,
     ];
     for message in told {

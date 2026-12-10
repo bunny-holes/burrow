@@ -13,7 +13,7 @@ use std::sync::mpsc::Receiver;
 use burrow_app::port::transport::{
     ConnectionId, Direction, Event, KeyExchange, Message, Peer, Transport,
 };
-use burrow_domain::{Along, Edge, Fingerprint, Input, KeyCode, PortNumber, PortRange, Press};
+use burrow_domain::{Edge, Fingerprint, Input, KeyCode, PortNumber, PortRange, Press};
 
 use super::{ears, wait_for};
 
@@ -155,10 +155,7 @@ pub fn messages_reach_the_other_computer_in_the_order_sent(mut join: impl FnMut(
     let heard_by_dialer = wait_to_connect(&dialer.ears);
     let key = KeyCode::new(30);
     let sent = [
-        Message::Enter {
-            edge: Edge::Left,
-            along: Along::from_share(0.25),
-        },
+        Message::Enter { edge: Edge::Left },
         Message::Input(Input::Motion { dx: 3.5, dy: -1.0 }),
         Message::Input(Input::Key {
             key,
@@ -168,10 +165,7 @@ pub fn messages_reach_the_other_computer_in_the_order_sent(mut join: impl FnMut(
             key,
             press: Press::Up,
         }),
-        Message::ReachedEdge {
-            edge: Edge::Right,
-            along: Along::END,
-        },
+        Message::ReachedEdge { edge: Edge::Right },
         Message::Leave,
     ];
 

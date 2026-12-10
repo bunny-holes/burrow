@@ -3,6 +3,8 @@
 
 pub mod clock;
 pub mod discovery;
+pub mod input_capture;
+pub mod input_emulation;
 pub mod notifier;
 pub mod presenter;
 pub mod store;

@@ -1,10 +1,10 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use burrow_domain::{Cell, ComputerId, Nearby, Placed, PortNumber, WindowFocus};
+use burrow_domain::{Cell, ComputerId, Edge, Input, Nearby, Placed, PortNumber, WindowFocus};
 
 use crate::port::transport::{self, ConnectionId, Direction, Message, Peer};
-use crate::port::{discovery, store};
+use crate::port::{discovery, input_capture, input_emulation, store};
 
 /// Everything that happens to the app.
 #[derive(Clone, PartialEq, Debug)]
@@ -42,6 +42,16 @@ pub enum Msg {
         connection: ConnectionId,
         message: Message,
     },
+    /// The pointer crossed `edge` of this computer's screen and is captured. Nothing acts on it yet (`HANDOFF.md` 3c).
+    Crossed(Edge),
+    /// What the user did while the pointer and keyboard are captured.
+    Captured(Input),
+    /// The user took the pointer and keyboard back with the release keys.
+    CaptureReleased,
+    /// The mouse and keyboard could not be captured.
+    CaptureFailed(input_capture::Error),
+    /// The mouse and keyboard of another computer could not be put in.
+    EmulationFailed(input_emulation::Error),
     /// The window gained or lost the OS focus.
     WindowFocus(WindowFocus),
     /// The user set a computer on the shelf aside.
@@ -107,6 +117,16 @@ impl From<discovery::Event> for Msg {
         match event {
             discovery::Event::Heard(nearby) => Self::NearbyHeard(nearby),
             discovery::Event::Gone(id) => Self::NearbyGone(id),
+        }
+    }
+}
+
+impl From<input_capture::Event> for Msg {
+    fn from(event: input_capture::Event) -> Self {
+        match event {
+            input_capture::Event::Crossed { edge } => Self::Crossed(edge),
+            input_capture::Event::Input(input) => Self::Captured(input),
+            input_capture::Event::Released => Self::CaptureReleased,
         }
     }
 }

@@ -23,40 +23,6 @@ impl Edge {
     }
 }
 
-/// How far along an edge the pointer crossed, as a share of it in ten-thousandths: from the top of a left or right
-/// edge, from the left of a top or bottom one. Screens differ in size, so computers tell each other shares.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub struct Along(u16);
-
-impl Along {
-    pub const START: Self = Self(0);
-    pub const END: Self = Self(Self::WHOLE);
-
-    const WHOLE: u16 = 10_000;
-
-    /// `None` above 10 000, as from the network.
-    pub fn new(ten_thousandths: u16) -> Option<Self> {
-        (ten_thousandths <= Self::WHOLE).then_some(Self(ten_thousandths))
-    }
-
-    pub fn ten_thousandths(self) -> u16 {
-        self.0
-    }
-
-    /// `share` from 0 to 1, rounded to the nearest; outside it is clamped, and NaN is the start.
-    pub fn from_share(share: f64) -> Self {
-        if share.is_nan() {
-            return Self::START;
-        }
-        // Clamped first, so the cast cannot leave the range of a share.
-        Self((share.clamp(0.0, 1.0) * f64::from(Self::WHOLE)).round() as u16)
-    }
-
-    pub fn share(self) -> f64 {
-        f64::from(self.0) / f64::from(Self::WHOLE)
-    }
-}
-
 /// A key, by its Linux evdev code, which every OS's end uses (as lan-mouse's input-event does), so two computers agree.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct KeyCode(u32);
@@ -128,12 +94,19 @@ pub enum Input {
         key: KeyCode,
         press: Press,
     },
+    /// Which modifier keys are held, as XKB masks, as lan-mouse sends them: the macOS end needs them to give a key its
+    /// modifiers.
+    Modifiers {
+        depressed: u32,
+        latched: u32,
+        locked: u32,
+        group: u32,
+    },
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use proptest::prelude::*;
 
     const EDGES: [Edge; 4] = [Edge::Left, Edge::Right, Edge::Top, Edge::Bottom];
 
@@ -150,46 +123,10 @@ mod tests {
     }
 
     #[test]
-    fn along_is_made_only_up_to_ten_thousand() {
-        assert_eq!(Along::new(0), Some(Along::START));
-        assert_eq!(Along::new(10_000), Some(Along::END));
-        assert_eq!(Along::new(10_001), None);
-        assert_eq!(Along::new(u16::MAX), None);
-        assert_eq!(Along::new(4_321).map(Along::ten_thousandths), Some(4_321));
-    }
-
-    #[test]
-    fn a_share_is_rounded_to_the_nearest_ten_thousandth() {
-        assert_eq!(Along::from_share(0.5).ten_thousandths(), 5_000);
-        assert_eq!(Along::from_share(0.12344).ten_thousandths(), 1_234);
-        assert_eq!(Along::from_share(0.12346).ten_thousandths(), 1_235);
-        assert_eq!(Along::from_share(1.0), Along::END);
-        assert_eq!(Along::from_share(0.0), Along::START);
-    }
-
-    #[test]
-    fn a_share_outside_zero_to_one_is_clamped_and_nan_is_the_start() {
-        assert_eq!(Along::from_share(-0.5), Along::START);
-        assert_eq!(Along::from_share(f64::NEG_INFINITY), Along::START);
-        assert_eq!(Along::from_share(1.5), Along::END);
-        assert_eq!(Along::from_share(f64::INFINITY), Along::END);
-        assert_eq!(Along::from_share(f64::NAN), Along::START);
-    }
-
-    #[test]
     fn the_buttons_have_their_evdev_codes() {
         assert_eq!(ButtonCode::LEFT, ButtonCode::new(0x110));
         assert_eq!(ButtonCode::RIGHT.get(), 0x111);
         assert_eq!(ButtonCode::MIDDLE.get(), 0x112);
         assert_eq!(KeyCode::new(30).get(), 30);
-    }
-
-    proptest! {
-        #[test]
-        fn a_share_and_its_along_turn_back_into_each_other(ten_thousandths in 0u16..=10_000) {
-            let along = Along::new(ten_thousandths).expect("it is within the edge");
-
-            prop_assert_eq!(Along::from_share(along.share()), along);
-        }
     }
 }

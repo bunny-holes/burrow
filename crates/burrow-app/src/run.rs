@@ -6,6 +6,8 @@ use crate::msg::Msg;
 use crate::port::Sink;
 use crate::port::clock::Clock;
 use crate::port::discovery::Discovery;
+use crate::port::input_capture::InputCapture;
+use crate::port::input_emulation::InputEmulation;
 use crate::port::notifier::Notifier;
 use crate::port::presenter::Presenter;
 use crate::port::store::Store;
@@ -20,6 +22,8 @@ pub struct Ports {
     pub presenter: Box<dyn Presenter>,
     pub notifier: Box<dyn Notifier>,
     pub store: Box<dyn Store>,
+    pub input_capture: Box<dyn InputCapture>,
+    pub input_emulation: Box<dyn InputEmulation>,
     pub clock: Box<dyn Clock>,
 }
 
@@ -34,7 +38,7 @@ pub fn run(mut state: State, mut ports: Ports, inbox: &Inbox) {
     loop {
         let changed = update(&mut state, ports.clock.now(), msg, &mut effects);
         for effect in effects.drain(..) {
-            replies.extend(perform(effect, &mut ports, &inbox.outbox));
+            perform(effect, &mut ports, &inbox.outbox, &mut replies);
         }
         if changed == Changed::Yes {
             ports.presenter.present(state.snapshot());
@@ -46,42 +50,55 @@ pub fn run(mut state: State, mut ports: Ports, inbox: &Inbox) {
     }
 }
 
-fn perform(effect: Effect, ports: &mut Ports, outbox: &Outbox) -> Option<Msg> {
+/// Hands `effect` to its port. What the port answers at once goes into `replies`; a port that can fail in two ways
+/// answers twice.
+fn perform(effect: Effect, ports: &mut Ports, outbox: &Outbox, replies: &mut VecDeque<Msg>) {
     match effect {
         Effect::StartDiscovery {
             this_computer,
             port,
-        } => ports
-            .discovery
-            .start(&this_computer, port, sink_to_core(outbox))
-            .err()
-            .map(Msg::DiscoveryFailed),
-        Effect::StopDiscovery => {
-            ports.discovery.stop();
-            None
+        } => replies.extend(
+            ports
+                .discovery
+                .start(&this_computer, port, sink_to_core(outbox))
+                .err()
+                .map(Msg::DiscoveryFailed),
+        ),
+        Effect::StopDiscovery => ports.discovery.stop(),
+        Effect::Listen(range) => {
+            replies.push_back(match ports.transport.start(range, sink_to_core(outbox)) {
+                Ok(port) => Msg::Listening(port),
+                Err(error) => Msg::ListeningFailed(error),
+            });
         }
-        Effect::Listen(range) => Some(match ports.transport.start(range, sink_to_core(outbox)) {
-            Ok(port) => Msg::Listening(port),
-            Err(error) => Msg::ListeningFailed(error),
-        }),
-        Effect::StopListening => {
-            ports.transport.stop();
-            None
+        Effect::StopListening => ports.transport.stop(),
+        Effect::Connect(address) => ports.transport.connect(address),
+        Effect::CloseConnection(connection) => ports.transport.close(connection),
+        Effect::StartInput => {
+            replies.extend(
+                ports
+                    .input_capture
+                    .start(sink_to_core(outbox))
+                    .err()
+                    .map(Msg::CaptureFailed),
+            );
+            replies.extend(
+                ports
+                    .input_emulation
+                    .start()
+                    .err()
+                    .map(Msg::EmulationFailed),
+            );
         }
-        Effect::Connect(address) => {
-            ports.transport.connect(address);
-            None
+        Effect::StopInput => {
+            ports.input_capture.stop();
+            ports.input_emulation.stop();
         }
-        Effect::CloseConnection(connection) => {
-            ports.transport.close(connection);
-            None
+        Effect::Notify(notice) => ports.notifier.notify(&notice),
+        Effect::RecallDesk => replies.push_back(Msg::DeskRecalled(ports.store.desk())),
+        Effect::KeepDesk(placed) => {
+            replies.extend(ports.store.keep_desk(&placed).err().map(Msg::DeskNotKept));
         }
-        Effect::Notify(notice) => {
-            ports.notifier.notify(&notice);
-            None
-        }
-        Effect::RecallDesk => Some(Msg::DeskRecalled(ports.store.desk())),
-        Effect::KeepDesk(placed) => ports.store.keep_desk(&placed).err().map(Msg::DeskNotKept),
     }
 }
 

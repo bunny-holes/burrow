@@ -1,0 +1,263 @@
+//! Fakes for the mouse and keyboard ports. A clone the test keeps sees what the core did to the other, and the test
+//! plays the OS: it crosses edges, types and takes the pointer back.
+
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+
+use burrow_app::port::Sink;
+use burrow_app::port::input_capture::{self, InputCapture};
+use burrow_app::port::input_emulation::{self, InputEmulation};
+use burrow_domain::{Edge, Input};
+
+use crate::PATIENCE;
+
+/// What a fake keeps, and the signal that it changed.
+struct Observed<T> {
+    record: Mutex<T>,
+    changed: Condvar,
+}
+
+impl<T: Default> Observed<T> {
+    fn new() -> Arc<Self> {
+        Arc::new(Self {
+            record: Mutex::new(T::default()),
+            changed: Condvar::new(),
+        })
+    }
+}
+
+impl<T> Observed<T> {
+    fn lock(&self) -> MutexGuard<'_, T> {
+        self.record.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn change<R>(&self, change: impl FnOnce(&mut T) -> R) -> R {
+        let result = change(&mut self.lock());
+        self.changed.notify_all();
+        result
+    }
+
+    /// Waits, at most `PATIENCE`, until `ready` accepts what is kept. Panics saying `what` when it never does.
+    fn wait_until(&self, what: &str, ready: impl Fn(&T) -> bool) {
+        let (_kept, timeout) = self
+            .changed
+            .wait_timeout_while(self.lock(), PATIENCE, |kept| !ready(kept))
+            .unwrap_or_else(PoisonError::into_inner);
+        assert!(!timeout.timed_out(), "{what} never happened");
+    }
+}
+
+#[derive(Default)]
+struct CaptureRecord {
+    sink: Option<Sink<input_capture::Event>>,
+    refusal: Option<input_capture::Error>,
+    starts: usize,
+    stops: usize,
+    watched: Vec<Edge>,
+    releases: usize,
+}
+
+/// An `InputCapture` the test drives: `cross`, `input` and `release_keys_pressed` are what the OS would tell.
+#[derive(Clone)]
+pub struct FakeInputCapture {
+    kept: Arc<Observed<CaptureRecord>>,
+}
+
+impl FakeInputCapture {
+    pub fn new() -> Self {
+        Self {
+            kept: Observed::new(),
+        }
+    }
+
+    /// Starting fails with `error`, as when the OS asks the user for a permission first.
+    #[must_use]
+    pub fn refusing(self, error: input_capture::Error) -> Self {
+        self.kept.change(|record| record.refusal = Some(error));
+        self
+    }
+
+    /// The pointer crosses `edge`: capture begins.
+    pub fn cross(&self, edge: Edge) {
+        self.tell(input_capture::Event::Crossed { edge });
+    }
+
+    /// The user does `input` while captured.
+    pub fn input(&self, input: Input) {
+        self.tell(input_capture::Event::Input(input));
+    }
+
+    /// The user takes the pointer and keyboard back with the release keys.
+    pub fn release_keys_pressed(&self) {
+        self.tell(input_capture::Event::Released);
+    }
+
+    /// How many times it was started.
+    pub fn starts(&self) -> usize {
+        self.kept.lock().starts
+    }
+
+    /// How many times a started capture was stopped.
+    pub fn stops(&self) -> usize {
+        self.kept.lock().stops
+    }
+
+    /// The edges last watched.
+    pub fn watched(&self) -> Vec<Edge> {
+        self.kept.lock().watched.clone()
+    }
+
+    /// How many times the core gave the pointer and keyboard back.
+    pub fn releases(&self) -> usize {
+        self.kept.lock().releases
+    }
+
+    pub fn wait_for_starts(&self, starts: usize) {
+        self.kept
+            .wait_until("the capture starting", |record| record.starts >= starts);
+    }
+
+    pub fn wait_for_stops(&self, stops: usize) {
+        self.kept
+            .wait_until("the capture stopping", |record| record.stops >= stops);
+    }
+
+    /// What happens while not started goes nowhere, as with the real one.
+    fn tell(&self, event: input_capture::Event) {
+        if let Some(sink) = self.kept.lock().sink.clone() {
+            sink.send(event);
+        }
+    }
+}
+
+impl Default for FakeInputCapture {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl InputCapture for FakeInputCapture {
+    fn start(&mut self, sink: Sink<input_capture::Event>) -> Result<(), input_capture::Error> {
+        if let Some(error) = self.kept.lock().refusal.clone() {
+            return Err(error);
+        }
+        self.stop();
+        self.kept.change(|record| {
+            record.sink = Some(sink);
+            record.starts += 1;
+        });
+        Ok(())
+    }
+
+    fn watch(&mut self, edges: &[Edge]) {
+        self.kept.change(|record| record.watched = edges.to_vec());
+    }
+
+    fn release(&mut self) {
+        self.kept.change(|record| record.releases += 1);
+    }
+
+    fn stop(&mut self) {
+        self.kept.change(|record| {
+            if record.sink.take().is_some() {
+                record.stops += 1;
+                record.watched.clear();
+            }
+        });
+    }
+}
+
+#[derive(Default)]
+struct EmulationRecord {
+    running: bool,
+    refusal: Option<input_emulation::Error>,
+    starts: usize,
+    stops: usize,
+    emulated: Vec<Input>,
+    releases: usize,
+}
+
+/// An `InputEmulation` that keeps what was put in.
+#[derive(Clone)]
+pub struct FakeInputEmulation {
+    kept: Arc<Observed<EmulationRecord>>,
+}
+
+impl FakeInputEmulation {
+    pub fn new() -> Self {
+        Self {
+            kept: Observed::new(),
+        }
+    }
+
+    /// Starting fails with `error`, as when the OS asks the user for a permission first.
+    #[must_use]
+    pub fn refusing(self, error: input_emulation::Error) -> Self {
+        self.kept.change(|record| record.refusal = Some(error));
+        self
+    }
+
+    /// Everything put into this computer, in order.
+    pub fn emulated(&self) -> Vec<Input> {
+        self.kept.lock().emulated.clone()
+    }
+
+    /// How many times every key and button was let go.
+    pub fn releases(&self) -> usize {
+        self.kept.lock().releases
+    }
+
+    pub fn starts(&self) -> usize {
+        self.kept.lock().starts
+    }
+
+    pub fn stops(&self) -> usize {
+        self.kept.lock().stops
+    }
+
+    pub fn wait_for_starts(&self, starts: usize) {
+        self.kept
+            .wait_until("the emulation starting", |record| record.starts >= starts);
+    }
+
+    pub fn wait_for_stops(&self, stops: usize) {
+        self.kept
+            .wait_until("the emulation stopping", |record| record.stops >= stops);
+    }
+}
+
+impl Default for FakeInputEmulation {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl InputEmulation for FakeInputEmulation {
+    fn start(&mut self) -> Result<(), input_emulation::Error> {
+        if let Some(error) = self.kept.lock().refusal.clone() {
+            return Err(error);
+        }
+        self.stop();
+        self.kept.change(|record| {
+            record.running = true;
+            record.starts += 1;
+        });
+        Ok(())
+    }
+
+    fn emulate(&mut self, input: Input) {
+        self.kept.change(|record| record.emulated.push(input));
+    }
+
+    fn release_all(&mut self) {
+        self.kept.change(|record| record.releases += 1);
+    }
+
+    fn stop(&mut self) {
+        self.kept.change(|record| {
+            if record.running {
+                record.running = false;
+                record.stops += 1;
+            }
+        });
+    }
+}

@@ -4,7 +4,7 @@
 //! this file does. What comes in is a claim: the length is read before the body, and the values after it.
 
 use burrow_app::port::transport::Message;
-use burrow_domain::{Along, ButtonCode, Edge, Input, KeyCode, Press, ScrollAxis};
+use burrow_domain::{ButtonCode, Edge, Input, KeyCode, Press, ScrollAxis};
 use serde::{Deserialize, Serialize};
 
 /// The longest body a frame may have. The longest message is far shorter; this keeps a bad length from making the
@@ -57,9 +57,9 @@ pub(crate) fn message(body: &[u8]) -> Result<Message, WireError> {
 
 #[derive(Serialize, Deserialize)]
 enum Wire {
-    Enter { edge: WireEdge, along: u16 },
+    Enter { edge: WireEdge },
     Input(WireInput),
-    ReachedEdge { edge: WireEdge, along: u16 },
+    ReachedEdge { edge: WireEdge },
     Leave,
 }
 
@@ -73,11 +73,32 @@ enum WireEdge {
 
 #[derive(Serialize, Deserialize)]
 enum WireInput {
-    Motion { dx: f64, dy: f64 },
-    Button { button: u32, press: WirePress },
-    Scroll { axis: WireAxis, points: f64 },
-    Wheel { axis: WireAxis, value120: i32 },
-    Key { key: u32, press: WirePress },
+    Motion {
+        dx: f64,
+        dy: f64,
+    },
+    Button {
+        button: u32,
+        press: WirePress,
+    },
+    Scroll {
+        axis: WireAxis,
+        points: f64,
+    },
+    Wheel {
+        axis: WireAxis,
+        value120: i32,
+    },
+    Key {
+        key: u32,
+        press: WirePress,
+    },
+    Modifiers {
+        depressed: u32,
+        latched: u32,
+        locked: u32,
+        group: u32,
+    },
 }
 
 #[derive(Serialize, Deserialize)]
@@ -95,15 +116,9 @@ enum WireAxis {
 impl From<Message> for Wire {
     fn from(message: Message) -> Self {
         match message {
-            Message::Enter { edge, along } => Self::Enter {
-                edge: edge.into(),
-                along: along.ten_thousandths(),
-            },
+            Message::Enter { edge } => Self::Enter { edge: edge.into() },
             Message::Input(input) => Self::Input(input.into()),
-            Message::ReachedEdge { edge, along } => Self::ReachedEdge {
-                edge: edge.into(),
-                along: along.ten_thousandths(),
-            },
+            Message::ReachedEdge { edge } => Self::ReachedEdge { edge: edge.into() },
             Message::Leave => Self::Leave,
         }
     }
@@ -187,6 +202,17 @@ impl From<Input> for WireInput {
                 key: key.get(),
                 press: press.into(),
             },
+            Input::Modifiers {
+                depressed,
+                latched,
+                locked,
+                group,
+            } => Self::Modifiers {
+                depressed,
+                latched,
+                locked,
+                group,
+            },
         }
     }
 }
@@ -194,15 +220,9 @@ impl From<Input> for WireInput {
 impl Wire {
     fn checked(self) -> Result<Message, WireError> {
         Ok(match self {
-            Self::Enter { edge, along } => Message::Enter {
-                edge: edge.into(),
-                along: along_of(along)?,
-            },
+            Self::Enter { edge } => Message::Enter { edge: edge.into() },
             Self::Input(input) => Message::Input(input.checked()?),
-            Self::ReachedEdge { edge, along } => Message::ReachedEdge {
-                edge: edge.into(),
-                along: along_of(along)?,
-            },
+            Self::ReachedEdge { edge } => Message::ReachedEdge { edge: edge.into() },
             Self::Leave => Message::Leave,
         })
     }
@@ -231,12 +251,19 @@ impl WireInput {
                 key: KeyCode::new(key),
                 press: press.into(),
             },
+            Self::Modifiers {
+                depressed,
+                latched,
+                locked,
+                group,
+            } => Input::Modifiers {
+                depressed,
+                latched,
+                locked,
+                group,
+            },
         })
     }
-}
-
-fn along_of(ten_thousandths: u16) -> Result<Along, WireError> {
-    Along::new(ten_thousandths).ok_or(WireError::Value("a place along an edge"))
 }
 
 fn finite(number: f64, what: &'static str) -> Result<f64, WireError> {
@@ -265,13 +292,7 @@ mod tests {
     /// One of each message, and every kind of input.
     fn every_message() -> Vec<(&'static str, Message)> {
         vec![
-            (
-                "enter",
-                Message::Enter {
-                    edge: Edge::Left,
-                    along: Along::from_share(0.25),
-                },
-            ),
+            ("enter", Message::Enter { edge: Edge::Left }),
             (
                 "motion",
                 Message::Input(Input::Motion { dx: 3.5, dy: -1.0 }),
@@ -299,12 +320,15 @@ mod tests {
             ),
             ("key", key_down()),
             (
-                "reached_edge",
-                Message::ReachedEdge {
-                    edge: Edge::Bottom,
-                    along: Along::END,
-                },
+                "modifiers",
+                Message::Input(Input::Modifiers {
+                    depressed: 0b100_0001,
+                    latched: 0,
+                    locked: 0b10,
+                    group: 0,
+                }),
             ),
+            ("reached_edge", Message::ReachedEdge { edge: Edge::Bottom }),
             ("leave", Message::Leave),
         ]
     }
@@ -359,17 +383,6 @@ mod tests {
         ));
         assert_eq!(body_length([0x01, 0x00]).expect("256 is the most"), 256);
         assert_eq!(body_length([0x00, 0x01]).expect("1 is the least"), 1);
-    }
-
-    #[test]
-    fn an_along_above_ten_thousand_is_refused() {
-        let body = postcard::to_stdvec(&Wire::Enter {
-            edge: WireEdge::Top,
-            along: 10_001,
-        })
-        .expect("written");
-
-        assert!(matches!(message(&body), Err(WireError::Value(_))));
     }
 
     #[test]

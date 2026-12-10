@@ -16,6 +16,7 @@ publish = false
 burrow-domain = { path = "crates/burrow-domain" }
 burrow-app = { path = "crates/burrow-app" }
 burrow-discovery = { path = "crates/burrow-discovery" }
+burrow-input = { path = "crates/burrow-input" }
 burrow-net = { path = "crates/burrow-net" }
 burrow-store = { path = "crates/burrow-store" }
 burrow-ui = { path = "crates/burrow-ui" }
@@ -43,6 +44,14 @@ thiserror = "2"
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 # mDNS runs on its own thread, so no `async`. `logging` lets the bin route its `log` lines into tracing.
 mdns-sd = { version = "0.22", default-features = false, features = ["logging"] }
+
+# What captures this computer's mouse and keyboard and puts another's in, on macOS and Windows. `burrow-input` takes them for
+# those two only. No default features: they are the Linux backends (libei, X11, Wayland), which come later.
+input-capture = { version = "0.4", default-features = false }
+input-emulation = { version = "0.4", default-features = false }
+input-event = { version = "0.4", default-features = false }
+# The trait `input-capture`'s stream is made of, to read it without the rest of `futures`.
+futures-core = "0.3"
 
 # QUIC for the connection between computers. No default features: they bring `ring` and the platform's certificate verifier,
 # neither of which is used.

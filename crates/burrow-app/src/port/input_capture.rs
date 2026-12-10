@@ -1,0 +1,41 @@
+//! Capturing this computer's mouse and keyboard: once the pointer crosses an edge that leads to another computer, what
+//! the user does goes there instead.
+
+use burrow_domain::{Edge, Input};
+
+use super::Sink;
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Event {
+    /// The pointer crossed `edge` of this computer's screen. From now on the pointer and keyboard are captured: this
+    /// computer's cursor stays hidden at the edge, and what the user does comes as `Input` until `release`.
+    Crossed { edge: Edge },
+    /// What the user did while captured.
+    Input(Input),
+    /// The user took the pointer and keyboard back with the release keys. Capture has ended already.
+    Released,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug, thiserror::Error)]
+pub enum Error {
+    /// The OS asks the user first, such as macOS for Accessibility or Input Monitoring. Says where to allow it.
+    #[error("Burrow needs a permission to use the mouse and keyboard: {0}")]
+    PermissionNeeded(String),
+    #[error("capturing the mouse and keyboard failed: {0}")]
+    Failed(String),
+}
+
+pub trait InputCapture: Send {
+    /// Starts, watching no edge. What happens goes to `sink`. Starting again stops first.
+    fn start(&mut self, sink: Sink<Event>) -> Result<(), Error>;
+
+    /// The edges whose crossing captures, in place of those given before. Returns at once.
+    fn watch(&mut self, edges: &[Edge]);
+
+    /// Gives the pointer and keyboard back to this computer, the cursor where it crossed. Returns at once.
+    fn release(&mut self);
+
+    /// Releases what it holds and stops. Nothing reaches the sink after it returns. Calling it when nothing was
+    /// started does nothing.
+    fn stop(&mut self);
+}

@@ -95,7 +95,14 @@ fn stopping_stops_listening_and_looking_nearby() {
     let (changed, effects) = apply_at(&mut state, 1, Msg::StopSharing);
 
     assert_eq!(changed, Changed::Yes);
-    assert_eq!(effects, [Effect::StopDiscovery, Effect::StopListening]);
+    assert_eq!(
+        effects,
+        [
+            Effect::StopDiscovery,
+            Effect::StopListening,
+            Effect::StopInput
+        ]
+    );
     let snapshot = state.snapshot();
     assert_eq!(snapshot.sharing, Sharing::Stopped);
     assert_eq!(snapshot.listening, ListeningStatus::Off);
@@ -189,7 +196,10 @@ fn starting_again_listens_and_then_tells_nearby() {
     let (changed, effects) = apply_at(&mut state, 2, Msg::StartSharing);
 
     assert_eq!(changed, Changed::Yes);
-    assert_eq!(effects, [Effect::Listen(PortRange::AUTO)]);
+    assert_eq!(
+        effects,
+        [Effect::Listen(PortRange::AUTO), Effect::StartInput]
+    );
     assert_eq!(state.snapshot().sharing, Sharing::On);
 
     let (_, effects) = apply_at(&mut state, 2, Msg::Listening(port(24803)));
@@ -329,5 +339,12 @@ fn quitting_while_stopped_still_stops_the_ports() {
 
     let (_, effects) = apply_at(&mut state, 5, Msg::Quit);
 
-    assert_eq!(effects, [Effect::StopDiscovery, Effect::StopListening]);
+    assert_eq!(
+        effects,
+        [
+            Effect::StopDiscovery,
+            Effect::StopListening,
+            Effect::StopInput
+        ]
+    );
 }

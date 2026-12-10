@@ -125,8 +125,8 @@ mod tests {
     use burrow_domain::{Cell, Notice, NoticeKind, OnShelf, PortNumber};
     use burrow_testkit::build::{at, computer, fingerprint, id, ignored, nearby, placed, waiting};
     use burrow_testkit::{
-        ManualClock, MemoryFolder, NearbyNetwork, RecordingNotifier, RecordingPresenter, Wire,
-        fake_discovery,
+        FakeInputCapture, FakeInputEmulation, ManualClock, MemoryFolder, NearbyNetwork,
+        RecordingNotifier, RecordingPresenter, Wire, fake_discovery,
     };
     use gpui::{
         Bounds, InputEvent, KeyUpEvent, Keystroke, Modifiers, Pixels, SystemNotification,
@@ -158,6 +158,8 @@ mod tests {
             presenter,
             notifier,
             store: Box::new(MemoryFolder::new().open()),
+            input_capture: Box::new(FakeInputCapture::new()),
+            input_emulation: Box::new(FakeInputEmulation::new()),
             clock: Box::new(clock.clone()),
         };
         let thread = thread::spawn(move || {

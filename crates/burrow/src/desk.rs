@@ -6,6 +6,7 @@ use async_channel::Receiver;
 use burrow_app::{Msg, Outbox, Ports, State, mailbox, run};
 use burrow_discovery::MdnsDiscovery;
 use burrow_domain::{Computer, Fingerprint};
+use burrow_input::{LanMouseCapture, LanMouseEmulation};
 use burrow_net::QuicTransport;
 use burrow_store::FileStore;
 use gpui::{App, AsyncApp};
@@ -43,6 +44,8 @@ pub(crate) fn open(
         presenter: Box::new(ui.presenter),
         notifier: Box::new(ui.notifier),
         store: Box::new(store),
+        input_capture: Box::new(LanMouseCapture::new()),
+        input_emulation: Box::new(LanMouseEmulation::new()),
         clock: Box::new(SystemClock::start()),
     };
 
