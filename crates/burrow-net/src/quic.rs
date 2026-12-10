@@ -1,0 +1,290 @@
+use std::net::SocketAddr;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use burrow_app::port::Sink;
+use burrow_app::port::transport::{ConnectionId, Error, Event, Peer, Transport};
+use burrow_domain::{PortNumber, PortRange};
+use quinn::crypto::rustls::{HandshakeData, QuicClientConfig, QuicServerConfig};
+use quinn::{
+    ClientConfig, Connection, Endpoint, EndpointConfig, IdleTimeout, ServerConfig, TokioRuntime,
+    TransportConfig, VarInt,
+};
+use rustls::pki_types::CertificateDer;
+
+use crate::identity::Identity;
+use crate::peer::{PeerError, peer_from};
+use crate::socket;
+use crate::tls::{TlsError, client_config, server_config};
+
+/// How often a connection says it is still there when nothing else is sent.
+const KEEP_ALIVE: Duration = Duration::from_secs(1);
+/// How long a connection may hear nothing before it is over. With a keep-alive every second, five lost in a row means
+/// the other computer is gone. A dial to an address nobody listens on ends as `Unreachable` after this time.
+const QUIET_LIMIT_MS: u32 = 5_000;
+/// The code a computer closes its connections with when it stops.
+const CLOSE_STOPPED: VarInt = VarInt::from_u32(0);
+/// The code for a connection whose other end could not be read.
+const CLOSE_UNREADABLE: VarInt = VarInt::from_u32(1);
+/// QUIC wants a server name; ours is never looked at (the certificate's name is not trusted either).
+const SERVER_NAME: &str = "burrow";
+
+/// The Transport port over QUIC: one dual-stack UDP socket both listens and dials, so every computer does both
+/// (`PLAN.md` §0). Its tasks run on the runtime the bin hands in.
+pub struct QuicTransport {
+    identity: Identity,
+    runtime: tokio::runtime::Handle,
+    running: Option<Running>,
+}
+
+struct Running {
+    endpoint: Endpoint,
+    shared: Arc<Shared>,
+}
+
+impl QuicTransport {
+    pub fn new(identity: Identity, runtime: tokio::runtime::Handle) -> Self {
+        Self {
+            identity,
+            runtime,
+            running: None,
+        }
+    }
+
+    fn configs(&self) -> Result<(ServerConfig, ClientConfig), Error> {
+        let quiet = Arc::new(transport_config());
+        let server = QuicServerConfig::try_from(Arc::new(failed(server_config(&self.identity))?))
+            .map_err(|error| Error::Failed(error.to_string()))?;
+        let client = QuicClientConfig::try_from(Arc::new(failed(client_config(&self.identity))?))
+            .map_err(|error| Error::Failed(error.to_string()))?;
+        let mut server = ServerConfig::with_crypto(Arc::new(server));
+        server.transport_config(Arc::clone(&quiet));
+        let mut client = ClientConfig::new(Arc::new(client));
+        client.transport_config(quiet);
+        Ok((server, client))
+    }
+}
+
+impl Transport for QuicTransport {
+    fn start(&mut self, ports: PortRange, sink: Sink<Event>) -> Result<PortNumber, Error> {
+        self.stop();
+        let (server, client) = self.configs()?;
+        let (socket, port) = socket::listen(ports)?;
+        // The runtime wraps the socket for quinn, which it can only do from inside.
+        let _entered = self.runtime.enter();
+        let mut endpoint = Endpoint::new(
+            EndpointConfig::default(),
+            Some(server),
+            socket,
+            Arc::new(TokioRuntime),
+        )
+        .map_err(|error| Error::Failed(error.to_string()))?;
+        endpoint.set_default_client_config(client);
+        let shared = Arc::new(Shared::new(sink));
+        self.runtime
+            .spawn(accept(endpoint.clone(), Arc::clone(&shared)));
+        self.running = Some(Running { endpoint, shared });
+        Ok(port)
+    }
+
+    fn connect(&mut self, address: SocketAddr) {
+        let Some(running) = &self.running else {
+            tracing::warn!("asked to connect to {address} before starting");
+            return;
+        };
+        self.runtime.spawn(dial(
+            running.endpoint.clone(),
+            address,
+            Arc::clone(&running.shared),
+        ));
+    }
+
+    fn stop(&mut self) {
+        let Some(running) = self.running.take() else {
+            return;
+        };
+        // First, so that no task of this computer tells the core about the closes it is about to cause.
+        running.shared.outlet.close();
+        running.endpoint.close(CLOSE_STOPPED, b"stopped");
+    }
+}
+
+impl Drop for QuicTransport {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+fn transport_config() -> TransportConfig {
+    let mut config = TransportConfig::default();
+    config
+        .keep_alive_interval(Some(KEEP_ALIVE))
+        .max_idle_timeout(Some(IdleTimeout::from(VarInt::from_u32(QUIET_LIMIT_MS))));
+    config
+}
+
+fn failed<T>(result: Result<T, TlsError>) -> Result<T, Error> {
+    result.map_err(|error| Error::Failed(error.to_string()))
+}
+
+/// What the tasks of one start share: where events go, and the numbers of the connections.
+struct Shared {
+    outlet: Outlet,
+    next_connection: AtomicU64,
+}
+
+impl Shared {
+    fn new(sink: Sink<Event>) -> Self {
+        Self {
+            outlet: Outlet::new(sink),
+            next_connection: AtomicU64::new(0),
+        }
+    }
+
+    fn next_connection(&self) -> ConnectionId {
+        ConnectionId::new(self.next_connection.fetch_add(1, Ordering::Relaxed))
+    }
+}
+
+/// The sink, which `stop` can close: after it, a task that is still running sends nothing.
+struct Outlet(Mutex<Option<Sink<Event>>>);
+
+impl Outlet {
+    fn new(sink: Sink<Event>) -> Self {
+        Self(Mutex::new(Some(sink)))
+    }
+
+    // The lock is held while sending, so `close` waits for a send in progress and nothing follows it. A poisoned lock
+    // still holds a sink that works.
+    fn send(&self, event: Event) {
+        let sink = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(sink) = sink.as_ref() {
+            sink.send(event);
+        }
+    }
+
+    fn close(&self) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    }
+}
+
+/// Which end started the connection.
+enum Side {
+    Accepted,
+    Dialed(SocketAddr),
+}
+
+async fn accept(endpoint: Endpoint, shared: Arc<Shared>) {
+    while let Some(incoming) = endpoint.accept().await {
+        let shared = Arc::clone(&shared);
+        tokio::spawn(async move {
+            match incoming.await {
+                Ok(connection) => hold(connection, Side::Accepted, &shared).await,
+                // A handshake that fails is the other computer's trouble, not something the core acts on.
+                Err(error) => tracing::debug!("an incoming connection failed: {error}"),
+            }
+        });
+    }
+}
+
+async fn dial(endpoint: Endpoint, address: SocketAddr, shared: Arc<Shared>) {
+    let connecting = match endpoint.connect(address, SERVER_NAME) {
+        Ok(connecting) => connecting,
+        Err(error) => return unreachable(&shared, address, &error),
+    };
+    match connecting.await {
+        Ok(connection) => hold(connection, Side::Dialed(address), &shared).await,
+        Err(error) => unreachable(&shared, address, &error),
+    }
+}
+
+fn unreachable(shared: &Shared, address: SocketAddr, error: &dyn std::fmt::Display) {
+    shared.outlet.send(Event::Unreachable {
+        address,
+        reason: error.to_string(),
+    });
+}
+
+/// Tells the core about a connection that stood, keeps its handle until it ends (quinn closes a connection whose
+/// handles are all dropped), and tells the core when it ended.
+async fn hold(connection: Connection, side: Side, shared: &Shared) {
+    let peer = match peer_of(&connection) {
+        Ok(peer) => peer,
+        Err(error) => {
+            tracing::debug!(
+                "a connection from {} was dropped: {error}",
+                connection.remote_address()
+            );
+            connection.close(CLOSE_UNREADABLE, b"unreadable");
+            if let Side::Dialed(address) = side {
+                unreachable(shared, address, &error);
+            }
+            return;
+        }
+    };
+    let id = shared.next_connection();
+    let address = canonical(connection.remote_address());
+    tracing::debug!(
+        "connection {id:?} to {address} stands, proven as {:?}",
+        peer.fingerprint
+    );
+    shared.outlet.send(Event::Connected {
+        connection: id,
+        peer,
+        address,
+    });
+    connection.closed().await;
+    shared.outlet.send(Event::Closed { connection: id });
+}
+
+/// Only called on a connection whose handshake ended, when quinn has the key exchange to give.
+fn peer_of(connection: &Connection) -> Result<Peer, PeerError> {
+    let certificates = connection
+        .peer_identity()
+        .and_then(|identity| identity.downcast::<Vec<CertificateDer<'static>>>().ok());
+    let handshake = connection
+        .handshake_data()
+        .and_then(|data| data.downcast::<HandshakeData>().ok());
+    peer_from(
+        certificates.as_deref().map(Vec::as_slice),
+        handshake
+            .as_deref()
+            .map(|data| data.negotiated_key_exchange_group),
+        handshake
+            .as_deref()
+            .and_then(|data| data.protocol.as_deref()),
+    )
+}
+
+/// A dual-stack socket sees an IPv4 computer as `::ffff:a.b.c.d`; the core knows it as `a.b.c.d`.
+fn canonical(address: SocketAddr) -> SocketAddr {
+    SocketAddr::new(address.ip().to_canonical(), address.port())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::{Ipv4Addr, Ipv6Addr};
+
+    use super::*;
+
+    #[test]
+    fn an_ipv4_address_seen_through_ipv6_is_written_as_ipv4() {
+        let mapped = SocketAddr::new(Ipv4Addr::new(192, 168, 0, 7).to_ipv6_mapped().into(), 24800);
+        assert_eq!(
+            canonical(mapped),
+            SocketAddr::from((Ipv4Addr::new(192, 168, 0, 7), 24800))
+        );
+        let ipv6 = SocketAddr::from((Ipv6Addr::LOCALHOST, 24800));
+        assert_eq!(canonical(ipv6), ipv6);
+    }
+
+    #[test]
+    fn the_tls_settings_suit_quic() {
+        let identity = Identity::generate().expect("an identity is made");
+        let server = server_config(&identity).expect("server config");
+        let client = client_config(&identity).expect("client config");
+        assert!(QuicServerConfig::try_from(Arc::new(server)).is_ok());
+        assert!(QuicClientConfig::try_from(Arc::new(client)).is_ok());
+    }
+}

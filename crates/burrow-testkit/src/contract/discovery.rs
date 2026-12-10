@@ -5,14 +5,12 @@
 //! Each check takes `join`, which makes one new adapter on the same network, not started.
 
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::mpsc::{self, Receiver};
-use std::time::Instant;
+use std::sync::mpsc::Receiver;
 
-use burrow_app::port::Sink;
 use burrow_app::port::discovery::{Discovery, Event};
 use burrow_domain::{Computer, ComputerId, ComputerName, Nearby, Os};
 
-use crate::PATIENCE;
+use super::{ears, wait_for};
 
 pub fn computers_nearby_hear_each_other(mut join: impl FnMut() -> Box<dyn Discovery>) {
     let studio = stranger("studio-mac", Os::Mac);
@@ -79,15 +77,6 @@ fn start(discovery: &mut dyn Discovery, computer: &Computer) -> Receiver<Event> 
     ears
 }
 
-fn ears() -> (Sink<Event>, Receiver<Event>) {
-    let (sender, ears) = mpsc::channel();
-    // The check may have ended and dropped its ears; then nobody needs to hear.
-    let sink = Sink::new(move |event| {
-        let _ = sender.send(event);
-    });
-    (sink, ears)
-}
-
 fn assert_heard_as_started(heard: &Nearby, started: &Computer) {
     assert_eq!(heard.computer, *started);
     assert!(
@@ -119,19 +108,4 @@ fn wait_to_lose(ears: &Receiver<Event>, id: &ComputerId) {
             _ => None,
         },
     );
-}
-
-fn wait_for<T>(ears: &Receiver<Event>, what: &str, pick: impl Fn(Event) -> Option<T>) -> T {
-    let deadline = Instant::now() + PATIENCE;
-    loop {
-        let left = deadline.saturating_duration_since(Instant::now());
-        match ears.recv_timeout(left) {
-            Ok(event) => {
-                if let Some(found) = pick(event) {
-                    return found;
-                }
-            }
-            Err(error) => panic!("waited {PATIENCE:?} for {what}: {error}"),
-        }
-    }
 }

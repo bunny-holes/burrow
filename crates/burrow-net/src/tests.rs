@@ -4,13 +4,16 @@ use std::fmt::Write as _;
 use std::sync::Arc;
 
 use aws_lc_rs::digest;
+use burrow_app::port::transport::{KeyExchange, Peer};
 use burrow_domain::Fingerprint;
 use rcgen::{KeyPair, PublicKeyData};
 use rustls::pki_types::ServerName;
-use rustls::{ClientConfig, ClientConnection, Connection, ServerConfig, ServerConnection};
+use rustls::{
+    ClientConfig, ClientConnection, CommonState, Connection, ServerConfig, ServerConnection,
+};
 
 use crate::identity::Identity;
-use crate::peer::{KeyExchange, Peer, peer_of};
+use crate::peer::{PeerError, peer_from};
 use crate::tls::{ALPN, client_builder, client_config, kx_groups, provider, server_config};
 
 struct Ended {
@@ -56,6 +59,16 @@ fn identity() -> Identity {
 fn sha256_of(bytes: &[u8]) -> Fingerprint {
     let digest = digest::digest(&digest::SHA256, bytes);
     Fingerprint::from_sha256(digest.as_ref().try_into().expect("SHA-256 is 32 bytes"))
+}
+
+fn peer_of(connection: &CommonState) -> Result<Peer, PeerError> {
+    peer_from(
+        connection.peer_certificates(),
+        connection
+            .negotiated_key_exchange_group()
+            .map(rustls::crypto::SupportedKxGroup::name),
+        connection.alpn_protocol(),
+    )
 }
 
 fn both_peers(ended: &Ended) -> (Peer, Peer) {

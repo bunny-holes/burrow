@@ -5,6 +5,7 @@ pub mod clock;
 pub mod discovery;
 pub mod notifier;
 pub mod presenter;
+pub mod transport;
 
 use std::sync::Arc;
 

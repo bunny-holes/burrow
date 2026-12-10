@@ -42,6 +42,17 @@ tracing = { version = "0.1", default-features = false, features = ["std"] }
 # mDNS runs on its own thread, so no `async`. `logging` lets the bin route its `log` lines into tracing.
 mdns-sd = { version = "0.22", default-features = false, features = ["logging"] }
 
+# QUIC for the connection between computers. No default features: they bring `ring` and the platform's certificate verifier,
+# neither of which is used.
+quinn = { version = "0.11.12", default-features = false, features = ["runtime-tokio", "rustls-aws-lc-rs"] }
+# Only to turn on its `__rustls-post-quantum-test` feature, which adds the negotiated key exchange to the handshake data:
+# that is how `burrow-net` tells post-quantum from classic. quinn's own feature of that name also turns on `ring`.
+quinn-proto = { version = "0.11.19", default-features = false, features = ["__rustls-post-quantum-test"] }
+# quinn's runtime; the bin makes the one runtime and hands its `Handle` to the adapters that need it.
+tokio = { version = "1.54", default-features = false }
+# std cannot turn `IPV6_V6ONLY` off, which one socket for IPv6 and IPv4 needs.
+socket2 = "0.6"
+
 # The connection's TLS: TLS 1.3 only, with the post-quantum key exchange X25519MLKEM768 first. `aws_lc_rs` is the provider that has it
 # (`prebuilt-nasm` keeps NASM off the Windows build); no `tls12`, no `logging`, no `ring`.
 rustls = { version = "0.23.48", default-features = false, features = ["aws_lc_rs", "std"] }

@@ -1,0 +1,69 @@
+//! Connections to other computers: listening on a port, dialing an address, and who turned out to be at the other end.
+
+use std::net::SocketAddr;
+
+use burrow_domain::{Fingerprint, PortNumber, PortRange};
+
+use super::Sink;
+
+/// One connection, from the end of its handshake to its close. The adapter numbers them and never reuses a number.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct ConnectionId(u64);
+
+impl ConnectionId {
+    pub const fn new(number: u64) -> Self {
+        Self(number)
+    }
+}
+
+/// Who is at the other end of a connection, as TLS proved it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Peer {
+    pub fingerprint: Fingerprint,
+    pub key_exchange: KeyExchange,
+}
+
+/// How the two computers agreed their session keys. The window shows it, and a fall to classic is warned about
+/// (`PLAN.md` §1).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum KeyExchange {
+    PostQuantum,
+    Classic,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Event {
+    /// A handshake ended, whichever side dialed. `address` is where the other computer is; an IPv4 address is written
+    /// as IPv4.
+    Connected {
+        connection: ConnectionId,
+        peer: Peer,
+        address: SocketAddr,
+    },
+    /// Dialing `address` ended without a connection. `reason` is for the log.
+    Unreachable { address: SocketAddr, reason: String },
+    /// A connection ended: the other computer closed it or stopped, or the network went quiet.
+    Closed { connection: ConnectionId },
+}
+
+/// Listening needs no permission on any OS, so there is no `PermissionNeeded` here.
+#[derive(Clone, PartialEq, Eq, Debug, thiserror::Error)]
+pub enum Error {
+    #[error("no port in {0} is free")]
+    NoFreePort(PortRange),
+    #[error("listening failed: {0}")]
+    Failed(String),
+}
+
+pub trait Transport: Send {
+    /// Listens on the first free port of `ports`, on IPv6 and IPv4 at once, and takes connections from now on. What
+    /// happens goes to `sink`. Returns the port it listens on. Starting again stops first.
+    fn start(&mut self, ports: PortRange, sink: Sink<Event>) -> Result<PortNumber, Error>;
+
+    /// Dials `address`. Returns at once; `Connected` or `Unreachable` follows. Does nothing when not started.
+    fn connect(&mut self, address: SocketAddr);
+
+    /// Closes every connection, so each other computer hears `Closed` at once, and stops listening. Nothing reaches
+    /// the sink after it returns. Calling it when nothing was started does nothing.
+    fn stop(&mut self);
+}

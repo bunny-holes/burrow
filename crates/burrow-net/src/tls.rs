@@ -15,7 +15,7 @@ use crate::fingerprint::fingerprint_of;
 use crate::identity::Identity;
 
 /// The protocol version. A computer that speaks another one does not connect (`PLAN.md` §0).
-pub const ALPN: &[u8] = b"burrow/1";
+pub(crate) const ALPN: &[u8] = b"burrow/1";
 
 /// Post-quantum first; a computer that cannot do it falls to X25519, and the connection tells which it was.
 pub(crate) fn kx_groups() -> Vec<&'static dyn SupportedKxGroup> {
@@ -29,7 +29,7 @@ pub(crate) fn provider(kx_groups: Vec<&'static dyn SupportedKxGroup>) -> Arc<Cry
     })
 }
 
-pub fn server_config(identity: &Identity) -> Result<ServerConfig, TlsError> {
+pub(crate) fn server_config(identity: &Identity) -> Result<ServerConfig, TlsError> {
     let provider = provider(kx_groups());
     let verifier = Arc::new(AnyPeer::new(&provider));
     let mut config = ServerConfig::builder_with_provider(provider)
@@ -43,7 +43,7 @@ pub fn server_config(identity: &Identity) -> Result<ServerConfig, TlsError> {
     Ok(config)
 }
 
-pub fn client_config(identity: &Identity) -> Result<ClientConfig, TlsError> {
+pub(crate) fn client_config(identity: &Identity) -> Result<ClientConfig, TlsError> {
     let mut config = client_builder(provider(kx_groups()))?.with_client_auth_cert(
         vec![identity.certificate.clone()],
         identity.key.clone_key().into(),
@@ -64,7 +64,7 @@ pub(crate) fn client_builder(
 }
 
 #[derive(Debug, thiserror::Error)]
-pub enum TlsError {
+pub(crate) enum TlsError {
     #[error("the TLS settings were refused: {0}")]
     Refused(#[from] rustls::Error),
 }

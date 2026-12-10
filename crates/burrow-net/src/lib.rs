@@ -8,11 +8,12 @@
 mod fingerprint;
 mod identity;
 mod peer;
+mod quic;
+mod socket;
 mod tls;
 
 #[cfg(test)]
 mod tests;
 
 pub use identity::{Identity, IdentityError};
-pub use peer::{KeyExchange, Peer, PeerError, peer_of};
-pub use tls::{ALPN, TlsError, client_config, server_config};
+pub use quic::QuicTransport;
