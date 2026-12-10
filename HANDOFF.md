@@ -18,7 +18,8 @@
 
 ## 끝난 것
 
-- 이번 커밋: 2g1 신원 키 저장. 새 포트 `Store`(`burrow_app::port::store`: `identity_key`·`keep_identity_key`, 오류는 `PermissionNeeded`·`Failed`, 키는 `IdentityKey`이고 Debug에 바이트가 나오지 않는다)와 새 어댑터 크레이트 `burrow-store`(`FileStore`). 키는 데이터 폴더의 `identity.key`(PKCS#8 DER)다. 쓰기는 임시 파일에 쓰고 디스크에 내린 뒤 이름을 바꾼다. unix에서 폴더는 0700, 파일은 0600이고, Windows는 프로필의 상속 ACL에 맡긴다. 있으면 쓰고 없으면 만들어 곧바로 간직하는 결정은 `burrow_app::identity_key`에 있고, 간직한 키를 읽을 수 없으면 새로 만들지 않고 켜지 않는다. `burrow-net`은 `Identity::from_key`·`key`로 같은 키에서 인증서를 다시 만든다(지문이 같다). bin은 디버그 `burrow.dev`, 릴리스 `burrow` 폴더를 쓴다(macOS에서 APP_ID와 같은 이름). testkit `MemoryFolder`·`FakeStore`와 계약 묶음 셋(가짜와 `FileStore` 모두, TempDir). 이 Mac에서 Windows 대상 clippy(`burrow-store`, `burrow-app`, testkit)도 통과했다.
+- 이번 커밋: 2g2 배치판 저장. 놓은 컴퓨터(id, 이름, OS)와 칸을 데이터 폴더의 `desk.toml`에 둔다. 놓기·되돌리기마다 `update`가 `Effect::KeepDesk`를 내고, `run`이 `Store::keep_desk`로 통째로 쓴다(0600, 원자적). 켤 때 `start`가 `Effect::RecallDesk`를 듣기보다 앞에 내므로, 근처에서 무엇이 들리기 전에 `Msg::DeskRecalled`로 배치판이 되살아난다. 되살리는 규칙은 domain `Desk::restore`에 있다. 이 컴퓨터는 지금 이름으로 간직된 칸(없으면 가운데)에 서고, 같은 칸 둘이나 같은 컴퓨터 둘은 뺀다(proptest). 그래서 한 번 놓은 컴퓨터는 다시 켜도 놓인 채로 있다. 근처에서 들리면 알림 없이 걸고, 연결되면 곧바로 연결됨이다. 읽을 수 없는 배치판은 기록에 남기고 새 배치판으로 시작하며, 다음에 놓을 때 덮어쓴다. 간직하지 못하면 `Msg::DeskNotKept`로 기록한다. 파일은 `burrow-store`의 비공개 `desk_file`이 옮긴다(toml 1 + serde derive, 맞지 않는 항목은 빼고, 모르는 OS는 `Other`). 모양은 insta 스냅숏 `tests/snapshots/desk_file__the_kept_desk_reads_like_this.snap`이다. `Ports.store`가 생겼고, 계약 넷이 더해졌다. 테스트: `tests/keeping_the_desk.rs` 8개, run 1개, domain 5개, 파일 4개.
+- `1fb10c7f` 2g1 신원 키 저장. 새 포트 `Store`(`burrow_app::port::store`: `identity_key`·`keep_identity_key`, 오류는 `PermissionNeeded`·`Failed`, 키는 `IdentityKey`이고 Debug에 바이트가 나오지 않는다)와 새 어댑터 크레이트 `burrow-store`(`FileStore`). 키는 데이터 폴더의 `identity.key`(PKCS#8 DER)다. 쓰기는 임시 파일에 쓰고 디스크에 내린 뒤 이름을 바꾼다. unix에서 폴더는 0700, 파일은 0600이고, Windows는 프로필의 상속 ACL에 맡긴다. 있으면 쓰고 없으면 만들어 곧바로 간직하는 결정은 `burrow_app::identity_key`에 있고, 간직한 키를 읽을 수 없으면 새로 만들지 않고 켜지 않는다. `burrow-net`은 `Identity::from_key`·`key`로 같은 키에서 인증서를 다시 만든다(지문이 같다). bin은 디버그 `burrow.dev`, 릴리스 `burrow` 폴더를 쓴다(macOS에서 APP_ID와 같은 이름). testkit `MemoryFolder`·`FakeStore`와 계약 묶음 셋(가짜와 `FileStore` 모두, TempDir). 이 Mac에서 Windows 대상 clippy(`burrow-store`, `burrow-app`, testkit)도 통과했다.
 - `1e4a9220` 2f3 연결 알림. 배치판에 놓은 컴퓨터와의 연결이 하나도 없다가 처음 서면(`Arrival::Kept`) "연결됨"을, 남겨 둔 연결이 닫히면 "연결 끊김"을 알린다(`update::announce_on_desk`, `Desk::find`). 연결을 다른 것으로 바꾸는 것(Replaces), 남는 연결(Surplus), 놓지 않은 컴퓨터(믿지 않은 연결), 놓기·되돌리기(사용자가 한 일), 시작 5초 안은 알리지 않는다. 끊김은 다시 걸기 전에 알린다(`Notify` 다음 `Connect`). 창 안 알림 카드는 종류마다 고리(live·offline)와 줄이 바뀌고, 화살표는 새 컴퓨터에만 그리며 다른 종류에서는 자리만 남긴다. 누르면 Desk 화면이 열린다(`ShowDesk`). 시안은 그 카드도 고르지만 배치판 고르기가 아직 없다. OS 배너는 본문 "Connected."·"Disconnected.", 태그 `connected:<id>`·`disconnected:<id>`이고, 누르면 창이 앞으로 오고 Desk 화면이 열린다. 테스트 8개(`tests/connection_notices.rs`), gpui 테스트 4개, Library 이야기 `notice-connected`·`notice-disconnected`와 ui-compare 짝(밝음·어둠에서 시안과 같다).
 - `5f79ef64` 2f2b 이웃 연결선. 누가 누구와 이웃인지는 domain 규칙이다: `Desk::joins`가 컴퓨터마다 오른쪽, 그다음 아래 이웃을 `Join`(필드 비공개, `from`·`toward`·`to`, 3단계에서 커서가 넘어갈 가장자리의 바탕)으로 준다(proptest: 모든 이웃 쌍이 한 번씩). 스냅숏 `joins`의 `DeskJoin.live`는 두 끝이 모두 오프라인이 아닐 때이고(app이 정한다), UI는 `JoinLook::Live { latency_ms: None }`·`Down`으로 옮긴다(지연은 2h). UI의 `Toward`는 domain의 것으로 바꿨다. `Snapshot`이 커져 UI 채널의 `ToUi::Snapshot`은 `Box`에 담는다(`large_enum_variant`).
 - `ad47f115` 2f2a 창에서 놓기. 선반의 놓기 ↑를 누르면 고르는 중이 되고(`DeskScreen.picking`, 화면 모습이라 코어에 보내지 않는다), 단추는 accent로 채워져 "Cancel"이라 하고, 카드에 괄호가 선다. 배치판은 15칸마다 답한다: 빈 칸은 점선 accent 테두리와 조준 아이콘(누르면 `Msg::Place`, Tab·Enter로도), 찬 칸은 빗금이고 포인터가 오면 어두운 막과 X(`Theme::VEIL`·`ON_VEIL`, `draw::hatch_lines`). 다시 누르기, Escape(전역 `Cancel` 액션 → `Root::cancel`), 그 컴퓨터 무시하기, 스냅숏에서 그 컴퓨터가 새 카드가 아니게 되면 고르기가 끝난다. 놓은 카드의 되돌리기 ↶는 `Msg::UndoPlace`. 선반 단추는 이제 모두 동작한다. 괄호(`brackets`)는 `card_face`로 옮겨 배치판·선반 카드가 같이 쓴다. Library 이야기 `board-picking`, `board-picking-taken`, `shelf-picking`과 ui-compare의 짝 셋(밝음·어둠에서 시안과 같다).
@@ -128,8 +129,8 @@
    - 2f2b 끝남(`5f79ef64`): 이웃 카드 사이 연결선(domain `Desk::joins`, live는 두 끝이 모두 오프라인이 아닐 때).
    - 배치판의 나머지 동작(고르기와 상세 패널, 찬 칸의 토스트, 끌어서 놓기, 옮기기·밀기, 빼기)은 써 볼 수 있게 하는 것이 먼저라 아래 4번 "미룬 것"으로 옮겼다. 놓기와 되돌리기로 배치는 이미 된다.
    - 2f3 끝남(`1e4a9220`): 배치판에 놓은 컴퓨터의 연결됨·연결 끊김 알림(창 안 알림 카드, OS 배너), 시작 5초 안은 조용히. 이로써 2f 믿음(놓은 지문만 믿는다)이 끝났다.
-   - 2g1 끝남(이번 커밋): 신원 키를 데이터 폴더에 소유자만 읽게 둔다(`Store` 포트, `burrow-store`). 켤 때마다 같은 지문이다.
-   - 2g2 배치판 저장: 놓은 컴퓨터(믿은 지문)와 그 칸을 데이터 폴더의 파일에 두어, 한 번 믿은 컴퓨터는 다음부터 바로 들인다. 켤 때 읽은 배치판을 domain 규칙으로 되살리고(이 컴퓨터가 없으면 가운데, 칸과 id 검사), `update`가 놓기·되돌리기 뒤에 간직하라는 `Effect`를 내며, `run`이 `Store`를 `Ports`로 받는다. 파일 모양은 insta 스냅숏으로 묶는다(`AGENTS.md` 테스트). 저장 실패는 `Msg`로 돌아와 코어가 기록한다.
+   - 2g1 끝남(`1fb10c7f`): 신원 키를 데이터 폴더에 소유자만 읽게 둔다(`Store` 포트, `burrow-store`). 켤 때마다 같은 지문이다.
+   - 2g2 끝남(이번 커밋): 놓은 컴퓨터(믿은 지문)와 그 칸을 데이터 폴더의 `desk.toml`에 두어, 한 번 믿은 컴퓨터는 다음부터 바로 들인다.
    - 2h 핸드셰이크 내용(버전, 배치판 rev와 해시, 조종 중, 할 수 있는 것)과 keep-alive 지연으로 툴바·디버그 창의 사실을 채운다. 시작 단추(꾹 누르기 커서와 함께)로 공유를 켜고 끈다.
 2. 3단계 마우스·키보드: 배치판의 가장자리를 넘으면 마우스와 키보드가 상대 컴퓨터로 넘어간다. 여기까지 되면 번들로 써 볼 수 있다. 실제 컴퓨터 두 대로 하는 시험과 OS 권한 창(macOS 손쉬운 사용·입력 모니터링)은 사람이 한다.
 3. 4단계 클립보드. 여기까지 되면 첫 미리보기 `v2.0.0-next.1`이다(`PLAN.md` 버전과 브랜치).
@@ -140,13 +141,14 @@
      - 끌어서 놓기(선반에서 배치판으로), 카드 옮기기(끌기, 바꾸기)와 화살표로 밀기. 코어 `Msg`와 domain 규칙으로 한다.
      - 빼기(묻는 창).
      - 연결됨·끊김 알림을 누르면 시안은 Desk 화면을 열고 그 카드를 고르며 포커스를 준다. 지금은 Desk 화면만 연다(`NoticeScreen::press`, OS 배너도 같다).
+   - 무시한 컴퓨터 저장(`PLAN.md` §0, 지금은 앱이 도는 동안만 기억한다).
    - 걸기마다 번호: 잊었다가(`NearbyGone`) 5초 안에 다시 들은 컴퓨터에 같은 주소로 걸면, 앞서 건 것의 늦은 `Unreachable`이 새 걸기를 다음 주소로 넘겨 같은 쪽에서 건 둘이 함께 설 수 있다. 두 컴퓨터가 서로 다른 것을 남기면 둘 다 닫히고, 서자마자 닫혀 다시 걸지도 않는다(선반에서 다시 들려 `Updated`가 와야 건다). 드물어서 미룬다. 고치려면 코어가 걸기마다 번호를 매기고 transport가 `Unreachable`과 건 쪽의 `Connected`에 그 번호를 돌려준다(포트가 바뀐다).
    - Linux의 동작 줄이기(`app::motion`의 Linux 갈래): xdg 데스크톱 포털 Settings의 `org.freedesktop.appearance` `reduced-motion`을 ashpd(`Settings::reduced_motion`, `receive_reduced_motion_changed`)로 읽는다. ashpd 0.13·0.14는 GPUI의 Linux 플랫폼을 따라 이미 lock에 있다. 비동기라 GPUI 실행기에서 돌린다.
    - 1단계에 남은 것: 막혔을 때 `Discovery`가 `PermissionNeeded`를 돌려주게 한다. 지금은 모든 실패가 `Failed`이고, macOS 권한 거부는 데몬 안의 전송 오류로만 보인다(mdns-sd `monitor()`의 `DaemonEvent::Error`에서 가려낼 수 있는지 먼저 확인). 진짜 거부로 확인하려면 사람이 시스템 설정에서 Burrow Dev의 로컬 네트워크를 껐다 켠다.
 
 남겨 둔 것: 켤 때 GPUI가 "RefCell already borrowed" 오류를 한 줄 남긴다. `open_window` 안에서 style mask를 바꾸면 AppKit이 그 자리에서 크기 바뀜을 보내는데, 그때 GPUI가 App을 빌리고 있다. 그 크기 바뀜 하나만 버려지고 창은 맞게 그려진다. App을 빌리지 않은 때로 옮기면 첫 프레임에 제목 줄이 비칠 수 있어 그대로 뒀다.
 
-미리보기 태그 전에 번들에서 손으로 볼 것(테스트 플랫폼은 못 본다): 처음 켠 뒤 데이터 폴더에 `identity.key`가 생기고(macOS 0600, 폴더 0700), 다시 켜도 지문(디버그 창)이 같은지, Windows에서 그 파일의 ACL이 그 사용자·관리자·SYSTEM뿐인지. 디버그 창이 다른 창 위에 뜨고, 다른 앱이 앞에 와도 숨지 않고, 머리 줄로 끌리고, 닫기 단추를 누르면 끌리지 않고 닫히는지. 창이 열렸을 때 그 안에서 포인터 색 바뀜과 Tab·Enter가 되는지. 새 고리의 sweep이 돌고, 시스템 설정에서 동작 줄이기를 켜고 Burrow로 돌아오면 sweep과 알림의 미끄러짐이 멈추는지(macOS, Windows).
+미리보기 태그 전에 번들에서 손으로 볼 것(테스트 플랫폼은 못 본다): 컴퓨터를 놓고 다시 켜면 배치판에 그대로 있다가(오프라인) 연결되자마자 연결됨인지, `desk.toml`이 0600인지. 처음 켠 뒤 데이터 폴더에 `identity.key`가 생기고(macOS 0600, 폴더 0700), 다시 켜도 지문(디버그 창)이 같은지, Windows에서 그 파일의 ACL이 그 사용자·관리자·SYSTEM뿐인지. 디버그 창이 다른 창 위에 뜨고, 다른 앱이 앞에 와도 숨지 않고, 머리 줄로 끌리고, 닫기 단추를 누르면 끌리지 않고 닫히는지. 창이 열렸을 때 그 안에서 포인터 색 바뀜과 Tab·Enter가 되는지. 새 고리의 sweep이 돌고, 시스템 설정에서 동작 줄이기를 켜고 Burrow로 돌아오면 sweep과 알림의 미끄러짐이 멈추는지(macOS, Windows).
 
 ## 그리기만 한 컨트롤
 

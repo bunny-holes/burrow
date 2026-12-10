@@ -119,7 +119,8 @@ mod tests {
     use burrow_domain::{Cell, Notice, NoticeKind, OnShelf};
     use burrow_testkit::build::{at, computer, fingerprint, id, ignored, nearby, placed, waiting};
     use burrow_testkit::{
-        ManualClock, NearbyNetwork, RecordingNotifier, RecordingPresenter, Wire, fake_discovery,
+        ManualClock, MemoryFolder, NearbyNetwork, RecordingNotifier, RecordingPresenter, Wire,
+        fake_discovery,
     };
     use gpui::{
         Bounds, InputEvent, KeyUpEvent, Keystroke, Modifiers, Pixels, SystemNotification,
@@ -150,6 +151,7 @@ mod tests {
             transport: Box::new(Wire::new().join(fingerprint(1))),
             presenter,
             notifier,
+            store: Box::new(MemoryFolder::new().open()),
             clock: Box::new(clock.clone()),
         };
         let thread = thread::spawn(move || {

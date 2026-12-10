@@ -71,6 +71,8 @@ etcetera = "0.11"
 # lock through proptest.
 tempfile = "3.27"
 anyhow = "1"
+# The shape of the file that keeps the desk; only `burrow-store` derives it, so the domain stays free of serde.
+serde = { version = "1", features = ["derive"] }
 # The name this computer goes by on the desk.
 gethostname = "1"
 # Prints the tracing lines to stderr; its `log` bridge also takes the lines GPUI and mdns-sd write.
@@ -79,6 +81,8 @@ cargo_metadata = "0.23"
 # Reads the name table of the fonts compiled into burrow-ui, in its tests. GPUI already brings it in through usvg.
 skrifa = { version = "0.44", default-features = false, features = ["std"] }
 proptest = "1"
+# Pins the shape of the desk file to a snapshot, so a change to what is kept on disk is seen in review.
+insta = { version = "1.49", default-features = false }
 toml = "1"
 # Reads the accessibility tree GPUI dumps as JSON, in burrow-ui's tests.
 serde_json = "1"

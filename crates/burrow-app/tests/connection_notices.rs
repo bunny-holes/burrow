@@ -4,7 +4,7 @@ use std::net::SocketAddr;
 
 use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Peer};
 use burrow_app::{Effect, Msg, State, update};
-use burrow_domain::{Cell, ComputerId, Nearby, Notice, NoticeKind, WindowFocus};
+use burrow_domain::{Cell, ComputerId, Nearby, Notice, NoticeKind, Placed, WindowFocus};
 use burrow_testkit::build::{at, computer, computer_with_fingerprint, fingerprint, port};
 
 /// Started and listening at 1 s, so what happens right after is in the quiet start and brings no notice.
@@ -49,6 +49,20 @@ fn heard_with_fingerprint() -> Msg {
 fn place_air() -> Msg {
     Msg::Place {
         computer: air_id(),
+        cell: cell(3, 1),
+    }
+}
+
+fn this_placed() -> Placed {
+    Placed {
+        computer: computer("studio", "studio-mac"),
+        cell: Cell::MIDDLE,
+    }
+}
+
+fn air_placed() -> Placed {
+    Placed {
+        computer: computer_with_fingerprint(8, "air"),
         cell: cell(3, 1),
     }
 }
@@ -165,11 +179,14 @@ fn placing_and_taking_back_a_connected_computer_is_not_news() {
     let _ = apply_at(&mut state, 11, dialed_and_stood(0, 8, air_address()));
 
     let placing = apply_at(&mut state, 12, place_air());
-    assert_eq!(placing, []);
+    assert_eq!(
+        placing,
+        [Effect::KeepDesk(vec![this_placed(), air_placed()])]
+    );
     assert_eq!(notice_number(&state), found);
 
     let taking_back = apply_at(&mut state, 13, Msg::UndoPlace(air_id()));
-    assert_eq!(taking_back, []);
+    assert_eq!(taking_back, [Effect::KeepDesk(vec![this_placed()])]);
     assert_eq!(notice_number(&state), found);
 }
 

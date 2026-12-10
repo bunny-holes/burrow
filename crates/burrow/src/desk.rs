@@ -7,6 +7,7 @@ use burrow_app::{Msg, Outbox, Ports, State, mailbox, run};
 use burrow_discovery::MdnsDiscovery;
 use burrow_domain::{Computer, Fingerprint};
 use burrow_net::QuicTransport;
+use burrow_store::FileStore;
 use gpui::{App, AsyncApp};
 
 use crate::clock::SystemClock;
@@ -31,6 +32,7 @@ pub(crate) fn open(
     this_computer: Computer,
     this_fingerprint: Fingerprint,
     transport: QuicTransport,
+    store: FileStore,
 ) {
     cx.set_app_identity(APP_ID, APP_NAME);
     let (to_core, inbox) = mailbox();
@@ -40,6 +42,7 @@ pub(crate) fn open(
         transport: Box::new(transport),
         presenter: Box::new(ui.presenter),
         notifier: Box::new(ui.notifier),
+        store: Box::new(store),
         clock: Box::new(SystemClock::start()),
     };
 

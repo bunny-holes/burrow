@@ -27,3 +27,35 @@ fn keeping_another_identity_key_replaces_the_first() {
         Box::new(FileStore::at(folder.path().to_owned()))
     });
 }
+
+#[test]
+fn a_new_store_holds_no_desk() {
+    let folder = TempDir::new().expect("a temporary folder is made");
+    contract::store::a_new_store_holds_no_desk(|| {
+        Box::new(FileStore::at(folder.path().to_owned()))
+    });
+}
+
+#[test]
+fn a_kept_desk_is_there_on_the_next_start() {
+    let folder = TempDir::new().expect("a temporary folder is made");
+    contract::store::a_kept_desk_is_there_on_the_next_start(|| {
+        Box::new(FileStore::at(folder.path().to_owned()))
+    });
+}
+
+#[test]
+fn keeping_the_desk_again_replaces_it() {
+    let folder = TempDir::new().expect("a temporary folder is made");
+    contract::store::keeping_the_desk_again_replaces_it(|| {
+        Box::new(FileStore::at(folder.path().to_owned()))
+    });
+}
+
+#[test]
+fn the_desk_and_the_identity_key_are_kept_apart() {
+    let folder = TempDir::new().expect("a temporary folder is made");
+    contract::store::the_desk_and_the_identity_key_are_kept_apart(|| {
+        Box::new(FileStore::at(folder.path().to_owned()))
+    });
+}

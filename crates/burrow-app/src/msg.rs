@@ -1,9 +1,9 @@
 use std::net::SocketAddr;
 
-use burrow_domain::{Cell, ComputerId, Nearby, PortNumber, WindowFocus};
+use burrow_domain::{Cell, ComputerId, Nearby, Placed, PortNumber, WindowFocus};
 
-use crate::port::discovery;
 use crate::port::transport::{self, ConnectionId, Direction, Peer};
+use crate::port::{discovery, store};
 
 /// Everything that happens to the app.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -44,6 +44,10 @@ pub enum Msg {
     },
     /// The user took a computer they placed off the desk; it waits on the shelf again.
     UndoPlace(ComputerId),
+    /// What the store answered when asked for the kept desk.
+    DeskRecalled(Result<Vec<Placed>, store::Error>),
+    /// The desk could not be kept.
+    DeskNotKept(store::Error),
     Quit,
 }
 

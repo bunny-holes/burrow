@@ -2,13 +2,14 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use burrow_domain::{
-    Cell, ComputerId, Delivery, Fingerprint, Heard, Nearby, Notice, NoticeKind, PortNumber,
-    PortRange, Timestamp, is_startup_burst,
+    Cell, ComputerId, Delivery, Desk, Fingerprint, Heard, Nearby, Notice, NoticeKind, Placed,
+    PortNumber, PortRange, Timestamp, is_startup_burst,
 };
 
 use crate::connections::{Arrival, Standing};
 use crate::effect::Effect;
 use crate::msg::Msg;
+use crate::port::store;
 use crate::port::transport::{self, ConnectionId, Direction, KeyExchange, Peer};
 use crate::snapshot::{DiscoveryStatus, ListeningStatus, WindowNotice};
 use crate::state::{Phase, State};
@@ -40,8 +41,13 @@ pub fn update(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Eff
         // The user's own doing: no notice (design/PLAN.md). Ignoring and placing have no effect: a new computer on the
         // shelf is dialed already.
         Msg::Ignore(id) => changed_if(state.shelf.ignore(&id, &state.desk)),
-        Msg::Place { computer, cell } => place(state, &computer, cell),
-        Msg::UndoPlace(id) => changed_if(state.desk.remove(&id)),
+        Msg::Place { computer, cell } => place(state, &computer, cell, effects),
+        Msg::UndoPlace(id) => take_off(state, &id, effects),
+        Msg::DeskRecalled(kept) => desk_recalled(state, kept),
+        Msg::DeskNotKept(error) => {
+            tracing::warn!(%error, "the desk was not kept, so the next start will not have it");
+            Changed::No
+        }
         Msg::Restore(id) => restore(state, &id, effects),
         Msg::DiscoveryFailed(error) => {
             tracing::warn!(%error, "looking nearby stopped");
@@ -87,9 +93,28 @@ fn start(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>) -> Change
         return Changed::No;
     }
     state.phase = Phase::Running { since: now };
+    // The kept desk is read before anything is heard, so a computer trusted at an earlier start is on the desk when it
+    // is found, and is dialed without being told as news.
+    effects.push(Effect::RecallDesk);
     // Computers nearby dial the port mDNS tells, so this computer is told only once it listens.
     effects.push(Effect::Listen(PortRange::AUTO));
     Changed::Yes
+}
+
+fn desk_recalled(state: &mut State, kept: Result<Vec<Placed>, store::Error>) -> Changed {
+    match kept {
+        Ok(kept) => {
+            state.desk = Desk::restore(state.this_computer.clone(), kept);
+            Changed::Yes
+        }
+        Err(error) => {
+            tracing::warn!(
+                %error,
+                "the kept desk could not be read, so this start has a new desk and the next time a computer is placed it replaces the kept one"
+            );
+            Changed::No
+        }
+    }
 }
 
 fn listening(state: &mut State, port: PortNumber, effects: &mut Vec<Effect>) -> Changed {
@@ -207,14 +232,31 @@ fn restore(state: &mut State, id: &ComputerId, effects: &mut Vec<Effect>) -> Cha
 }
 
 /// Only a new computer goes on the desk: one the user ignored, or one already there, does not.
-fn place(state: &mut State, id: &ComputerId, cell: Cell) -> Changed {
+fn place(state: &mut State, id: &ComputerId, cell: Cell, effects: &mut Vec<Effect>) -> Changed {
     let Some(on_shelf) = state.shelf.find(id, &state.desk) else {
         return Changed::No;
     };
     if on_shelf.standing != burrow_domain::Standing::New {
         return Changed::No;
     }
-    changed_if(state.desk.place(on_shelf.nearby.computer, cell))
+    if !state.desk.place(on_shelf.nearby.computer, cell) {
+        return Changed::No;
+    }
+    keep_desk(state, effects);
+    Changed::Yes
+}
+
+fn take_off(state: &mut State, id: &ComputerId, effects: &mut Vec<Effect>) -> Changed {
+    if !state.desk.remove(id) {
+        return Changed::No;
+    }
+    keep_desk(state, effects);
+    Changed::Yes
+}
+
+/// A trusted computer is one the user placed, so the desk is what has to outlive this start.
+fn keep_desk(state: &State, effects: &mut Vec<Effect>) {
+    effects.push(Effect::KeepDesk(state.desk.placed().to_vec()));
 }
 
 /// Every computer on the shelf the user has not ignored is dialed, placed or not. Not when a connection to it stands

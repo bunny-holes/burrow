@@ -4,7 +4,7 @@ use std::net::SocketAddr;
 
 use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Peer};
 use burrow_app::{Changed, ComputerStatus, Effect, Msg, OnDesk, State, update};
-use burrow_domain::{Cell, Nearby, Notice, NoticeKind, Toward, WindowFocus};
+use burrow_domain::{Cell, Nearby, Notice, NoticeKind, Placed, Toward, WindowFocus};
 use burrow_testkit::build::{
     at, computer, computer_with_fingerprint, fingerprint, id, nearby, placed, port, waiting,
 };
@@ -51,6 +51,20 @@ fn this_computer_on_desk() -> OnDesk {
         computer: computer("studio", "studio-mac"),
         cell: Cell::MIDDLE,
         status: ComputerStatus::ThisComputer,
+    }
+}
+
+fn this_placed() -> Placed {
+    Placed {
+        computer: computer("studio", "studio-mac"),
+        cell: Cell::MIDDLE,
+    }
+}
+
+fn air_placed(cell: Cell) -> Placed {
+    Placed {
+        computer: computer("air", "air-13"),
+        cell,
     }
 }
 
@@ -105,7 +119,13 @@ fn a_new_computer_goes_on_the_desk_in_a_free_cell_and_stands_placed_on_the_shelf
     let (changed, effects) = apply_changing_at(&mut state, 1, place("air", cell(3, 1)));
 
     assert_eq!(changed, Changed::Yes);
-    assert_eq!(effects, []);
+    assert_eq!(
+        effects,
+        [Effect::KeepDesk(vec![
+            this_placed(),
+            air_placed(cell(3, 1))
+        ])]
+    );
     let snapshot = state.snapshot();
     assert_eq!(
         snapshot.desk,
@@ -178,7 +198,7 @@ fn undoing_a_placing_takes_the_computer_off_the_desk_and_it_waits_again() {
     let (changed, effects) = apply_changing_at(&mut state, 1, Msg::UndoPlace(id("air")));
 
     assert_eq!(changed, Changed::Yes);
-    assert_eq!(effects, []);
+    assert_eq!(effects, [Effect::KeepDesk(vec![this_placed()])]);
     let snapshot = state.snapshot();
     assert_eq!(snapshot.desk, [this_computer_on_desk()]);
     assert_eq!(snapshot.shelf, [waiting("air", "air-13")]);

@@ -56,7 +56,10 @@ fn the_snapshot_puts_this_computer_in_the_middle_of_the_desk() {
 #[test]
 fn this_computer_is_told_nearby_only_once_it_listens() {
     let (mut state, effects) = just_started();
-    assert_eq!(effects, [Effect::Listen(PortRange::AUTO)]);
+    assert_eq!(
+        effects,
+        [Effect::RecallDesk, Effect::Listen(PortRange::AUTO)]
+    );
     assert_eq!(state.snapshot().discovery, DiscoveryStatus::Off);
 
     let mut effects = Vec::new();

@@ -1,0 +1,268 @@
+//! Keeping the desk between starts: what starting asks of the store, what a recalled desk is, and when the desk is
+//! kept again. `update` only.
+
+use std::net::SocketAddr;
+
+use burrow_app::port::store;
+use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Peer};
+use burrow_app::{Changed, ComputerStatus, Effect, Msg, OnDesk, State, update};
+use burrow_domain::{Cell, Computer, Nearby, OnShelf, Placed, PortRange, Standing, WindowFocus};
+use burrow_testkit::build::{
+    at, computer, computer_with_fingerprint, fingerprint, id, nearby, port,
+};
+
+fn new_state() -> State {
+    State::new(computer("studio", "studio-mac"), fingerprint(5))
+}
+
+/// Started and listening at 1 s, with nothing recalled.
+fn started() -> State {
+    let mut state = new_state();
+    let _ = apply_at(&mut state, 1, Msg::Started);
+    let _ = apply_at(&mut state, 1, Msg::Listening(port(24800)));
+    state
+}
+
+fn apply_at(state: &mut State, secs: u64, msg: Msg) -> Vec<Effect> {
+    apply_changing_at(state, secs, msg).1
+}
+
+fn apply_changing_at(state: &mut State, secs: u64, msg: Msg) -> (Changed, Vec<Effect>) {
+    let mut effects = Vec::new();
+    let changed = update(state, at(secs), msg, &mut effects);
+    (changed, effects)
+}
+
+fn cell(column: u8, row: u8) -> Cell {
+    Cell::new(column, row).expect("a test cell is on the board")
+}
+
+fn socket(text: &str) -> SocketAddr {
+    text.parse().expect("a test address is an IP and a port")
+}
+
+fn this_placed() -> Placed {
+    Placed {
+        computer: computer("studio", "studio-mac"),
+        cell: Cell::MIDDLE,
+    }
+}
+
+/// The computer with fingerprint 8, as the desk keeps it.
+fn air() -> Computer {
+    computer_with_fingerprint(8, "air")
+}
+
+fn air_placed() -> Placed {
+    Placed {
+        computer: air(),
+        cell: cell(3, 1),
+    }
+}
+
+fn heard_air() -> Msg {
+    Msg::NearbyHeard(Nearby {
+        computer: air(),
+        addresses: vec!["192.168.0.40".parse().expect("a test address is an IP")],
+        port: port(24801),
+    })
+}
+
+fn air_on_the_shelf_as_placed() -> OnShelf {
+    OnShelf {
+        nearby: Nearby {
+            computer: air(),
+            addresses: vec!["192.168.0.40".parse().expect("a test address is an IP")],
+            port: port(24801),
+        },
+        standing: Standing::Placed,
+    }
+}
+
+fn dialed_and_stood(connection: u64, other: u8, address: SocketAddr) -> Msg {
+    Msg::Connected {
+        connection: ConnectionId::new(connection),
+        peer: Peer {
+            fingerprint: fingerprint(other),
+            key_exchange: KeyExchange::PostQuantum,
+        },
+        direction: Direction::Dialed,
+        address,
+    }
+}
+
+/// The desk kept at an earlier start, recalled: this computer and `air` at (3, 1).
+fn recalled_with_air() -> State {
+    let mut state = started();
+    let _ = apply_at(
+        &mut state,
+        1,
+        Msg::DeskRecalled(Ok(vec![this_placed(), air_placed()])),
+    );
+    state
+}
+
+/// `nearby("air", "air-13")` heard and placed at (3, 1), after the quiet start.
+fn with_air_placed_by_hand() -> State {
+    let mut state = started();
+    let _ = apply_at(&mut state, 10, Msg::NearbyHeard(nearby("air", "air-13")));
+    let _ = apply_at(
+        &mut state,
+        10,
+        Msg::Place {
+            computer: id("air"),
+            cell: cell(3, 1),
+        },
+    );
+    state
+}
+
+#[test]
+fn starting_recalls_the_kept_desk_before_listening() {
+    let mut state = new_state();
+
+    let effects = apply_at(&mut state, 0, Msg::Started);
+
+    assert_eq!(
+        effects,
+        [Effect::RecallDesk, Effect::Listen(PortRange::AUTO)]
+    );
+}
+
+#[test]
+fn a_recalled_desk_is_the_desk_again() {
+    let mut state = started();
+
+    let (changed, effects) = apply_changing_at(
+        &mut state,
+        1,
+        Msg::DeskRecalled(Ok(vec![this_placed(), air_placed()])),
+    );
+
+    assert_eq!(changed, Changed::Yes);
+    assert_eq!(effects, []);
+    assert_eq!(
+        state.snapshot().desk,
+        [
+            OnDesk {
+                computer: computer("studio", "studio-mac"),
+                cell: Cell::MIDDLE,
+                status: ComputerStatus::ThisComputer,
+            },
+            OnDesk {
+                computer: air(),
+                cell: cell(3, 1),
+                status: ComputerStatus::Offline,
+            },
+        ]
+    );
+}
+
+#[test]
+fn a_computer_trusted_at_an_earlier_start_is_trusted_at_once() {
+    let mut state = recalled_with_air();
+    let _ = apply_at(&mut state, 60, Msg::WindowFocus(WindowFocus::Active));
+
+    let effects = apply_at(&mut state, 60, heard_air());
+
+    assert_eq!(effects, [Effect::Connect(socket("192.168.0.40:24801"))]);
+    let snapshot = state.snapshot();
+    assert_eq!(snapshot.notice, None, "it was found long ago");
+    assert_eq!(snapshot.shelf, [air_on_the_shelf_as_placed()]);
+
+    let _ = apply_at(
+        &mut state,
+        65,
+        dialed_and_stood(0, 8, socket("192.168.0.40:24801")),
+    );
+    assert_eq!(state.snapshot().desk[1].status, ComputerStatus::Connected);
+}
+
+#[test]
+fn a_desk_that_cannot_be_recalled_leaves_a_new_one() {
+    let mut state = started();
+
+    let (changed, effects) = apply_changing_at(
+        &mut state,
+        1,
+        Msg::DeskRecalled(Err(store::Error::Failed("desk.toml: not toml".to_owned()))),
+    );
+
+    assert_eq!(changed, Changed::No);
+    assert_eq!(effects, []);
+    assert_eq!(
+        state
+            .snapshot()
+            .desk
+            .iter()
+            .map(|on_desk| on_desk.computer.clone())
+            .collect::<Vec<_>>(),
+        [computer("studio", "studio-mac")]
+    );
+}
+
+#[test]
+fn placing_keeps_the_desk() {
+    let mut state = started();
+    let _ = apply_at(&mut state, 10, Msg::NearbyHeard(nearby("air", "air-13")));
+
+    let effects = apply_at(
+        &mut state,
+        10,
+        Msg::Place {
+            computer: id("air"),
+            cell: cell(3, 1),
+        },
+    );
+
+    assert_eq!(
+        effects,
+        [Effect::KeepDesk(vec![
+            this_placed(),
+            Placed {
+                computer: computer("air", "air-13"),
+                cell: cell(3, 1),
+            },
+        ])]
+    );
+}
+
+#[test]
+fn taking_a_computer_back_keeps_the_desk() {
+    let mut state = with_air_placed_by_hand();
+
+    let effects = apply_at(&mut state, 11, Msg::UndoPlace(id("air")));
+
+    assert_eq!(effects, [Effect::KeepDesk(vec![this_placed()])]);
+}
+
+#[test]
+fn a_refused_placing_keeps_nothing() {
+    let mut state = started();
+    let _ = apply_at(&mut state, 10, Msg::NearbyHeard(nearby("air", "air-13")));
+
+    let effects = apply_at(
+        &mut state,
+        10,
+        Msg::Place {
+            computer: id("air"),
+            cell: Cell::MIDDLE,
+        },
+    );
+
+    assert_eq!(effects, []);
+}
+
+#[test]
+fn a_desk_not_kept_changes_nothing_on_screen() {
+    let mut state = with_air_placed_by_hand();
+
+    let (changed, effects) = apply_changing_at(
+        &mut state,
+        11,
+        Msg::DeskNotKept(store::Error::PermissionNeeded("desk.toml".to_owned())),
+    );
+
+    assert_eq!(changed, Changed::No);
+    assert_eq!(effects, []);
+}

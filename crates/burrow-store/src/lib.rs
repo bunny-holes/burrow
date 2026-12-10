@@ -2,15 +2,19 @@
 
 #![forbid(unsafe_code)]
 
+mod desk_file;
+
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use burrow_app::port::store::{Error, IdentityKey, Store};
+use burrow_domain::Placed;
 use etcetera::app_strategy::{AppStrategy, AppStrategyArgs, choose_native_strategy};
 use tempfile::NamedTempFile;
 
 const IDENTITY_KEY_FILE: &str = "identity.key";
+const DESK_FILE: &str = "desk.toml";
 const TOP_LEVEL_DOMAIN: &str = "io.github";
 const AUTHOR: &str = "bunny-holes";
 
@@ -41,6 +45,10 @@ impl FileStore {
         self.folder.join(IDENTITY_KEY_FILE)
     }
 
+    fn desk_path(&self) -> PathBuf {
+        self.folder.join(DESK_FILE)
+    }
+
     fn write_whole(&self, path: &Path, bytes: &[u8]) -> io::Result<()> {
         make_private_folder(&self.folder)?;
         // Made readable by its owner alone on unix; it is renamed over the old file only once it is on the disk.
@@ -65,6 +73,22 @@ impl Store for FileStore {
     fn keep_identity_key(&mut self, key: &IdentityKey) -> Result<(), Error> {
         let path = self.identity_key_path();
         self.write_whole(&path, key.as_bytes())
+            .map_err(|error| translate(&path, &error))
+    }
+
+    fn desk(&mut self) -> Result<Vec<Placed>, Error> {
+        let path = self.desk_path();
+        match fs::read_to_string(&path) {
+            Ok(text) => desk_file::read(&text, &path),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+            Err(error) => Err(translate(&path, &error)),
+        }
+    }
+
+    fn keep_desk(&mut self, desk: &[Placed]) -> Result<(), Error> {
+        let path = self.desk_path();
+        let text = desk_file::write(desk, &path)?;
+        self.write_whole(&path, text.as_bytes())
             .map_err(|error| translate(&path, &error))
     }
 }
@@ -98,7 +122,7 @@ fn make_private_folder(folder: &Path) -> io::Result<()> {
     fs::create_dir_all(folder)
 }
 
-// Both checks are of unix permissions: on Windows the profile's ACL keeps the folder private (`make_private_folder`).
+// These checks are of unix permissions: on Windows the profile's ACL keeps the folder private (`make_private_folder`).
 #[cfg(all(test, unix))]
 mod tests {
     use std::os::unix::fs::PermissionsExt;
@@ -125,6 +149,17 @@ mod tests {
 
         assert_eq!(mode_of(&folder), 0o700);
         assert_eq!(mode_of(&folder.join(IDENTITY_KEY_FILE)), 0o600);
+    }
+
+    #[test]
+    fn the_desk_file_is_for_its_owner_only() {
+        let root = tempfile::TempDir::new().expect("a temporary folder is made");
+        let folder = root.path().join("burrow");
+        let mut store = FileStore::at(folder.clone());
+
+        store.keep_desk(&[]).expect("the folder takes a desk");
+
+        assert_eq!(mode_of(&folder.join(DESK_FILE)), 0o600);
     }
 
     #[test]

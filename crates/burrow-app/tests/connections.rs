@@ -68,7 +68,10 @@ fn port(number: u16) -> PortNumber {
 fn starting_listens_on_the_automatic_range() {
     let (_state, effects) = started();
 
-    assert_eq!(effects, [Effect::Listen(PortRange::AUTO)]);
+    assert_eq!(
+        effects,
+        [Effect::RecallDesk, Effect::Listen(PortRange::AUTO)]
+    );
 }
 
 #[test]

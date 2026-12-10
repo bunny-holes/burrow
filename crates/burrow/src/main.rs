@@ -59,6 +59,6 @@ fn main() -> anyhow::Result<()> {
     let this_computer = this_computer::new(this_fingerprint);
     let transport = QuicTransport::new(identity, runtime.handle().clone());
 
-    app.run(move |cx| desk::open(cx, this_computer, this_fingerprint, transport));
+    app.run(move |cx| desk::open(cx, this_computer, this_fingerprint, transport, store));
     Ok(())
 }

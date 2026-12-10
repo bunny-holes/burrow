@@ -6,16 +6,18 @@ use std::time::Duration;
 
 use burrow_app::port::Sink;
 use burrow_app::port::discovery;
+use burrow_app::port::store::Store;
 use burrow_app::port::transport::{ConnectionId, Direction, Event, Transport};
 use burrow_app::{
-    DiscoveryStatus, ListeningStatus, Msg, Outbox, Ports, Snapshot, State, mailbox, run,
+    ComputerStatus, DiscoveryStatus, ListeningStatus, Msg, Outbox, Ports, Snapshot, State, mailbox,
+    run,
 };
-use burrow_domain::{ComputerId, Notice, NoticeKind, PortNumber, PortRange};
+use burrow_domain::{Cell, ComputerId, Notice, NoticeKind, Placed, PortNumber, PortRange};
 use burrow_testkit::build::{
     at, computer, computer_with_fingerprint, fingerprint, id, nearby, port, waiting,
 };
 use burrow_testkit::{
-    FakeDiscovery, FakeTransport, ManualClock, NearbyNetwork, RecordingNotifier,
+    FakeDiscovery, FakeTransport, ManualClock, MemoryFolder, NearbyNetwork, RecordingNotifier,
     RecordingPresenter, Wire, fake_discovery,
 };
 
@@ -29,6 +31,14 @@ struct Fakes {
 }
 
 fn ports(discovery: FakeDiscovery, transport: FakeTransport) -> (Ports, Fakes) {
+    ports_kept_in(discovery, transport, &MemoryFolder::new())
+}
+
+fn ports_kept_in(
+    discovery: FakeDiscovery,
+    transport: FakeTransport,
+    folder: &MemoryFolder,
+) -> (Ports, Fakes) {
     let fakes = Fakes {
         presenter: RecordingPresenter::default(),
         notifier: RecordingNotifier::default(),
@@ -39,6 +49,7 @@ fn ports(discovery: FakeDiscovery, transport: FakeTransport) -> (Ports, Fakes) {
         transport: Box::new(transport),
         presenter: Box::new(fakes.presenter.clone()),
         notifier: Box::new(fakes.notifier.clone()),
+        store: Box::new(folder.open()),
         clock: Box::new(fakes.clock.clone()),
     };
     (ports, fakes)
@@ -292,4 +303,45 @@ fn a_computer_that_dials_twice_is_kept_on_one_connection() {
     let last = studio.fakes.presenter.last().expect("a snapshot was given");
     assert_eq!(last.connections.len(), 1);
     studio.quit();
+}
+
+#[test]
+fn a_desk_kept_by_an_earlier_start_is_on_the_screen() {
+    let folder = MemoryFolder::new();
+    let air = computer("air", "air-13");
+    folder
+        .open()
+        .keep_desk(&[
+            Placed {
+                computer: computer("studio", "studio-mac"),
+                cell: Cell::MIDDLE,
+            },
+            Placed {
+                computer: air.clone(),
+                cell: Cell::new(3, 1).expect("a test cell is on the board"),
+            },
+        ])
+        .expect("the folder takes a desk");
+    let (discovery, _network) = fake_discovery();
+    let (ports, fakes) = ports_kept_in(discovery, Wire::new().join(fingerprint(5)), &folder);
+    let (outbox, inbox) = mailbox();
+    let core = thread::spawn(move || {
+        run(
+            State::new(computer("studio", "studio-mac"), fingerprint(5)),
+            ports,
+            &inbox,
+        );
+    });
+
+    let _ = fakes
+        .presenter
+        .wait_for("air on the desk, offline", |snapshot| {
+            snapshot
+                .desk
+                .iter()
+                .any(|on_desk| on_desk.computer == air && on_desk.status == ComputerStatus::Offline)
+        });
+
+    outbox.send(Msg::Quit);
+    core.join().expect("the core loop ends on Quit");
 }

@@ -120,6 +120,29 @@ impl Desk {
             .collect()
     }
 
+    /// The desk as it was kept: this computer in its kept cell (the middle when the kept desk has no place for it), under
+    /// the name it has now, then every other kept computer that still fits. A kept desk comes from a file, so a computer
+    /// in it twice, or two in one cell, are left out rather than believed.
+    pub fn restore(this_computer: Computer, kept: Vec<Placed>) -> Self {
+        let this_cell = kept
+            .iter()
+            .find(|placed| placed.computer.id == this_computer.id)
+            .map_or(Cell::MIDDLE, |placed| placed.cell);
+        let mut desk = Self {
+            this_computer: this_computer.id.clone(),
+            placed: vec![Placed {
+                computer: this_computer,
+                cell: this_cell,
+            }],
+        };
+        for placed in kept {
+            if placed.computer.id != desk.this_computer {
+                desk.place(placed.computer, placed.cell);
+            }
+        }
+        desk
+    }
+
     /// The computer on the desk with this id, and its cell.
     pub fn find(&self, id: &ComputerId) -> Option<&Placed> {
         self.placed.iter().find(|placed| &placed.computer.id == id)
@@ -243,6 +266,96 @@ mod tests {
         assert!(desk.holds(&computer("me").id));
     }
 
+    fn kept(key: &str, column: u8, row: u8) -> Placed {
+        Placed {
+            computer: computer(key),
+            cell: cell(column, row),
+        }
+    }
+
+    #[test]
+    fn a_kept_desk_comes_back_as_it_was() {
+        let kept = vec![kept("me", 2, 1), kept("air", 3, 1), kept("pi", 0, 2)];
+
+        let desk = Desk::restore(computer("me"), kept.clone());
+
+        assert_eq!(desk.placed(), kept);
+    }
+
+    #[test]
+    fn this_computer_comes_back_to_its_kept_cell_under_its_name_now() {
+        let mut renamed = computer("me");
+        renamed.name = ComputerName::from_claim("studio-mac").expect("a test name is valid");
+        let kept = vec![kept("air", 3, 1), kept("me", 0, 0)];
+
+        let desk = Desk::restore(renamed.clone(), kept);
+
+        assert_eq!(
+            desk.placed(),
+            [
+                Placed {
+                    computer: renamed,
+                    cell: cell(0, 0),
+                },
+                kept_air(),
+            ]
+        );
+    }
+
+    fn kept_air() -> Placed {
+        kept("air", 3, 1)
+    }
+
+    #[test]
+    fn a_kept_desk_without_this_computer_puts_it_in_the_middle() {
+        let desk = Desk::restore(computer("me"), vec![kept_air()]);
+
+        assert_eq!(
+            desk.placed(),
+            [
+                Placed {
+                    computer: computer("me"),
+                    cell: Cell::MIDDLE,
+                },
+                kept_air(),
+            ]
+        );
+        assert_eq!(
+            Desk::restore(computer("me"), vec![]),
+            Desk::new(computer("me"))
+        );
+    }
+
+    #[test]
+    fn kept_computers_that_clash_are_left_out() {
+        let kept = vec![
+            kept("air", 3, 1),
+            kept("pi", 3, 1),
+            kept("air", 4, 1),
+            kept("me", 1, 1),
+            kept("me", 0, 0),
+            kept("win", 1, 1),
+            kept("mini", 4, 2),
+        ];
+
+        let desk = Desk::restore(computer("me"), kept);
+
+        let seen: Vec<_> = desk
+            .placed()
+            .iter()
+            .map(|placed| (placed.computer.id.as_str().to_owned(), placed.cell))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                ("me".to_owned(), cell(1, 1)),
+                ("air".to_owned(), cell(3, 1)),
+                ("mini".to_owned(), cell(4, 2)),
+            ],
+            "the same cell twice, the same computer twice, and another in this computer's cell"
+        );
+    }
+
     #[test]
     fn computers_side_by_side_are_joined_right_and_down() {
         let mut desk = Desk::new(computer("me"));
@@ -275,6 +388,27 @@ mod tests {
     }
 
     proptest! {
+        #[test]
+        fn a_restored_desk_holds_this_computer_once_and_no_cell_twice(
+            tries in proptest::collection::vec((0u8..6, 0u8..5, 0u8..3), 0..20)
+        ) {
+            // Key 0 is this computer, so it is in some kept desks and not in others.
+            let on_file: Vec<Placed> = tries
+                .into_iter()
+                .map(|(key, column, row)| kept(&format!("c{key}"), column, row))
+                .collect();
+            let desk = Desk::restore(computer("c0"), on_file);
+
+            let cells: Vec<_> = desk.placed().iter().map(|placed| placed.cell).collect();
+            let ids: Vec<_> = desk.placed().iter().map(|placed| &placed.computer.id).collect();
+            for (at, cell) in cells.iter().enumerate() {
+                prop_assert!(!cells[..at].contains(cell), "one cell, two computers");
+                prop_assert!(!ids[..at].contains(&ids[at]), "one computer, twice");
+            }
+            prop_assert_eq!(ids[0], &computer("c0").id, "this computer comes first");
+            prop_assert_eq!(ids.iter().filter(|id| ***id == computer("c0").id).count(), 1);
+        }
+
         #[test]
         fn placing_never_puts_two_computers_in_one_cell_or_one_computer_twice(
             tries in proptest::collection::vec((0u8..6, 0u8..5, 0u8..3), 0..20)

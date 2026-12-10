@@ -1,6 +1,6 @@
 use std::net::SocketAddr;
 
-use burrow_domain::{Computer, Notice, PortNumber, PortRange};
+use burrow_domain::{Computer, Notice, Placed, PortNumber, PortRange};
 
 use crate::port::transport::ConnectionId;
 
@@ -24,4 +24,8 @@ pub enum Effect {
     CloseConnection(ConnectionId),
     /// Show an OS notification.
     Notify(Notice),
+    /// Read the desk kept at an earlier start.
+    RecallDesk,
+    /// Keep the desk as it is now, for the next start.
+    KeepDesk(Vec<Placed>),
 }

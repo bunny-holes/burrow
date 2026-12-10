@@ -8,6 +8,7 @@ use crate::port::clock::Clock;
 use crate::port::discovery::Discovery;
 use crate::port::notifier::Notifier;
 use crate::port::presenter::Presenter;
+use crate::port::store::Store;
 use crate::port::transport::Transport;
 use crate::state::State;
 use crate::update::{Changed, update};
@@ -18,6 +19,7 @@ pub struct Ports {
     pub transport: Box<dyn Transport>,
     pub presenter: Box<dyn Presenter>,
     pub notifier: Box<dyn Notifier>,
+    pub store: Box<dyn Store>,
     pub clock: Box<dyn Clock>,
 }
 
@@ -78,6 +80,8 @@ fn perform(effect: Effect, ports: &mut Ports, outbox: &Outbox) -> Option<Msg> {
             ports.notifier.notify(&notice);
             None
         }
+        Effect::RecallDesk => Some(Msg::DeskRecalled(ports.store.desk())),
+        Effect::KeepDesk(placed) => ports.store.keep_desk(&placed).err().map(Msg::DeskNotKept),
     }
 }
 

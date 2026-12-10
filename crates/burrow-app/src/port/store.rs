@@ -1,6 +1,8 @@
-//! What the app keeps between starts. Today this computer's identity key; the desk comes next.
+//! What the app keeps between starts: this computer's identity key and the desk.
 
 use std::fmt;
+
+use burrow_domain::Placed;
 
 /// This computer's private key, as the transport makes and reads it (PKCS#8). The app keeps it and never looks inside.
 #[derive(Clone, PartialEq, Eq)]
@@ -38,6 +40,12 @@ pub trait Store: Send {
 
     /// Keeps the identity key for the next start, readable by this user only. It replaces any kept before.
     fn keep_identity_key(&mut self, key: &IdentityKey) -> Result<(), Error>;
+
+    /// The desk kept at an earlier start, every computer on it with its cell; empty the first time.
+    fn desk(&mut self) -> Result<Vec<Placed>, Error>;
+
+    /// Keeps the desk for the next start, readable by this user only. It replaces the desk kept before.
+    fn keep_desk(&mut self, desk: &[Placed]) -> Result<(), Error>;
 }
 
 #[cfg(test)]
