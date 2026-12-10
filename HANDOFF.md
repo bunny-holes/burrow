@@ -10,12 +10,14 @@
 - 적대적 검토로 덜어 낸 것: 기한 있는 예외 파일과 그 규칙(위반을 남겨야 할 때 사람이 정하고 그때 만든다), `@x`·작은 슬라이스의 기계 검사, 크레이트마다 바깥 의존 허용 목록(domain·app만 남김), `missing_docs` 계열 린트, 공유 View마다 테스트 네 개.
 - 넣은 것: 코어 루프의 모양(`update` 서명, 효과 버퍼 재사용, `Changed`일 때만 `Presenter`), 패닉과 종료, 네트워크 신뢰 경계와 mDNS 정리, ALPN 버전, 입력 안전(눌린 키 떼기, 탈출 키), 저장(설정과 신원 분리, 원자적 쓰기), OS 권한, 로그.
 - 앱 번들 ID는 `io.github.bunny-holes.burrow`, 선반 상한은 64대(2026-12-09 정함). 디버그 빌드는 다른 앱으로 `io.github.bunny-holes.burrow.dev`, 이름 "Burrow Dev"(1.x·릴리스와 권한·알림 설정이 섞이지 않게). 앱 아이콘은 시안의 로고를 밝은 색으로(2026-12-10 정함).
+- 앱은 시안대로 보인다(2026-12-10 정함). 1단계까지의 앱은 제목 줄과 선반뿐이라(선반은 제목 줄 바로 아래 창 너비로) 시안과 전혀 달라 보였다. 그래서 시안의 창 전체를 기능보다 먼저 옮기고, 아직 없는 사실은 빈 상태로, 아직 없는 동작의 컨트롤은 그리기만 한다. 지어낸 데이터와 가짜 동작은 없다(`AGENTS.md`, `design/UI.md` "Porting the draft").
 - 저장소는 포크 관계를 끊었다(2026-12-09, GitHub API에서 `fork: false`). 1.x 릴리스, `v1.*` 태그, `main`은 그대로다.
 - 알림은 넷뿐이다: 근처에서 찾음, 연결됨, 끊김, 클립보드가 너무 커서 안 넘어옴. 넷째만 설정에서 끌 수 있다(기본 켬). 창이 활성이면 창 안, 아니면 OS 알림(내용만). 커서가 넘어가는 것은 알리지 않는다.
 
 ## 끝난 것
 
-- 이번 커밋: 실제 컴퓨터 두 대(이 Mac과 같은 LAN의 Windows 11 PC)에서 1단계를 확인했고, 디버그 번들을 따로 떼고 앱 아이콘을 넣었다.
+- 이번 커밋: 앱을 시안대로 가져가기로 한 결정과 그 규칙. `AGENTS.md`(UI 규칙 한 줄, "Build ahead"의 예외), `design/UI.md` "Porting the draft"(옮길 범위, 값의 출처, 지어낸 데이터 없음, 그리기만 한 컨트롤, 나란히 보기, `pages::log`), `ARCHITECTURE.md` §1의 이유, 이 파일의 U 단계와 "그리기만 한 컨트롤". 코드는 바꾸지 않았다.
+- `b9f8f6e0` 실제 컴퓨터 두 대(이 Mac과 같은 LAN의 Windows 11 PC)에서 1단계를 확인했고, 디버그 번들을 따로 떼고 앱 아이콘을 넣었다.
   - 두 대: 서로의 선반에 OS 아이콘과 이름으로 보인다. 창이 활성이면 창 안 알림, 아니면 OS 알림(macOS 배너 "Found nearby, waiting on the shelf.", Windows 토스트)이 양쪽에서 떴다. Windows 창을 닫으면(WM_CLOSE) 0.5초 안에 끝나며 mDNS에서 내리고, Mac 선반에서 몇 초 안에 빠졌다. Windows 빌드는 그 PC에서 `cargo build -p burrow --locked`로 했다.
   - 디버그 번들: `scripts/bundle-macos.sh`가 디버그면 `io.github.bunny-holes.burrow.dev`·"Burrow Dev", `--release`면 `io.github.bunny-holes.burrow`·"Burrow"를 `Info.plist`의 `@APP_ID@`·`@APP_NAME@`에 넣는다. bin의 `set_app_identity`(Windows AUMID, Linux 앱 id)도 `cfg!(debug_assertions)`로 같게 한다. 새 ID라서 로컬 네트워크·알림 권한 창이 다시 떴고, 둘 다 허용했다.
   - 서명: 키체인의 Apple Development 신원을 `BURROW_SIGN_IDENTITY`로 주어 서명했다(`codesign --verify --strict` 통과). 신원 이름과 해시는 저장소에 적지 않는다.
@@ -54,15 +56,29 @@
 
 - 없음.
 
-## 다음: 1단계 마무리, 그다음 2단계 연결
+## 다음: 시안대로 창 전체 옮기기(U), 그다음 2단계 연결
 
-1단계(근처 찾기)는 실제 컴퓨터 두 대에서 끝났다(이번 커밋). 1단계에 넣지 않는 것: 툴바·탭·발밑 줄은 그것을 채울 단계(2단계 연결, 설정 화면)와 함께 오고, 그때 `page.svelte.spec.ts`의 Screen 테스트를 옮긴다. tokio 런타임은 그것을 쓰는 첫 어댑터(2단계 `burrow-net`)와 함께 bin에 넣는다.
+규칙은 `design/UI.md` "Porting the draft". 시안은 `design/src/lib/components/AppWindow.svelte`와 그것이 담는 것, 값은 Tailwind 클래스와 `design/src/lib/theme/burrow.css`에서 읽는다. 한 번호가 커밋 하나보다 크면 루프가 하위 단계(U4a, U4b…)로 나눠 여기에 적는다. 모든 단계는 커밋 전에 시안과 나란히 본다(밝음·어둠).
 
-1. 막혔을 때 `Discovery`가 `PermissionNeeded`를 돌려주게 한다. 지금은 모든 실패가 `Failed`이고, macOS 권한 거부는 데몬 안의 전송 오류로만 보인다(mdns-sd `monitor()`의 `DaemonEvent::Error`에서 가려낼 수 있는지 먼저 확인). 진짜 거부로 확인하려면 사람이 시스템 설정에서 Burrow Dev의 로컬 네트워크를 껐다 켠다.
-2. AccessKit이 선반의 포커스 요소에 역할이 없다고 info 로그를 남긴다. 시안의 선반에 맞는 역할을 준다.
-3. 2단계 연결(`PLAN.md` §0, §1, §3): 커밋 하나 크기의 하위 단계로 나누는 것부터 한다.
+1. U0 시안 비교 도구. 시안 쪽: `design/`에서 `vp dev`를 띄우고 Playwright(`NODE_PATH=design/node_modules`)로 `data-anchor`(`window`, `toolbar`, `status`, `run`, `nav-…`, `board`, `card-…`, `tray`, `hint`, `inspector`, `ports`, `log`)를 device scale 2로 찍는 스크립트. 앱 쪽: Library 이야기를 그림으로 뽑는다. 먼저 GPUI `HeadlessAppContext::capture_screenshot`(macOS Metal 헤드리스 렌더러, `gpui_platform::current_headless_renderer`)이 우리 크레이트에서 되는지 보고, 안 되면 디버그 빌드의 `--library` 창만 찍는다(`screencapture -l <창 id>`, 권한 창 없음). 출력은 `target/ui-compare/`. 쓰는 법을 이 파일과 `design/UI.md`에 적는다. 지금 앱(제목 줄, 선반, 알림)을 시안과 비교한 차이 목록이 첫 결과다.
+2. U1 창 뼈대. 제목 줄 아래 툴바 줄, 왼쪽 64px 탭 줄과 패널 칸, 발밑 줄. 탭마다의 패널은 한 칸에 겹쳐 창이 가장 큰 패널 크기를 지킨다. 창 안 알림은 창이 아니라 패널 칸의 오른쪽 위에 뜬다. 창 크기는 시안 창 크기. 줄마다 처음엔 비어 있어도 된다(다음 단계가 채운다).
+3. U2 툴바. 지금 탭의 아이콘(28px)과 이름(26px Chakra Petch), 상태 다섯(연결 수, 조종 중인 컴퓨터, 지연, 포트, 키 교환: 칸마다 고정 너비, 멈춘 동안 흐림, 툴팁), 전원 단추(꺼짐 모양 O). 코어에 있는 값만 쓰고 없는 값은 `—`. 꾹 눌러 켜기·끄기는 2단계까지 그리기만.
+4. U3 탭 줄. Desk·Settings·Log, 고른 탭의 accent 막대와 배경, 키보드(화살표, Home·End, Cmd-1·2·3), 다른 탭에 있을 때 선반에 새 컴퓨터가 있으면 Desk 탭의 점, 툴팁. 탭은 `app` 층의 지금 페이지라서 처음부터 바뀐다. 아직 없는 패널은 빈 칸.
+5. U4 Desk 패널(`LayoutView.svelte`). 배치판(5×3 격자, 모니터 모양 카드, 상태 고리, 연결선과 지연), 오른쪽 상세 패널, 그 아래 선반(칸 다섯, 카드 아래 무시·놓기 단추, 무시한 카드는 흐리게, 되돌리기), 힌트 줄. 지금의 선반을 이 자리로 옮기고, 1단계에 남은 선반의 접근성 역할도 여기서 준다. 배치판에 이 컴퓨터를 어디에 둘지는 배치 규칙이라 domain이 정한다(`desk.svelte.ts`에서 규칙을 가져온다, UI에서 정하지 않는다). 무시·되돌리기는 네트워크가 필요 없어 코어 규칙으로 넣어도 되고, 배치·놓기·빼기는 3단계까지 그리기만.
+6. U5 Settings 패널(`SettingsView.svelte`). 저장(`Store`)이 오기 전까지 컨트롤은 그리기만, 값은 시안의 기본값이 아니라 코어가 가진 값(없으면 빈 상태).
+7. U6 Log 패널(`LogView.svelte`). 코어에 기록이 생기기 전까지 빈 상태.
+8. U7 발밑 줄과 디버그 창(`DebugWindow.svelte`, `pages::debug`). 시안의 "Draft 04" 자리에는 앱 버전(`2.0.0-next.1`)을 쓴다.
+9. U8 토스트, 묻는 창(`AskDialog.svelte`), 꾹 누르기 커서(`HoldCursor.svelte`). 빈 상태가 없으니 View와 Library 이야기만, 쓰는 동작과 함께 잇는다.
+10. 1단계에 남은 것: 막혔을 때 `Discovery`가 `PermissionNeeded`를 돌려주게 한다. 지금은 모든 실패가 `Failed`이고, macOS 권한 거부는 데몬 안의 전송 오류로만 보인다(mdns-sd `monitor()`의 `DaemonEvent::Error`에서 가려낼 수 있는지 먼저 확인). 진짜 거부로 확인하려면 사람이 시스템 설정에서 Burrow Dev의 로컬 네트워크를 껐다 켠다.
+11. 2단계 연결(`PLAN.md` §0, §1, §3): 커밋 하나 크기의 하위 단계로 나누는 것부터 한다. 이때부터 그리기만 한 컨트롤을 차례로 잇는다.
 
 남겨 둔 것: 켤 때 GPUI가 "RefCell already borrowed" 오류를 한 줄 남긴다. `open_window` 안에서 style mask를 바꾸면 AppKit이 그 자리에서 크기 바뀜을 보내는데, 그때 GPUI가 App을 빌리고 있다. 그 크기 바뀜 하나만 버려지고 창은 맞게 그려진다. App을 빌리지 않은 때로 옮기면 첫 프레임에 제목 줄이 비칠 수 있어 그대로 뒀다.
+
+## 그리기만 한 컨트롤
+
+시안대로 그렸지만 아직 동작이 없는 것. 누를 수 없고 포커스를 받지 않으며 접근성에는 비활성으로 나온다. 동작을 들이는 단계가 이어 붙이고 여기서 지운다.
+
+- 없음(U 단계가 채운다).
 
 ## 사람이 정할 것
 
@@ -103,7 +119,9 @@
 - 포커스된 요소의 `on_click`(`ClickEvent::Keyboard`)은 Enter·Space를 뗄 때 불린다. 테스트는 `simulate_keystrokes` 뒤에 `KeyUpEvent`를 따로 보낸다.
 - 알림을 누르면 닫히는 중(`Leaving`)에 포커스가 선반으로 옮겨 가 알림의 focus-out이 뒤늦게 온다. 그 때문에 떠나는 타이머를 지우지 않게 `wait_to_close_notice`는 `Arriving`일 때만 손댄다.
 - 터미널에서 띄운 bin은 활성이 되지 않아 다른 창 뒤에 뜬다. 눈으로 볼 때는 창을 앞으로 가져온다.
-- `screencapture`는 화면 전체(사람의 다른 창까지)를 찍는다. 찍었으면 보고 바로 지우고, 저장소나 바깥에 내보내지 않는다.
+- `screencapture`는 화면 전체(사람의 다른 창까지)를 찍는다. 찍었으면 보고 바로 지우고, 저장소나 바깥에 내보내지 않는다. 시안 비교는 창 하나만 찍거나(`-l <창 id>`) 헤드리스로 그린다.
+- 루프에서 앱을 띄워 볼 때는 디버그 빌드의 `--library`만 띄운다(코어와 mDNS가 없어 권한 창이 뜨지 않는다). desk와 번들 앱은 사람이 보고 있을 때만, 띄운 것은 pid로 끈다.
+- 시안의 표본(studio-mac, desk-pc, 3 ms, 192.168.0.21 같은 것)을 앱 화면에 넣지 않는다. 표본은 Library 이야기에만 쓴다.
 - `gpui_platform`의 기본 기능 `multithreaded`는 wasm용이라 껐다. 켜면 `wasm_thread` git 포크가 lock에 들어와 `deny.toml`의 `allow-git`에 더해야 한다.
 - macOS의 bash는 3.2다. `set -u`에서 빈 배열을 펼치면 오류라서 `${a[@]+"${a[@]}"}` 꼴로 쓴다. `scripts/bundle-macos.sh`는 CI가 돌리지 않으니 고쳤으면 이 Mac에서 `shellcheck`와 한 번 돌리기로 확인한다.
 - 번들 앱은 사람이 보고 있을 때만 켠다. 로컬 네트워크·알림 권한 창이 사람의 화면에 뜬다. 이 Mac에는 1.x Burrow가 같은 번들 ID로 설치돼 돌고 있으니, 개발 인스턴스는 늘 pid로 찾고 끈다. 이름이나 번들 ID로 다루면 1.x를 건드린다.

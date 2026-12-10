@@ -69,6 +69,7 @@ The rules are in `design/UI.md`. The short version:
 - Code is born in the page that uses it and moves down only when a second slice uses it.
 - A `…View` draws from plain values and callbacks and never sees `burrow_app`. A `…Screen` binds one View to the snapshot through a pure `fn …_state(&Snapshot)` and sends `Msg`.
 - Colours come only from the theme tokens in `shared`.
+- The app looks like the draft. Its screens are ported whole now, before the features behind them: where the core has no data yet, a View shows the draft's empty or stopped state, never invented data, and a control whose action has not come yet is drawn as the draft draws it and does nothing. Each part is compared side by side with the draft before it is committed (`design/UI.md`, "Porting the draft").
 
 ## Clean Code
 
@@ -109,7 +110,7 @@ The rules are in `design/UI.md`. The short version:
 
 - Touch `main`, the upstream Deskflow repository, or any 1.x code.
 - Redo the research. The picks stand until one fails in practice; then record why and what replaces it.
-- Build ahead: no crate, port, layer, slice or check before the slice that needs it, and no UI-only phase on fakes.
+- Build ahead: no crate, port, layer, slice or check before the slice that needs it. The look of the screens is the one exception (above), and it still never shows invented data or fakes behaviour.
 - Redesign. Port the Svelte draft. Don't reorganise it or grow `design/gpui`, unless the user asks or a GPUI feature must be proven first.
 - Hide an exit code behind a pipe such as `| tail`.
 - Put private material in this public repository: chat quotes, content from private repositories, credentials. Write decisions in your own words.

@@ -9,7 +9,7 @@ FSD v2.1 (https://feature-sliced.design) organises `burrow-ui` only. Its layers 
 | Layer      | Holds                                                                                                                                                                                          |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `app`      | Segments named by purpose: `window` (setup and chrome), `theme`, `keymap`, `tray`, `notifier` (the `Presenter` and `Notifier` adapters), `root` (the root view), `library` (debug builds only) |
-| `pages`    | One slice per screen: `desk`, `settings`, `debug` (the user-facing debug window, `PLAN.md` §5)                                                                                                 |
+| `pages`    | One slice per screen: `desk`, `settings`, `log`, `debug` (the user-facing debug window, `PLAN.md` §5)                                                                                          |
 | `widgets`  | A self-contained block that two or more slices above use                                                                                                                                       |
 | `features` | Something the user does, used by two or more slices above                                                                                                                                      |
 | `entities` | How one business thing looks, where several slices show it                                                                                                                                     |
@@ -62,6 +62,18 @@ Ask from the top; the first yes decides.
 - Light and dark are switched in `app::theme` only.
 - The Library (`app::library`, debug builds, `--library`) is this app's stories: every `shared` View in all its states, and every slice View in the states it can be in (an empty, a full and an offline shelf).
 - Porting `design/gpui`: theme, draw and assets go to `shared`; chrome to `app::window`; the tray to `app::tray`; the Library to `app::library`; the prototype's part functions become `RenderOnce` Views when ported; everything else starts in the page that uses it.
+
+## Porting the draft
+
+The app looks like the draft, and its screens come before the features behind them (decided 2026-12-10).
+
+- What is ported: the draft's app window, `AppWindow.svelte` and everything it holds (title bar, toolbar, tabs, the Desk, Settings and Log panels, notice, toast, footer, debug window, ask dialog). Not the showcase around it in `routes/+page.svelte` (heading, demo buttons, symbol table, notes) and not the `lab` route.
+- Sizes, spacing, borders, font sizes and weights, colours and icons come from the draft's classes and `design/src/lib/theme/burrow.css`, through theme tokens. The window is the size of the draft's window on a 1600-pixel-wide page. A visible difference is a bug, unless GPUI cannot draw it: then the gap goes in `ARCHITECTURE.md` §4, and when the difference is plain to see, the user decides.
+- No invented data. The draft's sample computers, addresses and latencies live only in Library stories. A Screen shows what the snapshot has; where the core has no such fact yet, the View is in the draft's empty or stopped state (no computers, `—` for a value, the run button off).
+- A control whose action has not come yet is drawn as the draft draws it and does nothing: no `Msg`, no focus, no hover change, and AccessKit reports it disabled. `HANDOFF.md` lists these controls, and the slice that brings the action wires them. Switching tabs is the `app` layer's current page, so it works from the start.
+- Every View gets Library stories in the states the draft shows, with the draft's sample data.
+- Side by side: before a ported part is committed, it is compared with the draft in light and dark. The draft runs with `vp dev` in `design/`, and a Playwright script (`NODE_PATH=design/node_modules`) captures the part by its `data-anchor` at device scale 2. The app's side is the matching Library story captured at the same scale; `HANDOFF.md` names the tool. Every difference is fixed or recorded. Captures stay under `target/` and are never committed.
+- The draft's screen tests in `routes/page.svelte.spec.ts` (state shows as the right text and name, nothing moves) are ported with the part they test.
 
 ## Tests
 
