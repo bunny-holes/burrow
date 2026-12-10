@@ -7,6 +7,7 @@ use gpui::{
 };
 
 use super::debug_button::DebugButton;
+use super::run_button_view::RunActions;
 use crate::app::window::{Page, TabsActions, TabsView, TitleBarView, ToolbarState, ToolbarView};
 use crate::shared::callback::Callback;
 use crate::shared::draw::{Corner, Cut, mark, plate};
@@ -20,16 +21,14 @@ const FOOTER_HEIGHT: f32 = 36.;
 /// The version the footer shows. It is the workspace's, and every crate takes it from there (`version.workspace`).
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-#[expect(
-    clippy::struct_field_names,
-    reason = "every View's callbacks are named `on_…`, as the others' are"
-)]
 pub(crate) struct WindowActions {
     pub(crate) on_close: Callback<ClickEvent>,
     /// Told which page's tab was pressed.
     pub(crate) on_select_page: Callback<Page>,
     /// The debug button in the footer was pressed.
     pub(crate) on_toggle_debug: Callback<ClickEvent>,
+    /// What the run button reports: a press, a let-go, the pointer on it.
+    pub(crate) run: RunActions,
 }
 
 /// The desk window as the draft draws it: the cut-corner plate, the title bar, the toolbar, the tabs beside the panel,
@@ -90,6 +89,7 @@ impl RenderOnce for WindowView {
             on_close,
             on_select_page,
             on_toggle_debug,
+            run,
         } = self.actions;
         let open = self.toolbar.page;
         // The 1px padding keeps the rows inside the plate's line, as the draft's border does.
@@ -111,7 +111,7 @@ impl RenderOnce for WindowView {
                     .child(mark(Corner::TopLeft, theme.hair))
                     .child(mark(Corner::BottomRight, theme.hair))
                     .child(TitleBarView::new(on_close))
-                    .child(ToolbarView::new(self.toolbar))
+                    .child(ToolbarView::new(self.toolbar, run))
                     .child(
                         div()
                             .flex()

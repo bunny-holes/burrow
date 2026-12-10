@@ -4,9 +4,8 @@ mod api;
 mod chrome;
 mod debug_button;
 mod debug_window;
-// Only the Library draws it until the run button is held, so release builds leave it out.
-#[cfg(debug_assertions)]
 mod hold_cursor_view;
+mod run_button_view;
 mod tabs_view;
 mod title_bar_view;
 mod toolbar_view;
@@ -29,14 +28,18 @@ use crate::shared::assets;
 
 pub(crate) use api::sharing_state;
 pub(crate) use debug_window::{DebugWindow, open_debug};
+// For the Library, which draws the ring on its own; the run button reaches it inside this segment.
 #[cfg(debug_assertions)]
 pub(crate) use hold_cursor_view::HoldCursorView;
+pub(crate) use run_button_view::{
+    HINT_FOR, HOLD, Held, HeldFrom, LettingGo, RunActions, RunLook, held_share,
+};
 pub(crate) use tabs_view::{Page, TabsActions, TabsView};
 pub(crate) use title_bar_view::TitleBarView;
 // For the Library, which draws the draft's toolbar as it stands in each state.
 #[cfg(debug_assertions)]
-pub(crate) use toolbar_view::{Running, ToolbarFacts};
-pub(crate) use toolbar_view::{SharingState, ToolbarState, ToolbarView};
+pub(crate) use toolbar_view::ToolbarFacts;
+pub(crate) use toolbar_view::{Running, SharingState, ToolbarState, ToolbarView};
 pub(crate) use window_view::{WindowActions, WindowView};
 
 /// The desk window's size: the draft's window, measured on a 1600px-wide page.
@@ -129,8 +132,9 @@ mod tests {
         RecordingNotifier, RecordingPresenter, Wire, fake_discovery,
     };
     use gpui::{
-        Bounds, InputEvent, KeyUpEvent, Keystroke, Modifiers, Pixels, SystemNotification,
-        SystemNotificationResponse, TestAppContext, VisualTestContext, WindowHandle, point, px,
+        Bounds, InputEvent, KeyUpEvent, Keystroke, Modifiers, MouseButton, Pixels,
+        SystemNotification, SystemNotificationResponse, TestAppContext, VisualTestContext,
+        WindowHandle, point, px,
     };
     use std::time::Duration;
 
@@ -804,16 +808,441 @@ mod tests {
         );
     }
 
+    fn ms(milliseconds: u64) -> Duration {
+        Duration::from_millis(milliseconds)
+    }
+
+    /// The desk over a core that shares, as the bin has it: the window tells the core, and the test shows the window
+    /// what the core decided, as the presenter would. The window has been shown the core's first snapshot.
+    fn the_desk_over_a_sharing_core(
+        cx: &mut TestAppContext,
+    ) -> (Outbox, RunningCore, UiPresenter, VisualTestContext) {
+        let (to_core, inbox) = mailbox();
+        let core = start_core(inbox);
+        let mut ui = cx.update(|cx| open_desk(cx, to_core.clone()));
+        cx.run_until_parked();
+        let window = VisualTestContext::from_window(the_desk_window(cx).into(), cx);
+        let first = core.presenter.wait_for("the core sharing", |snapshot| {
+            snapshot.sharing == Sharing::On
+        });
+        ui.presenter.present(first);
+        cx.run_until_parked();
+        (to_core, core, ui.presenter, window)
+    }
+
+    /// Shows the window the first snapshot the core gave after `seen` that has `sharing`.
+    fn show_the_core_sharing(
+        cx: &mut TestAppContext,
+        (core, presenter): (&RunningCore, &mut UiPresenter),
+        seen: usize,
+        sharing: Sharing,
+    ) {
+        let snapshot = core
+            .presenter
+            .wait_for_after(seen, "the core's decision", |snapshot| {
+                snapshot.sharing == sharing
+            });
+        presenter.present(snapshot);
+        cx.run_until_parked();
+    }
+
+    fn status_says(window: &mut VisualTestContext, said: &str) -> bool {
+        let nodes = accessibility_nodes(window);
+        node_named(&nodes, "Status", said).is_some()
+    }
+
+    fn run_button_center(window: &mut VisualTestContext) -> gpui::Point<Pixels> {
+        row_bounds(window, "toolbar-run").center()
+    }
+
+    /// Presses the run button with the pointer, keeps it down for `time`, and lets go.
+    fn hold_the_run_button(
+        cx: &mut TestAppContext,
+        window: &mut VisualTestContext,
+        time: Duration,
+    ) {
+        let center = run_button_center(window);
+        window.simulate_mouse_move(center, None, Modifiers::none());
+        window.simulate_mouse_down(center, MouseButton::Left, Modifiers::none());
+        pass(cx, time);
+        window.simulate_mouse_up(center, MouseButton::Left, Modifiers::none());
+    }
+
+    /// Presses `key` on the focused run button, keeps it down for `time`, and lets go.
+    fn hold_the_run_button_with(
+        cx: &mut TestAppContext,
+        window: &mut VisualTestContext,
+        key: &'static str,
+        time: Duration,
+    ) {
+        press_keys(cx, window, key);
+        pass(cx, time);
+        release_key(cx, window, key);
+    }
+
+    /// The boxes of the toolbar that must stay where they are while the run button flips.
+    fn toolbar_boxes(window: &mut VisualTestContext) -> Vec<Bounds<Pixels>> {
+        [
+            "toolbar-title-icon",
+            "toolbar-fact-0",
+            "toolbar-fact-1",
+            "toolbar-fact-2",
+            "toolbar-fact-3",
+            "toolbar-fact-4",
+            "toolbar-run",
+        ]
+        .map(|key| row_bounds(window, key))
+        .to_vec()
+    }
+
     #[gpui::test]
-    fn the_run_button_shows_no_tip(cx: &mut TestAppContext) {
+    fn holding_stop_stops_sharing_and_holding_start_starts_it(cx: &mut TestAppContext) {
+        let (to_core, core, mut presenter, mut window) = the_desk_over_a_sharing_core(cx);
+        let before = toolbar_boxes(&mut window);
+        assert!(status_says(&mut window, "Sharing with 0 of 0"));
+
+        let seen = core.presenter.count();
+        hold_the_run_button(cx, &mut window, ms(900));
+        show_the_core_sharing(cx, (&core, &mut presenter), seen, Sharing::Stopped);
+
+        assert!(status_says(&mut window, "Stopped"));
+        assert_eq!(
+            toolbar_boxes(&mut window),
+            before,
+            "the toolbar stays still"
+        );
+
+        let seen = core.presenter.count();
+        hold_the_run_button(cx, &mut window, ms(900));
+        show_the_core_sharing(cx, (&core, &mut presenter), seen, Sharing::On);
+
+        assert!(status_says(&mut window, "Sharing with 0 of 0"));
+        assert_eq!(
+            toolbar_boxes(&mut window),
+            before,
+            "the toolbar stays still"
+        );
+        let (snapshot, _) = core.quit(&to_core);
+        assert_eq!(snapshot.sharing, Sharing::On);
+    }
+
+    #[gpui::test]
+    fn a_short_press_on_stop_does_not_stop_and_says_to_keep_holding(cx: &mut TestAppContext) {
+        let (to_core, core, _presenter, mut window) = the_desk_over_a_sharing_core(cx);
+        let before = toolbar_boxes(&mut window);
+
+        hold_the_run_button(cx, &mut window, ms(200));
+
+        assert!(status_says(&mut window, "Keep holding to stop"));
+        assert_eq!(
+            toolbar_boxes(&mut window),
+            before,
+            "the toolbar stays still"
+        );
+        pass(cx, HINT_FOR.saturating_sub(ms(100)));
+        assert!(
+            status_says(&mut window, "Keep holding to stop"),
+            "it says so for 1.6 seconds"
+        );
+        pass(cx, ms(200));
+        assert!(status_says(&mut window, "Sharing with 0 of 0"));
+        let (snapshot, _) = core.quit(&to_core);
+        assert_eq!(snapshot.sharing, Sharing::On, "the core kept sharing");
+    }
+
+    #[gpui::test]
+    fn a_second_short_press_starts_the_saying_over(cx: &mut TestAppContext) {
+        let (_to_core, _core, _presenter, mut window) = the_desk_over_a_sharing_core(cx);
+
+        hold_the_run_button(cx, &mut window, ms(200));
+        pass(cx, ms(1000));
+        hold_the_run_button(cx, &mut window, ms(200));
+        pass(cx, ms(1000));
+
+        assert!(
+            status_says(&mut window, "Keep holding to stop"),
+            "1 second after the second, 2.2 after the first, which would have ended it"
+        );
+        pass(cx, ms(700));
+        assert!(status_says(&mut window, "Sharing with 0 of 0"));
+    }
+
+    #[gpui::test]
+    fn a_short_press_on_start_says_to_keep_holding_to_start(cx: &mut TestAppContext) {
+        let (to_core, core, mut presenter, mut window) = the_desk_over_a_sharing_core(cx);
+        let seen = core.presenter.count();
+        to_core.send(Msg::StopSharing);
+        show_the_core_sharing(cx, (&core, &mut presenter), seen, Sharing::Stopped);
+        assert!(status_says(&mut window, "Stopped"));
+
+        hold_the_run_button(cx, &mut window, ms(200));
+
+        assert!(status_says(&mut window, "Keep holding to start"));
+        pass(cx, HINT_FOR + ms(100));
+        assert!(status_says(&mut window, "Stopped"));
+        let (snapshot, _) = core.quit(&to_core);
+        assert_eq!(
+            snapshot.sharing,
+            Sharing::Stopped,
+            "the core stayed stopped"
+        );
+    }
+
+    #[gpui::test]
+    fn holding_space_and_enter_on_the_focused_button_flips_sharing(cx: &mut TestAppContext) {
+        let (to_core, core, mut presenter, mut window) = the_desk_over_a_sharing_core(cx);
+        activate(cx);
+        tab_to_the_run_button(cx, &mut window);
+
+        let seen = core.presenter.count();
+        hold_the_run_button_with(cx, &mut window, "space", ms(900));
+        show_the_core_sharing(cx, (&core, &mut presenter), seen, Sharing::Stopped);
+        assert!(status_says(&mut window, "Stopped"));
+
+        let seen = core.presenter.count();
+        hold_the_run_button_with(cx, &mut window, "enter", ms(900));
+        show_the_core_sharing(cx, (&core, &mut presenter), seen, Sharing::On);
+        assert!(status_says(&mut window, "Sharing with 0 of 0"));
+        core.quit(&to_core);
+    }
+
+    #[gpui::test]
+    fn a_key_let_go_early_says_to_keep_holding(cx: &mut TestAppContext) {
+        let (to_core, core, _presenter, mut window) = the_desk_over_a_sharing_core(cx);
+        activate(cx);
+        tab_to_the_run_button(cx, &mut window);
+
+        hold_the_run_button_with(cx, &mut window, "space", ms(200));
+
+        assert!(status_says(&mut window, "Keep holding to stop"));
+        let (snapshot, _) = core.quit(&to_core);
+        assert_eq!(snapshot.sharing, Sharing::On);
+    }
+
+    #[gpui::test]
+    fn a_key_held_down_repeating_does_not_start_the_hold_again(cx: &mut TestAppContext) {
+        let (to_core, core, mut presenter, mut window) = the_desk_over_a_sharing_core(cx);
+        activate(cx);
+        tab_to_the_run_button(cx, &mut window);
+
+        let seen = core.presenter.count();
+        press_keys(cx, &mut window, "space");
+        pass(cx, ms(500));
+        window.simulate_event(gpui::KeyDownEvent {
+            keystroke: Keystroke::parse("space").expect("a key GPUI knows"),
+            is_held: true,
+            prefer_character_input: false,
+        });
+        pass(cx, ms(400));
+        release_key(cx, &mut window, "space");
+
+        show_the_core_sharing(cx, (&core, &mut presenter), seen, Sharing::Stopped);
+        assert!(
+            status_says(&mut window, "Stopped"),
+            "800ms from the first press, not from the repeat"
+        );
+        core.quit(&to_core);
+    }
+
+    #[gpui::test]
+    fn leaving_the_button_while_holding_does_not_stop(cx: &mut TestAppContext) {
+        let (to_core, core, _presenter, mut window) = the_desk_over_a_sharing_core(cx);
+        let center = run_button_center(&mut window);
+        window.simulate_mouse_move(center, None, Modifiers::none());
+        window.simulate_mouse_down(center, MouseButton::Left, Modifiers::none());
+
+        window.simulate_mouse_move(
+            point(center.x - px(200.), center.y),
+            MouseButton::Left,
+            Modifiers::none(),
+        );
+        pass(cx, ms(900));
+
+        assert!(status_says(&mut window, "Keep holding to stop"));
+        let (snapshot, _) = core.quit(&to_core);
+        assert_eq!(snapshot.sharing, Sharing::On);
+    }
+
+    #[gpui::test]
+    fn losing_the_focus_while_holding_does_not_stop(cx: &mut TestAppContext) {
+        let (to_core, core, _presenter, mut window) = the_desk_over_a_sharing_core(cx);
+        activate(cx);
+        tab_to_the_run_button(cx, &mut window);
+        press_keys(cx, &mut window, "space");
+
+        press_keys(cx, &mut window, "tab");
+        pass(cx, ms(900));
+
+        assert!(status_says(&mut window, "Keep holding to stop"));
+        let (snapshot, _) = core.quit(&to_core);
+        assert_eq!(snapshot.sharing, Sharing::On);
+    }
+
+    #[gpui::test]
+    fn the_run_button_keeps_the_focus_when_it_flips(cx: &mut TestAppContext) {
+        let (to_core, core, mut presenter, mut window) = the_desk_over_a_sharing_core(cx);
+        activate(cx);
+        tab_to_the_run_button(cx, &mut window);
+
+        let seen = core.presenter.count();
+        hold_the_run_button_with(cx, &mut window, "space", ms(900));
+        show_the_core_sharing(cx, (&core, &mut presenter), seen, Sharing::Stopped);
+
+        let nodes = accessibility_nodes(&mut window);
+        assert!(
+            node_named(&nodes, "Button", "Start").is_some(),
+            "the button now says Start"
+        );
+        assert!(
+            ring_is_round(&mut window, "toolbar-run"),
+            "the focus ring is still on it"
+        );
+        core.quit(&to_core);
+    }
+
+    #[gpui::test]
+    fn the_run_button_names_what_holding_it_does_under_it(cx: &mut TestAppContext) {
         let (_presenter, mut window) = the_desk(cx);
         let run = row_bounds(&mut window, "toolbar-run");
 
         window.simulate_mouse_move(run.center(), None, Modifiers::none());
         window.run_until_parked();
-        pass(cx, Duration::from_millis(300));
+        pass(cx, ms(300));
 
-        assert_eq!(window.debug_bounds("tip"), None);
+        let tip = window.debug_bounds("tip").expect("the tip is drawn");
+        // The tip stands 6px under the padding box, which is 1px inside the border.
+        assert!(
+            (f32::from(tip.top() - run.bottom()) - 5.).abs() <= 0.5,
+            "under the button: {tip:?} under {run:?}"
+        );
+        assert!(
+            f32::from(tip.center().x - run.center().x).abs() <= 0.5,
+            "centred on the button: {tip:?} under {run:?}"
+        );
+        window.simulate_mouse_move(point(px(5.), px(5.)), None, Modifiers::none());
+        assert_eq!(
+            window.debug_bounds("tip"),
+            None,
+            "the tip goes with the pointer"
+        );
+    }
+
+    #[gpui::test]
+    fn the_keyboard_focus_names_the_run_button_too(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = the_desk(cx);
+        activate(cx);
+
+        tab_to_the_run_button(cx, &mut window);
+        pass(cx, ms(300));
+
+        assert!(window.debug_bounds("tip").is_some());
+    }
+
+    #[gpui::test]
+    fn the_ring_stands_on_the_pointer_while_it_is_on_the_run_button(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = the_desk(cx);
+        let run = row_bounds(&mut window, "toolbar-run");
+        assert_eq!(
+            window.debug_bounds("hold-cursor"),
+            None,
+            "no ring away from it"
+        );
+
+        let pointer = run.center() + point(px(7.), px(-9.));
+        window.simulate_mouse_move(pointer, None, Modifiers::none());
+        pass(cx, ms(10));
+
+        let ring = window
+            .debug_bounds("hold-cursor")
+            .expect("the ring is drawn");
+        assert_eq!(ring.center(), pointer);
+        assert_eq!(f32::from(ring.size.width), 48.);
+
+        window.simulate_mouse_move(point(px(5.), px(5.)), None, Modifiers::none());
+        assert_eq!(
+            window.debug_bounds("hold-cursor"),
+            None,
+            "it goes with the pointer"
+        );
+    }
+
+    #[gpui::test]
+    fn after_a_hold_the_ring_waits_for_the_pointer_to_move_again(cx: &mut TestAppContext) {
+        let (_to_core, _core, _presenter, mut window) = the_desk_over_a_sharing_core(cx);
+        let center = run_button_center(&mut window);
+        window.simulate_mouse_move(center, None, Modifiers::none());
+        window.simulate_mouse_down(center, MouseButton::Left, Modifiers::none());
+        assert!(window.debug_bounds("hold-cursor").is_some());
+
+        pass(cx, ms(900));
+        assert_eq!(window.debug_bounds("hold-cursor"), None, "the hold is done");
+
+        window.simulate_mouse_move(center + point(px(1.), px(0.)), None, Modifiers::none());
+        assert!(window.debug_bounds("hold-cursor").is_some());
+    }
+
+    #[gpui::test]
+    fn a_key_hold_puts_the_ring_on_the_button_until_it_ends(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = the_desk(cx);
+        activate(cx);
+        tab_to_the_run_button(cx, &mut window);
+        assert_eq!(window.debug_bounds("hold-cursor"), None);
+
+        press_keys(cx, &mut window, "space");
+        let run = row_bounds(&mut window, "toolbar-run");
+        let ring = window
+            .debug_bounds("hold-cursor")
+            .expect("the ring is drawn");
+        assert_eq!(ring.center(), run.center());
+
+        release_key(cx, &mut window, "space");
+        assert_eq!(
+            window.debug_bounds("hold-cursor"),
+            None,
+            "the ring goes at once"
+        );
+    }
+
+    #[gpui::test]
+    fn resting_the_pointer_on_the_button_does_not_end_a_key_hold(cx: &mut TestAppContext) {
+        let (to_core, core, mut presenter, mut window) = the_desk_over_a_sharing_core(cx);
+        activate(cx);
+        tab_to_the_run_button(cx, &mut window);
+        let center = run_button_center(&mut window);
+        window.simulate_mouse_move(center, None, Modifiers::none());
+
+        let seen = core.presenter.count();
+        hold_the_run_button_with(cx, &mut window, "space", ms(900));
+
+        show_the_core_sharing(cx, (&core, &mut presenter), seen, Sharing::Stopped);
+        core.quit(&to_core);
+    }
+
+    #[gpui::test]
+    fn a_short_press_swings_the_icon_unless_motion_is_reduced(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = the_desk(cx);
+        let rest = row_bounds(&mut window, "toolbar-run-icon");
+
+        hold_the_run_button(cx, &mut window, ms(100));
+        pass(cx, ms(90));
+        window.update(|window, _| window.refresh());
+        pass(cx, ms(1));
+
+        let swung = row_bounds(&mut window, "toolbar-run-icon");
+        assert!(
+            (f32::from(swung.left() - rest.left()) + 3.).abs() <= 0.5,
+            "a quarter of a swing in, the icon is 3px left: {swung:?} from {rest:?}"
+        );
+
+        cx.update(|cx| cx.set_reduce_motion(true));
+        pass(cx, ms(2000));
+        hold_the_run_button(cx, &mut window, ms(100));
+        pass(cx, ms(90));
+        assert_eq!(
+            row_bounds(&mut window, "toolbar-run-icon"),
+            rest,
+            "with reduced motion the icon stays"
+        );
     }
 
     #[gpui::test]
@@ -1560,6 +1989,15 @@ mod tests {
         cx.run_until_parked();
     }
 
+    /// The first stop of the window is the run button, as the toolbar comes before the tabs in the draft too.
+    fn tab_to_the_run_button(cx: &mut TestAppContext, window: &mut VisualTestContext) {
+        press_keys(cx, window, "tab");
+        assert!(
+            ring_is_round(window, "toolbar-run"),
+            "the first tab reaches the run button"
+        );
+    }
+
     /// Lets go of a key that `press_keys` pressed, which is what a press on a focused control waits for.
     fn release_key(cx: &mut TestAppContext, window: &mut VisualTestContext, key: &'static str) {
         let keystroke = Keystroke::parse(key).expect("a key GPUI knows");
@@ -1575,8 +2013,9 @@ mod tests {
     ) {
         let (_presenter, mut window) = a_desk_telling_pi_zero(cx);
 
-        // The open tab is the first stop of the window, before the panel. The shelf is no stop, as in the draft: Tab
-        // goes to the buttons on it.
+        // The run button is the first stop of the window, then the open tab, before the panel. The shelf is no stop, as in
+        // the draft: Tab goes to the buttons on it.
+        tab_to_the_run_button(cx, &mut window);
         press_keys(cx, &mut window, "tab");
         press_keys(cx, &mut window, "tab");
         assert!(
@@ -1607,6 +2046,7 @@ mod tests {
     #[gpui::test]
     fn a_notice_stays_while_the_keyboard_focus_is_on_it(cx: &mut TestAppContext) {
         let (_presenter, mut window) = a_desk_telling_pi_zero(cx);
+        tab_to_the_run_button(cx, &mut window);
         press_keys(cx, &mut window, "tab");
         press_keys(cx, &mut window, "tab");
         press_keys(cx, &mut window, "tab");
@@ -1629,6 +2069,7 @@ mod tests {
     #[gpui::test]
     fn enter_on_the_notice_presses_it(cx: &mut TestAppContext) {
         let (_presenter, mut window) = a_desk_telling_pi_zero(cx);
+        tab_to_the_run_button(cx, &mut window);
         press_keys(cx, &mut window, "tab");
         press_keys(cx, &mut window, "tab");
         press_keys(cx, &mut window, "tab");
@@ -1650,6 +2091,7 @@ mod tests {
             "nothing is focused"
         );
 
+        tab_to_the_run_button(cx, &mut window);
         press_keys(cx, &mut window, "tab");
         press_keys(cx, &mut window, "tab");
         assert!(
@@ -1708,10 +2150,11 @@ mod tests {
         let mut window = the_desk_with_pi_on_the_shelf(cx);
         activate(cx);
 
+        tab_to_the_run_button(cx, &mut window);
         press_keys(cx, &mut window, "tab");
         assert!(
             ring_is_round(&mut window, "tab-desk"),
-            "the first tab reaches the open tab"
+            "the first tab after the run button reaches the open tab"
         );
 
         press_keys(cx, &mut window, "tab");
@@ -1731,6 +2174,7 @@ mod tests {
         activate(cx);
         press_keys(cx, &mut window, "cmd-2");
 
+        tab_to_the_run_button(cx, &mut window);
         press_keys(cx, &mut window, "tab");
 
         assert!(ring_is_round(&mut window, "tab-settings"));
@@ -1740,6 +2184,7 @@ mod tests {
     fn arrow_keys_open_the_next_tab_and_take_the_focus_with_them(cx: &mut TestAppContext) {
         let (_presenter, mut window) = the_desk(cx);
         activate(cx);
+        tab_to_the_run_button(cx, &mut window);
         press_keys(cx, &mut window, "tab");
 
         for (key, page, tab) in [
@@ -1771,6 +2216,7 @@ mod tests {
             assert!(open_page_is(&mut window, page), "{keys} opens {page}");
         }
 
+        tab_to_the_run_button(cx, &mut window);
         press_keys(cx, &mut window, "tab");
         press_keys(cx, &mut window, "tab");
         assert!(
@@ -1839,6 +2285,7 @@ mod tests {
         let (_presenter, mut window) = the_desk(cx);
         activate(cx);
 
+        tab_to_the_run_button(cx, &mut window);
         press_keys(cx, &mut window, "tab");
         pass(cx, Duration::from_millis(300));
 
@@ -2180,6 +2627,7 @@ mod tests {
         let (_presenter, mut window) = a_desk_telling_pi_zero(cx);
         activate(cx);
 
+        tab_to_the_run_button(cx, &mut window);
         press_keys(cx, &mut window, "tab");
         press_keys(cx, &mut window, "tab");
         pass(cx, Duration::from_millis(300));
@@ -2363,6 +2811,7 @@ mod tests {
         let (to_core, core, _presenter, mut window) = the_desk_over_a_core_that_heard_pi(cx);
         activate(cx);
 
+        tab_to_the_run_button(cx, &mut window);
         press_keys(cx, &mut window, "tab");
         press_keys(cx, &mut window, "tab");
         assert!(
@@ -2554,7 +3003,9 @@ mod tests {
         let (_presenter, mut window) = the_desk(cx);
         activate(cx);
 
-        // The open tab is the first stop; with nothing on the shelf and no notice, the footer's button is the next.
+        // The run button and the open tab are the first stops; with nothing on the shelf and no notice, the footer's button
+        // is the next.
+        tab_to_the_run_button(cx, &mut window);
         press_keys(cx, &mut window, "tab");
         assert!(ring_is_round(&mut window, "tab-desk"));
         press_keys(cx, &mut window, "tab");

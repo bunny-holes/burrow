@@ -3,12 +3,12 @@
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    App, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
+    App, FocusHandle, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
     SharedString, StatefulInteractiveElement, Styled, Window, div, px, svg,
 };
 
+use super::run_button_view::{RunActions, RunButtonView, RunLook};
 use crate::app::window::Page;
-use crate::shared::a11y::disabled;
 use crate::shared::assets::Icon;
 use crate::shared::theme::{DISPLAY, MONO, Theme};
 use crate::shared::ui::tip::Tip;
@@ -18,8 +18,6 @@ const HEIGHT: f32 = 81.;
 const TITLE_ICON_SIZE: f32 = 28.;
 const TITLE_SIZE: f32 = 26.;
 const FACT_ICON_SIZE: f32 = 16.;
-const RUN_SIZE: f32 = 48.;
-const RUN_ICON_SIZE: f32 = 22.;
 
 const FACT_SIZE: f32 = 13.;
 /// The draft's `ch` for its 13px mono text: a character of the mono font is 0.6em wide.
@@ -44,11 +42,16 @@ const NO_VALUE: &str = "\u{2014}";
 #[derive(IntoElement)]
 pub(crate) struct ToolbarView {
     state: ToolbarState,
+    run: RunActions,
 }
 
 pub(crate) struct ToolbarState {
     pub(crate) page: Page,
     pub(crate) sharing: SharingState,
+    /// What the run button looks like now: held, hinted, with the pointer on it.
+    pub(crate) run: RunLook,
+    /// The run button's focus, when the Screen must hear it go. A story gives none.
+    pub(crate) run_focus: Option<FocusHandle>,
 }
 
 /// What the toolbar says of sharing: whether this computer is, and the facts beside it. The default is what the app shows
@@ -92,8 +95,8 @@ impl ToolbarFacts {
 }
 
 impl ToolbarView {
-    pub(crate) fn new(state: ToolbarState) -> Self {
-        Self { state }
+    pub(crate) fn new(state: ToolbarState, run: RunActions) -> Self {
+        Self { state, run }
     }
 }
 
@@ -103,11 +106,10 @@ impl RenderOnce for ToolbarView {
         let ToolbarState {
             page,
             sharing: SharingState { running, facts },
+            run,
+            run_focus,
         } = self.state;
-        let said = match &running {
-            Running::On { said } => said.clone(),
-            Running::Off => "Stopped".into(),
-        };
+        let said = spoken(&running, run.hint.is_some());
         div()
             .debug_selector(|| "window-toolbar".to_owned())
             .flex()
@@ -127,7 +129,12 @@ impl RenderOnce for ToolbarView {
                     .gap(px(20.))
                     .child(status_line(said))
                     .child(fact_row(facts, &running, theme))
-                    .child(run_button(&running, theme)),
+                    .child(RunButtonView::new(
+                        running.clone(),
+                        run,
+                        run_focus,
+                        self.run,
+                    )),
             )
     }
 }
@@ -164,6 +171,17 @@ fn title(page: Page, theme: Theme) -> impl IntoElement {
                 .text_color(theme.ink)
                 .child(page.name()),
         )
+}
+
+/// What the status line says: how many computers it is sharing with, or that it is stopped, or, for as long as a hold that
+/// ended early is remembered, what the draft's `holdHint` says.
+fn spoken(running: &Running, hinted: bool) -> SharedString {
+    match (running, hinted) {
+        (Running::On { .. }, true) => "Keep holding to stop".into(),
+        (Running::Off, true) => "Keep holding to start".into(),
+        (Running::On { said }, false) => said.clone(),
+        (Running::Off, false) => "Stopped".into(),
+    }
 }
 
 /// What a screen reader hears when the state changes, and nothing is drawn: the draft's `sr-only` status.
@@ -258,44 +276,9 @@ impl RenderOnce for Fact {
     }
 }
 
-/// The run button shows the state like a power switch: the power sign in the accent while sharing, a bare ring while
-/// stopped. It is drawn only: holding it does nothing until the core can share, and it is reported disabled.
-fn run_button(running: &Running, theme: Theme) -> impl IntoElement {
-    let (id, name, hint, icon) = match running {
-        Running::On { .. } => ("run-stop", "Stop", "Hold to stop", Icon::Power),
-        Running::Off => ("run-start", "Start", "Hold to start", Icon::Off),
-    };
-    let (border, fill, icon_color) = match running {
-        Running::On { .. } => (theme.accent, theme.accent, theme.onaccent),
-        Running::Off => (theme.ink, theme.panel, theme.muted),
-    };
-    disabled(
-        div()
-            .id(id)
-            .debug_selector(|| "toolbar-run".to_owned())
-            .role(Role::Button)
-            .aria_label(name)
-            .aria_description(hint)
-            .size(px(RUN_SIZE))
-            .flex_none()
-            .flex()
-            .items_center()
-            .justify_center()
-            .border_1()
-            .border_color(border)
-            .bg(fill)
-            .child(
-                svg()
-                    .path(icon.path())
-                    .size(px(RUN_ICON_SIZE))
-                    .text_color(icon_color),
-            ),
-    )
-}
-
 #[cfg(test)]
 mod tests {
-    use gpui::{Bounds, Context, Element, Pixels, Render, TestAppContext};
+    use gpui::{Bounds, Context, Pixels, Render, TestAppContext};
 
     use super::*;
 
@@ -314,6 +297,8 @@ mod tests {
                     key_exchange: Some("ML-KEM".into()),
                 },
             },
+            run: RunLook::default(),
+            run_focus: None,
         }
     }
 
@@ -329,6 +314,8 @@ mod tests {
                     ..ToolbarFacts::default()
                 },
             },
+            run: RunLook::default(),
+            run_focus: None,
         }
     }
 
@@ -339,7 +326,9 @@ mod tests {
 
     impl Render for Probe {
         fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-            div().w(px(1310.)).child(ToolbarView::new((self.make)()))
+            div()
+                .w(px(1310.))
+                .child(ToolbarView::new((self.make)(), RunActions::idle()))
         }
     }
 
@@ -383,27 +372,15 @@ mod tests {
         );
     }
 
-    #[gpui::test]
-    fn the_run_button_is_reported_disabled_whether_it_shows_start_or_stop() {
-        for (running, name, hint) in [
-            (Running::Off, "Start", "Hold to start"),
-            (
-                Running::On {
-                    said: "Sharing with 1 of 2".into(),
-                },
-                "Stop",
-                "Hold to stop",
-            ),
-        ] {
-            let mut node = accesskit::Node::new(Role::Button);
+    #[test]
+    fn the_status_line_says_to_keep_holding_for_as_long_as_a_short_press_is_remembered() {
+        let sharing = Running::On {
+            said: "Sharing with 1 of 2".into(),
+        };
 
-            run_button(&running, Theme::light())
-                .into_element()
-                .write_a11y_info(&mut node);
-
-            assert!(node.is_disabled(), "{name} is disabled");
-            assert_eq!(node.label(), Some(name));
-            assert_eq!(node.description(), Some(hint));
-        }
+        assert_eq!(spoken(&sharing, false), "Sharing with 1 of 2");
+        assert_eq!(spoken(&sharing, true), "Keep holding to stop");
+        assert_eq!(spoken(&Running::Off, false), "Stopped");
+        assert_eq!(spoken(&Running::Off, true), "Keep holding to start");
     }
 }

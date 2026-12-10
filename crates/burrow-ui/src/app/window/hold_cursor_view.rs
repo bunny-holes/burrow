@@ -1,6 +1,6 @@
 //! The draft's `HoldCursor` (`design/src/lib/components/HoldCursor.svelte`): the ring that stands in for the pointer over a
-//! hold button. It only draws; following the pointer, hiding the system cursor and filling over the hold time come
-//! with the button that is held.
+//! hold button. It only draws; the run button places it, fills it over the hold time and lets it go. GPUI 0.3.0 has no
+//! hidden system cursor, so the arrow stays visible under it (`ARCHITECTURE.md` §4).
 
 use std::f32::consts::TAU;
 
@@ -27,19 +27,30 @@ const FILL_OPACITY: f32 = 0.7;
 #[derive(IntoElement)]
 pub(crate) struct HoldCursorView {
     held: f32,
+    arc_opacity: f32,
 }
 
 impl HoldCursorView {
     /// `held` is the share of the hold time gone, 0 to 1: the arc covers that share of the ring, clockwise from the top.
     pub(crate) fn new(held: f32) -> Self {
-        Self { held }
+        Self {
+            held,
+            arc_opacity: 1.,
+        }
+    }
+
+    /// How opaque the arc is, 0 to 1. The draft fades the arc as it empties when a hold ends early; the ring's circle,
+    /// line and dot stay as they are.
+    pub(crate) fn arc_opacity(mut self, opacity: f32) -> Self {
+        self.arc_opacity = opacity;
+        self
     }
 }
 
 impl RenderOnce for HoldCursorView {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
-        let held = self.held;
+        let Self { held, arc_opacity } = self;
         div()
             .debug_selector(|| "hold-cursor".to_owned())
             .size(px(SIZE))
@@ -58,7 +69,7 @@ impl RenderOnce for HoldCursorView {
                                 circle(middle, RADIUS, PathBuilder::stroke(px(LINE))),
                                 theme.ink,
                             ),
-                            (arc(middle, held), theme.accent),
+                            (arc(middle, held), theme.accent.opacity(arc_opacity)),
                             (circle(middle, DOT, PathBuilder::fill()), theme.ink),
                         ];
                         for (path, color) in paths {

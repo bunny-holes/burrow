@@ -11,8 +11,8 @@ use gpui::{
 use crate::app::motion;
 use crate::app::theme;
 use crate::app::window::{
-    DESK_SIZE, HoldCursorView, Page, Running, SharingState, TabsActions, TabsView, ToolbarFacts,
-    ToolbarState, ToolbarView, WindowActions, WindowView,
+    DESK_SIZE, HoldCursorView, Page, RunActions, RunLook, Running, SharingState, TabsActions,
+    TabsView, ToolbarFacts, ToolbarState, ToolbarView, WindowActions, WindowView,
 };
 use crate::pages::debug::{
     ComputerLink, DebugActions, DebugComputer, DebugFacts, DebugState, DebugView,
@@ -471,6 +471,7 @@ fn window_actions() -> WindowActions {
         on_close: Box::new(|_, _, _| {}),
         on_select_page: Box::new(|_, _, _| {}),
         on_toggle_debug: Box::new(|_, _, _| {}),
+        run: RunActions::idle(),
     }
 }
 
@@ -485,11 +486,11 @@ fn window_debug_open(_: Theme) -> AnyElement {
 }
 
 fn toolbar_sharing(_: Theme) -> AnyElement {
-    ToolbarView::new(sharing_toolbar()).into_any_element()
+    ToolbarView::new(sharing_toolbar(), RunActions::idle()).into_any_element()
 }
 
 fn toolbar_stopped(_: Theme) -> AnyElement {
-    ToolbarView::new(stopped_toolbar()).into_any_element()
+    ToolbarView::new(stopped_toolbar(), RunActions::idle()).into_any_element()
 }
 
 fn tabs_desk(_: Theme) -> AnyElement {
@@ -534,6 +535,8 @@ fn sharing_toolbar() -> ToolbarState {
                 key_exchange: Some("ML-KEM".into()),
             },
         },
+        run: RunLook::default(),
+        run_focus: None,
     }
 }
 
@@ -551,6 +554,8 @@ fn stopped_toolbar() -> ToolbarState {
                 key_exchange: Some("ML-KEM".into()),
             },
         },
+        run: RunLook::default(),
+        run_focus: None,
     }
 }
 

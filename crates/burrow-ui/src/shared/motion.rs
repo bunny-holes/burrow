@@ -10,6 +10,11 @@ pub(crate) fn ease_out(t: f32) -> f32 {
     cubic_bezier(t, [0., 0., 0.58, 1.])
 }
 
+/// CSS `ease-in-out`, that is cubic-bezier(0.42, 0, 0.58, 1): what each stretch of the draft's `nudge` runs along.
+pub(crate) fn ease_in_out(t: f32) -> f32 {
+    cubic_bezier(t, [0.42, 0., 0.58, 1.])
+}
+
 /// Tailwind's default transition curve, cubic-bezier(0.4, 0, 0.2, 1): what the draft's `transition-opacity` runs along,
 /// so a `Tip` fades in on it.
 pub(crate) fn standard(t: f32) -> f32 {
@@ -57,6 +62,14 @@ mod tests {
     fn ease_out_is_the_css_curve_at_its_middle() {
         assert!((ease_out(0.5) - 0.68464).abs() < 0.001);
         assert!((ease_out(0.25) - 0.37814).abs() < 0.001);
+    }
+
+    #[test]
+    fn ease_in_out_is_the_css_curve_at_its_quarter_and_middle() {
+        assert!((ease_in_out(0.25) - 0.12915).abs() < 0.001);
+        assert!((ease_in_out(0.5) - 0.5).abs() < 0.001);
+        assert_eq!(ease_in_out(0.), 0.);
+        assert_eq!(ease_in_out(1.), 1.);
     }
 
     #[test]

@@ -4,13 +4,13 @@ use std::mem;
 
 use burrow_app::{Msg, Outbox, Snapshot};
 use gpui::{
-    AnyElement, App, AppContext as _, ClickEvent, Context, Entity, IntoElement, Render,
-    Subscription, Task, Window, WindowHandle,
+    AnyElement, App, AppContext as _, ClickEvent, Context, Entity, FocusHandle, IntoElement,
+    Pixels, Point, Render, Subscription, Task, Window, WindowHandle,
 };
 
 use crate::app::window::{
-    DebugWindow, Page, SharingState, ToolbarState, WindowActions, WindowView, open_debug,
-    sharing_state,
+    DebugWindow, HINT_FOR, HOLD, Held, HeldFrom, LettingGo, Page, RunActions, RunLook, Running,
+    SharingState, ToolbarState, WindowActions, WindowView, held_share, open_debug, sharing_state,
 };
 use crate::pages::debug::DebugScreen;
 use crate::pages::desk::{DeskScreen, NoticeScreen, ShowDesk, ShowShelf};
@@ -38,6 +38,34 @@ impl DebugWindowState {
     }
 }
 
+/// What the run button is in the middle of: the draft's `Hold` button state and `AppWindow`'s `holdHint`. Dropping a task
+/// cancels it, so ending a hold or a hint is dropping its timer.
+#[derive(Default)]
+struct RunHold {
+    held: Option<Held>,
+    /// Fires once the button has been held for `HOLD`.
+    hold_timer: Option<Task<()>>,
+    /// Where the pointer is on the button, in window coordinates, for the ring.
+    pointer: Option<Point<Pixels>>,
+    /// The number of the last hold that ended early, until `HINT_FOR` has passed.
+    hint: Option<u64>,
+    hint_timer: Option<Task<()>>,
+    letting_go: Option<LettingGo>,
+    /// Holds that ended early so far: each gets its own number, so its motion starts over.
+    short_holds: u64,
+}
+
+impl RunHold {
+    fn look(&self) -> RunLook {
+        RunLook {
+            held: self.held,
+            pointer: self.pointer,
+            hint: self.hint,
+            letting_go: self.letting_go,
+        }
+    }
+}
+
 /// The window's root. The page it shows is the `app` layer's own state (`design/UI.md`, "Where state lives"): no page
 /// owns it and the core does not know it. The debug window, which belongs to this window, is the same.
 pub(crate) struct Root {
@@ -50,9 +78,13 @@ pub(crate) struct Root {
     /// Kept whether the debug window is open or not, so it shows the latest facts the moment it opens.
     debug_screen: Entity<DebugScreen>,
     debug: DebugWindowState,
+    run: RunHold,
+    /// The run button's focus: when it goes, a hold in progress ends.
+    run_focus: FocusHandle,
     to_core: Outbox,
     /// Hear the notice when it is pressed: to the shelf, or to the desk.
     _notice_presses: [Subscription; 2],
+    _run_blur: Subscription,
 }
 
 impl Root {
@@ -60,7 +92,7 @@ impl Root {
         desk: Entity<DeskScreen>,
         notice: Entity<NoticeScreen>,
         to_core: Outbox,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let notice_presses = [
@@ -73,6 +105,8 @@ impl Root {
         ];
         // The debug window belongs to this one: it goes when this window does.
         cx.on_release(Self::close_debug_window).detach();
+        let run_focus = cx.focus_handle();
+        let run_blur = cx.on_blur(&run_focus, window, |root, _, cx| root.let_go(cx));
         Self {
             desk,
             notice,
@@ -80,8 +114,11 @@ impl Root {
             sharing: SharingState::default(),
             debug_screen: cx.new(|_| DebugScreen::new()),
             debug: DebugWindowState::Closed,
+            run: RunHold::default(),
+            run_focus,
             to_core,
             _notice_presses: notice_presses,
+            _run_blur: run_blur,
         }
     }
 
@@ -150,6 +187,90 @@ impl Root {
         cx.notify();
     }
 
+    /// The run button was pressed: starts the hold, unless one is going. When `HOLD` has passed, it acts.
+    fn press(&mut self, from: HeldFrom, cx: &mut Context<Self>) {
+        if self.run.held.is_some() {
+            return;
+        }
+        self.run.letting_go = None;
+        self.run.held = Some(Held {
+            from,
+            since: cx.background_executor().now(),
+        });
+        self.run.hold_timer = Some(cx.spawn(async move |root, cx| {
+            cx.background_executor().timer(HOLD).await;
+            root.update(cx, Self::held_long_enough).ok();
+        }));
+        cx.notify();
+    }
+
+    /// The hold has gone on for `HOLD`: what the button shows is what it flips, so Stop stops and Start starts. The
+    /// ring goes until the pointer moves again, and what was said of a short press is forgotten.
+    fn held_long_enough(&mut self, cx: &mut Context<Self>) {
+        if self.run.held.take().is_none() {
+            return;
+        }
+        self.run.hold_timer = None;
+        self.run.pointer = None;
+        self.run.hint = None;
+        self.run.hint_timer = None;
+        self.run.letting_go = None;
+        self.to_core.send(match self.sharing.running {
+            Running::On { .. } => Msg::StopSharing,
+            Running::Off => Msg::StartSharing,
+        });
+        cx.notify();
+    }
+
+    /// The press ended before `HOLD` was up, which does nothing but say to keep holding for `HINT_FOR`. A press with
+    /// nothing held is no early end.
+    fn let_go(&mut self, cx: &mut Context<Self>) {
+        let Some(held) = self.run.held.take() else {
+            return;
+        };
+        self.run.hold_timer = None;
+        self.run.short_holds += 1;
+        let number = self.run.short_holds;
+        self.run.hint = Some(number);
+        match held.from {
+            HeldFrom::Pointer => {
+                self.run.letting_go = Some(LettingGo {
+                    filled: held_share(
+                        cx.background_executor()
+                            .now()
+                            .saturating_duration_since(held.since),
+                    ),
+                    number,
+                });
+            }
+            // The draft hides a ring that stood on the button at once.
+            HeldFrom::Keyboard => {
+                self.run.letting_go = None;
+                self.run.pointer = None;
+            }
+        }
+        self.run.hint_timer = Some(cx.spawn(async move |root, cx| {
+            cx.background_executor().timer(HINT_FOR).await;
+            root.update(cx, |root, cx| {
+                root.run.hint = None;
+                cx.notify();
+            })
+            .ok();
+        }));
+        cx.notify();
+    }
+
+    /// The pointer moved over the run button, or left it. Leaving ends a hold, as the draft's `pointerleave` does.
+    fn pointer(&mut self, at: Option<Point<Pixels>>, cx: &mut Context<Self>) {
+        if self.run.pointer != at {
+            self.run.pointer = at;
+            cx.notify();
+        }
+        if at.is_none() {
+            self.let_go(cx);
+        }
+    }
+
     fn close_debug_window(&mut self, cx: &mut App) {
         if let DebugWindowState::Open { window, .. } =
             mem::replace(&mut self.debug, DebugWindowState::Closed)
@@ -199,6 +320,8 @@ impl Render for Root {
         let toolbar = ToolbarState {
             page: self.page,
             sharing: self.sharing.clone(),
+            run: self.run.look(),
+            run_focus: Some(self.run_focus.clone()),
         };
         let actions = WindowActions {
             on_close: Box::new(move |_, _, _| to_core.send(Msg::Quit)),
@@ -206,6 +329,15 @@ impl Render for Root {
             on_toggle_debug: Box::new(cx.listener(|root, _: &ClickEvent, window, cx| {
                 root.toggle_debug(window, cx);
             })),
+            run: RunActions {
+                on_press: Box::new(
+                    cx.listener(|root, from: &HeldFrom, _, cx| root.press(*from, cx)),
+                ),
+                on_let_go: Box::new(cx.listener(|root, (): &(), _, cx| root.let_go(cx))),
+                on_pointer: Box::new(
+                    cx.listener(|root, at: &Option<Point<Pixels>>, _, cx| root.pointer(*at, cx)),
+                ),
+            },
         };
         WindowView::new(actions, toolbar, self.panel())
             .notice(self.notice.clone())
