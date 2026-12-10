@@ -13,12 +13,13 @@
 - GPUI는 crates.io의 판을 정확히 묶는다(`=0.3.0`, 2026-12-10 정함). 올리는 법은 `ARCHITECTURE.md` §4.
 - 앱은 시안대로 보인다(2026-12-10 정함). 1단계까지의 앱은 제목 줄과 선반뿐이라(선반은 제목 줄 바로 아래 창 너비로) 시안과 전혀 달라 보였다. 그래서 시안의 창 전체를 기능보다 먼저 옮기고, 아직 없는 사실은 빈 상태로, 아직 없는 동작의 컨트롤은 그리기만 한다. 지어낸 데이터와 가짜 동작은 없다(`AGENTS.md`, `design/UI.md` "Porting the draft").
 - 저장소는 포크 관계를 끊었다(2026-12-09, GitHub API에서 `fork: false`). 1.x 릴리스, `v1.*` 태그, `main`은 그대로다.
-- 써 볼 수 있는 첫 미리보기(2단계 연결과 3단계 입력)를 먼저 한다(2026-12-10 정함). 화면은 시안대로 다 옮겼으니, Linux의 동작 줄이기와 `PermissionNeeded` 같은 다듬기는 그 뒤로 미룬다.
+- 마우스·키보드를 써 볼 수 있게 하는 것(2단계 연결, 3단계 마우스·키보드)을 먼저 한다(2026-12-10 정함). 화면은 시안대로 다 옮겼으니, Linux의 동작 줄이기와 `PermissionNeeded` 같은 다듬기는 그 뒤로 미룬다.
 - 알림은 넷뿐이다: 근처에서 찾음, 연결됨, 끊김, 클립보드가 너무 커서 안 넘어옴. 넷째만 설정에서 끌 수 있다(기본 켬). 창이 활성이면 창 안, 아니면 OS 알림(내용만). 커서가 넘어가는 것은 알리지 않는다.
 
 ## 끝난 것
 
-- 이번 커밋: U9a 시스템의 동작 줄이기를 따른다(macOS, Windows). GPUI는 OS 설정을 `App::reduce_motion`에 넣지 않아서, `app::motion::follow_reduced_motion`이 데스크 창과 Library 창을 열 때와 창이 활성이 될 때마다 읽어 넣는다(설정은 다른 앱에서 바꾸니 돌아올 때 다시 본다). macOS는 `NSWorkspace.accessibilityDisplayShouldReduceMotion`(objc2), Windows는 "애니메이션 효과"(`SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION)`, 새 의존 `windows` 0.62: GPUI가 이미 빌드하는 판)를 읽는다. 읽지 못하면 움직임은 그대로다. Linux는 아직 읽지 않는다. 테스트 빌드에서는 OS를 읽지 않는다. 테스트 4개(가짜 읽기로 셋, OS를 부르는 ignore 하나: CI의 Windows에서 돈다).
+- 이번 커밋: 2a 양자 내성 TLS로 서로를 지문으로 알아보기. 새 어댑터 크레이트 `burrow-net`에 연결의 TLS 부분을 만들었다: 켤 때마다 새로 만드는 자체 서명 인증서(`Identity`, rcgen, ECDSA P-384, 저장은 2f), 지문(도메인의 `Fingerprint`: 인증서 공개 키 SPKI의 SHA-256), rustls 설정(TLS 1.3만, 키 교환은 X25519MLKEM768 먼저이고 못 하는 상대와는 X25519, ALPN `burrow/1`, 양쪽 모두 인증서를 낸다), 끝난 핸드셰이크에서 상대의 지문과 키 교환 방식(`Peer`, `KeyExchange::PostQuantum`·`Classic`) 읽기. 인증서는 읽히기만 하면 받고(체인·이름·기한을 보지 않음, 믿음은 코어가 지문으로 정한다) 서명은 늘 확인한다. 신원의 `Debug`는 키를 찍지 않는다. 새 의존 rustls 0.23.48(`aws_lc_rs`), aws-lc-rs 1.19, rustls-webpki 0.103.17, rcgen 0.14.12(`aws_lc_rs`). 소켓 없이 메모리 안 핸드셰이크로 테스트 8개(지문, 서로의 지문, 양자 내성, 고전으로 내려감, 다른 버전, 인증서 없음, 남의 키를 건 인증서, 키를 찍지 않음).
+- `e74a6d08` U9a 시스템의 동작 줄이기를 따른다(macOS, Windows). GPUI는 OS 설정을 `App::reduce_motion`에 넣지 않아서, `app::motion::follow_reduced_motion`이 데스크 창과 Library 창을 열 때와 창이 활성이 될 때마다 읽어 넣는다(설정은 다른 앱에서 바꾸니 돌아올 때 다시 본다). macOS는 `NSWorkspace.accessibilityDisplayShouldReduceMotion`(objc2), Windows는 "애니메이션 효과"(`SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION)`, 새 의존 `windows` 0.62: GPUI가 이미 빌드하는 판)를 읽는다. 읽지 못하면 움직임은 그대로다. Linux는 아직 읽지 않는다. 테스트 빌드에서는 OS를 읽지 않는다. 테스트 4개(가짜 읽기로 셋, OS를 부르는 ignore 하나: CI의 Windows에서 돈다).
 - `9da3e02b` U8b 꾹 누르기 커서의 모양과 새 고리의 sweep. 새 고리(`shared::draw::NewRing`)의 바깥 원이 시안처럼 2초마다 0.35배에서 1.25배로 커지며 사라진다(CSS `ease-out`을 `motion::ease_out`으로 풀고, 선 두께도 함께 커진다). 줄인 움직임에서는 GPUI가 반복 애니메이션을 시작 모습으로 멈추므로 애니메이션을 빼고 시안처럼 제 크기·불투명하게 그린다. 선반 카드와 알림 카드가 쓴다. `app::window::HoldCursorView`가 시안의 꾹 누르기 커서를 그린다: 48px, panel 70% 바탕과 ink 1.5px 선, 12시에서 시계방향으로 차는 accent 4px 호, 가운데 점. 차는 몫은 값(`held`)으로 받고, 포인터 따라가기와 채움 애니메이션은 시작 단추를 이을 때 한다. 그때까지 Library만 그리므로 디버그 빌드에만 있다. Library에 `hold-cursor`·`hold-cursor-held`를, 시안 짝으로 `hold-cursor`와 `notice`(알림 카드, 시안의 "근처에서 발견"을 눌러 찍음)를 더했다. Library 그림은 시안 그림처럼 줄인 움직임으로 그린다. 알림 카드 제목의 글줄 높이를 시안의 `leading-tight`(21.25)로 고쳤다(둘째 줄이 1.27px 위에 있었다). 테스트 7개.
 - `918ed1c4` U8a 토스트와 묻는 창의 모양. `shared::ui`에 시안의 `Toast`(plate 판, 오른쪽 아래 9px 깎임, accent 아이콘 상자 32, mono 14px 조각과 그 사이 구분선, 그림자, 화면 읽기에는 `Role::Status`로 문장)와 `AskDialog`(`Question`: 아이콘, 제목, 설명, 예 단추의 말. 400px, ink 선, 오른쪽 아래 18px 깎임, accent 아이콘 상자 48, Chakra Petch 20px 제목, Inter Tight 400 14px 설명, Cancel과 예 단추는 시안의 `.cmd`: Inter Tight 600 14px, 높이 36, 예 단추는 9px 깎임)를 그렸다. 새 토큰 `deep_shadow`(0.35), 글꼴 Inter Tight 400·600. 띄우는 동작이 아직 없어 앱에는 나오지 않고 두 모듈은 디버그 빌드에만 있다. 단추는 그리기만 한다. Library에 `toast`(포트 Auto), `ask`(포트 바꾸기), `ask-remove`를 더했고, 시안 짝은 `ask`와 `toast`다(밝음·어둠에서 같다). 테스트는 macOS의 실제 글자로 잰 묻는 창 크기를 포함해 View마다 몇 개씩이다.
 - `9849bdbb` U7b 디버그 창을 앱의 두 번째 창으로. 발밑 단추를 누르면(포인터, Tab과 Enter·Space) 디버그 창이 작은 맨 위 창(`WindowKind::Floating`)으로 열리고, 다시 누르거나 창의 닫기 단추를 누르거나 데스크 창이 닫히면 닫힌다. 처음 자리는 데스크 창이 있는 화면의 쓸 수 있는 곳 오른쪽 아래에서 24px 안이고, 포커스를 가져가지 않는다. 머리 줄이 손잡이라 끌어 옮기고(포인터가 오면 panel2, 잡는 손 커서), 닫기 단추는 손잡이 밖 형제라 눌러도 끌지 않는다. 열려 있는지는 탭처럼 `app` 층(`Root`)의 상태이고 코어는 모른다(`DebugWindowState`: 닫힘·여는 중·열림, 창이 스스로 닫히면 `observe_release`로 안다). 발밑 단추는 열렸을 때 accent, 아니면 muted에 포인터가 오면 ink, 포인터나 키보드 포커스에 위 툴팁 "Debug window", 키보드 포커스에 링. macOS에서 `chrome::floating`이 틀을 떼고 그림자는 두며, 패널이 다른 앱이 앞에 있을 때 숨지 않게 한다(`setHidesOnDeactivate: NO`). 창 높이는 내용에서 계산한다(`debug_window_size`, 빈 상태 243). 코어가 아직 주지 않으니 창은 빈 상태다. `pages::debug`는 이제 릴리스에도 있다. Library에 `window-debug-open`(눌린 발밑 단추)을 더했다. 시안에서는 디버그 창이 발밑 줄을 덮어 짝이 없어 눈으로 봤다. 테스트는 12개다: 창 7, View 4, 자리 1.
@@ -79,7 +80,7 @@
 
 - 없음.
 
-## 다음: 시안대로 창 전체 옮기기(U), 그다음 2단계 연결
+## 다음: 2단계 연결, 3단계 마우스·키보드, 4단계 클립보드
 
 규칙은 `design/UI.md` "Porting the draft". 시안은 `design/src/lib/components/AppWindow.svelte`와 그것이 담는 것, 값은 Tailwind 클래스와 `design/src/lib/theme/burrow.css`에서 읽는다. 한 번호가 커밋 하나보다 크면 루프가 하위 단계(U4a, U4b…)로 나눠 여기에 적는다. 모든 단계는 커밋 전에 시안과 나란히 본다(밝음·어둠).
 
@@ -101,9 +102,17 @@
 - 알림 카드: 판, 깎인 모서리, 아이콘 상자와 새 고리, 이름, 줄, 화살표의 자리·크기·색이 시안과 같다(`notice`, 밝음·어둠, 시안의 "근처에서 발견"을 눌러 찍는다). 시안 그림 위 끝의 1px 줄은 시안 알림이 소수 자리에 있어 생긴 것이다. 로고는 창 그림에서 시안과 같다.
 - 꾹 누르기 커서: 고리, 선, 가운데 점의 크기·색이 시안과 같다(`hold-cursor`, 밝음·어둠). 시안 그림에는 비치는 바탕 아래로 시작 단추의 테두리와 꺼짐 아이콘이 보이고, 앱 이야기는 고리만 그린다. 차는 호(`hold-cursor-held`)는 시안에서 누르는 800ms 동안만 보여 짝이 없어 눈으로 봤다(12시에서 시계방향).
 
-1. 2단계 연결(`PLAN.md` §0, §1, §3): 커밋 하나 크기의 하위 단계로 나누는 것부터 한다. 이때부터 그리기만 한 컨트롤을 차례로 잇는다. 시작 단추를 이을 때 툴팁과 꾹 누르기 커서도 단다.
-2. 3단계 입력: 배치판의 가장자리를 넘으면 마우스와 키보드가 상대 컴퓨터로 넘어간다. 여기까지가 써 볼 수 있는 첫 미리보기(`v2.0.0-next.2`)다. 실제 컴퓨터 두 대로 하는 시험과 OS 권한 창(macOS 손쉬운 사용·입력 모니터링)은 사람이 한다.
-3. 첫 미리보기 뒤로 미룬 것:
+1. 2단계 연결(`PLAN.md` §0, §1, §3). 하위 단계마다 커밋 하나:
+   - 2a 끝남(이번 커밋): `burrow-net`의 TLS, 지문.
+   - 2b `Transport` 포트와 quinn 어댑터: `burrow_app::port::transport`(트레이트, 이벤트, 오류). burrow-net이 이중 스택 QUIC 끝점으로 자동 범위(24800–24809)의 첫 빈 포트에서 듣고, 주소로 연결하고, 핸드셰이크가 끝나면 상대의 `Peer`를 알린다. tokio 런타임의 `Handle`은 bin이 준다(포트에 tokio 타입 없음). 계약 테스트는 testkit에, 실제 어댑터는 loopback으로 돌린다(`#[ignore]`).
+   - 2c 메모리 `Transport` 가짜와 코어: 연결 이벤트가 `Msg`로 오고 `State`가 연결을 안다. 같은 쌍에 연결이 둘이면 지문 순서로 하나만 남긴다(`Fingerprint`에 `Ord`). 찾은 컴퓨터에는 알아서 연결한다.
+   - 2d 조립: bin이 tokio 런타임과 burrow-net을 잇고, mDNS가 실제 포트와 지문(TXT `id`)을 알린다. 선반의 `ComputerId`가 지문이 된다. 이 Mac에서 두 인스턴스로 확인한다.
+   - 2e 믿음: 선반의 놓기와 배치판 카드를 잇고, 이 컴퓨터에서 배치판에 놓은 지문만 믿는다. 믿지 않은 연결은 기다림이다(입력·배치판·클립보드를 받지 않음).
+   - 2f 저장: `burrow-store`가 신원(키)과 믿은 지문을 데이터 폴더에 소유자만 읽게 둔다. 한 번 믿은 컴퓨터는 다음부터 바로 들인다.
+   - 2g 핸드셰이크 내용(버전, 배치판 rev와 해시, 조종 중, 할 수 있는 것)과 keep-alive 지연으로 툴바·디버그 창의 사실을 채운다. 시작 단추(꾹 누르기 커서와 함께)로 공유를 켜고 끈다.
+2. 3단계 마우스·키보드: 배치판의 가장자리를 넘으면 마우스와 키보드가 상대 컴퓨터로 넘어간다. 여기까지 되면 번들로 써 볼 수 있다. 실제 컴퓨터 두 대로 하는 시험과 OS 권한 창(macOS 손쉬운 사용·입력 모니터링)은 사람이 한다.
+3. 4단계 클립보드. 여기까지 되면 첫 미리보기 `v2.0.0-next.1`이다(`PLAN.md` 버전과 브랜치).
+4. 마우스·키보드를 써 볼 수 있게 된 뒤로 미룬 것:
    - Linux의 동작 줄이기(`app::motion`의 Linux 갈래): xdg 데스크톱 포털 Settings의 `org.freedesktop.appearance` `reduced-motion`을 ashpd(`Settings::reduced_motion`, `receive_reduced_motion_changed`)로 읽는다. ashpd 0.13·0.14는 GPUI의 Linux 플랫폼을 따라 이미 lock에 있다. 비동기라 GPUI 실행기에서 돌린다.
    - 1단계에 남은 것: 막혔을 때 `Discovery`가 `PermissionNeeded`를 돌려주게 한다. 지금은 모든 실패가 `Failed`이고, macOS 권한 거부는 데몬 안의 전송 오류로만 보인다(mdns-sd `monitor()`의 `DaemonEvent::Error`에서 가려낼 수 있는지 먼저 확인). 진짜 거부로 확인하려면 사람이 시스템 설정에서 Burrow Dev의 로컬 네트워크를 껐다 켠다.
 
@@ -205,6 +214,8 @@
 - `vp dev`는 node 자식 프로세스를 띄운다. `vp`만 끄면 서버가 남으니 프로세스 묶음째 끈다.
 - 시제품에 pedantic을 켜면 경고가 153개 나온다. 그래서 pedantic은 허용 목록과 함께 켠다. 목록을 넓히기 전에 코드를 고친다.
 - GPUI 요소의 `aria_label`은 역할(`.role(...)`)이 없으면 접근성 트리에 노드가 생기지 않아 화면 읽기 프로그램에 닿지 않는다.
+- `Cargo.lock`에 ring과 x509-parser가 이름으로 들어 있지만 빌드되지 않는다(`cargo tree -i ring --target all`이 비어 있다). rcgen의 선택 의존이 lock에만 남은 것이다. ring을 실제로 끌어오는 의존(quinn 기본 기능 같은)은 들이지 않는다.
+- aws-lc-sys는 이 Mac에서 Windows 타깃의 C를 빌드하지 못한다(`stdlib.h` 없음). 그래서 `burrow-net`의 Windows clippy는 Mac에서 돌릴 수 없고 Windows CI가 확인한다.
 - `motion::follow_reduced_motion`은 테스트 빌드에서 OS를 읽지 않는다(개발자의 설정이 테스트 결과를 바꾸지 않게). 줄인 움직임이 필요한 테스트는 `set_reduce_motion`을 직접 부르고, 읽기는 `follow`에 가짜 읽기를 줘서 본다.
 - GPUI는 `reduce_motion`이면 반복 애니메이션을 시작 모습으로 멈춘다. 시안의 멈춘 모습이 다르면 `with_animation`을 빼고 직접 그린다(`NewRing`). Library 그림(`story_pictures`)은 시안 그림처럼 줄인 움직임으로 그린다.
 - 시안의 Tailwind 클래스로 Playwright 선택자를 만들 때는 몇 개에 맞는지 먼저 본다. `svg.-rotate-90`은 꾹 누르기 커서 말고 화살표 아이콘 셋에도 맞았다.

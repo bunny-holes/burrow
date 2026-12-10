@@ -42,6 +42,16 @@ tracing = { version = "0.1", default-features = false, features = ["std"] }
 # mDNS runs on its own thread, so no `async`. `logging` lets the bin route its `log` lines into tracing.
 mdns-sd = { version = "0.22", default-features = false, features = ["logging"] }
 
+# The connection's TLS: TLS 1.3 only, with the post-quantum key exchange X25519MLKEM768 first. `aws_lc_rs` is the provider that has it
+# (`prebuilt-nasm` keeps NASM off the Windows build); no `tls12`, no `logging`, no `ring`.
+rustls = { version = "0.23.48", default-features = false, features = ["aws_lc_rs", "std"] }
+# Reads the public key out of a certificate, which is what a fingerprint is made of.
+rustls-webpki = { version = "0.103.17", default-features = false, features = ["std"] }
+# SHA-256 of that public key; rustls already builds it.
+aws-lc-rs = { version = "1.19", default-features = false, features = ["aws-lc-sys"] }
+# This computer's self-signed certificate; `aws_lc_rs` so `ring` stays out.
+rcgen = { version = "0.14.12", default-features = false, features = ["crypto", "aws_lc_rs"] }
+
 anyhow = "1"
 # The random bytes of this computer's id: the OS's generator, no thread-local state.
 getrandom = "0.4"
