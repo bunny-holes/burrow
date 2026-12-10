@@ -94,6 +94,14 @@ fn perform(effect: Effect, ports: &mut Ports, outbox: &Outbox, replies: &mut Vec
             ports.input_capture.stop();
             ports.input_emulation.stop();
         }
+        Effect::WatchEdges(edges) => ports.input_capture.watch(&edges),
+        Effect::Send {
+            connection,
+            message,
+        } => ports.transport.send(connection, message),
+        Effect::ReleaseCapture => ports.input_capture.release(),
+        Effect::Emulate(input) => ports.input_emulation.emulate(input),
+        Effect::ReleaseEmulated => ports.input_emulation.release_all(),
         Effect::Notify(notice) => ports.notifier.notify(&notice),
         Effect::RecallDesk => replies.push_back(Msg::DeskRecalled(ports.store.desk())),
         Effect::KeepDesk(placed) => {

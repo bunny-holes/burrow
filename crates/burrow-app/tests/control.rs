@@ -1,0 +1,499 @@
+//! Who is in control of the mouse and keyboard: where the pointer goes when it crosses an edge, and whose input is put in.
+//! `update` only.
+
+use std::net::SocketAddr;
+
+use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Message, Peer};
+use burrow_app::{Changed, Effect, Msg, State, update};
+use burrow_domain::{ButtonCode, Cell, ComputerId, Edge, Input, KeyCode, Placed, Press};
+use burrow_testkit::build::{at, computer_with_fingerprint, fingerprint, port};
+
+const STUDIO: u8 = 5;
+const AIR: u8 = 8;
+const MINI: u8 = 9;
+const STRANGER: u8 = 7;
+
+fn cell(column: u8, row: u8) -> Cell {
+    Cell::new(column, row).expect("a test cell is on the board")
+}
+
+fn placed(number: u8, name: &str, cell: Cell) -> Placed {
+    Placed {
+        computer: computer_with_fingerprint(number, name),
+        cell,
+    }
+}
+
+fn studio_placed() -> Placed {
+    placed(STUDIO, "studio", Cell::MIDDLE)
+}
+
+fn air_placed() -> Placed {
+    placed(AIR, "air", cell(3, 1))
+}
+
+fn mini_placed() -> Placed {
+    placed(MINI, "mini", cell(4, 1))
+}
+
+fn id_of(number: u8) -> ComputerId {
+    ComputerId::from_fingerprint(fingerprint(number))
+}
+
+fn click() -> Input {
+    Input::Button {
+        button: ButtonCode::LEFT,
+        press: Press::Down,
+    }
+}
+
+fn key() -> Input {
+    Input::Key {
+        key: KeyCode::new(30),
+        press: Press::Down,
+    }
+}
+
+fn connection(number: u64) -> ConnectionId {
+    ConnectionId::new(number)
+}
+
+/// Started and listening at 0 s, with the computers in `placed` on the desk next to this one (studio, fingerprint 5).
+fn with_desk(placed: &[Placed]) -> State {
+    let mut state = State::new(
+        computer_with_fingerprint(STUDIO, "studio"),
+        fingerprint(STUDIO),
+    );
+    let _ = apply(&mut state, Msg::Started);
+    let _ = apply(&mut state, Msg::Listening(port(24800)));
+    let mut desk = vec![studio_placed()];
+    desk.extend(placed.iter().cloned());
+    let _ = apply(&mut state, Msg::DeskRecalled(Ok(desk)));
+    state
+}
+
+fn apply(state: &mut State, msg: Msg) -> Vec<Effect> {
+    apply_changing(state, msg).1
+}
+
+fn apply_changing(state: &mut State, msg: Msg) -> (Changed, Vec<Effect>) {
+    apply_changing_at(state, 1, msg)
+}
+
+fn apply_changing_at(state: &mut State, secs: u64, msg: Msg) -> (Changed, Vec<Effect>) {
+    let mut effects = Vec::new();
+    let changed = update(state, at(secs), msg, &mut effects);
+    (changed, effects)
+}
+
+fn stood(number: u64, other: u8) -> Msg {
+    Msg::Connected {
+        connection: connection(number),
+        peer: Peer {
+            fingerprint: fingerprint(other),
+            key_exchange: KeyExchange::PostQuantum,
+        },
+        direction: Direction::Accepted,
+        address: "192.168.0.40:24801"
+            .parse::<SocketAddr>()
+            .expect("a test address is an IP and a port"),
+    }
+}
+
+fn connect(state: &mut State, number: u64, other: u8) -> Vec<Effect> {
+    apply(state, stood(number, other))
+}
+
+/// Air on the desk to the right of studio, connected on connection 1.
+fn with_air() -> State {
+    let mut state = with_desk(&[air_placed()]);
+    let _ = connect(&mut state, 1, AIR);
+    state
+}
+
+/// Air and mini on the desk in a row, connected on connections 1 and 2.
+fn with_air_and_mini() -> State {
+    let mut state = with_desk(&[air_placed(), mini_placed()]);
+    let _ = connect(&mut state, 1, AIR);
+    let _ = connect(&mut state, 2, MINI);
+    state
+}
+
+fn received(number: u64, message: Message) -> Msg {
+    Msg::Received {
+        connection: connection(number),
+        message,
+    }
+}
+
+fn send(number: u64, message: Message) -> Effect {
+    Effect::Send {
+        connection: connection(number),
+        message,
+    }
+}
+
+/// The pointer crossed studio's right edge toward air.
+fn sending_to_air() -> State {
+    let mut state = with_air();
+    let _ = apply(&mut state, Msg::Crossed(Edge::Right));
+    state
+}
+
+/// Air is in control of studio.
+fn receiving_from_air() -> State {
+    let mut state = with_air();
+    let _ = apply(&mut state, received(1, Message::Enter { edge: Edge::Left }));
+    state
+}
+
+#[test]
+fn a_connected_computer_beside_this_one_has_its_edge_watched() {
+    let mut state = with_desk(&[air_placed()]);
+
+    let effects = connect(&mut state, 1, AIR);
+
+    assert_eq!(effects, [Effect::WatchEdges(vec![Edge::Right])]);
+}
+
+#[test]
+fn an_edge_is_no_longer_watched_once_its_connection_closes() {
+    let mut state = with_air();
+
+    let effects = apply(&mut state, Msg::ConnectionClosed(connection(1)));
+
+    assert!(effects.contains(&Effect::WatchEdges(vec![])), "{effects:?}");
+}
+
+#[test]
+fn a_computer_off_the_desk_has_no_edge_watched() {
+    let mut state = with_desk(&[air_placed()]);
+
+    let effects = connect(&mut state, 3, STRANGER);
+
+    assert!(
+        !effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::WatchEdges(_))),
+        "{effects:?}"
+    );
+}
+
+#[test]
+fn the_watched_edges_are_told_only_when_they_change() {
+    let mut state = with_air();
+
+    let effects = apply(
+        &mut state,
+        Msg::RoundTrip {
+            connection: connection(1),
+            round_trip: std::time::Duration::from_millis(2),
+        },
+    );
+
+    assert_eq!(effects, []);
+}
+
+#[test]
+fn crossing_an_edge_sends_enter_over_the_opposite_edge() {
+    let mut state = with_air();
+
+    let (changed, effects) = apply_changing(&mut state, Msg::Crossed(Edge::Right));
+
+    assert_eq!(changed, Changed::No);
+    assert_eq!(effects, [send(1, Message::Enter { edge: Edge::Left })]);
+}
+
+#[test]
+fn crossing_an_edge_with_nobody_beside_gives_the_pointer_back() {
+    let mut state = with_air();
+
+    let effects = apply(&mut state, Msg::Crossed(Edge::Top));
+
+    assert_eq!(effects, [Effect::ReleaseCapture]);
+}
+
+#[test]
+fn crossing_toward_a_computer_not_connected_gives_the_pointer_back() {
+    let mut state = with_desk(&[air_placed()]);
+
+    let effects = apply(&mut state, Msg::Crossed(Edge::Right));
+
+    assert_eq!(effects, [Effect::ReleaseCapture]);
+}
+
+#[test]
+fn what_the_user_does_while_sending_goes_to_that_computer() {
+    let mut state = sending_to_air();
+
+    let effects = apply(&mut state, Msg::Captured(click()));
+
+    assert_eq!(effects, [send(1, Message::Input(click()))]);
+}
+
+#[test]
+fn what_capture_tells_while_here_is_dropped() {
+    let mut state = with_air();
+
+    let effects = apply(&mut state, Msg::Captured(click()));
+
+    assert_eq!(effects, []);
+}
+
+#[test]
+fn the_release_keys_send_leave_and_keep_the_pointer_here() {
+    let mut state = sending_to_air();
+
+    let released = apply(&mut state, Msg::CaptureReleased);
+    let after = apply(&mut state, Msg::Captured(click()));
+
+    assert_eq!(released, [send(1, Message::Leave)]);
+    assert_eq!(after, []);
+}
+
+#[test]
+fn enter_from_a_computer_on_the_desk_lets_its_input_in() {
+    let mut state = with_air();
+
+    let entered = apply(&mut state, received(1, Message::Enter { edge: Edge::Left }));
+    let input = apply(&mut state, received(1, Message::Input(click())));
+
+    assert_eq!(entered, []);
+    assert_eq!(input, [Effect::Emulate(click())]);
+}
+
+#[test]
+fn input_without_enter_is_not_put_in() {
+    let mut state = with_air();
+
+    let effects = apply(&mut state, received(1, Message::Input(click())));
+
+    assert_eq!(effects, []);
+}
+
+#[test]
+fn a_computer_off_the_desk_cannot_take_control() {
+    let mut state = with_desk(&[air_placed()]);
+    let _ = connect(&mut state, 3, STRANGER);
+
+    let entered = apply(&mut state, received(3, Message::Enter { edge: Edge::Left }));
+    let input = apply(&mut state, received(3, Message::Input(click())));
+
+    assert_eq!(entered, []);
+    assert_eq!(input, []);
+}
+
+#[test]
+fn input_from_a_computer_not_in_control_is_not_put_in() {
+    let mut state = with_air_and_mini();
+    let _ = apply(&mut state, received(1, Message::Enter { edge: Edge::Left }));
+
+    let effects = apply(&mut state, received(2, Message::Input(click())));
+
+    assert_eq!(effects, []);
+}
+
+#[test]
+fn leave_lets_go_of_every_key_and_button() {
+    let mut state = receiving_from_air();
+
+    let left = apply(&mut state, received(1, Message::Leave));
+    let after = apply(&mut state, received(1, Message::Input(click())));
+
+    assert_eq!(left, [Effect::ReleaseEmulated]);
+    assert_eq!(after, []);
+}
+
+#[test]
+fn crossing_while_receiving_tells_the_computer_in_control() {
+    let mut state = with_air();
+    let _ = apply(
+        &mut state,
+        received(1, Message::Enter { edge: Edge::Right }),
+    );
+
+    let effects = apply(&mut state, Msg::Crossed(Edge::Right));
+
+    assert_eq!(
+        effects,
+        [
+            Effect::ReleaseCapture,
+            send(1, Message::ReachedEdge { edge: Edge::Right })
+        ]
+    );
+}
+
+#[test]
+fn reached_edge_back_toward_this_computer_brings_the_pointer_home() {
+    let mut state = sending_to_air();
+
+    let effects = apply(
+        &mut state,
+        received(1, Message::ReachedEdge { edge: Edge::Left }),
+    );
+    let after = apply(&mut state, Msg::Captured(click()));
+
+    assert_eq!(effects, [Effect::ReleaseCapture, send(1, Message::Leave)]);
+    assert_eq!(after, []);
+}
+
+#[test]
+fn reached_edge_toward_a_third_computer_hands_the_pointer_on() {
+    let mut state = with_air_and_mini();
+    let _ = apply(&mut state, Msg::Crossed(Edge::Right));
+
+    let effects = apply(
+        &mut state,
+        received(1, Message::ReachedEdge { edge: Edge::Right }),
+    );
+    let after = apply(&mut state, Msg::Captured(click()));
+
+    assert_eq!(
+        effects,
+        [
+            send(1, Message::Leave),
+            send(2, Message::Enter { edge: Edge::Left })
+        ]
+    );
+    assert_eq!(after, [send(2, Message::Input(click()))]);
+}
+
+#[test]
+fn reached_edge_toward_nobody_changes_nothing() {
+    let mut state = sending_to_air();
+
+    let effects = apply(
+        &mut state,
+        received(1, Message::ReachedEdge { edge: Edge::Top }),
+    );
+    let after = apply(&mut state, Msg::Captured(click()));
+
+    assert_eq!(effects, []);
+    assert_eq!(after, [send(1, Message::Input(click()))]);
+}
+
+#[test]
+fn reached_edge_from_a_computer_not_being_sent_to_is_ignored() {
+    let mut state = with_air_and_mini();
+    let _ = apply(&mut state, Msg::Crossed(Edge::Right));
+
+    let effects = apply(
+        &mut state,
+        received(2, Message::ReachedEdge { edge: Edge::Right }),
+    );
+
+    assert_eq!(effects, []);
+}
+
+#[test]
+fn a_closed_connection_while_sending_gives_the_pointer_back() {
+    let mut state = sending_to_air();
+
+    let effects = apply(&mut state, Msg::ConnectionClosed(connection(1)));
+    let after = apply(&mut state, Msg::Captured(click()));
+
+    assert!(effects.contains(&Effect::ReleaseCapture), "{effects:?}");
+    assert!(
+        !effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Send { .. })),
+        "{effects:?}"
+    );
+    assert_eq!(after, []);
+}
+
+#[test]
+fn a_closed_connection_while_receiving_lets_go_of_the_keys() {
+    let mut state = receiving_from_air();
+
+    let effects = apply(&mut state, Msg::ConnectionClosed(connection(1)));
+    let after = apply(&mut state, received(1, Message::Input(click())));
+
+    assert!(effects.contains(&Effect::ReleaseEmulated), "{effects:?}");
+    assert_eq!(after, []);
+}
+
+#[test]
+fn taking_the_computer_off_the_desk_while_sending_tells_it_to_leave() {
+    let mut state = sending_to_air();
+
+    let effects = apply(&mut state, Msg::UndoPlace(id_of(AIR)));
+
+    let told: Vec<_> = effects
+        .into_iter()
+        .filter(|effect| !matches!(effect, Effect::KeepDesk(_)))
+        .collect();
+    assert_eq!(
+        told,
+        [
+            Effect::ReleaseCapture,
+            send(1, Message::Leave),
+            Effect::WatchEdges(vec![])
+        ]
+    );
+}
+
+#[test]
+fn enter_while_sending_gives_way() {
+    let mut state = sending_to_air();
+
+    let entered = apply(&mut state, received(1, Message::Enter { edge: Edge::Left }));
+    let input = apply(&mut state, received(1, Message::Input(click())));
+
+    assert_eq!(entered, [Effect::ReleaseCapture, send(1, Message::Leave)]);
+    assert_eq!(input, [Effect::Emulate(click())]);
+}
+
+#[test]
+fn enter_from_another_computer_while_receiving_lets_go_of_the_first() {
+    let mut state = with_air_and_mini();
+    let _ = apply(&mut state, received(1, Message::Enter { edge: Edge::Left }));
+
+    let entered = apply(&mut state, received(2, Message::Enter { edge: Edge::Left }));
+    let from_mini = apply(&mut state, received(2, Message::Input(key())));
+    let from_air = apply(&mut state, received(1, Message::Input(click())));
+
+    assert_eq!(entered, [Effect::ReleaseEmulated]);
+    assert_eq!(from_mini, [Effect::Emulate(key())]);
+    assert_eq!(from_air, []);
+}
+
+#[test]
+fn stopping_while_sending_leaves_the_pointer_here_after_starting_again() {
+    let mut state = sending_to_air();
+
+    let _ = apply(&mut state, Msg::StopSharing);
+    let _ = apply(&mut state, Msg::StartSharing);
+    let _ = apply(&mut state, Msg::Listening(port(24800)));
+    let _ = connect(&mut state, 4, AIR);
+    let effects = apply(&mut state, Msg::Captured(click()));
+
+    assert_eq!(effects, []);
+}
+
+#[test]
+fn control_changes_nothing_on_the_screen() {
+    let mut sending = with_air();
+    let mut receiving = with_air();
+    let before = sending.snapshot();
+    let tells = [
+        (Msg::Crossed(Edge::Right), true),
+        (Msg::Captured(click()), true),
+        (received(1, Message::ReachedEdge { edge: Edge::Left }), true),
+        (received(1, Message::Enter { edge: Edge::Left }), false),
+        (received(1, Message::Input(click())), false),
+        (received(1, Message::Leave), false),
+    ];
+
+    for (msg, while_sending) in tells {
+        let state = if while_sending {
+            &mut sending
+        } else {
+            &mut receiving
+        };
+        let (changed, _) = apply_changing(state, msg.clone());
+
+        assert_eq!(changed, Changed::No, "{msg:?}");
+        assert_eq!(state.snapshot(), before, "{msg:?}");
+    }
+}

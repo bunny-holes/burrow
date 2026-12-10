@@ -121,6 +121,19 @@ impl FakeInputCapture {
             .wait_until("the capture stopping", |record| record.stops >= stops);
     }
 
+    /// Waits until exactly `edges` are watched.
+    pub fn wait_for_watched(&self, edges: &[Edge]) {
+        self.kept
+            .wait_until("the edges being watched", |record| record.watched == edges);
+    }
+
+    pub fn wait_for_releases(&self, releases: usize) {
+        self.kept
+            .wait_until("the pointer being given back", |record| {
+                record.releases >= releases
+            });
+    }
+
     /// What happens while not started goes nowhere, as with the real one.
     fn tell(&self, event: input_capture::Event) {
         if let Some(sink) = self.kept.lock().sink.clone() {
@@ -222,6 +235,19 @@ impl FakeInputEmulation {
     pub fn wait_for_stops(&self, stops: usize) {
         self.kept
             .wait_until("the emulation stopping", |record| record.stops >= stops);
+    }
+
+    /// Waits until exactly `inputs` were put in.
+    pub fn wait_for_emulated(&self, inputs: &[Input]) {
+        self.kept
+            .wait_until("the input being put in", |record| record.emulated == inputs);
+    }
+
+    pub fn wait_for_releases(&self, releases: usize) {
+        self.kept
+            .wait_until("every key and button being let go", |record| {
+                record.releases >= releases
+            });
     }
 }
 

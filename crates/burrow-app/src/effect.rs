@@ -1,11 +1,11 @@
 use std::net::SocketAddr;
 
-use burrow_domain::{Computer, Notice, Placed, PortNumber, PortRange};
+use burrow_domain::{Computer, Edge, Input, Notice, Placed, PortNumber, PortRange};
 
-use crate::port::transport::ConnectionId;
+use crate::port::transport::{ConnectionId, Message};
 
 /// Everything the app wants done. The loop hands each one to a port.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 pub enum Effect {
     /// Tell computers nearby about this one and the port it listens on, and listen for them.
     StartDiscovery {
@@ -28,6 +28,19 @@ pub enum Effect {
     StartInput,
     /// Let go of the mouse and keyboard and stop.
     StopInput,
+    /// Capture the pointer when it crosses one of these edges of this computer's screen. Replaces the ones before.
+    WatchEdges(Vec<Edge>),
+    /// Say `message` to the computer at the other end of a connection.
+    Send {
+        connection: ConnectionId,
+        message: Message,
+    },
+    /// Give the captured pointer and keyboard back to this computer.
+    ReleaseCapture,
+    /// Put the input of the computer in control into this computer.
+    Emulate(Input),
+    /// Let go of every key and button the input put in still holds down.
+    ReleaseEmulated,
     /// Read the desk kept at an earlier start.
     RecallDesk,
     /// Keep the desk as it is now, for the next start.

@@ -8,13 +8,14 @@ use burrow_domain::{
 };
 
 use crate::connections::{Arrival, Connections, Standing};
+use crate::control;
 use crate::dialing::Dialing;
 use crate::effect::Effect;
 use crate::msg::Msg;
 use crate::port::store;
 use crate::port::transport::{self, ConnectionId, Direction, KeyExchange, Peer};
 use crate::snapshot::{DiscoveryStatus, ListeningStatus, WindowNotice};
-use crate::state::{Phase, State};
+use crate::state::{Control, Phase, State};
 
 /// A connection is steady once it has stood this long. Only a steady one is dialed again when it closes: a computer that
 /// closes every connection at once would otherwise make this one dial it in a loop.
@@ -30,6 +31,12 @@ pub enum Changed {
 
 /// Every decision the app makes. `now` is the only time it knows; what it wants done goes into `effects`.
 pub fn update(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>) -> Changed {
+    let changed = decide(state, now, msg, effects);
+    control::watch_edges(state, effects);
+    changed
+}
+
+fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>) -> Changed {
     if state.has_quit() {
         return Changed::No;
     }
@@ -85,9 +92,24 @@ pub fn update(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Eff
             round_trip,
         } => round_trip_measured(state, connection, round_trip),
         Msg::Unreachable { address, reason } => unreachable(state, address, &reason, effects),
-        // What another computer says, and what the capture tells, is acted on with control, in the next step
-        // (`HANDOFF.md` 3b, 3c): the pointer is sent on, or taken back.
-        Msg::Received { .. } | Msg::Crossed(_) | Msg::Captured(_) | Msg::CaptureReleased => {
+        // Control changes nothing on the screen.
+        Msg::Received {
+            connection,
+            message,
+        } => {
+            control::received(state, connection, message, effects);
+            Changed::No
+        }
+        Msg::Crossed(edge) => {
+            control::crossed(state, edge, effects);
+            Changed::No
+        }
+        Msg::Captured(input) => {
+            control::captured(state, input, effects);
+            Changed::No
+        }
+        Msg::CaptureReleased => {
+            control::capture_released(state, effects);
             Changed::No
         }
         Msg::CaptureFailed(error) => {
@@ -156,6 +178,7 @@ fn start_sharing(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>) -
 
 fn begin_sharing(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>) {
     state.phase = Phase::Sharing { since: now };
+    state.control = Control::Here;
     // Computers nearby dial the port mDNS tells, so this computer is told only once it listens.
     effects.push(Effect::Listen(PortRange::AUTO));
     effects.push(Effect::StartInput);
@@ -172,6 +195,7 @@ fn stop_sharing(state: &mut State, effects: &mut Vec<Effect>) -> Changed {
     effects.push(Effect::StopDiscovery);
     effects.push(Effect::StopListening);
     effects.push(Effect::StopInput);
+    state.control = Control::Here;
     state.connections = Connections::new();
     state.dialing = Dialing::new();
     state.shelf.forget_heard();
@@ -276,6 +300,7 @@ fn connection_closed(
     };
     let fingerprint = ended.fingerprint;
     tracing::debug!(?fingerprint, "a kept connection closed");
+    control::control_lost(state, fingerprint, effects);
     announce_on_desk(state, now, NoticeKind::Disconnected, fingerprint, effects);
     if now.since(ended.since) < STEADY {
         tracing::debug!(
@@ -340,6 +365,11 @@ fn place(state: &mut State, id: &ComputerId, cell: Cell, effects: &mut Vec<Effec
 fn take_off(state: &mut State, id: &ComputerId, effects: &mut Vec<Effect>) -> Changed {
     if !state.desk.remove(id) {
         return Changed::No;
+    }
+    if let Some(peer) = state.control.peer()
+        && id.is_fingerprint(peer)
+    {
+        control::control_lost(state, peer, effects);
     }
     keep_desk(state, effects);
     Changed::Yes

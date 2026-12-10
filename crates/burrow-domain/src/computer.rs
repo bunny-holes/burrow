@@ -36,9 +36,27 @@ impl ComputerId {
         Self(hex)
     }
 
+    /// Whether this id is `fingerprint` written as `from_fingerprint` writes it. Compares in place, so it allocates
+    /// nothing: the core asks it for every pointer event.
+    pub fn is_fingerprint(&self, fingerprint: Fingerprint) -> bool {
+        let digits = self.0.as_bytes();
+        let bytes = fingerprint.as_bytes();
+        let (pairs, rest) = digits.as_chunks::<2>();
+        rest.is_empty()
+            && pairs.len() == bytes.len()
+            && bytes
+                .iter()
+                .zip(pairs)
+                .all(|(byte, pair)| *pair == [lower_hex(byte >> 4), lower_hex(byte & 0xf)])
+    }
+
     pub fn as_str(&self) -> &str {
         &self.0
     }
+}
+
+fn lower_hex(nibble: u8) -> u8 {
+    b"0123456789abcdef"[usize::from(nibble)]
 }
 
 /// A computer's name as people see it, cleaned: it comes off the network and becomes an OS notification's title.
@@ -151,6 +169,25 @@ mod tests {
             "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
         );
         assert_eq!(ComputerId::from_claim(id.as_str()), Some(id));
+    }
+
+    #[test]
+    fn an_id_is_a_fingerprint_only_when_it_is_that_fingerprint_in_hex() {
+        let fingerprint = Fingerprint::from_sha256([0xab; 32]);
+        let id = ComputerId::from_fingerprint(fingerprint);
+
+        assert!(id.is_fingerprint(fingerprint));
+        assert!(!id.is_fingerprint(Fingerprint::from_sha256([0xac; 32])));
+        let studio = ComputerId::from_claim("studio").expect("a test id is valid");
+        assert!(!studio.is_fingerprint(fingerprint));
+        let shouted =
+            ComputerId::from_claim(&id.as_str().to_uppercase()).expect("hex is a valid id");
+        assert!(
+            !shouted.is_fingerprint(fingerprint),
+            "only lowercase is a fingerprint"
+        );
+        let cut = ComputerId::from_claim(&id.as_str()[..63]).expect("63 digits are a valid id");
+        assert!(!cut.is_fingerprint(fingerprint), "63 digits are not 64");
     }
 
     #[test]

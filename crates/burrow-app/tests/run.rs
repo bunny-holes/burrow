@@ -12,7 +12,10 @@ use burrow_app::{
     ComputerStatus, DiscoveryStatus, ListeningStatus, Msg, Outbox, Ports, Sharing, Snapshot, State,
     mailbox, run,
 };
-use burrow_domain::{Cell, ComputerId, Notice, NoticeKind, Placed, PortNumber, PortRange};
+use burrow_domain::{
+    ButtonCode, Cell, ComputerId, Edge, Input, KeyCode, Notice, NoticeKind, Placed, PortNumber,
+    PortRange, Press,
+};
 use burrow_testkit::build::{
     at, computer, computer_with_fingerprint, fingerprint, id, nearby, port, waiting,
 };
@@ -79,9 +82,35 @@ fn run_on_network(
     key: &str,
     fingerprint_number: u8,
 ) -> Running {
+    run_kept_in(wire, network, key, fingerprint_number, &MemoryFolder::new())
+}
+
+/// Like `run_on_network`, with `desk` kept by an earlier start: whoever is on it is trusted.
+fn run_with_desk(
+    wire: &Wire,
+    network: &NearbyNetwork,
+    key: &str,
+    fingerprint_number: u8,
+    desk: &[Placed],
+) -> Running {
+    let folder = MemoryFolder::new();
+    folder
+        .open()
+        .keep_desk(desk)
+        .expect("the folder takes a desk");
+    run_kept_in(wire, network, key, fingerprint_number, &folder)
+}
+
+fn run_kept_in(
+    wire: &Wire,
+    network: &NearbyNetwork,
+    key: &str,
+    fingerprint_number: u8,
+    folder: &MemoryFolder,
+) -> Running {
     let discovery = network.join();
     let transport = wire.join(fingerprint(fingerprint_number));
-    let (ports, fakes) = ports(discovery, transport);
+    let (ports, fakes) = ports_kept_in(discovery, transport, folder);
     let (outbox, inbox) = mailbox();
     let state = State::new(
         computer_with_fingerprint(fingerprint_number, key),
@@ -549,4 +578,107 @@ fn a_refused_permission_does_not_stop_the_loop() {
     core.join().expect("the core loop ends on Quit");
 
     assert_eq!((capture.starts(), emulation.starts()), (0, 0));
+}
+
+fn placed_at(number: u8, name: &str, column: u8, row: u8) -> Placed {
+    Placed {
+        computer: computer_with_fingerprint(number, name),
+        cell: Cell::new(column, row).expect("a test cell is on the board"),
+    }
+}
+
+fn click() -> Input {
+    Input::Button {
+        button: ButtonCode::LEFT,
+        press: Press::Down,
+    }
+}
+
+fn key() -> Input {
+    Input::Key {
+        key: KeyCode::new(30),
+        press: Press::Down,
+    }
+}
+
+/// Studio (fingerprint 5) and air (8) on one wire and network, each with the other beside it on its desk, connected, and
+/// each watching the edge toward the other.
+fn studio_and_air_side_by_side() -> (Running, Running) {
+    let wire = Wire::new();
+    let network = NearbyNetwork::new();
+    let studio = run_with_desk(
+        &wire,
+        &network,
+        "studio",
+        5,
+        &[placed_at(5, "studio", 2, 1), placed_at(8, "air", 3, 1)],
+    );
+    let air = run_with_desk(
+        &wire,
+        &network,
+        "air",
+        8,
+        &[placed_at(8, "air", 2, 1), placed_at(5, "studio", 1, 1)],
+    );
+    let _ = studio
+        .fakes
+        .presenter
+        .wait_for("one connection, to air", one_connection_to(8));
+    let _ = air
+        .fakes
+        .presenter
+        .wait_for("one connection, to studio", one_connection_to(5));
+    studio.fakes.input_capture.wait_for_watched(&[Edge::Right]);
+    air.fakes.input_capture.wait_for_watched(&[Edge::Left]);
+    (studio, air)
+}
+
+#[test]
+fn the_pointer_crosses_to_the_computer_beside_and_comes_back() {
+    let (studio, air) = studio_and_air_side_by_side();
+
+    studio.fakes.input_capture.cross(Edge::Right);
+    studio.fakes.input_capture.input(click());
+    air.fakes.input_emulation.wait_for_emulated(&[click()]);
+
+    air.fakes.input_capture.cross(Edge::Left);
+    air.fakes.input_capture.wait_for_releases(1);
+    studio.fakes.input_capture.wait_for_releases(1);
+    air.fakes.input_emulation.wait_for_releases(1);
+
+    studio.fakes.input_capture.cross(Edge::Right);
+    studio.fakes.input_capture.input(key());
+    air.fakes
+        .input_emulation
+        .wait_for_emulated(&[click(), key()]);
+
+    studio.quit();
+    air.quit();
+}
+
+#[test]
+fn the_release_keys_bring_the_pointer_back_and_let_go_of_the_keys_there() {
+    let (studio, air) = studio_and_air_side_by_side();
+    studio.fakes.input_capture.cross(Edge::Right);
+    studio.fakes.input_capture.input(click());
+    air.fakes.input_emulation.wait_for_emulated(&[click()]);
+
+    studio.fakes.input_capture.release_keys_pressed();
+
+    air.fakes.input_emulation.wait_for_releases(1);
+    studio.quit();
+    air.quit();
+}
+
+#[test]
+fn a_computer_that_quits_while_in_control_has_its_keys_let_go() {
+    let (studio, air) = studio_and_air_side_by_side();
+    studio.fakes.input_capture.cross(Edge::Right);
+    studio.fakes.input_capture.input(click());
+    air.fakes.input_emulation.wait_for_emulated(&[click()]);
+
+    studio.quit();
+
+    air.fakes.input_emulation.wait_for_releases(1);
+    air.quit();
 }

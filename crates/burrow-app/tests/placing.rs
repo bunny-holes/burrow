@@ -25,9 +25,11 @@ fn apply_at(state: &mut State, secs: u64, msg: Msg) -> Vec<Effect> {
     apply_changing_at(state, secs, msg).1
 }
 
+/// What `update` wants done, leaving out which edges are watched: that is not what these tests are about (`control.rs`).
 fn apply_changing_at(state: &mut State, secs: u64, msg: Msg) -> (Changed, Vec<Effect>) {
     let mut effects = Vec::new();
     let changed = update(state, at(secs), msg, &mut effects);
+    effects.retain(|effect| !matches!(effect, Effect::WatchEdges(_)));
     (changed, effects)
 }
 

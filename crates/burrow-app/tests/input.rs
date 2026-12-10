@@ -108,15 +108,19 @@ fn a_refused_permission_changes_nothing_on_the_screen() {
 }
 
 #[test]
-fn what_capture_tells_changes_nothing_yet() {
+fn what_capture_tells_with_nobody_beside_changes_nothing_on_the_screen() {
     let mut state = started();
     let before = state.snapshot();
 
     for msg in told_while_captured() {
         let (changed, effects) = apply_at(&mut state, 2, msg.clone());
 
+        let expected: &[Effect] = match msg {
+            Msg::Crossed(_) => &[Effect::ReleaseCapture],
+            _ => &[],
+        };
         assert_eq!(changed, Changed::No, "{msg:?}");
-        assert_eq!(effects, [], "{msg:?}");
+        assert_eq!(effects, expected, "{msg:?}");
         assert_eq!(state.snapshot(), before, "{msg:?}");
     }
 }

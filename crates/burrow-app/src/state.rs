@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use burrow_domain::{
-    Cell, Computer, Desk, Fingerprint, Join, Placed, Shelf, Timestamp, WindowFocus,
+    Cell, Computer, Desk, Edge, Fingerprint, Join, Placed, Shelf, Timestamp, WindowFocus,
 };
 
 use crate::connections::Connections;
@@ -25,6 +25,30 @@ pub struct State {
     pub(crate) listening: ListeningStatus,
     pub(crate) connections: Connections,
     pub(crate) dialing: Dialing,
+    pub(crate) control: Control,
+    /// Which edges are watched now, in the order of `Edge::ALL`.
+    pub(crate) watched: [bool; Edge::ALL.len()],
+}
+
+/// Who holds the mouse and keyboard the user is touching, and where the pointer is.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Control {
+    /// The pointer is on this computer and this computer is in control of itself.
+    Here,
+    /// This computer is in control and the pointer is on `to`. This computer's capture holds the mouse and keyboard.
+    Sending { to: Fingerprint },
+    /// `from` is in control and the pointer is on this computer. Its input is put in.
+    Receiving { from: Fingerprint },
+}
+
+impl Control {
+    /// The other computer this control is with, if any.
+    pub(crate) fn peer(self) -> Option<Fingerprint> {
+        match self {
+            Self::Here => None,
+            Self::Sending { to: other } | Self::Receiving { from: other } => Some(other),
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -54,6 +78,8 @@ impl State {
             listening: ListeningStatus::Off,
             connections: Connections::new(),
             dialing: Dialing::new(),
+            control: Control::Here,
+            watched: [false; Edge::ALL.len()],
         }
     }
 

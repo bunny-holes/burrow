@@ -42,7 +42,7 @@ pub enum Msg {
         connection: ConnectionId,
         message: Message,
     },
-    /// The pointer crossed `edge` of this computer's screen and is captured. Nothing acts on it yet (`HANDOFF.md` 3c).
+    /// The pointer crossed `edge` of this computer's screen and is captured.
     Crossed(Edge),
     /// What the user did while the pointer and keyboard are captured.
     Captured(Input),

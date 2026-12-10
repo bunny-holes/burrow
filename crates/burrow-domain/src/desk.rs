@@ -1,4 +1,5 @@
 use crate::computer::{Computer, ComputerId};
+use crate::input::Edge;
 
 /// The board is five cells wide and three high.
 pub const DESK_COLUMNS: u8 = 5;
@@ -148,6 +149,19 @@ impl Desk {
         self.placed.iter().find(|placed| &placed.computer.id == id)
     }
 
+    /// The computer in the cell next to `of`'s on the `edge` side: where the pointer goes when it crosses that edge. None
+    /// past the board, beside an empty cell, or when `of` is not on the desk.
+    pub fn neighbour(&self, of: &ComputerId, edge: Edge) -> Option<&Placed> {
+        let from = self.find(of)?.cell;
+        let (column, row) = match edge {
+            Edge::Left => (from.column.checked_sub(1)?, from.row),
+            Edge::Right => (from.column + 1, from.row),
+            Edge::Top => (from.column, from.row.checked_sub(1)?),
+            Edge::Bottom => (from.column, from.row + 1),
+        };
+        self.at(Cell::new(column, row)?)
+    }
+
     /// Whether the computer is on the desk.
     pub fn holds(&self, id: &ComputerId) -> bool {
         self.find(id).is_some()
@@ -251,6 +265,51 @@ mod tests {
         assert_eq!(this_computer.cell, Cell::MIDDLE);
         assert_eq!(placed.cell, cell(3, 1));
         assert_eq!(desk.find(&computer("pi").id), None);
+    }
+
+    #[test]
+    fn the_neighbour_on_each_side_is_the_computer_in_the_next_cell() {
+        let mut desk = Desk::new(computer("me"));
+        desk.place(computer("left"), cell(1, 1));
+        desk.place(computer("right"), cell(3, 1));
+        desk.place(computer("top"), cell(2, 0));
+        desk.place(computer("bottom"), cell(2, 2));
+        let me = computer("me").id;
+
+        let seen = Edge::ALL.map(|edge| {
+            desk.neighbour(&me, edge)
+                .map(|placed| placed.computer.id.as_str())
+        });
+
+        assert_eq!(
+            seen,
+            [Some("left"), Some("right"), Some("top"), Some("bottom")]
+        );
+    }
+
+    #[test]
+    fn past_the_board_or_beside_an_empty_cell_there_is_no_neighbour() {
+        let mut desk = Desk::new(computer("me"));
+        desk.place(computer("corner"), cell(0, 0));
+        desk.place(computer("far"), cell(4, 2));
+        let (corner, far, me) = (computer("corner").id, computer("far").id, computer("me").id);
+
+        assert_eq!(desk.neighbour(&corner, Edge::Left), None, "past the board");
+        assert_eq!(desk.neighbour(&corner, Edge::Top), None, "past the board");
+        assert_eq!(desk.neighbour(&far, Edge::Right), None, "past the board");
+        assert_eq!(desk.neighbour(&far, Edge::Bottom), None, "past the board");
+        assert_eq!(desk.neighbour(&me, Edge::Left), None, "an empty cell");
+        assert_eq!(desk.neighbour(&corner, Edge::Right), None, "an empty cell");
+    }
+
+    #[test]
+    fn a_computer_not_on_the_desk_has_no_neighbour() {
+        let mut desk = Desk::new(computer("me"));
+        desk.place(computer("air"), cell(3, 1));
+
+        for edge in Edge::ALL {
+            assert_eq!(desk.neighbour(&computer("ghost").id, edge), None);
+        }
     }
 
     #[test]

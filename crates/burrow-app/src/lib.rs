@@ -6,6 +6,7 @@
 pub mod port;
 
 mod connections;
+mod control;
 mod dialing;
 mod effect;
 mod identity;

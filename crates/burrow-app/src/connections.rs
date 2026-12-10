@@ -80,7 +80,31 @@ impl Connections {
     pub(crate) fn is_connected_to(&self, computer: &ComputerId) -> bool {
         self.standing
             .iter()
-            .any(|kept| ComputerId::from_fingerprint(kept.peer.fingerprint) == *computer)
+            .any(|kept| computer.is_fingerprint(kept.peer.fingerprint))
+    }
+
+    /// The connection that stands to the computer with this fingerprint.
+    pub(crate) fn connection_to(&self, fingerprint: Fingerprint) -> Option<ConnectionId> {
+        self.standing
+            .iter()
+            .find(|kept| kept.peer.fingerprint == fingerprint)
+            .map(|kept| kept.id)
+    }
+
+    /// Who is at the other end of a connection, or None for one that is not standing.
+    pub(crate) fn fingerprint_on(&self, connection: ConnectionId) -> Option<Fingerprint> {
+        self.standing
+            .iter()
+            .find(|kept| kept.id == connection)
+            .map(|kept| kept.peer.fingerprint)
+    }
+
+    /// The fingerprint of `computer` when a connection stands to it.
+    pub(crate) fn fingerprint_of(&self, computer: &ComputerId) -> Option<Fingerprint> {
+        self.standing
+            .iter()
+            .map(|kept| kept.peer.fingerprint)
+            .find(|fingerprint| computer.is_fingerprint(*fingerprint))
     }
 
     /// Keeps a round trip measured on a connection, dropping the oldest past `ROUND_TRIPS_KEPT`. Returns who is at its
@@ -105,7 +129,7 @@ impl Connections {
     pub(crate) fn round_trips_to(&self, computer: &ComputerId) -> Vec<Duration> {
         self.standing
             .iter()
-            .find(|kept| ComputerId::from_fingerprint(kept.peer.fingerprint) == *computer)
+            .find(|kept| computer.is_fingerprint(kept.peer.fingerprint))
             .map_or_else(Vec::new, |kept| kept.round_trips.iter().copied().collect())
     }
 

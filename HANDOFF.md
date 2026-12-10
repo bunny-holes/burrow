@@ -19,7 +19,9 @@
 
 ## 끝난 것
 
-- 이번 커밋: 2h3b 시작 단추. 툴바의 단추를 800ms 꾹 누르면 공유를 멈추고(`Msg::StopSharing`) 다시 켠다(`StartSharing`). 포인터의 왼쪽 단추나, 포커스가 있을 때 Space·Enter로 누른다(키 반복은 무시). 일찍 놓거나 포인터가 떠나거나 포커스를 잃으면 아무것도 보내지 않고, 상태 줄이 1.6초 동안 "Keep holding to stop"·"Keep holding to start"를 말하며 아이콘이 흔들린다(nudge, 동작 줄이기에서는 멈춤). 누르는 동안 고리 커서가 포인터 자리(키보드면 단추 가운데)에 떠서 800ms에 고르게 차고, 일찍 놓으면 150ms에 비며 사라진다. 고리 채움은 동작 줄이기와 상관없이 보인다(시안과 같음). 누르기 상태와 두 타이머는 Screen인 `Root`가 갖고(`RunHold`), `RunButtonView`(`app/window/run_button_view.rs`)는 그리고 알리기만 한다. 단추는 이제 창의 첫 Tab 정거장이고(시안의 DOM 순서), 포커스 고리와 툴팁("Hold to stop"·"Hold to start")이 있으며, 켜짐·꺼짐이 바뀌어도 포커스가 남는다. 시안처럼 포인터가 오면 색이 바뀐다(`cmd-primary`·`cmd-line` hover). 시스템 커서는 숨기지 못한다(`ARCHITECTURE.md` §4). 테스트: 창 17개(시안 spec의 hold 셋 포함), 단추 5개, `ease_in_out` 1개.
+- 이번 커밋: 3c 조종(코어). 배치판에서 이 컴퓨터 옆에 놓이고 연결된 컴퓨터가 있는 변만 지킨다(`Effect::WatchEdges`, 매 update 끝에 다시 정하고 바뀔 때만 낸다). 잡기가 그 변을 넘었다고 알리면 옆 컴퓨터에 `Enter { 반대 변 }`을, 잡은 입력은 `Input`으로 보낸다. 옆이 없거나 연결이 없으면 잡기를 돌려준다. 받는 쪽은 배치판에 놓은 지문의 `Enter`만 믿고, 그 뒤 그 컴퓨터의 `Input`만 넣는다. 받는 쪽 커서가 지키는 변을 넘으면 잡기를 풀고 `ReachedEdge`를 보내고, 조종 중인 컴퓨터가 다음을 정한다: 그 변 너머가 자기면 잡기를 풀고 `Leave`, 셋째 컴퓨터면 지금 쪽에 `Leave`와 그리로 `Enter`, 없으면 그대로. 놓기 키(`Released`), `Leave`, 연결 끊김, 배치판에서 빼기는 잡기를 풀거나(`ReleaseCapture`) 눌린 키를 뗀다(`ReleaseEmulated`). 둘이 동시에 넘으면 `Enter`를 받은 쪽이 물러난다. 조종은 지문으로 갖고(`Control`, `state.rs`), 결정은 `burrow-app/src/control.rs`에 있다. 포인터 이벤트마다 할당하지 않도록 id와 지문은 `ComputerId::is_fingerprint`로 그 자리에서 비교한다. domain에 `Edge::ALL`, `Desk::neighbour`. 조종은 아직 화면에 나오지 않는다(스냅숏 그대로). 테스트: update 27(`tests/control.rs`), 가짜 코어 둘 3(`tests/run.rs`), domain 4. 정확한 효과 목록을 비교하던 `placing.rs`·`connection_notices.rs`는 `WatchEdges`를 걸러 낸다.
+- `cdaeba52` CI를 껐다(GitHub에서 워크플로 disable, `ci.yml`은 남김). 지금은 개발이 먼저라 커밋마다 이 Mac에서 `scripts/check.sh`를 돌린다.
+- `f17da463` 2h3b 시작 단추. 툴바의 단추를 800ms 꾹 누르면 공유를 멈추고(`Msg::StopSharing`) 다시 켠다(`StartSharing`). 포인터의 왼쪽 단추나, 포커스가 있을 때 Space·Enter로 누른다(키 반복은 무시). 일찍 놓거나 포인터가 떠나거나 포커스를 잃으면 아무것도 보내지 않고, 상태 줄이 1.6초 동안 "Keep holding to stop"·"Keep holding to start"를 말하며 아이콘이 흔들린다(nudge, 동작 줄이기에서는 멈춤). 누르는 동안 고리 커서가 포인터 자리(키보드면 단추 가운데)에 떠서 800ms에 고르게 차고, 일찍 놓으면 150ms에 비며 사라진다. 고리 채움은 동작 줄이기와 상관없이 보인다(시안과 같음). 누르기 상태와 두 타이머는 Screen인 `Root`가 갖고(`RunHold`), `RunButtonView`(`app/window/run_button_view.rs`)는 그리고 알리기만 한다. 단추는 이제 창의 첫 Tab 정거장이고(시안의 DOM 순서), 포커스 고리와 툴팁("Hold to stop"·"Hold to start")이 있으며, 켜짐·꺼짐이 바뀌어도 포커스가 남는다. 시안처럼 포인터가 오면 색이 바뀐다(`cmd-primary`·`cmd-line` hover). 시스템 커서는 숨기지 못한다(`ARCHITECTURE.md` §4). 테스트: 창 17개(시안 spec의 hold 셋 포함), 단추 5개, `ease_in_out` 1개.
 - `2c6e31e5` 3b 입력 포트와 `burrow-input`. app에 `InputCapture` 포트(`start(sink)`, `watch(&[Edge])`, `release`, `stop`; 이벤트 `Crossed { edge }`·`Input`·`Released`)와 `InputEmulation` 포트(`start`, `emulate`, `release_all`, `stop`)가 생겼고, 오류는 둘 다 `PermissionNeeded`·`Failed`다. 코어는 공유를 켜면 `Effect::StartInput`을, 멈추거나 끝내면 `StopInput`을 낸다. 잡기 소식(`Msg::Crossed`·`Captured`·`CaptureReleased`)은 아직 받기만 하고(3c), 시작 실패(`CaptureFailed`·`EmulationFailed`)는 기록만 한다. 멈춘 동안 우편함에 남은 잡기 소식도 버린다(`is_told_by_a_port`). 한 효과가 답을 둘 낼 수 있어 `perform`이 답 줄을 받는다. 새 크레이트 `burrow-input`이 lan-mouse 0.4.0으로 macOS·Windows의 잡기와 넣기를 하고, 다른 OS에서는 "not on this OS yet"으로 실패한다.
   - 스레드: lan-mouse의 잡기는 `Send`가 아니고 둘 다 `spawn_local`을 쓰니, 잡기와 넣기가 저마다 자기 스레드에 current-thread 런타임과 `LocalSet`을 둔다(`lan_mouse::worker`). 멈출 때 남은 작업(macOS 커서 다시 보이기)을 1초까지 돌린다.
   - 잡기: 변마다 lan-mouse 핸들 하나(왼 0, 오른 1, 위 2, 아래 3)라 `Begin`이 어느 변인지 안다. `watch`는 바뀐 변만 만들고 지운다. macOS 권한은 lan-mouse 오류 종류(손쉬운 사용, 입력 모니터링)로 가린다. 키 반복(state 2)은 버린다: 받는 쪽이 스스로 반복한다.
@@ -150,19 +152,18 @@
    - 2h1 끝남(`d2f5130e`): 툴바와 디버그 창이 코어가 이미 아는 사실(듣는 포트, 연결 수, 키 교환, 이 컴퓨터의 지문, 배치판의 다른 컴퓨터)을 보인다. 코어가 듣는 동안 툴바는 켜짐이다.
    - 2h2 끝남(`c13bc572`): 연결마다 왕복 시간(quinn `Connection::rtt()`, keep-alive로 잰 값)을 1초마다 알리고, 코어가 컴퓨터마다 최근 40개를 갖는다. 툴바 Latency, 배치판 연결선의 "N ms", 디버그 창의 파형과 지연이 이 값을 보인다.
    - 2h3a 끝남(`2702d52c`): 코어에 공유 상태(`Snapshot::sharing`, `Msg::StartSharing`·`StopSharing`)가 생겼다. 멈춤은 근처 알리기와 듣기를 멈추고, 연결·거는 중·선반의 들은 컴퓨터를 코어가 스스로 놓는다(멈춘 포트는 `Closed`·`Gone`을 보내지 않는다). 무시한 표시와 배치판은 남는다. 멈춘 동안 우편함에 남은 네트워크 소식은 버린다. 다시 켜면 다시 듣고 알리며, 그때부터 5초는 조용하다. 툴바의 켜짐·멈춤은 이 상태를 따른다. 실제 어댑터로 멈췄다 켠 컴퓨터가 다시 연결되는 것을 ignore 테스트가 본다.
-   - 2h3b 끝남(이번 커밋): 툴바의 시작 단추를 꾹 눌러 공유를 멈추고 다시 켠다.
+   - 2h3b 끝남(`f17da463`): 툴바의 시작 단추를 꾹 눌러 공유를 멈추고 다시 켠다.
    - 핸드셰이크 내용(조종 중, 할 수 있는 것)은 3단계의 첫 하위 단계로 옮겼다. 조종권과 입력이 처음 쓰는 곳이 거기다. 버전은 ALPN(`burrow/1`)이 이미 맞춘다. 배치판 rev와 해시는 "사람이 정할 것"의 공유 배치판 결정 뒤에 한다.
 2. 3단계 마우스·키보드: 배치판의 가장자리를 넘으면 마우스와 키보드가 상대 컴퓨터로 넘어간다. 여기까지 되면 번들로 써 볼 수 있다. 하위 단계마다 커밋 하나:
    - 3a 끝남(`31786eb3`): 선 연결이 메시지(`Message`: Enter, Input, ReachedEdge, Leave)를 보낸 순서대로 나른다. 방향마다 QUIC uni 스트림 하나, 프레임은 2바이트 길이 + postcard(본문 256바이트까지, 길이를 먼저 본다), 틀린 프레임은 연결을 닫는다. domain에 `Edge`, `Along`, `Input`(키·버튼은 Linux evdev 코드). 코어는 `Msg::Received`를 받기만 한다. 포인터 데이터그램과 넘김 번호(`PLAN.md` §0)는 써 본 뒤로 미뤘다.
    - 3b 끝남(`2c6e31e5`): `InputCapture`·`InputEmulation` 포트와 testkit 가짜(`FakeInputCapture`, `FakeInputEmulation`), lan-mouse 0.4.0 위의 `burrow-input`(macOS, Windows), bin이 잇는다. 코어는 공유와 함께 입력을 켜고 끄기만 한다. 와이어에서 `Along`을 빼고 `Input::Modifiers`를 더했다.
-   - 3c 조종(코어, 메모리 가짜로 코어 둘·셋 테스트). 커밋 하나보다 크면 하위 단계로 나눈다:
-     - 지킬 변: 배치판에서 이 컴퓨터 옆에 연결된 이웃(놓은 지문만)이 있는 변을 `watch`한다. 배치판, 연결, 조종이 바뀔 때마다 다시 정한다.
-     - 보내기: 잡기가 `Crossed { edge }`를 알리면 그 변의 이웃에 `Enter { edge: edge.opposite() }`를 보내고, 잡은 입력을 `Input`으로 보낸다.
-     - 받기: 배치판에 놓은 지문에서 온 `Enter` 뒤의 `Input`만 넣는다. 넣은 커서가 받는 쪽 가장자리를 넘어 그쪽 잡기가 `Crossed`를 알리면, 잡기를 풀고 `ReachedEdge`를 보낸다.
-     - 조종 중인 컴퓨터가 다음을 정한다: 그 변의 이웃이 자기면 잡기를 풀고 `Leave`, 다른 컴퓨터면 지금 받는 쪽에 `Leave`, 그리로 `Enter`, 없으면 그대로.
-     - `Leave`나 연결 끊김이면 받는 쪽은 `release_all`, 보내던 쪽은 잡기를 푼다.
-     - 놓기 키: lan-mouse는 알리지 않으니 어댑터가 `keys_pressed`로 알아보고 `release`한 뒤 `Released`를 알린다. 눌린 채 남은 키는 `take_pressed_keys`로 떼는 입력을 보낸다.
-     - 3b에서 남긴 의문: 잡기가 도는 중에 낸 오류(스트림 끝, 오류)를 포트 이벤트로 올릴지, `PermissionNeeded`를 사용자에게 어디서 보일지.
+   - 3c 끝남(이번 커밋): 코어가 조종을 정한다. 배치판에서 이 컴퓨터 옆에 놓이고 연결된 컴퓨터가 있는 변을 지키고, 넘으면 그 컴퓨터로 `Enter`와 입력을 보내며, 받는 쪽 커서가 가장자리에 닿으면 조종 중인 컴퓨터가 다음을 정한다. 놓기 키, `Leave`, 연결 끊김, 빼기가 잡기를 풀거나 눌린 키를 뗀다. 실제 잡기와 넣기는 3d에서 본다.
+   - 3c2 놓기 키(다음): lan-mouse는 놓기 키를 알리지 않으니 `burrow-input`의 잡기가 `keys_pressed`로 알아보고 `release`한 뒤 `Released`를 알린다. 눌린 채 남은 키는 `take_pressed_keys`로 떼는 입력을 보낸다. 3d보다 먼저 한다: 받는 쪽 가장자리 넘기가 실제로 안 되면 포인터를 돌려받을 길이 이것뿐이다.
+   - 남은 의문:
+     - 3b에서: 잡기가 도는 중에 낸 오류(스트림 끝, 오류)를 포트 이벤트로 올릴지, `PermissionNeeded`를 사용자에게 어디서 보일지.
+     - 받는 쪽에서 넣은 커서가 그 컴퓨터의 lan-mouse 잡기에 걸리는지(Windows 저수준 훅이 넣은 입력을 거르는지). 안 걸리면 `ReachedEdge`가 나오지 않는다. 3d에서 본다.
+     - 받는 중에 조종 중인 컴퓨터를 배치판에서 빼면 받는 쪽은 넣기를 멈추지만, 보내는 쪽은 모른 채 계속 보낸다.
+     - 받는 쪽 자기 하드웨어 입력으로 조종을 가져오기(`PLAN.md` §0 조종권)는 아직 없다.
    - 3d 사람이 한다: 번들을 만들어 이 Mac과 Windows PC로 써 본다. macOS 손쉬운 사용·입력 모니터링 권한 창(넣기 권한이 어느 항목인지도 이때 확인), 멈출 때 macOS 커서가 다시 보이는지.
 3. 4단계 클립보드. 여기까지 되면 첫 미리보기 `v2.0.0-next.1`이다(`PLAN.md` 버전과 브랜치). 태그 전에 CI를 다시 켠다(`gh workflow enable CI -R bunny-holes/burrow`).
 4. 마우스·키보드를 써 볼 수 있게 된 뒤로 미룬 것:

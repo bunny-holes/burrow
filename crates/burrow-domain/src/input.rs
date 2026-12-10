@@ -11,6 +11,9 @@ pub enum Edge {
 }
 
 impl Edge {
+    /// The four sides, in this order.
+    pub const ALL: [Self; 4] = [Self::Left, Self::Right, Self::Top, Self::Bottom];
+
     /// The side of the next computer's screen that the pointer comes in over.
     #[must_use]
     pub fn opposite(self) -> Self {
@@ -108,15 +111,13 @@ pub enum Input {
 mod tests {
     use super::*;
 
-    const EDGES: [Edge; 4] = [Edge::Left, Edge::Right, Edge::Top, Edge::Bottom];
-
     #[test]
     fn the_opposite_edge_is_the_other_side_and_twice_is_where_it_began() {
         assert_eq!(Edge::Left.opposite(), Edge::Right);
         assert_eq!(Edge::Right.opposite(), Edge::Left);
         assert_eq!(Edge::Top.opposite(), Edge::Bottom);
         assert_eq!(Edge::Bottom.opposite(), Edge::Top);
-        for edge in EDGES {
+        for edge in Edge::ALL {
             assert_ne!(edge.opposite(), edge);
             assert_eq!(edge.opposite().opposite(), edge);
         }
