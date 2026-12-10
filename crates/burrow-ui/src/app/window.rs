@@ -748,6 +748,53 @@ mod tests {
         assert_eq!(shelf.size.width, board.size.width);
     }
 
+    /// A desk whose shelf holds pi-zero alone, with this computer on the board.
+    fn the_desk_with_pi_on_the_shelf(cx: &mut TestAppContext) -> VisualTestContext {
+        let (mut presenter, window) = the_desk(cx);
+        presenter.present(snapshot_with(vec![nearby("pi", "pi-zero")]));
+        cx.run_until_parked();
+        window
+    }
+
+    #[gpui::test]
+    fn the_shelf_has_the_boards_five_columns(cx: &mut TestAppContext) {
+        let mut window = the_desk_with_pi_on_the_shelf(cx);
+
+        let shelf = row_bounds(&mut window, "shelf");
+        let card = within(&mut window, "shelf-card-pi", "shelf");
+
+        assert!(
+            (f32::from(shelf.size.height) - 150.78).abs() <= 0.5,
+            "the shelf is 150.78 high in the draft: {shelf:?}"
+        );
+        assert_near(card, "shelf-card-pi", [21.06, 20.14, 142.27, 82.08]);
+    }
+
+    #[gpui::test]
+    fn a_waiting_computer_has_ignore_and_place_under_it(cx: &mut TestAppContext) {
+        let mut window = the_desk_with_pi_on_the_shelf(cx);
+
+        let ignore = within(&mut window, "shelf-ignore-pi", "shelf");
+        let place = within(&mut window, "shelf-place-pi", "shelf");
+        let nodes = accessibility_nodes(&mut window);
+
+        assert_near(ignore, "shelf-ignore-pi", [62.19, 107.22, 28., 28.]);
+        assert_near(place, "shelf-place-pi", [94.19, 107.22, 28., 28.]);
+        assert!(node_named(&nodes, "Button", "Ignore pi-zero").is_some());
+        assert!(node_named(&nodes, "Button", "Place pi-zero").is_some());
+    }
+
+    #[gpui::test]
+    fn the_shelf_says_how_many_wait(cx: &mut TestAppContext) {
+        let mut window = the_desk_with_pi_on_the_shelf(cx);
+
+        let nodes = accessibility_nodes(&mut window);
+
+        let shelf = node_named(&nodes, "Region", "Found nearby")
+            .expect("the shelf is a region named for what it holds");
+        assert_eq!(shelf["aria"]["description"], "1 waiting");
+    }
+
     #[gpui::test]
     fn the_board_card_and_the_inspector_name_this_computer(cx: &mut TestAppContext) {
         let mut window = the_desk_with_this_computer(cx);

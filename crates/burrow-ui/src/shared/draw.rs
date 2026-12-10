@@ -162,8 +162,29 @@ pub(crate) fn focus_ring(cut: Cut, color: Hsla) -> impl IntoElement {
         )
 }
 
+/// How a plate's 1px border is drawn.
+#[derive(Clone, Copy)]
+pub(crate) enum Border {
+    Solid(Hsla),
+    /// The draft's `border-dashed`.
+    Dashed(Hsla),
+}
+
+/// The dashes of a dashed plate border, measured on the draft's picture of Chrome's 1px `dashed` border: 5px a period,
+/// 3.4 of it drawn.
+const BORDER_DASH: [f32; 2] = [3.4, 1.6];
+
 /// A cut-corner plate: a fill, then a 1px border that follows the cut. Use it as the first child of a relative box.
 pub(crate) fn plate(cut: Cut, fill: Option<Hsla>, border: Option<Hsla>) -> impl IntoElement {
+    edged_plate(cut, fill, border.map(Border::Solid))
+}
+
+/// A plate whose border may be dashed.
+pub(crate) fn edged_plate(
+    cut: Cut,
+    fill: Option<Hsla>,
+    border: Option<Border>,
+) -> impl IntoElement {
     canvas(
         |_, _, _| (),
         move |bounds, (), window: &mut Window, _: &mut App| {
@@ -172,10 +193,17 @@ pub(crate) fn plate(cut: Cut, fill: Option<Hsla>, border: Option<Hsla>) -> impl 
             {
                 window.paint_path(path, fill);
             }
-            if let Some(border) = border
-                && let Some(path) = polygon(&outline(bounds, 0.5, cut), PathBuilder::stroke(px(1.)))
-            {
-                window.paint_path(path, border);
+            if let Some(border) = border {
+                let (color, line) = match border {
+                    Border::Solid(color) => (color, PathBuilder::stroke(px(1.))),
+                    Border::Dashed(color) => (
+                        color,
+                        PathBuilder::stroke(px(1.)).dash_array(&BORDER_DASH.map(px)),
+                    ),
+                };
+                if let Some(path) = polygon(&outline(bounds, 0.5, cut), line) {
+                    window.paint_path(path, color);
+                }
             }
         },
     )
@@ -313,23 +341,67 @@ pub(crate) fn circle(
     builder.build().ok()
 }
 
-/// The ring of a computer just heard nearby: two circles in the accent colour, on the 24-unit grid of the web draft.
-pub(crate) fn new_ring(size: f32, accent: Hsla) -> impl IntoElement {
+/// The rings are drawn on the web draft's 24-unit grid, where a line is one unit wide.
+fn ring_line(size: f32) -> PathBuilder {
+    PathBuilder::stroke(px(size / 24.))
+}
+
+fn paint_circle(
+    window: &mut Window,
+    center: Point<Pixels>,
+    radius: f32,
+    builder: PathBuilder,
+    color: Hsla,
+) {
+    if let Some(path) = circle(center, radius, builder) {
+        window.paint_path(path, color);
+    }
+}
+
+/// A `size` square that draws its rings through `paint`, which gets the window, the middle and the size of one grid unit.
+fn ring_canvas(
+    size: f32,
+    paint: impl Fn(&mut Window, Point<Pixels>, f32) + 'static,
+) -> impl IntoElement {
     canvas(
         |_, _, _| (),
         move |bounds, (), window: &mut Window, _: &mut App| {
-            let unit = size / 24.;
-            let center = bounds.center();
-            let rings = [(10. * unit, accent.opacity(0.45)), (4.5 * unit, accent)];
-            for (radius, color) in rings {
-                if let Some(path) = circle(center, radius, PathBuilder::stroke(px(1.))) {
-                    window.paint_path(path, color);
-                }
-            }
+            paint(window, bounds.center(), size / 24.);
         },
     )
     .size(px(size))
     .flex_none()
+}
+
+/// The ring of a computer just heard nearby: two circles in the accent colour.
+pub(crate) fn new_ring(size: f32, accent: Hsla) -> impl IntoElement {
+    ring_canvas(size, move |window, center, unit| {
+        let rings = [(10. * unit, accent.opacity(0.45)), (4.5 * unit, accent)];
+        for (radius, color) in rings {
+            paint_circle(window, center, radius, ring_line(size), color);
+        }
+    })
+}
+
+/// The ring of a computer that was ignored: a small hollow circle, faint.
+pub(crate) fn empty_ring(size: f32, color: Hsla) -> impl IntoElement {
+    ring_canvas(size, move |window, center, unit| {
+        paint_circle(
+            window,
+            center,
+            3. * unit,
+            ring_line(size),
+            color.opacity(0.6),
+        );
+    })
+}
+
+/// The ring of a computer that is on: a circle with a dot in it.
+pub(crate) fn live_ring(size: f32, color: Hsla) -> impl IntoElement {
+    ring_canvas(size, move |window, center, unit| {
+        paint_circle(window, center, 8. * unit, ring_line(size), color);
+        paint_circle(window, center, 2.5 * unit, PathBuilder::fill(), color);
+    })
 }
 
 #[cfg(test)]

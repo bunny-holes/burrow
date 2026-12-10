@@ -15,8 +15,8 @@ use crate::app::window::{
 };
 use crate::pages::desk::{
     BoardCardState, BoardState, BoardView, CardLook, InspectorState, InspectorView, JoinLook,
-    JoinState, NoticeCardActions, NoticeCardState, NoticeCardView, NoticeMotion, ShelfCardState,
-    ShelfState, ShelfView, Toward,
+    JoinState, NoticeCardActions, NoticeCardState, NoticeCardView, NoticeMotion, ShelfCardLook,
+    ShelfCardState, ShelfState, ShelfView, Toward,
 };
 use crate::shared::assets;
 use crate::shared::logo::logo;
@@ -63,7 +63,7 @@ struct Story {
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 16] = [
+const STORIES: [Story; 17] = [
     Story {
         key: "window",
         title: "Window: the frame and its rows, with the toolbar sharing and an empty panel",
@@ -152,10 +152,17 @@ const STORIES: [Story; 16] = [
     },
     Story {
         key: "shelf-three",
-        title: "Shelf: one computer for each system",
+        title: "Shelf: the draft's two new computers and one ignored",
         frame: StoryFrame::Draft(DRAFT_DESK_WIDTH),
         pointer: None,
         view: shelf_three,
+    },
+    Story {
+        key: "shelf-placed",
+        title: "Shelf: air-13 just placed",
+        frame: StoryFrame::Draft(DRAFT_DESK_WIDTH),
+        pointer: None,
+        view: shelf_placed,
     },
     Story {
         key: "shelf-seven",
@@ -181,22 +188,40 @@ const STORIES: [Story; 16] = [
 ];
 
 /// A computer sample: card ids differ between stories, so no two cards in the window share an element id.
-type Sample = (&'static str, &'static str, Os);
+type Sample = (&'static str, &'static str, Os, ShelfCardLook);
 
+/// The draft's own sample shelf: two computers just found and one that was ignored.
 const THREE: [Sample; 3] = [
-    ("three-studio", "studio-mac", Os::Mac),
-    ("three-desk", "desk-pc", Os::Windows),
-    ("three-thinkpad", "thinkpad", Os::Linux),
+    ("air", "air-13", Os::Mac, ShelfCardLook::New),
+    ("surface", "surface-7", Os::Windows, ShelfCardLook::New),
+    ("kiosk", "kiosk-02", Os::Windows, ShelfCardLook::Ignored),
+];
+
+/// The draft's shelf after air-13 is placed on the board.
+const PLACED: [Sample; 3] = [
+    ("placed-air", "air-13", Os::Mac, ShelfCardLook::Placed),
+    (
+        "placed-surface",
+        "surface-7",
+        Os::Windows,
+        ShelfCardLook::New,
+    ),
+    (
+        "placed-kiosk",
+        "kiosk-02",
+        Os::Windows,
+        ShelfCardLook::Ignored,
+    ),
 ];
 
 const SEVEN: [Sample; 7] = [
-    ("seven-studio", "studio-mac", Os::Mac),
-    ("seven-air", "air-13", Os::Mac),
-    ("seven-desk", "desk-pc", Os::Windows),
-    ("seven-thinkpad", "thinkpad", Os::Linux),
-    ("seven-pi", "pi-zero", Os::Linux),
-    ("seven-loft", "loft-pc", Os::Windows),
-    ("seven-den", "den-mac", Os::Mac),
+    ("seven-studio", "studio-mac", Os::Mac, ShelfCardLook::New),
+    ("seven-air", "air-13", Os::Mac, ShelfCardLook::New),
+    ("seven-desk", "desk-pc", Os::Windows, ShelfCardLook::New),
+    ("seven-thinkpad", "thinkpad", Os::Linux, ShelfCardLook::New),
+    ("seven-pi", "pi-zero", Os::Linux, ShelfCardLook::New),
+    ("seven-loft", "loft-pc", Os::Windows, ShelfCardLook::Ignored),
+    ("seven-den", "den-mac", Os::Mac, ShelfCardLook::New),
 ];
 
 /// The Library window's size: the width of the window story and 24px on each side of it.
@@ -487,6 +512,10 @@ fn shelf_three(_: Theme) -> AnyElement {
     ShelfView::new(shelf_of(&THREE)).into_any_element()
 }
 
+fn shelf_placed(_: Theme) -> AnyElement {
+    ShelfView::new(shelf_of(&PLACED)).into_any_element()
+}
+
 fn shelf_seven(_: Theme) -> AnyElement {
     ShelfView::new(shelf_of(&SEVEN)).into_any_element()
 }
@@ -521,16 +550,17 @@ fn shelf_of(samples: &[Sample]) -> ShelfState {
     ShelfState {
         cards: samples
             .iter()
-            .map(|&(id, name, os)| card(id, name, os))
+            .map(|&(id, name, os, look)| card(id, name, os, look))
             .collect(),
     }
 }
 
-fn card(id: &str, name: &str, os: Os) -> ShelfCardState {
+fn card(id: &str, name: &str, os: Os, look: ShelfCardLook) -> ShelfCardState {
     ShelfCardState {
         id: ComputerId::from_claim(id).expect("the sample ids are short ASCII words and dashes"),
         name: name.to_owned().into(),
         os,
+        look,
     }
 }
 
@@ -544,10 +574,13 @@ mod tests {
     use super::*;
 
     // Written out because `debug_bounds` takes a `&'static str`.
-    const CARD_SELECTORS: [&str; 10] = [
-        "shelf-card-three-studio",
-        "shelf-card-three-desk",
-        "shelf-card-three-thinkpad",
+    const CARD_SELECTORS: [&str; 13] = [
+        "shelf-card-air",
+        "shelf-card-surface",
+        "shelf-card-kiosk",
+        "shelf-card-placed-air",
+        "shelf-card-placed-surface",
+        "shelf-card-placed-kiosk",
         "shelf-card-seven-studio",
         "shelf-card-seven-air",
         "shelf-card-seven-desk",
@@ -591,6 +624,7 @@ mod tests {
     fn the_samples_and_the_selectors_name_the_same_cards() {
         let from_samples: Vec<String> = THREE
             .iter()
+            .chain(&PLACED)
             .chain(&SEVEN)
             .map(|(id, ..)| format!("shelf-card-{id}"))
             .collect();

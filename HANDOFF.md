@@ -17,7 +17,8 @@
 
 ## 끝난 것
 
-- 이번 커밋: U4b 배치판의 연결선과 지연. 이웃한 두 컴퓨터 사이에 선(오른쪽·아래, `Toward`), 가운데 고리, 살아 있으면 accent 실선과 점, 아니면 `hair` 점선과 점선 고리, 재어 둔 값이 있으면 지연 "N ms"(가로는 고리 위 가운데, 세로는 오른쪽). 선의 두 끝은 순수 함수 `join_ends`(시안 `box`)이고, 지연 글은 판 크기의 비율에 px를 더한 자리에 둔다(`join_middle`). 시안의 "link"는 연결("connected")과 헷갈려 "join"으로 불렀다(`JoinState`, `JoinLook`). 코어에 연결이 없어 앱의 목록은 비어 있고, 표본은 Library `board`(시안 둘)와 `board-down`(세로, 시안 짝 없음)에만. 테스트 5개(두 끝 계산 둘, 지연 글 자리 둘, api 하나).
+- 이번 커밋: U4c 선반을 배치판의 다섯 칸으로. 칸은 선반 너비의 5분의 1(판의 칸과 같은 182.4)에 4:3 상자와 그 아래 12px, 칸 사이 점선, 빈 칸도 다섯까지. 카드는 판의 카드와 같은 margin으로 서고, 깎인 모서리·아이콘 줄·이름을 판 카드와 나눠 쓴다(`ui::card_face`). 모양 셋(`ShelfCardLook`): 새것은 accent 테두리와 `panel`, 고리 new / 무시함은 점선 `hair` 테두리와 흐린 글, 고리 empty / 놓음은 점선과 `muted`, 고리 live. 카드 아래 5px에 28px 단추(새것: 무시 ×·놓기 ↑, 무시함: 되돌리기 ↶, 놓음: 놓기 되돌리기 ↶), 모두 그리기만. 선반은 화면 읽기 프로그램에 영역 "Found nearby"와 "N waiting"(새것만 센다)으로 나온다. 높이 150.5(시안 150.78). `draw`에 점선 판 테두리(`Border`, `edged_plate`, 시안 그림에서 잰 3.4·1.6), 고리 `empty_ring`·`live_ring`. 고리 선 굵기는 시안의 24칸 격자의 한 칸이 되었다(`new_ring`도, 전에는 1px). 앱의 선반 카드는 모두 새것이다(무시는 U4d, 놓기는 3단계). 새 아이콘 `close`·`undo`. Library `shelf-three`가 시안 표본(air-13, surface-7, kiosk-02 무시함)이 되었고 `shelf-placed`(air-13을 놓은 뒤)가 생겼다. `ui-compare.mjs`의 `press`가 목록을 받아 시안의 `tray-placed`를 찍는다. 테스트 4개(칸 자리와 높이, 단추 자리와 이름, "N waiting", 단추가 비활성).
+- `f391ef87` U4b 배치판의 연결선과 지연. 이웃한 두 컴퓨터 사이에 선(오른쪽·아래, `Toward`), 가운데 고리, 살아 있으면 accent 실선과 점, 아니면 `hair` 점선과 점선 고리, 재어 둔 값이 있으면 지연 "N ms"(가로는 고리 위 가운데, 세로는 오른쪽). 선의 두 끝은 순수 함수 `join_ends`(시안 `box`)이고, 지연 글은 판 크기의 비율에 px를 더한 자리에 둔다(`join_middle`). 시안의 "link"는 연결("connected")과 헷갈려 "join"으로 불렀다(`JoinState`, `JoinLook`). 코어에 연결이 없어 앱의 목록은 비어 있고, 표본은 Library `board`(시안 둘)와 `board-down`(세로, 시안 짝 없음)에만. 테스트 5개(두 끝 계산 둘, 지연 글 자리 둘, api 하나).
 - `a7aa62f7` U4a 배치판과 상세 패널. Desk 패널이 시안 `LayoutView`의 틀이 되었다: 왼쪽 열에 배치판(5×3 칸, 점선과 십자, 모니터 모양 카드), 그 아래 16px에 지금의 선반, 28px 힌트 줄 자리, 오른쪽 260px 열에 상세 패널. domain에 `Desk`·`Cell`·`Placed`가 생겼다: 새 desk는 이 컴퓨터만 가운데 칸(C2, `Cell::MIDDLE`)에 둔다. `Snapshot.desk`가 그것을 싣고, 앱 배치판은 이 컴퓨터 카드(주황, 고름 표시) 하나를 그린다. 카드 셋의 모양(이 컴퓨터 주황, 연결 흰 판, 끊김 빗금 `draw::hatch`), 조종 중 커서, 받침대, 고름 표시(`brackets`). 상세 패널은 고른 컴퓨터의 이름, OS 아이콘과 주소(코어가 모르면 —), 자물쇠와 암호화(없으면 흐린 —), 빼기 단추(이 컴퓨터는 0.45로 흐림). 카드와 빼기 단추는 그리기만. OS 아이콘·이름은 `pages::desk::lib`로 모였다. 새 아이콘 `trash`, 표시 `Corner::TopRight`·`BottomLeft`. Library `board`·`inspector`·`inspector-this-computer`(시안 표본), `ui-compare.mjs`에 `press`(누른 뒤 찍기). 테스트 15개(domain 2, app 1, api 3, 창 5, View 3, 빗금 자르기 1).
 - `2738f206` U3c 알림을 패널 칸으로. 창 안 알림이 `DeskScreen`에서 나와 `NoticeScreen`(`pages::desk`, `ShowShelf`를 내보낸다)이 되었고, `Root`가 그것을 `WindowView::notice`로 패널 칸 오른쪽 위(top 16, right 24)에 띄워 어느 페이지에서나 보인다. 알림을 누르면 `Root::show_shelf`가 Desk 페이지를 열고 선반에 포커스를 준다. OS 배너도 같다(`notifier::deliver`·`answer_presses`가 이제 `Root`를 잡는다). 다른 페이지가 열려 있고 선반에 컴퓨터가 있으면 Desk 탭 오른쪽 위에 8×8 accent 점(`TabsView::shelf_waiting`, 시안의 `badge`). 무시한 컴퓨터가 생기는 U4 전까지는 선반의 모든 컴퓨터가 새것이다(`DeskScreen::shelf_waiting`). 화면 읽기 프로그램에는 점을 알리지 않는다(시안과 같다). Library `tabs-settings`에 점. 테스트 4개(모든 페이지에서 알림 자리, 알림을 누르면 Desk와 선반 포커스, 다른 페이지에서 배너, 탭 점: 시안 spec 394–456줄).
 - `bf8865c1` U3b 탭 키보드와 툴팁. 열린 탭만 Tab 순서에 들고(탭 → 선반 → 알림), 탭 목록에서 화살표(끝에서 돌아감)·Home·End로 페이지를 열며 포커스가 따라간다(`page_for_key`). 탭을 누르면 시안의 단추처럼 그 탭이 포커스를 받는다(고리 없이). 창 어디서나 Cmd·Ctrl-1·2·3이 페이지를 연다(`keymap`의 전역 action이 활성 창을 `Root`로 읽어 `Root::open`). 키보드 포커스가 온 탭에 고리, 포인터나 키보드 포커스가 있는 탭 오른쪽 8px에 이름 툴팁(`TipAt::Right`). 탭 포커스 핸들과 hover는 View의 keyed state. Library 이야기에 `pointer`(그림을 찍을 때 포인터가 머무는 자리)를 더해 `tabs-hover`로 포인터를 올린 탭을 시안과 나란히 본다. 테스트 9개(Tab 순서 둘, 화살표, Cmd·Ctrl 숫자, 누르면 포커스, 툴팁 둘, 키 함수, 오른쪽 툴팁 자리). 처음 Tab이 이제 Desk 탭으로 가서 선반·알림 포커스 테스트 넷은 Tab을 한 번 더 누른다.
@@ -82,17 +83,16 @@
 - 탭: 자리, 크기, 막대, 바탕, 아이콘 색, 포인터를 올린 탭의 색이 시안과 같다. 탭 툴팁의 자리는 테스트로 시안과 같다(탭 오른쪽 8px, 세로 가운데). `tabs-hover` 앱 그림 오른쪽 끝 한 기기 픽셀에 툴팁 왼쪽 끝이 비치는데 시안 그림에는 없다. 툴팁이 탭 칸 오른쪽 끝에서 0.5px 앞에서 시작하는 것은 둘이 같아 잘라 찍는 차이로 보고 그대로 둔다. 시안의 Settings 화면에서 Desk 탭의 점(데모 데이터에 새 컴퓨터가 있다)도 자리, 크기, 색이 같다.
 - 툴팁: 크기(Latency 69×21), 자리, 색이 시안과 같다. 시안 그림의 가장자리에 1px 선이 비치는 것은 시안 툴팁이 소수 자리(1140.30, 550.34)에 있어 캡처가 1px씩 넓어진 것이다.
 - 글자: 간격과 너비는 시안과 같다. 앱 글자가 시안 그림보다 조금 굵고 어둠에서 더하다. GPUI가 macOS의 글꼴 다듬기처럼 밝은 글자의 획을 굵게 그리기 때문이다(`ARCHITECTURE.md` §4). 맥 앱의 보통 모습이라 그대로 둔다.
-- 선반: 너비는 같고(914) 높이가 시안 151, 앱 120이다. 카드 아래 무시(×)·놓기(↑) 단추 줄과 그 아래 여백이 없고, 무시한 카드(점선 테두리, 흐린 이름, 되돌리기 ↶)가 없다. 선반 이야기의 표본은 배치판의 컴퓨터(studio-mac, desk-pc, thinkpad)인데 시안 선반은 air-13, surface-7, kiosk-02(무시함)다. 셋 다 U4c에서 고친다.
+- 선반: 칸, 높이, 카드 자리, 모양 셋, 고리, 단추와 그 자리가 시안과 같다(`tray`, `tray-placed`, 밝음·어둠). 선반 테두리와 칸 사이 점선은 앱이 조금 촘촘하다(GPUI `border_dashed()`의 무늬, `ARCHITECTURE.md` §4). 새 고리의 바깥 원은 시안에서 2초마다 커지며 사라지고(sweep) 줄인 움직임에서는 불투명하게 멈추는데, 앱은 움직이지 않고 0.45로 그린다. U8에서 알림 카드와 함께 옮긴다.
 - 알림 카드: 시안에서는 데모 단추를 눌러야 보여서 아직 짝이 없다(U8). 로고는 창 그림에서 시안과 같다.
 
-1. U4c 선반을 배치판의 다섯 칸으로(`LayoutView.svelte` 182–245줄). 칸은 판과 같은 너비(20%)에 4:3, 점선 `hair` 테두리와 칸 사이 점선, 빈 칸도 다섯까지 채운다. 카드는 판의 카드와 같은 자리(칸 안 margin), 상태 셋의 모양(새것: accent 테두리, `panel`, 고리 new / 무시함: 점선 `hair` 테두리, 흐린 글, 고리 empty / 놓음: 점선, `muted`, 고리 live)과 카드 아래 5px의 28px 단추(무시 ×·놓기 ↑, 무시함은 되돌리기 ↶, 놓음은 되돌리기). 단추는 그리기만. 화면 읽기 프로그램에 "Found nearby" 영역과 "N waiting". 높이가 시안(151)과 같아진다. Library 표본을 시안 선반(air-13, surface-7, kiosk-02 무시함)으로.
-2. U4d 무시·되돌리기를 코어 규칙으로. domain 선반에 무시함 상태와 규칙(새것만 무시, 무시함만 되돌림, 줄은 지우지 않음), `Msg`, 단추를 잇는다. Desk 탭의 점과 "N waiting"은 새것만 센다(`DeskScreen::shelf_waiting`의 "U4 전까지" 주석을 지운다). 놓기·놓음 되돌리기는 3단계까지 그리기만.
-3. U5 Settings 패널(`SettingsView.svelte`). 저장(`Store`)이 오기 전까지 컨트롤은 그리기만, 값은 시안의 기본값이 아니라 코어가 가진 값(없으면 빈 상태).
-4. U6 Log 패널(`LogView.svelte`). 코어에 기록이 생기기 전까지 빈 상태.
-5. U7 발밑 줄과 디버그 창(`DebugWindow.svelte`, `pages::debug`). 발밑 줄의 툴팁은 위 자리. 시안의 "Draft 04" 자리에는 앱 버전(`2.0.0-next.1`)을 쓴다.
-6. U8 토스트, 묻는 창(`AskDialog.svelte`), 꾹 누르기 커서(`HoldCursor.svelte`). 빈 상태가 없으니 View와 Library 이야기만, 쓰는 동작과 함께 잇는다.
-7. 1단계에 남은 것: 막혔을 때 `Discovery`가 `PermissionNeeded`를 돌려주게 한다. 지금은 모든 실패가 `Failed`이고, macOS 권한 거부는 데몬 안의 전송 오류로만 보인다(mdns-sd `monitor()`의 `DaemonEvent::Error`에서 가려낼 수 있는지 먼저 확인). 진짜 거부로 확인하려면 사람이 시스템 설정에서 Burrow Dev의 로컬 네트워크를 껐다 켠다.
-8. 2단계 연결(`PLAN.md` §0, §1, §3): 커밋 하나 크기의 하위 단계로 나누는 것부터 한다. 이때부터 그리기만 한 컨트롤을 차례로 잇는다. 시작 단추를 이을 때 툴팁도 단다.
+1. U4d 무시·되돌리기를 코어 규칙으로. domain 선반에 무시함 상태와 규칙(새것만 무시, 무시함만 되돌림, 줄은 지우지 않음), `Msg`, 단추를 잇는다. Desk 탭의 점은 새것만 센다(`DeskScreen::shelf_waiting`의 "U4 전까지" 주석을 지운다). api가 무시한 컴퓨터를 `ShelfCardLook::Ignored`로 넘기고(그 `expect(dead_code)`와 "every computer heard is still new" 주석을 지운다), 무시·되돌리기 단추가 포커스를 받는다. 시안처럼 선반 자체는 Tab 순서에서 빠진다(`tabindex -1`). 놓기·놓음 되돌리기는 3단계까지 그리기만.
+2. U5 Settings 패널(`SettingsView.svelte`). 저장(`Store`)이 오기 전까지 컨트롤은 그리기만, 값은 시안의 기본값이 아니라 코어가 가진 값(없으면 빈 상태).
+3. U6 Log 패널(`LogView.svelte`). 코어에 기록이 생기기 전까지 빈 상태.
+4. U7 발밑 줄과 디버그 창(`DebugWindow.svelte`, `pages::debug`). 발밑 줄의 툴팁은 위 자리. 시안의 "Draft 04" 자리에는 앱 버전(`2.0.0-next.1`)을 쓴다.
+5. U8 토스트, 묻는 창(`AskDialog.svelte`), 꾹 누르기 커서(`HoldCursor.svelte`). 빈 상태가 없으니 View와 Library 이야기만, 쓰는 동작과 함께 잇는다. 새 고리의 sweep(2초마다 0.35배에서 1.25배로 커지며 사라짐, 줄인 움직임에서는 불투명하게 멈춤)도 알림 카드와 함께 옮긴다.
+6. 1단계에 남은 것: 막혔을 때 `Discovery`가 `PermissionNeeded`를 돌려주게 한다. 지금은 모든 실패가 `Failed`이고, macOS 권한 거부는 데몬 안의 전송 오류로만 보인다(mdns-sd `monitor()`의 `DaemonEvent::Error`에서 가려낼 수 있는지 먼저 확인). 진짜 거부로 확인하려면 사람이 시스템 설정에서 Burrow Dev의 로컬 네트워크를 껐다 켠다.
+7. 2단계 연결(`PLAN.md` §0, §1, §3): 커밋 하나 크기의 하위 단계로 나누는 것부터 한다. 이때부터 그리기만 한 컨트롤을 차례로 잇는다. 시작 단추를 이을 때 툴팁도 단다.
 
 남겨 둔 것: 켤 때 GPUI가 "RefCell already borrowed" 오류를 한 줄 남긴다. `open_window` 안에서 style mask를 바꾸면 AppKit이 그 자리에서 크기 바뀜을 보내는데, 그때 GPUI가 App을 빌리고 있다. 그 크기 바뀜 하나만 버려지고 창은 맞게 그려진다. App을 빌리지 않은 때로 옮기면 첫 프레임에 제목 줄이 비칠 수 있어 그대로 뒀다.
 
@@ -102,6 +102,7 @@
 
 - 툴바의 시작 단추(`app::window::ToolbarView`): 시안은 꾹 눌러 켜고 끈다. 2단계에서 코어의 공유와 함께 잇는다. 그때 `Running::On`의 `expect(dead_code)`도 지운다.
 - 배치판 카드(`pages::desk` `BoardCardView`): 시안은 누르면 고르고, 끌면 옮기고, 화살표로 한 칸씩 민다. 두 번째 컴퓨터가 desk에 오는 3단계에서 잇는다. 그때 `CardLook::Connected`의 `expect(dead_code)`와 api의 "다른 컴퓨터는 끊김" 주석도 정리한다.
+- 선반 카드 아래 단추(`pages::desk` `ShelfCardView`): 무시 ×와 되돌리기 ↶는 U4d에서, 놓기 ↑와 놓기 되돌리기 ↶는 3단계에서 잇는다. 그때 `ShelfCardLook`의 `expect(dead_code)`도 지운다.
 - 상세 패널의 빼기 단추(`pages::desk` `InspectorView`): 시안은 묻고 나서 고른 컴퓨터를 선반으로 돌려보낸다. 3단계에서 잇는다. 시안처럼 이 컴퓨터일 때는 흐리다(0.45). 시안은 흐린 단추에도 포인터가 오면 툴팁 "Remove"를 위에 띄우는데, 그리기만 하는 동안은 띄우지 않는다.
 
 ## 사람이 정할 것

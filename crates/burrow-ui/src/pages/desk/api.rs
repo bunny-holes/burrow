@@ -5,8 +5,8 @@ use burrow_domain::{Nearby, Placed};
 use gpui::SharedString;
 
 use super::ui::{
-    BoardCardState, BoardState, CardLook, InspectorState, NoticeCardState, ShelfCardState,
-    ShelfState,
+    BoardCardState, BoardState, CardLook, InspectorState, NoticeCardState, ShelfCardLook,
+    ShelfCardState, ShelfState,
 };
 
 pub(super) fn shelf_state(snapshot: &Snapshot) -> ShelfState {
@@ -78,6 +78,8 @@ fn card_state(nearby: &Nearby) -> ShelfCardState {
         id: computer.id.clone(),
         name: SharedString::from(computer.name.to_string()),
         os: computer.os,
+        // Ignoring a computer comes with U4d and placing one with slice 3, so every computer heard is still new.
+        look: ShelfCardLook::New,
     }
 }
 
@@ -118,11 +120,13 @@ mod tests {
                     id: air.computer.id,
                     name: "air-13".into(),
                     os: Os::Mac,
+                    look: ShelfCardLook::New,
                 },
                 ShelfCardState {
                     id: pi.computer.id,
                     name: "pi-zero".into(),
                     os: Os::Linux,
+                    look: ShelfCardLook::New,
                 },
             ]
         );

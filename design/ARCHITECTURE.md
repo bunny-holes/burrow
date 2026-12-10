@@ -109,6 +109,7 @@ burrow (bin): 조립, 시스템 시계
   - div 변형 없음 → 필요하면 직접 엘리먼트.
   - div에 접근성의 비활성(disabled)이 없다 → `burrow-ui`의 `shared::a11y::Disabled`가 감싼 요소의 accesskit 노드에 직접 적는다. GPUI의 접근성 JSON 덤프(`debug_a11y_tree_json`)에는 disabled가 나오지 않고 테스트 플랫폼은 받은 트리를 버리니, 테스트는 요소가 쓰는 노드를 직접 읽는다.
   - macOS에서 GPUI는 CoreGraphics의 글꼴 다듬기를 따라 글자 색이 밝을수록 획을 굵게 그린다(`gpui_platform_apple`의 `glyph_dilation_for_color`, 사용자의 다듬기 설정을 따름, 밖에서 바꿀 수 없음). 헤드리스 Chrome으로 찍은 시안보다 글자가 조금 굵고 어두운 테마에서 더하다. 맥 앱의 보통 모습이라 그대로 둔다.
+  - div의 점선 테두리(`border_dashed()`)는 무늬를 고를 수 없다: 선 굵기의 두 배를 긋고 한 배를 비우며, 변마다 점선으로 시작하고 끝나게 늘린다(`shaders.metal`). Chrome의 1px `dashed`는 더 길게 긋는다(시안 그림에서 약 3.4px 긋고 1.6px 비움). 그래서 앱의 선반 테두리와 칸 사이 점선이 조금 촘촘하다. 맞춰야 하는 곳은 canvas 경로에 `dash_array`를 준다(선반 카드의 점선 테두리, `draw::edged_plate`).
   - 포인터 숨기기 없음(타이핑 중 숨기기만) → `burrow-input`이 OS 수준에서 숨긴다.
   - 트레이 없음 → tray-icon. Linux는 tray-icon의 `ksni` 기능(기본 기능 끔): 기본 AppIndicator 백엔드는 GPUI가 돌리지 않는 GTK 루프가 필요하다. macOS에서는 메인 스레드에서 만든다.
   - 플랫폼이 숨김으로 보고한 창(완전히 가려짐, 최소화, 다른 Space)은 프레임을 받지 않고, 보이지만 비활성인 창은 약 30fps로 묶인다(`inactive_frame_interval`). 처음부터 보여야 할 것을 애니메이션으로 띄우지 않는다.

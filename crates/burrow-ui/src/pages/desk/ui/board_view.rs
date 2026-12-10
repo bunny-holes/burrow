@@ -5,6 +5,7 @@ use gpui::{
 };
 
 use super::board_card_view::{BoardCardState, BoardCardView, STEM};
+use super::card_face::{MARGIN_BOTTOM, MARGIN_SIDE, MARGIN_TOP};
 use crate::shared::draw::circle;
 use crate::shared::theme::{MONO, Theme};
 
@@ -14,12 +15,6 @@ const ASPECT: f32 = 80. / 36.;
 const DASH: [f32; 2] = [3., 5.];
 /// How far a cross reaches from where the cells meet.
 const CROSS_ARM: f32 = 4.;
-
-/// A card stands in its cell with these margins, as fractions of the cell's width (the draft's `mx-[11%] mt-[10.5%]
-/// mb-[19.5%]`): the same on every side of the cell, so the cell's four-to-three shape gives the card a screen's.
-const MARGIN_SIDE: f32 = 0.11;
-const MARGIN_TOP: f32 = 0.105;
-const MARGIN_BOTTOM: f32 = 0.195;
 
 /// The screen of a card as the draft's joins see it (its `box`): the side margin and the width are shares of the cell's
 /// width, as the card stands; the top margin and the height are shares of the cell's height, which the four-to-three

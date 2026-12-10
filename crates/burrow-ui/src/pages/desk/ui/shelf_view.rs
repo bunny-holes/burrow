@@ -1,16 +1,18 @@
 use gpui::{
-    App, FocusHandle, InteractiveElement, IntoElement, ParentElement, RenderOnce,
-    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
+    App, FocusHandle, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
+    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, relative,
 };
 
-use super::shelf_card_view::{ShelfCardState, ShelfCardView};
+use super::card_face::{MARGIN_BOTTOM, MARGIN_SIDE, MARGIN_TOP};
+use super::shelf_card_view::{ShelfCardLook, ShelfCardState, ShelfCardView};
 use crate::shared::draw::{Cut, focus_ring, focus_visible};
 use crate::shared::theme::Theme;
 
 /// The shelf has the board's five columns; empty cells keep them, and more computers scroll sideways.
 const MIN_CELLS: usize = 5;
-const CELL_WIDTH: f32 = 200.;
-const CELL_PADDING: f32 = 18.;
+/// A cell is a fifth of the shelf's width, four to three, with a 12px line under it.
+const CELL_ASPECT: f32 = 4. / 3.;
+const CELL_FOOT: f32 = 12.;
 
 #[derive(Clone, PartialEq, Default, Debug)]
 pub(crate) struct ShelfState {
@@ -50,6 +52,13 @@ impl RenderOnce for ShelfView {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
         let cells = self.state.cards.len().max(MIN_CELLS);
+        // Counted to say it to a screen reader, as the draft's hidden "N waiting" does.
+        let waiting = self
+            .state
+            .cards
+            .iter()
+            .filter(|card| card.look == ShelfCardLook::New)
+            .count();
         let cards = self.state.cards.into_iter();
         let ring = self
             .focus
@@ -62,20 +71,27 @@ impl RenderOnce for ShelfView {
             .when(ring, |frame| {
                 frame.child(focus_ring(Cut::default(), theme.accent))
             })
-            .child(scrolling_shelf(self.focus.as_ref(), theme, cells, cards))
+            .child(scrolling_shelf(
+                self.focus.as_ref(),
+                theme,
+                (cells, waiting),
+                cards,
+            ))
     }
 }
 
 fn scrolling_shelf(
     handle: Option<&FocusHandle>,
     theme: Theme,
-    cells: usize,
+    (cells, waiting): (usize, usize),
     mut cards: impl Iterator<Item = ShelfCardState>,
 ) -> impl IntoElement {
     div()
         .id("shelf")
         .debug_selector(|| "shelf".into())
+        .role(Role::Region)
         .aria_label("Found nearby")
+        .aria_description(format!("{waiting} waiting"))
         .when_some(handle, InteractiveElement::track_focus)
         .flex()
         .w_full()
@@ -85,15 +101,31 @@ fn scrolling_shelf(
         .border_color(theme.hair)
         .children((0..cells).map(|index| {
             div()
-                .w(px(CELL_WIDTH))
+                .w(relative(1. / MIN_CELLS as f32))
                 .flex_none()
-                .py(px(CELL_PADDING))
                 .flex()
-                .items_center()
-                .justify_center()
+                .flex_col()
                 .when(index > 0, |cell| {
                     cell.border_l_1().border_dashed().border_color(theme.hair)
                 })
-                .children(cards.next().map(ShelfCardView::new))
+                .child(cell_box(cards.next()))
+                .child(div().h(px(CELL_FOOT)))
+        }))
+}
+
+/// The four-to-three box of a cell, with its card standing in it where the board's card stands in its cell.
+fn cell_box(card: Option<ShelfCardState>) -> impl IntoElement {
+    div()
+        .w_full()
+        .aspect_ratio(CELL_ASPECT)
+        .flex()
+        .flex_col()
+        .children(card.map(|card| {
+            div()
+                .flex_1()
+                .mx(relative(MARGIN_SIDE))
+                .mt(relative(MARGIN_TOP))
+                .mb(relative(MARGIN_BOTTOM))
+                .child(ShelfCardView::new(card))
         }))
 }

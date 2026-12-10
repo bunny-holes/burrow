@@ -32,8 +32,8 @@ const HOLD_MS = 800;
 // id is held down first, which is how the draft stops sharing; so a shot that holds goes last, since what it changes
 // stays changed for the shots after it. With `selector`, the shot is of the element it matches rather than of the
 // `data-anchor`: a tip has no anchor. With `hover`, the pointer rests on the element it matches first, since that is
-// what shows a tip. With `press`, the element it matches is pressed first and the pointer put away, which changes the
-// draft's state, so a shot that presses goes last too.
+// what shows a tip. With `press`, the element it matches (or each of a list, in turn) is pressed first and the pointer
+// put away, which changes the draft's state, so a shot that presses goes last too.
 const SHOTS = [
   { name: 'window', anchor: 'window', tab: 'layout' },
   { name: 'toolbar', anchor: 'toolbar', tab: 'layout' },
@@ -54,12 +54,20 @@ const SHOTS = [
   },
   { name: 'toolbar-stopped', anchor: 'toolbar', tab: 'layout', hold: 'run-stop' },
   { name: 'inspector-this-computer', anchor: 'inspector', tab: 'layout', press: '[data-anchor=card-studio]' },
+  // Placing air-13 takes two presses: the button under its card, then the cell it is to stand in.
+  {
+    name: 'tray-placed',
+    anchor: 'tray',
+    tab: 'layout',
+    press: ['button[aria-label="Place air-13"]', 'button[aria-label="Put air-13 here"] >> nth=0'],
+  },
 ];
 
 // Which Library story stands beside which part of the draft. Each step that ports a part adds its pair.
 const PAIRS = [
   { story: 'window', shot: 'window' },
   { story: 'shelf-three', shot: 'tray' },
+  { story: 'shelf-placed', shot: 'tray-placed' },
   { story: 'toolbar-sharing', shot: 'toolbar' },
   { story: 'toolbar-stopped', shot: 'toolbar-stopped' },
   { story: 'tabs-desk', shot: 'tabs' },
@@ -128,9 +136,11 @@ async function holdDown(page, id) {
   await page.mouse.move(0, 0);
 }
 
-// Presses the element, then moves the pointer away so no hover is in the picture.
-async function pressOn(page, selector) {
-  await page.locator(selector).click();
+// Presses the element, or each of the elements in turn, then moves the pointer away so no hover is in the picture.
+async function pressOn(page, selectors) {
+  for (const selector of [selectors].flat()) {
+    await page.locator(selector).click();
+  }
   await page.mouse.move(0, 0);
 }
 

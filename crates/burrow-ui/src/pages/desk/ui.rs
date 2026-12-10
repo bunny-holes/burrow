@@ -2,6 +2,7 @@
 
 mod board_card_view;
 mod board_view;
+mod card_face;
 mod desk_screen;
 mod inspector_view;
 mod notice_card_view;
@@ -23,7 +24,7 @@ pub(crate) use notice_card_view::NoticeCardState;
 #[cfg(debug_assertions)]
 pub(crate) use notice_card_view::{NoticeCardActions, NoticeCardView, NoticeMotion};
 pub(crate) use notice_screen::{NoticeScreen, ShowShelf};
-pub(crate) use shelf_card_view::ShelfCardState;
+pub(crate) use shelf_card_view::{ShelfCardLook, ShelfCardState};
 pub(crate) use shelf_view::ShelfState;
 #[cfg(debug_assertions)]
 pub(crate) use shelf_view::ShelfView;

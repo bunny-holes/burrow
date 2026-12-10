@@ -11,6 +11,6 @@ pub(crate) use ui::{DeskScreen, NoticeScreen, ShowShelf};
 #[cfg(debug_assertions)]
 pub(crate) use ui::{
     BoardCardState, BoardState, BoardView, CardLook, InspectorState, InspectorView, JoinLook,
-    JoinState, NoticeCardActions, NoticeCardState, NoticeCardView, NoticeMotion, ShelfCardState,
-    ShelfState, ShelfView, Toward,
+    JoinState, NoticeCardActions, NoticeCardState, NoticeCardView, NoticeMotion, ShelfCardLook,
+    ShelfCardState, ShelfState, ShelfView, Toward,
 };

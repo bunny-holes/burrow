@@ -1,15 +1,14 @@
 use burrow_domain::{Cell, ComputerId, Os};
 use gpui::{
-    App, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
-    SharedString, StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::FluentBuilder,
-    px, relative, svg,
+    App, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString,
+    StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::FluentBuilder, px, relative,
 };
 
-use crate::pages::desk::lib::os_icon;
+use super::card_face::{PLATE_CUT, glyph, icon_row, name_label};
 use crate::shared::a11y::disabled;
 use crate::shared::assets::Icon;
 use crate::shared::draw::{Cut, hatch, plate};
-use crate::shared::theme::{DISPLAY, Theme};
+use crate::shared::theme::Theme;
 
 /// What the plate says, as in the draft: orange is this computer, white is connected, hatched is offline.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -50,11 +49,6 @@ pub(crate) struct BoardCardState {
     pub(crate) selected: bool,
 }
 
-/// How much each corner of the plate is cut: the draft's `cut-tr-11`.
-const PLATE_CUT: f32 = 11.;
-/// The icon row: 8px in from the sides, 6px down, 14px high.
-const ICON_SIZE: f32 = 14.;
-const NAME_SIZE: f32 = 17.;
 /// The stand under the screen: a 9px stem and a 30px foot.
 pub(super) const STEM: f32 = 9.;
 const FOOT: f32 = 30.;
@@ -134,52 +128,15 @@ fn card(state: BoardCardState, theme: Theme) -> impl IntoElement {
                 plate_fill,
                 Some(theme.ink),
             ))
-            .child(icon_row(os, in_control, foreground))
             .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .px(px(4.))
-                    .pb(px(8.))
-                    .child(
-                        div()
-                            .max_w_full()
-                            .truncate()
-                            .font_family(DISPLAY)
-                            .text_size(px(NAME_SIZE))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .line_height(px(NAME_SIZE * 1.25))
-                            .child(name),
-                    ),
+                icon_row(os, foreground)
+                    .opacity(0.8)
+                    .when(in_control, |row| row.child(glyph(Icon::Cursor, foreground))),
             )
+            .child(name_label(name))
             .child(stand(theme))
             .when(selected, |card| card.child(brackets(theme))),
     )
-}
-
-/// The system's glyph at the left; at the right a cursor, when this computer's own mouse and keyboard are in use.
-fn icon_row(os: Os, in_control: bool, color: Hsla) -> impl IntoElement {
-    let glyph = |icon: Icon| {
-        svg()
-            .path(icon.path())
-            .size(px(ICON_SIZE))
-            .flex_none()
-            .text_color(color)
-    };
-    div()
-        .flex()
-        .flex_none()
-        .items_start()
-        .justify_between()
-        .h(px(20.))
-        .px(px(8.))
-        .pt(px(6.))
-        .opacity(0.8)
-        .child(glyph(os_icon(os)))
-        .when(in_control, |row| row.child(glyph(Icon::Cursor)))
 }
 
 /// The stand under the screen: a stem down from the middle, and a foot across its end.
