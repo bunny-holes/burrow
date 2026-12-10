@@ -27,8 +27,10 @@ use crate::shared::assets;
 use crate::shared::assets::Icon;
 use crate::shared::logo::logo;
 use crate::shared::theme::Theme;
+use crate::shared::ui::ask_dialog::{AskDialog, Question};
 use crate::shared::ui::option_row::OptionRow;
 use crate::shared::ui::tip::TipLabel;
+use crate::shared::ui::toast::Toast;
 use crate::shared::ui::toggle::Toggle;
 
 /// The width of the draft's left column on a 1600-pixel-wide page, in pixels, which the board and the shelf fill. Their
@@ -75,7 +77,7 @@ struct Story {
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 27] = [
+const STORIES: [Story; 30] = [
     Story {
         key: "window",
         title: "Window: the frame and its rows, with the toolbar sharing and an empty panel",
@@ -263,6 +265,27 @@ const STORIES: [Story; 27] = [
         frame: StoryFrame::Own,
         pointer: None,
         view: notice_found,
+    },
+    Story {
+        key: "toast",
+        title: "Toast: the port changed to Auto, as the draft answers it",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: toast,
+    },
+    Story {
+        key: "ask",
+        title: "Ask: changing the port",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: ask,
+    },
+    Story {
+        key: "ask-remove",
+        title: "Ask: removing a computer",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: ask_remove,
     },
     Story {
         key: "logo",
@@ -809,6 +832,35 @@ fn notice_found(_: Theme) -> AnyElement {
             on_hover: Box::new(|_, _, _| {}),
         },
     )
+    .into_any_element()
+}
+
+/// The answer the draft gives when the port goes back to Auto.
+fn toast(_: Theme) -> AnyElement {
+    Toast::new(Icon::Port, "Port is now automatic.")
+        .part("Auto")
+        .into_any_element()
+}
+
+/// The question the draft asks before it changes the port.
+fn ask(_: Theme) -> AnyElement {
+    AskDialog::new(Question {
+        icon: Icon::Port,
+        title: "Change the port?".into(),
+        detail: Some("Connected computers drop for a moment and come back on the new port.".into()),
+        yes: "Change".into(),
+    })
+    .into_any_element()
+}
+
+/// The question the draft asks before it takes a computer off the board.
+fn ask_remove(_: Theme) -> AnyElement {
+    AskDialog::new(Question {
+        icon: Icon::Trash,
+        title: "Remove desk-pc?".into(),
+        detail: Some("It goes back to the shelf, where it can be placed again.".into()),
+        yes: "Remove".into(),
+    })
     .into_any_element()
 }
 

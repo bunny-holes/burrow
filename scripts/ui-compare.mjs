@@ -75,13 +75,29 @@ const SHOTS = [
     tab: 'layout',
     press: ['button[aria-label="Place air-13"]', 'button[aria-label="Put air-13 here"] >> nth=0'],
   },
+  // The ask dialog opens over the page when the port is set to Manual, and Cancel closes it again with the port still
+  // Auto, so the shots after it start from the draft's values.
+  {
+    name: 'ask',
+    selector: 'dialog[open]',
+    tab: 'settings',
+    press: '[role=radio]:has-text("Manual")',
+    after: 'dialog button:has-text("Cancel")',
+  },
   // A manual port is asked first (the asking window's Change), then not sharing the clipboard dims its notice switch.
-  // The presses change the draft's state, so this goes last.
+  // The presses change the draft's state, so only the toast, which starts from that state, comes after it.
   {
     name: 'settings-changed',
     selector: '#panel-settings > div',
     tab: 'settings',
     press: ['[role=radio]:has-text("Manual")', 'dialog button:has-text("Change")', 'button[aria-label="Share the clipboard"]'],
+  },
+  // `settings-changed` left the port Manual, so going back to Auto asks first and then shows the toast "Auto".
+  {
+    name: 'toast',
+    selector: '[data-toast] > div',
+    tab: 'settings',
+    press: ['[role=radio]:has-text("Auto")', 'dialog button:has-text("Change")'],
   },
 ];
 
@@ -103,6 +119,8 @@ const PAIRS = [
   { story: 'inspector-this-computer', shot: 'inspector-this-computer' },
   { story: 'settings', shot: 'settings' },
   { story: 'settings-manual', shot: 'settings-changed' },
+  { story: 'ask', shot: 'ask' },
+  { story: 'toast', shot: 'toast' },
   { story: 'log', shot: 'log' },
   { story: 'debug', shot: 'debug' },
 ];

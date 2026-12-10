@@ -112,7 +112,7 @@ impl Icon {
 }
 
 /// Each font file with the family name it must carry.
-const FONTS: [(&str, &[u8]); 4] = [
+const FONTS: [(&str, &[u8]); 6] = [
     (
         DISPLAY,
         include_bytes!("../../assets/fonts/chakra-petch-600.ttf"),
@@ -127,7 +127,15 @@ const FONTS: [(&str, &[u8]); 4] = [
     ),
     (
         SANS,
+        include_bytes!("../../assets/fonts/inter-tight-400.ttf"),
+    ),
+    (
+        SANS,
         include_bytes!("../../assets/fonts/inter-tight-500.ttf"),
+    ),
+    (
+        SANS,
+        include_bytes!("../../assets/fonts/inter-tight-600.ttf"),
     ),
 ];
 
@@ -230,7 +238,9 @@ mod tests {
                 (DISPLAY, DISPLAY.to_string(), FontWeight::SEMIBOLD.0),
                 (MONO, MONO.to_string(), FontWeight::MEDIUM.0),
                 (MONO, MONO.to_string(), FontWeight::NORMAL.0),
+                (SANS, SANS.to_string(), FontWeight::NORMAL.0),
                 (SANS, SANS.to_string(), FontWeight::MEDIUM.0),
+                (SANS, SANS.to_string(), FontWeight::SEMIBOLD.0),
             ]
         );
     }
