@@ -89,7 +89,7 @@ const STORIES: [Story; 12] = [
     },
     Story {
         key: "tabs-settings",
-        title: "Tabs: the Settings page open",
+        title: "Tabs: the Settings page open, computers waiting on the shelf",
         frame: StoryFrame::Own,
         pointer: None,
         view: tabs_settings,
@@ -254,22 +254,23 @@ fn toolbar_stopped(_: Theme) -> AnyElement {
 }
 
 fn tabs_desk(_: Theme) -> AnyElement {
-    tabs(Page::Desk)
+    tabs(Page::Desk, false)
 }
 
+/// The draft's demo has new computers on the shelf, so its Settings picture carries the dot on the Desk tab.
 fn tabs_settings(_: Theme) -> AnyElement {
-    tabs(Page::Settings)
+    tabs(Page::Settings, true)
 }
 
 /// The tab strip at the height the draft's panel row gives it.
-fn tabs(open: Page) -> AnyElement {
+fn tabs(open: Page, shelf_waiting: bool) -> AnyElement {
     let actions = TabsActions {
         on_select: Box::new(|_, _, _| {}),
     };
     div()
         .flex()
         .h(px(DRAFT_PANEL_HEIGHT))
-        .child(TabsView::new(open, actions))
+        .child(TabsView::new(open, actions).shelf_waiting(shelf_waiting))
         .into_any_element()
 }
 

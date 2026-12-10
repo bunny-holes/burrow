@@ -1,32 +1,64 @@
 //! The root view of the desk window: the window's frame, with the open page in its panel.
 
-use burrow_app::{Msg, Outbox};
-use gpui::{AnyElement, Context, Entity, IntoElement, Render, Window, div};
+use burrow_app::{Msg, Outbox, Snapshot};
+use gpui::{AnyElement, Context, Entity, IntoElement, Render, Subscription, Window, div};
 
 use crate::app::window::{Page, Running, ToolbarFacts, ToolbarState, WindowActions, WindowView};
-use crate::pages::desk::DeskScreen;
+use crate::pages::desk::{DeskScreen, NoticeScreen, ShowShelf};
 
 /// The window's root. The page it shows is the `app` layer's own state (`design/UI.md`, "Where state lives"): no page
 /// owns it and the core does not know it.
 pub(crate) struct Root {
     desk: Entity<DeskScreen>,
+    /// The notice floats over the panel whichever page is open, so no page owns it.
+    notice: Entity<NoticeScreen>,
     page: Page,
     to_core: Outbox,
+    /// Hears the notice when it is pressed.
+    _notice_press: Subscription,
 }
 
 impl Root {
-    pub(crate) fn new(desk: Entity<DeskScreen>, to_core: Outbox) -> Self {
+    pub(crate) fn new(
+        desk: Entity<DeskScreen>,
+        notice: Entity<NoticeScreen>,
+        to_core: Outbox,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let notice_press =
+            cx.subscribe_in(&notice, window, |root, _, _: &ShowShelf, window, cx| {
+                root.show_shelf(window, cx);
+            });
         Self {
             desk,
+            notice,
             page: Page::Desk,
             to_core,
+            _notice_press: notice_press,
         }
+    }
+
+    /// Hands the latest snapshot to the pages and the notice. The Desk tab's dot follows the shelf, so the root draws
+    /// again too.
+    pub(crate) fn show(&mut self, snapshot: &Snapshot, cx: &mut Context<Self>) {
+        self.desk.update(cx, |desk, cx| desk.show(snapshot, cx));
+        self.notice
+            .update(cx, |notice, cx| notice.show(snapshot, cx));
+        cx.notify();
     }
 
     /// Opens the page: from a tab, or from a key that works with the focus anywhere.
     pub(crate) fn open(&mut self, page: Page, cx: &mut Context<Self>) {
         self.page = page;
         cx.notify();
+    }
+
+    /// Goes where the news of a computer found nearby is: the Desk page, with the keyboard focus on the shelf. What a
+    /// notice and an OS banner point to.
+    pub(crate) fn show_shelf(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open(Page::Desk, cx);
+        self.desk.update(cx, |desk, cx| desk.show_shelf(window, cx));
     }
 
     /// The open page's panel. Settings and Log have none yet.
@@ -44,7 +76,7 @@ impl Root {
 
     #[cfg(test)]
     pub(crate) fn notice_is_focused(&self, window: &Window, cx: &gpui::App) -> bool {
-        self.desk.read(cx).notice_is_focused(window)
+        self.notice.read(cx).notice_is_focused(window)
     }
 
     #[cfg(test)]
@@ -68,5 +100,7 @@ impl Render for Root {
             on_select_page: Box::new(cx.listener(|root, page: &Page, _, cx| root.open(*page, cx))),
         };
         WindowView::new(actions, toolbar, self.panel())
+            .notice(self.notice.clone())
+            .shelf_waiting(self.desk.read(cx).shelf_waiting())
     }
 }

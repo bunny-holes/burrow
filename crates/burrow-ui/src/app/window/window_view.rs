@@ -28,6 +28,10 @@ pub(crate) struct WindowView {
     actions: WindowActions,
     toolbar: ToolbarState,
     panel: AnyElement,
+    /// What floats over the panel's top right whichever page is open; nothing by default.
+    notice: Option<AnyElement>,
+    /// Whether a computer waits on the Desk page's shelf, for the Desk tab's dot.
+    shelf_waiting: bool,
 }
 
 impl WindowView {
@@ -40,7 +44,22 @@ impl WindowView {
             actions,
             toolbar,
             panel: panel.into_any_element(),
+            notice: None,
+            shelf_waiting: false,
         }
+    }
+
+    /// Floats `notice` over the panel's top right. It is drawn after the page, so the Tab key reaches it after the
+    /// page's own stops.
+    pub(crate) fn notice(mut self, notice: impl IntoElement) -> Self {
+        self.notice = Some(notice.into_any_element());
+        self
+    }
+
+    /// Tells the tabs whether a computer waits on the shelf of the Desk page.
+    pub(crate) fn shelf_waiting(mut self, waiting: bool) -> Self {
+        self.shelf_waiting = waiting;
+        self
     }
 }
 
@@ -77,12 +96,15 @@ impl RenderOnce for WindowView {
                             .flex()
                             .flex_1()
                             .min_h(px(0.))
-                            .child(TabsView::new(
-                                open,
-                                TabsActions {
-                                    on_select: on_select_page,
-                                },
-                            ))
+                            .child(
+                                TabsView::new(
+                                    open,
+                                    TabsActions {
+                                        on_select: on_select_page,
+                                    },
+                                )
+                                .shelf_waiting(self.shelf_waiting),
+                            )
                             .child(
                                 div()
                                     .debug_selector(|| "window-panel".to_owned())
@@ -96,7 +118,8 @@ impl RenderOnce for WindowView {
                                             .aria_label(open.name())
                                             .size_full()
                                             .child(self.panel),
-                                    ),
+                                    )
+                                    .children(self.notice),
                             ),
                     )
                     .child(

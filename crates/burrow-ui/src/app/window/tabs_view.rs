@@ -18,6 +18,9 @@ const STRIP_WIDTH: f32 = 64.;
 const TAB_SIZE: f32 = 48.;
 const TAB_ICON_SIZE: f32 = 22.;
 const BAR_WIDTH: f32 = 3.;
+const DOT_SIZE: f32 = 8.;
+/// How far the dot stands from the tab's top and right edges.
+const DOT_INSET: f32 = 8.;
 
 /// A page of the desk window, one for each tab, in the order the tabs stand.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -80,18 +83,34 @@ pub(crate) struct TabsActions {
 pub(crate) struct TabsView {
     open: Page,
     actions: TabsActions,
+    shelf_waiting: bool,
 }
 
 impl TabsView {
     pub(crate) fn new(open: Page, actions: TabsActions) -> Self {
-        Self { open, actions }
+        Self {
+            open,
+            actions,
+            shelf_waiting: false,
+        }
+    }
+
+    /// Marks the Desk tab with a dot while a computer waits on its shelf and another page is open: the draft's
+    /// `badge`.
+    pub(crate) fn shelf_waiting(mut self, waiting: bool) -> Self {
+        self.shelf_waiting = waiting;
+        self
     }
 }
 
 impl RenderOnce for TabsView {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
-        let Self { open, actions } = self;
+        let Self {
+            open,
+            actions,
+            shelf_waiting,
+        } = self;
         let on_select = Rc::new(actions.on_select);
         // A tab's focus is the View's own state (`design/UI.md`, "Where state lives"): the keys move it between tabs.
         let handles = Page::ALL.map(|page| tab_focus(page, window, cx));
@@ -133,6 +152,7 @@ impl RenderOnce for TabsView {
                     .map(|(page, handle)| Tab {
                         page,
                         open: page == open,
+                        dot: shelf_waiting && page == Page::Desk && open != Page::Desk,
                         theme,
                         handle,
                         on_select: on_select.clone(),
@@ -164,11 +184,13 @@ fn page_for_key(open: Page, key: &str) -> Option<Page> {
 
 /// One tab. The open page's has a bar on its left edge and its icon in the ink colour; the others show the ink colour
 /// only under the pointer. Only the open tab is a stop of the Tab key; the arrow keys go between the tabs. Its name
-/// floats at its right while the pointer is on it or the keyboard has the focus, and the keyboard's focus has a ring.
+/// floats at its right while the pointer is on it or the keyboard has the focus, and the keyboard's focus has a ring. A
+/// `dot` in its top right corner says news waits on the page; a screen reader is not told, as in the draft.
 #[derive(IntoElement)]
 struct Tab {
     page: Page,
     open: bool,
+    dot: bool,
     theme: Theme,
     handle: FocusHandle,
     on_select: Rc<Callback<Page>>,
@@ -179,6 +201,7 @@ impl RenderOnce for Tab {
         let Self {
             page,
             open,
+            dot,
             theme,
             handle,
             on_select,
@@ -206,6 +229,7 @@ impl RenderOnce for Tab {
             .size(px(TAB_SIZE))
             .cursor_pointer()
             .when(open, |tab| tab.bg(theme.panel2).child(bar(theme)))
+            .when(dot, |tab| tab.child(news_dot(theme)))
             // A press does not move the focus by itself, as the draft's button does.
             .on_click(move |_: &ClickEvent, window, cx| {
                 on_select(&page, window, cx);
@@ -253,6 +277,17 @@ fn bar(theme: Theme) -> impl IntoElement {
         .top(px(8.))
         .bottom(px(8.))
         .w(px(BAR_WIDTH))
+        .bg(theme.accent)
+}
+
+/// The accent square in a tab's top right corner.
+fn news_dot(theme: Theme) -> impl IntoElement {
+    div()
+        .debug_selector(|| "tab-dot".to_owned())
+        .absolute()
+        .top(px(DOT_INSET))
+        .right(px(DOT_INSET))
+        .size(px(DOT_SIZE))
         .bg(theme.accent)
 }
 

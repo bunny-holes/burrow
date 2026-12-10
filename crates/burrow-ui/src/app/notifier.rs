@@ -9,7 +9,7 @@ use gpui::{
     AnyWindowHandle, App, AsyncApp, SystemNotification, SystemNotificationResponse, WeakEntity,
 };
 
-use crate::pages::desk::DeskScreen;
+use crate::app::root::Root;
 
 /// What the core sends to the UI thread. One channel keeps the order between a snapshot and the notice beside it.
 pub(crate) enum ToUi {
@@ -59,15 +59,15 @@ pub(crate) fn channel() -> (UiAdapters, Receiver<ToUi>) {
     (adapters, from_core)
 }
 
-/// Starts the foreground task that delivers what the core sent: banners to the OS, the newest snapshot to the desk.
-/// It ends only with the channel, that is, when the core ends. A closed window does not end it, because a banner
+/// Starts the foreground task that delivers what the core sent: banners to the OS, the newest snapshot to the window's
+/// root. It ends only with the channel, that is, when the core ends. A closed window does not end it, because a banner
 /// still has to go out from behind a window closed to the tray.
-pub(crate) fn deliver(from_core: Receiver<ToUi>, desk: WeakEntity<DeskScreen>, cx: &mut App) {
+pub(crate) fn deliver(from_core: Receiver<ToUi>, root: WeakEntity<Root>, cx: &mut App) {
     cx.spawn(async move |cx| {
         while let Ok(first) = from_core.recv().await {
             if let Some(latest) = take_batch(first, &from_core, cx) {
-                // A closed window has no desk to show it on, so the snapshot is dropped.
-                let _ = desk.update(cx, |desk, cx| desk.show(&latest, cx));
+                // A closed window has no root to show it on, so the snapshot is dropped.
+                let _ = root.update(cx, |root, cx| root.show(&latest, cx));
             }
         }
     })
@@ -117,9 +117,9 @@ fn kind_of(tag: &str) -> Option<NoticeKind> {
 }
 
 /// Answers a press on a banner by going where its news is. For a computer found nearby that is the shelf: the app and
-/// the window come forward and the keyboard focus goes to the shelf. A window that was closed stays closed, since
-/// opening it again comes with the tray; and a press this app cannot read does nothing.
-pub(crate) fn answer_presses(window: AnyWindowHandle, desk: WeakEntity<DeskScreen>, cx: &mut App) {
+/// the window come forward, the Desk page opens and the keyboard focus goes to the shelf. A window that was closed
+/// stays closed, since opening it again comes with the tray; and a press this app cannot read does nothing.
+pub(crate) fn answer_presses(window: AnyWindowHandle, root: WeakEntity<Root>, cx: &mut App) {
     cx.on_system_notification_response(move |response: SystemNotificationResponse, cx| {
         let Some(kind) = kind_of(&response.tag) else {
             return;
@@ -130,8 +130,8 @@ pub(crate) fn answer_presses(window: AnyWindowHandle, desk: WeakEntity<DeskScree
                 // Fails when the window is closed, and then there is nothing to bring forward.
                 let _ = window.update(cx, |_, window, cx| {
                     window.activate_window();
-                    // The desk is gone only with its window, so there is nothing to tell when it is.
-                    let _ = desk.update(cx, |desk, cx| desk.show_shelf(window, cx));
+                    // The root is gone only with its window, so there is nothing to tell when it is.
+                    let _ = root.update(cx, |root, cx| root.show_shelf(window, cx));
                 });
             }
         }

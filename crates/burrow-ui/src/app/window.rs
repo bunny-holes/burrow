@@ -17,7 +17,7 @@ use crate::app::keymap;
 use crate::app::notifier::{self, UiAdapters};
 use crate::app::root::Root;
 use crate::app::theme;
-use crate::pages::desk::DeskScreen;
+use crate::pages::desk::{DeskScreen, NoticeScreen};
 use crate::shared::assets;
 
 pub(crate) use tabs_view::{Page, TabsActions, TabsView};
@@ -58,12 +58,14 @@ pub fn open_desk(cx: &mut App, to_core: Outbox) -> UiAdapters {
         chrome::frameless(window);
         theme::follow_appearance(window, cx);
         let desk = cx.new(|cx| DeskScreen::new(window, cx));
-        notifier::deliver(from_core, desk.downgrade(), cx);
-        notifier::answer_presses(window.window_handle(), desk.downgrade(), cx);
-        cx.new(|cx| {
+        let notice = cx.new(|cx| NoticeScreen::new(window, cx));
+        let root = cx.new(|cx| {
             report_focus(window, &to_core, cx);
-            Root::new(desk, to_core)
-        })
+            Root::new(desk, notice, to_core, window, cx)
+        });
+        notifier::deliver(from_core, root.downgrade(), cx);
+        notifier::answer_presses(window.window_handle(), root.downgrade(), cx);
+        root
     })
     .detach();
     adapters
@@ -1439,6 +1441,147 @@ mod tests {
         assert!(
             f32::from(tip.center().y - tab.center().y).abs() <= 0.5,
             "centred on the tab: {tip:?} beside {tab:?}"
+        );
+    }
+
+    /// Whether the notice stands over the panel's top right: 16px under its top and 24px in from its right, the
+    /// draft's `top-4 right-6`. Its slide runs on real time, which a test does not hold still, so the test that asks
+    /// turns motion off and the notice is in its place at once.
+    fn notice_at_the_panels_top_right(window: &mut VisualTestContext) -> bool {
+        let panel = row_bounds(window, "window-panel");
+        notice_bounds(window).is_some_and(|notice| {
+            let in_from_the_right = f32::from(panel.right() - notice.right());
+            is_near(
+                notice,
+                f32::from(notice.left()),
+                f32::from(panel.top()) + 16.,
+                340.,
+                64.,
+            ) && (in_from_the_right - 24.).abs() <= 0.5
+        })
+    }
+
+    #[gpui::test]
+    fn a_notice_shows_on_every_page(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.set_reduce_motion(true));
+        let (mut presenter, mut window) = the_desk(cx);
+        activate(cx);
+        presenter.present(snapshot_telling(
+            1,
+            "pi",
+            "pi-zero",
+            vec![nearby("pi", "pi-zero")],
+        ));
+        cx.run_until_parked();
+        assert!(notice_at_the_panels_top_right(&mut window), "on the Desk");
+
+        for tab in ["tab-settings", "tab-log", "tab-desk"] {
+            press_tab(&mut window, tab);
+
+            assert!(
+                notice_at_the_panels_top_right(&mut window),
+                "the notice is at the panel's top right after pressing {tab}"
+            );
+        }
+    }
+
+    #[gpui::test]
+    fn pressing_the_notice_opens_the_desk_with_the_shelf_focused(cx: &mut TestAppContext) {
+        let (mut presenter, mut window) = the_desk(cx);
+        activate(cx);
+        press_tab(&mut window, "tab-settings");
+        presenter.present(snapshot_telling(
+            1,
+            "pi",
+            "pi-zero",
+            vec![nearby("pi", "pi-zero")],
+        ));
+        cx.run_until_parked();
+        assert!(open_page_is(&mut window, "Settings"), "Settings is open");
+        assert!(!shelf_is_focused(cx), "the shelf has no focus yet");
+        let center = notice_bounds(&mut window)
+            .expect("the notice is drawn")
+            .center();
+
+        window.simulate_click(center, Modifiers::none());
+
+        assert!(open_page_is(&mut window, "Desk"), "the Desk is open");
+        assert_eq!(card_names(cx), ["pi-zero"]);
+        assert!(
+            window.debug_bounds("shelf-card-pi").is_some(),
+            "pi-zero waits on the shelf"
+        );
+        assert!(shelf_is_focused(cx), "the shelf has the focus");
+        pass(cx, NOTICE_FADE);
+        assert_eq!(notice_bounds(&mut window), None, "the notice is gone");
+    }
+
+    #[gpui::test]
+    fn pressing_a_banner_on_another_page_opens_the_desk(cx: &mut TestAppContext) {
+        let mut ui = the_desk_with_an_app_identity(cx);
+        let mut window = VisualTestContext::from_window(the_desk_window(cx).into(), cx);
+        press_tab(&mut window, "tab-log");
+        assert!(open_page_is(&mut window, "Log"), "the Log is open");
+        assert!(!window_is_active(cx), "the window starts behind");
+        ui.notifier.notify(&found("pi", "pi-zero"));
+        cx.run_until_parked();
+        let tag = cx.shown_system_notifications()[0].tag.to_string();
+
+        press_banner_tagged(cx, &tag);
+
+        assert!(window_is_active(cx), "the window came forward");
+        assert!(open_page_is(&mut window, "Desk"), "the Desk is open");
+        assert!(shelf_is_focused(cx), "the shelf has the focus");
+    }
+
+    /// Whether the Desk tab's dot is drawn 32px right of and 8px under the tab's corner, 8px square: the draft's
+    /// `top-2 right-2 size-2` on its 48px tab.
+    fn dot_is_on_the_desk_tab(window: &mut VisualTestContext) -> bool {
+        let tab = row_bounds(window, "tab-desk");
+        window.debug_bounds("tab-dot").is_some_and(|dot| {
+            is_near(
+                dot,
+                f32::from(tab.left()) + 32.,
+                f32::from(tab.top()) + 8.,
+                8.,
+                8.,
+            )
+        })
+    }
+
+    #[gpui::test]
+    fn the_desk_tab_has_a_dot_while_a_computer_waits_on_another_page(cx: &mut TestAppContext) {
+        let (mut presenter, mut window) = the_desk(cx);
+        presenter.present(snapshot_with(vec![nearby("pi", "pi-zero")]));
+        cx.run_until_parked();
+        assert_eq!(
+            window.debug_bounds("tab-dot"),
+            None,
+            "no dot while the Desk is open"
+        );
+
+        press_tab(&mut window, "tab-settings");
+        assert!(dot_is_on_the_desk_tab(&mut window), "Settings is open");
+
+        presenter.present(snapshot_with(vec![]));
+        cx.run_until_parked();
+        assert_eq!(
+            window.debug_bounds("tab-dot"),
+            None,
+            "no dot with nobody on the shelf"
+        );
+
+        presenter.present(snapshot_with(vec![nearby("pi", "pi-zero")]));
+        cx.run_until_parked();
+        assert!(dot_is_on_the_desk_tab(&mut window), "a computer came again");
+        press_tab(&mut window, "tab-log");
+        assert!(dot_is_on_the_desk_tab(&mut window), "the Log is open");
+
+        press_tab(&mut window, "tab-desk");
+        assert_eq!(
+            window.debug_bounds("tab-dot"),
+            None,
+            "the Desk is open again"
         );
     }
 
