@@ -28,10 +28,12 @@ pub(crate) enum Icon {
     Clipboard,
     Keycap,
     Warn,
+    Copy,
+    Info,
 }
 
 impl Icon {
-    const ALL: [Icon; 19] = [
+    const ALL: [Icon; 21] = [
         Icon::Mac,
         Icon::Windows,
         Icon::ArrowUp,
@@ -51,6 +53,8 @@ impl Icon {
         Icon::Clipboard,
         Icon::Keycap,
         Icon::Warn,
+        Icon::Copy,
+        Icon::Info,
     ];
 
     /// The path a `svg()` element asks the asset source for.
@@ -75,6 +79,8 @@ impl Icon {
             Icon::Clipboard => "icons/clipboard.svg",
             Icon::Keycap => "icons/keycap.svg",
             Icon::Warn => "icons/warn.svg",
+            Icon::Copy => "icons/copy.svg",
+            Icon::Info => "icons/info.svg",
         }
     }
 
@@ -99,6 +105,8 @@ impl Icon {
             Icon::Clipboard => include_bytes!("../../assets/icons/clipboard.svg"),
             Icon::Keycap => include_bytes!("../../assets/icons/keycap.svg"),
             Icon::Warn => include_bytes!("../../assets/icons/warn.svg"),
+            Icon::Copy => include_bytes!("../../assets/icons/copy.svg"),
+            Icon::Info => include_bytes!("../../assets/icons/info.svg"),
         }
     }
 }

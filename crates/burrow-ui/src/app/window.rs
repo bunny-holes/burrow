@@ -527,6 +527,18 @@ mod tests {
     }
 
     #[gpui::test]
+    fn the_log_tab_shows_the_log_page_inside_the_panel_padding(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = the_desk(cx);
+
+        press_tab(&mut window, "tab-log");
+
+        let panel = row_bounds(&mut window, "window-panel");
+        let log = row_bounds(&mut window, "log");
+        assert_eq!(log.origin, panel.origin + point(px(24.), px(24.)));
+        assert_eq!(window.debug_bounds("shelf"), None, "the desk is not drawn");
+    }
+
+    #[gpui::test]
     fn switching_pages_keeps_the_window_still(cx: &mut TestAppContext) {
         const STILL: [&str; 15] = [
             "window-toolbar",

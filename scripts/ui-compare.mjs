@@ -53,6 +53,7 @@ const SHOTS = [
     tab: 'layout',
   },
   { name: 'settings', selector: '#panel-settings > div', tab: 'settings' },
+  { name: 'log', anchor: 'log', tab: 'log' },
   { name: 'toolbar-stopped', anchor: 'toolbar', tab: 'layout', hold: 'run-stop' },
   { name: 'inspector-this-computer', anchor: 'inspector', tab: 'layout', press: '[data-anchor=card-studio]' },
   // The pointer rests on air-13's Ignore button while it is still new.
@@ -92,6 +93,7 @@ const PAIRS = [
   { story: 'inspector-this-computer', shot: 'inspector-this-computer' },
   { story: 'settings', shot: 'settings' },
   { story: 'settings-manual', shot: 'settings-changed' },
+  { story: 'log', shot: 'log' },
 ];
 
 function drawApp() {

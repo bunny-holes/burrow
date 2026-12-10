@@ -18,6 +18,7 @@ use crate::pages::desk::{
     JoinState, NoticeCardActions, NoticeCardState, NoticeCardView, NoticeMotion, ShelfActions,
     ShelfCardLook, ShelfCardState, ShelfState, ShelfView, Toward,
 };
+use crate::pages::log::{LogLevel, LogLine, LogState, LogView};
 use crate::pages::settings::{PortLook, SettingsState, SettingsView};
 use crate::shared::assets;
 use crate::shared::assets::Icon;
@@ -37,9 +38,9 @@ const DRAFT_INSPECTOR_WIDTH: f32 = 260.;
 /// The width of the draft's toolbar on a 1600-pixel-wide page: the window's width less its two 1px sides.
 const DRAFT_TOOLBAR_WIDTH: f32 = 1310.;
 
-/// The width of the draft's settings grid on a 1600-pixel-wide page: the window's panel, 1246px, less 24px of padding on
-/// each side.
-const DRAFT_SETTINGS_WIDTH: f32 = 1198.;
+/// The width of the draft's Settings and Log pages on a 1600-pixel-wide page: the window's panel, 1246px, less 24px of
+/// padding on each side.
+const DRAFT_PAGE_WIDTH: f32 = 1198.;
 
 /// The height of the draft's panel row, which the tab strip runs down.
 const DRAFT_PANEL_HEIGHT: f32 = 682.;
@@ -71,7 +72,7 @@ struct Story {
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 22] = [
+const STORIES: [Story; 24] = [
     Story {
         key: "window",
         title: "Window: the frame and its rows, with the toolbar sharing and an empty panel",
@@ -192,23 +193,37 @@ const STORIES: [Story; 22] = [
     Story {
         key: "settings",
         title: "Settings: the draft's values",
-        frame: StoryFrame::Draft(DRAFT_SETTINGS_WIDTH),
+        frame: StoryFrame::Draft(DRAFT_PAGE_WIDTH),
         pointer: None,
         view: settings,
     },
     Story {
         key: "settings-manual",
         title: "Settings: a manual port, and the clipboard not shared",
-        frame: StoryFrame::Draft(DRAFT_SETTINGS_WIDTH),
+        frame: StoryFrame::Draft(DRAFT_PAGE_WIDTH),
         pointer: None,
         view: settings_manual,
     },
     Story {
         key: "settings-empty",
         title: "Settings: what the app shows while the core has no settings",
-        frame: StoryFrame::Draft(DRAFT_SETTINGS_WIDTH),
+        frame: StoryFrame::Draft(DRAFT_PAGE_WIDTH),
         pointer: None,
         view: settings_empty,
+    },
+    Story {
+        key: "log",
+        title: "Log: the draft's nine lines",
+        frame: StoryFrame::Draft(DRAFT_PAGE_WIDTH),
+        pointer: None,
+        view: log,
+    },
+    Story {
+        key: "log-empty",
+        title: "Log: what the app shows while the core keeps no log",
+        frame: StoryFrame::Draft(DRAFT_PAGE_WIDTH),
+        pointer: None,
+        view: log_empty,
     },
     Story {
         key: "switches",
@@ -598,6 +613,72 @@ fn settings_manual(_: Theme) -> AnyElement {
 
 fn settings_empty(_: Theme) -> AnyElement {
     SettingsView::new(SettingsState::default()).into_any_element()
+}
+
+/// The draft's sample log. Its lines live only here.
+fn draft_log() -> LogState {
+    let line = |time: &'static str, level, message: &'static str| LogLine {
+        time: time.into(),
+        level,
+        message: message.into(),
+    };
+    LogState {
+        lines: vec![
+            line(
+                "10:02:11",
+                LogLevel::Warn,
+                "port 24800 is in use by another program, trying 24801",
+            ),
+            line(
+                "10:02:11",
+                LogLevel::Info,
+                "listening on [::]:24801 and 0.0.0.0:24801",
+            ),
+            line(
+                "10:02:11",
+                LogLevel::Info,
+                "mdns: advertising this computer as studio-mac on port 24801",
+            ),
+            line(
+                "10:02:12",
+                LogLevel::Info,
+                "mdns: found desk-pc at 192.168.0.21, trusted",
+            ),
+            line(
+                "10:02:12",
+                LogLevel::Info,
+                "desk-pc: connected, tls 1.3, X25519MLKEM768",
+            ),
+            line(
+                "10:02:12",
+                LogLevel::Info,
+                "desk-pc: handshake, layout rev 14 on both, studio-mac in control",
+            ),
+            line(
+                "10:05:40",
+                LogLevel::Warn,
+                "\"thinkpad\" did not answer for 30 s, marked offline",
+            ),
+            line(
+                "10:14:03",
+                LogLevel::Info,
+                "mdns: found air-13 at 192.168.0.40",
+            ),
+            line(
+                "10:14:03",
+                LogLevel::Info,
+                "air-13 is not in the layout, on the shelf",
+            ),
+        ],
+    }
+}
+
+fn log(_: Theme) -> AnyElement {
+    LogView::new(draft_log()).into_any_element()
+}
+
+fn log_empty(_: Theme) -> AnyElement {
+    LogView::new(LogState::default()).into_any_element()
 }
 
 /// The switch off, on and dimmed, and the option line in three of those looks, with the draft's titles.
