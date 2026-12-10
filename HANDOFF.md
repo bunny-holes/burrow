@@ -17,7 +17,8 @@
 
 ## 끝난 것
 
-- 이번 커밋: U4e 선반 단추의 툴팁과 카드 이름표. 무시·되돌리기 단추에 포인터나 키보드 포커스가 오면 위에 "Ignore"·"Restore"(`TipAt::Top`: 시안처럼 단추의 패딩 상자 위 6px, 테두리 상자에서는 5px, 가운데). 그리기만 하는 놓기·놓기 되돌리기는 툴팁이 없다. 선반 카드가 `Role::Group`이 되어 이름표("pi-zero, macOS, waiting")가 접근성 트리에 나온다. Library `shelf-hover`(air-13의 무시 단추에 포인터)와 시안 `tray-hover` 짝: 툴팁의 자리·크기·색과 ink가 된 아이콘이 같다(밝음·어둠). 테스트 5개(위 툴팁 자리, 포인터·키보드로 툴팁, 그리기만 한 단추는 없음, 카드 이름표)와 무시 테스트에 이름표 단언.
+- 이번 커밋: U5 Settings 패널. 새 슬라이스 `pages::settings`의 `SettingsView`가 시안의 세 판(Network, Switching screens, Clipboard)을 두 열 그리드로 그린다. 판은 hair 선과 오른쪽 위 14px 깎임, 십자 셋, 22px 아이콘 제목이다. 그 안에 포트 고르기(Auto·Manual 라디오), 범위 상자(새 토큰 `faint`)와 수동 포트 칸, 숫자 칸 둘(ms), 스위치 넷이 있다. 컨트롤은 모두 그리기만 한다. 코어에 설정이 없어 앱은 빈 상태(`SettingsState::default()`)이고 Screen이 없다: 라디오는 고르지 않았고, 범위는 "—", 칸은 비었고, 스위치는 꺼졌다. 클립보드를 나누지 않으니 크기 알림 줄은 흐리다. shared에 시안의 `Toggle`과 `Option`(`OptionRow`)이 생겼고, 글꼴 Inter Tight 500(`SANS`)과 아이콘 `clipboard`·`keycap`·`warn`이 들어왔다. 패널 여백 24는 시안의 tabpanel처럼 `WindowView`가 갖는다(desk에서 뺐다). plate로 선을 그리는 상자의 십자가 1px 바깥에 있던 것을 `draw::marks_inside_plate`로 고쳤다(상세 패널도). `NO_VALUE`("—")는 `shared::text`로 옮겼다. Library에 `settings`(시안 값), `settings-manual`(수동 포트, 클립보드 안 나눔), `settings-empty`, `switches`를 더했고, 시안 짝은 `settings`와 `settings-changed`다(밝음·어둠에서 같다). `ui-compare.mjs`는 탭을 누른 뒤 포인터를 치운다. 시안이 탭 툴팁을 띄워 그림에 찍혔기 때문이다. 테스트는 9개다: View 5(시안 값, 빈 상태, 수동 포트, 이름, 그리기만), Toggle 2, 십자 1, 창 1.
+- `f45859f4` U4e 선반 단추의 툴팁과 카드 이름표. 무시·되돌리기 단추에 포인터나 키보드 포커스가 오면 위에 "Ignore"·"Restore"(`TipAt::Top`: 시안처럼 단추의 패딩 상자 위 6px, 테두리 상자에서는 5px, 가운데). 그리기만 하는 놓기·놓기 되돌리기는 툴팁이 없다. 선반 카드가 `Role::Group`이 되어 이름표("pi-zero, macOS, waiting")가 접근성 트리에 나온다. Library `shelf-hover`(air-13의 무시 단추에 포인터)와 시안 `tray-hover` 짝: 툴팁의 자리·크기·색과 ink가 된 아이콘이 같다(밝음·어둠). 테스트 5개(위 툴팁 자리, 포인터·키보드로 툴팁, 그리기만 한 단추는 없음, 카드 이름표)와 무시 테스트에 이름표 단언.
 - `f15b1de9` U4d 무시와 되돌리기를 코어 규칙으로. domain 선반의 컴퓨터마다 무엇이 되었는지(`Standing`: 새것·무시함, `OnShelf`), 새것만 무시하고 무시함만 되돌린다(`Shelf::ignore`·`restore`, 줄은 제자리). 선반은 앱이 도는 동안 무시한 것을 기억해서, 떠났다 돌아온 컴퓨터는 무시한 채로 오고 알리지 않는다(`Heard::AddedIgnored`, `PLAN.md`에 적음). `Msg::Ignore`·`Restore`, `Snapshot.shelf`가 `Vec<OnShelf>`. 선반 카드의 무시 ×·되돌리기 ↶가 동작한다: `ShelfActions`로 `Msg`를 보내고, Tab 자리이며(키 상태 포커스 핸들), Enter·Space로 눌리고, 키보드 포커스에 링, 포인터가 오면 아이콘이 `ink`. 선반 자체는 시안의 `tabindex="-1"`처럼 Tab 자리에서 빠졌고(Tab: 열린 탭 → 선반의 단추 → 알림), 알림을 누르면 여전히 선반에 포커스가 간다. Desk 탭의 점과 "N waiting"은 새것만 센다(`ShelfState::waiting`). testkit에 `waiting`·`ignored`. 테스트 11개(domain 4, app 2, api 1, View 1, 창 4: 시안 spec 242–249줄)와 Tab 순서가 바뀐 기존 테스트 다섯.
 - `02c6b026` U4c 선반을 배치판의 다섯 칸으로. 칸은 선반 너비의 5분의 1(판의 칸과 같은 182.4)에 4:3 상자와 그 아래 12px, 칸 사이 점선, 빈 칸도 다섯까지. 카드는 판의 카드와 같은 margin으로 서고, 깎인 모서리·아이콘 줄·이름을 판 카드와 나눠 쓴다(`ui::card_face`). 모양 셋(`ShelfCardLook`): 새것은 accent 테두리와 `panel`, 고리 new / 무시함은 점선 `hair` 테두리와 흐린 글, 고리 empty / 놓음은 점선과 `muted`, 고리 live. 카드 아래 5px에 28px 단추(새것: 무시 ×·놓기 ↑, 무시함: 되돌리기 ↶, 놓음: 놓기 되돌리기 ↶), 모두 그리기만. 선반은 화면 읽기 프로그램에 영역 "Found nearby"와 "N waiting"(새것만 센다)으로 나온다. 높이 150.5(시안 150.78). `draw`에 점선 판 테두리(`Border`, `edged_plate`, 시안 그림에서 잰 3.4·1.6), 고리 `empty_ring`·`live_ring`. 고리 선 굵기는 시안의 24칸 격자의 한 칸이 되었다(`new_ring`도, 전에는 1px). 앱의 선반 카드는 모두 새것이다(무시는 U4d, 놓기는 3단계). 새 아이콘 `close`·`undo`. Library `shelf-three`가 시안 표본(air-13, surface-7, kiosk-02 무시함)이 되었고 `shelf-placed`(air-13을 놓은 뒤)가 생겼다. `ui-compare.mjs`의 `press`가 목록을 받아 시안의 `tray-placed`를 찍는다. 테스트 4개(칸 자리와 높이, 단추 자리와 이름, "N waiting", 단추가 비활성).
 - `f391ef87` U4b 배치판의 연결선과 지연. 이웃한 두 컴퓨터 사이에 선(오른쪽·아래, `Toward`), 가운데 고리, 살아 있으면 accent 실선과 점, 아니면 `hair` 점선과 점선 고리, 재어 둔 값이 있으면 지연 "N ms"(가로는 고리 위 가운데, 세로는 오른쪽). 선의 두 끝은 순수 함수 `join_ends`(시안 `box`)이고, 지연 글은 판 크기의 비율에 px를 더한 자리에 둔다(`join_middle`). 시안의 "link"는 연결("connected")과 헷갈려 "join"으로 불렀다(`JoinState`, `JoinLook`). 코어에 연결이 없어 앱의 목록은 비어 있고, 표본은 Library `board`(시안 둘)와 `board-down`(세로, 시안 짝 없음)에만. 테스트 5개(두 끝 계산 둘, 지연 글 자리 둘, api 하나).
@@ -86,14 +87,14 @@
 - 툴팁: 크기(Latency 69×21), 자리, 색이 시안과 같다. 시안 그림의 가장자리에 1px 선이 비치는 것은 시안 툴팁이 소수 자리(1140.30, 550.34)에 있어 캡처가 1px씩 넓어진 것이다.
 - 글자: 간격과 너비는 시안과 같다. 앱 글자가 시안 그림보다 조금 굵고 어둠에서 더하다. GPUI가 macOS의 글꼴 다듬기처럼 밝은 글자의 획을 굵게 그리기 때문이다(`ARCHITECTURE.md` §4). 맥 앱의 보통 모습이라 그대로 둔다.
 - 선반: 칸, 높이, 카드 자리, 모양 셋, 고리, 단추와 그 자리가 시안과 같다(`tray`, `tray-placed`, 밝음·어둠). 선반 테두리와 칸 사이 점선은 앱이 조금 촘촘하다(GPUI `border_dashed()`의 무늬, `ARCHITECTURE.md` §4). 새 고리의 바깥 원은 시안에서 2초마다 커지며 사라지고(sweep) 줄인 움직임에서는 불투명하게 멈추는데, 앱은 움직이지 않고 0.45로 그린다. U8에서 알림 카드와 함께 옮긴다.
+- Settings: 판, 십자, 제목, 라디오, 범위 상자, 숫자 칸, 스위치와 흐린 줄의 자리·크기·색이 시안과 같다(`settings`, `settings-changed`, 밝음·어둠). 시안 그림이 1px쯤 아래로 보이는 것은 시안 그리드가 소수 자리(y 599.59)에 있어 캡처가 반올림한 것이다. 앱 화면의 빈 상태(`settings-empty`)는 시안에 없어 짝이 없다.
 - 알림 카드: 시안에서는 데모 단추를 눌러야 보여서 아직 짝이 없다(U8). 로고는 창 그림에서 시안과 같다.
 
-1. U5 Settings 패널(`SettingsView.svelte`). 저장(`Store`)이 오기 전까지 컨트롤은 그리기만, 값은 시안의 기본값이 아니라 코어가 가진 값(없으면 빈 상태).
-2. U6 Log 패널(`LogView.svelte`). 코어에 기록이 생기기 전까지 빈 상태.
-3. U7 발밑 줄과 디버그 창(`DebugWindow.svelte`, `pages::debug`). 발밑 줄의 툴팁은 위 자리. 시안의 "Draft 04" 자리에는 앱 버전(`2.0.0-next.1`)을 쓴다.
-4. U8 토스트, 묻는 창(`AskDialog.svelte`), 꾹 누르기 커서(`HoldCursor.svelte`). 빈 상태가 없으니 View와 Library 이야기만, 쓰는 동작과 함께 잇는다. 새 고리의 sweep(2초마다 0.35배에서 1.25배로 커지며 사라짐, 줄인 움직임에서는 불투명하게 멈춤)도 알림 카드와 함께 옮긴다.
-5. 1단계에 남은 것: 막혔을 때 `Discovery`가 `PermissionNeeded`를 돌려주게 한다. 지금은 모든 실패가 `Failed`이고, macOS 권한 거부는 데몬 안의 전송 오류로만 보인다(mdns-sd `monitor()`의 `DaemonEvent::Error`에서 가려낼 수 있는지 먼저 확인). 진짜 거부로 확인하려면 사람이 시스템 설정에서 Burrow Dev의 로컬 네트워크를 껐다 켠다.
-6. 2단계 연결(`PLAN.md` §0, §1, §3): 커밋 하나 크기의 하위 단계로 나누는 것부터 한다. 이때부터 그리기만 한 컨트롤을 차례로 잇는다. 시작 단추를 이을 때 툴팁도 단다.
+1. U6 Log 패널(`LogView.svelte`). 코어에 기록이 생기기 전까지 빈 상태.
+2. U7 발밑 줄과 디버그 창(`DebugWindow.svelte`, `pages::debug`). 발밑 줄의 툴팁은 위 자리. 시안의 "Draft 04" 자리에는 앱 버전(`2.0.0-next.1`)을 쓴다.
+3. U8 토스트, 묻는 창(`AskDialog.svelte`), 꾹 누르기 커서(`HoldCursor.svelte`). 빈 상태가 없으니 View와 Library 이야기만, 쓰는 동작과 함께 잇는다. 새 고리의 sweep(2초마다 0.35배에서 1.25배로 커지며 사라짐, 줄인 움직임에서는 불투명하게 멈춤)도 알림 카드와 함께 옮긴다.
+4. 1단계에 남은 것: 막혔을 때 `Discovery`가 `PermissionNeeded`를 돌려주게 한다. 지금은 모든 실패가 `Failed`이고, macOS 권한 거부는 데몬 안의 전송 오류로만 보인다(mdns-sd `monitor()`의 `DaemonEvent::Error`에서 가려낼 수 있는지 먼저 확인). 진짜 거부로 확인하려면 사람이 시스템 설정에서 Burrow Dev의 로컬 네트워크를 껐다 켠다.
+5. 2단계 연결(`PLAN.md` §0, §1, §3): 커밋 하나 크기의 하위 단계로 나누는 것부터 한다. 이때부터 그리기만 한 컨트롤을 차례로 잇는다. 시작 단추를 이을 때 툴팁도 단다.
 
 남겨 둔 것: 켤 때 GPUI가 "RefCell already borrowed" 오류를 한 줄 남긴다. `open_window` 안에서 style mask를 바꾸면 AppKit이 그 자리에서 크기 바뀜을 보내는데, 그때 GPUI가 App을 빌리고 있다. 그 크기 바뀜 하나만 버려지고 창은 맞게 그려진다. App을 빌리지 않은 때로 옮기면 첫 프레임에 제목 줄이 비칠 수 있어 그대로 뒀다.
 
@@ -105,6 +106,14 @@
 - 배치판 카드(`pages::desk` `BoardCardView`): 시안은 누르면 고르고, 끌면 옮기고, 화살표로 한 칸씩 민다. 두 번째 컴퓨터가 desk에 오는 3단계에서 잇는다. 그때 `CardLook::Connected`의 `expect(dead_code)`와 api의 "다른 컴퓨터는 끊김" 주석도 정리한다.
 - 선반 카드 아래 놓기 ↑와 놓기 되돌리기 ↶(`pages::desk` `ShelfCardView`): 시안은 놓기를 누르면 배치판의 빈 칸을 고르게 하고, 놓은 카드는 되돌릴 수 있다. 3단계에서 잇는다. 그때 `ShelfCardLook::Placed`의 `expect(dead_code)`도 지운다.
 - 상세 패널의 빼기 단추(`pages::desk` `InspectorView`): 시안은 묻고 나서 고른 컴퓨터를 선반으로 돌려보낸다. 3단계에서 잇는다. 시안처럼 이 컴퓨터일 때는 흐리다(0.45). 시안은 흐린 단추에도 포인터가 오면 툴팁 "Remove"를 위에 띄우는데, 그리기만 하는 동안은 띄우지 않는다.
+- Settings의 컨트롤(`pages::settings` `SettingsView`, `shared::ui::toggle::Toggle`):
+  - 포트 라디오와 포트 칸은 2단계에서 잇는다. 시안은 바꾸기 전에 묻는다.
+  - 숫자 칸 둘과 스위치 넷은 그것을 쓰는 기능과 `Store`가 올 때 잇는다.
+  - 그때 할 일:
+    - Screen과 Actions를 만든다.
+    - `PortLook::Auto`·`Manual`의 `expect(dead_code)`를 지운다.
+    - 지금 View에 있는 시안의 규칙(클립보드를 나누지 않으면 크기 알림 스위치가 흐리다)을 코어로 옮긴다.
+    - 시안 spec의 설정 테스트 셋을 옮긴다: 스위치는 바로 적용, 크기 알림 스위치는 나눌 때만, 포트는 묻고 적용.
 
 ## 사람이 정할 것
 
@@ -122,6 +131,8 @@
 
 - GPUI는 숨긴 창에 프레임을 주지 않고, 보이지만 활성이 아닌 창은 약 30fps로 줄인다. 처음부터 보여야 할 것을 애니메이션으로 띄우면 숨긴 창에서는 안 보인다(시제품 `--notice`에서 겪음).
 - macOS `osascript display notification`은 종료 코드 0이어도 배너가 안 뜰 수 있다. GPUI `show_system_notification`은 앱 번들 밖에서 조용히 버려진다. OS 알림은 `set_app_identity`와 서명된 `.app`으로 확인한다.
+- `plate`는 선을 자리 없이 상자 가장자리에 그린다. 시안에서 `border` 상자 안의 십자(Marks)는 바깥에서 7px이니 `draw::marks_inside_plate`로 둔다. `mark`를 그 상자에 바로 두면 1px 바깥이다.
+- 앱에 묶은 글꼴은 쓰는 굵기만 있다: Chakra Petch 600, JetBrains Mono 400·500, Inter Tight 500. 다른 굵기를 쓰면 GPUI가 조용히 다른 글꼴로 그린다. 그때는 파일을 더하고 `FONTS` 테스트에 넣는다.
 - `명령 | tail`로 종료 코드를 가리지 않는다. 서식 오류가 커밋에 들어간 적이 있다.
 - git 명령을 동시에 돌리지 않는다(`index.lock` 충돌).
 - `reuse`는 PATH에 없다. `uvx --from 'reuse[charset-normalizer]' reuse lint`로 돌린다. gitignore된 폴더는 건너뛴다.

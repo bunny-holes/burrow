@@ -52,6 +52,7 @@ const SHOTS = [
     hover: '[data-anchor=status] > div:nth-child(3)',
     tab: 'layout',
   },
+  { name: 'settings', selector: '#panel-settings > div', tab: 'settings' },
   { name: 'toolbar-stopped', anchor: 'toolbar', tab: 'layout', hold: 'run-stop' },
   { name: 'inspector-this-computer', anchor: 'inspector', tab: 'layout', press: '[data-anchor=card-studio]' },
   // The pointer rests on air-13's Ignore button while it is still new.
@@ -62,6 +63,14 @@ const SHOTS = [
     anchor: 'tray',
     tab: 'layout',
     press: ['button[aria-label="Place air-13"]', 'button[aria-label="Put air-13 here"] >> nth=0'],
+  },
+  // A manual port is asked first (the asking window's Change), then not sharing the clipboard dims its notice switch.
+  // The presses change the draft's state, so this goes last.
+  {
+    name: 'settings-changed',
+    selector: '#panel-settings > div',
+    tab: 'settings',
+    press: ['[role=radio]:has-text("Manual")', 'dialog button:has-text("Change")', 'button[aria-label="Share the clipboard"]'],
   },
 ];
 
@@ -81,6 +90,8 @@ const PAIRS = [
   { story: 'board', shot: 'board' },
   { story: 'inspector', shot: 'inspector' },
   { story: 'inspector-this-computer', shot: 'inspector-this-computer' },
+  { story: 'settings', shot: 'settings' },
+  { story: 'settings-manual', shot: 'settings-changed' },
 ];
 
 function drawApp() {
@@ -172,6 +183,8 @@ async function captureDraft(browser) {
     await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'networkidle' });
     for (const { name, anchor, selector, tab, hold, hover, press } of SHOTS) {
       await page.locator(`[data-anchor="nav-${tab}"]`).click();
+      // The pointer stays on the tab it pressed, and the draft shows that tab's name over the panel.
+      await page.mouse.move(0, 0);
       if (hold) await holdDown(page, hold);
       if (press) await pressOn(page, press);
       const shoot = () =>

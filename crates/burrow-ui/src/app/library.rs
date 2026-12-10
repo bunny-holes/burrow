@@ -18,10 +18,14 @@ use crate::pages::desk::{
     JoinState, NoticeCardActions, NoticeCardState, NoticeCardView, NoticeMotion, ShelfActions,
     ShelfCardLook, ShelfCardState, ShelfState, ShelfView, Toward,
 };
+use crate::pages::settings::{PortLook, SettingsState, SettingsView};
 use crate::shared::assets;
+use crate::shared::assets::Icon;
 use crate::shared::logo::logo;
 use crate::shared::theme::Theme;
+use crate::shared::ui::option_row::OptionRow;
 use crate::shared::ui::tip::TipLabel;
+use crate::shared::ui::toggle::Toggle;
 
 /// The width of the draft's left column on a 1600-pixel-wide page, in pixels, which the board and the shelf fill. Their
 /// stories are drawn this wide.
@@ -32,6 +36,10 @@ const DRAFT_INSPECTOR_WIDTH: f32 = 260.;
 
 /// The width of the draft's toolbar on a 1600-pixel-wide page: the window's width less its two 1px sides.
 const DRAFT_TOOLBAR_WIDTH: f32 = 1310.;
+
+/// The width of the draft's settings grid on a 1600-pixel-wide page: the window's panel, 1246px, less 24px of padding on
+/// each side.
+const DRAFT_SETTINGS_WIDTH: f32 = 1198.;
 
 /// The height of the draft's panel row, which the tab strip runs down.
 const DRAFT_PANEL_HEIGHT: f32 = 682.;
@@ -63,7 +71,7 @@ struct Story {
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 18] = [
+const STORIES: [Story; 22] = [
     Story {
         key: "window",
         title: "Window: the frame and its rows, with the toolbar sharing and an empty panel",
@@ -180,6 +188,34 @@ const STORIES: [Story; 18] = [
         frame: StoryFrame::Draft(DRAFT_DESK_WIDTH),
         pointer: None,
         view: shelf_seven,
+    },
+    Story {
+        key: "settings",
+        title: "Settings: the draft's values",
+        frame: StoryFrame::Draft(DRAFT_SETTINGS_WIDTH),
+        pointer: None,
+        view: settings,
+    },
+    Story {
+        key: "settings-manual",
+        title: "Settings: a manual port, and the clipboard not shared",
+        frame: StoryFrame::Draft(DRAFT_SETTINGS_WIDTH),
+        pointer: None,
+        view: settings_manual,
+    },
+    Story {
+        key: "settings-empty",
+        title: "Settings: what the app shows while the core has no settings",
+        frame: StoryFrame::Draft(DRAFT_SETTINGS_WIDTH),
+        pointer: None,
+        view: settings_empty,
+    },
+    Story {
+        key: "switches",
+        title: "Switch and option: off, on, and dimmed",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: switches,
     },
     Story {
         key: "notice-found",
@@ -528,6 +564,74 @@ fn shelf_placed(_: Theme) -> AnyElement {
 
 fn shelf_seven(_: Theme) -> AnyElement {
     ShelfView::new(shelf_of(&SEVEN), no_actions()).into_any_element()
+}
+
+/// The draft's settings as it opens. Its sample values live only here.
+fn draft_settings() -> SettingsState {
+    SettingsState {
+        port: PortLook::Auto {
+            first: 24800,
+            last: 24809,
+        },
+        wait_at_edge_ms: Some(250),
+        double_tap_ms: Some(0),
+        relative_movement: false,
+        scroll_lock_keeps_cursor: true,
+        share_clipboard: true,
+        too_big_notice: true,
+    }
+}
+
+fn settings(_: Theme) -> AnyElement {
+    SettingsView::new(draft_settings()).into_any_element()
+}
+
+/// The draft once the port is set by hand and the clipboard is no longer shared, which dims the notice about it.
+fn settings_manual(_: Theme) -> AnyElement {
+    SettingsView::new(SettingsState {
+        port: PortLook::Manual(24800),
+        share_clipboard: false,
+        ..draft_settings()
+    })
+    .into_any_element()
+}
+
+fn settings_empty(_: Theme) -> AnyElement {
+    SettingsView::new(SettingsState::default()).into_any_element()
+}
+
+/// The switch off, on and dimmed, and the option line in three of those looks, with the draft's titles.
+fn switches(_: Theme) -> AnyElement {
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(20.))
+        .child(
+            div()
+                .flex()
+                .gap(px(16.))
+                .child(Toggle::new("Off"))
+                .child(Toggle::new("On").checked(true))
+                .child(Toggle::new("Off, dimmed").disabled(true))
+                .child(Toggle::new("On, dimmed").checked(true).disabled(true)),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(20.))
+                .w(px(547.))
+                .child(OptionRow::new(Icon::Cursor, "Relative mouse movement"))
+                .child(
+                    OptionRow::new(Icon::Keycap, "Scroll Lock keeps the cursor here").checked(true),
+                )
+                .child(
+                    OptionRow::new(Icon::Warn, "Tell me when it is too big to share")
+                        .checked(true)
+                        .disabled(true),
+                ),
+        )
+        .into_any_element()
 }
 
 fn notice_found(_: Theme) -> AnyElement {

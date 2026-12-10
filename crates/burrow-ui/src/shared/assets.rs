@@ -4,7 +4,7 @@ use std::borrow::Cow;
 
 use gpui::{App, AssetSource, SharedString};
 
-use crate::shared::theme::{DISPLAY, MONO};
+use crate::shared::theme::{DISPLAY, MONO, SANS};
 
 /// A glyph of the line language. Only the icons a view draws today are here; the others come with their view.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -25,10 +25,13 @@ pub(crate) enum Icon {
     Trash,
     Close,
     Undo,
+    Clipboard,
+    Keycap,
+    Warn,
 }
 
 impl Icon {
-    const ALL: [Icon; 16] = [
+    const ALL: [Icon; 19] = [
         Icon::Mac,
         Icon::Windows,
         Icon::ArrowUp,
@@ -45,6 +48,9 @@ impl Icon {
         Icon::Trash,
         Icon::Close,
         Icon::Undo,
+        Icon::Clipboard,
+        Icon::Keycap,
+        Icon::Warn,
     ];
 
     /// The path a `svg()` element asks the asset source for.
@@ -66,6 +72,9 @@ impl Icon {
             Icon::Trash => "icons/trash.svg",
             Icon::Close => "icons/close.svg",
             Icon::Undo => "icons/undo.svg",
+            Icon::Clipboard => "icons/clipboard.svg",
+            Icon::Keycap => "icons/keycap.svg",
+            Icon::Warn => "icons/warn.svg",
         }
     }
 
@@ -87,12 +96,15 @@ impl Icon {
             Icon::Trash => include_bytes!("../../assets/icons/trash.svg"),
             Icon::Close => include_bytes!("../../assets/icons/close.svg"),
             Icon::Undo => include_bytes!("../../assets/icons/undo.svg"),
+            Icon::Clipboard => include_bytes!("../../assets/icons/clipboard.svg"),
+            Icon::Keycap => include_bytes!("../../assets/icons/keycap.svg"),
+            Icon::Warn => include_bytes!("../../assets/icons/warn.svg"),
         }
     }
 }
 
 /// Each font file with the family name it must carry.
-const FONTS: [(&str, &[u8]); 3] = [
+const FONTS: [(&str, &[u8]); 4] = [
     (
         DISPLAY,
         include_bytes!("../../assets/fonts/chakra-petch-600.ttf"),
@@ -104,6 +116,10 @@ const FONTS: [(&str, &[u8]); 3] = [
     (
         MONO,
         include_bytes!("../../assets/fonts/jetbrains-mono-400.ttf"),
+    ),
+    (
+        SANS,
+        include_bytes!("../../assets/fonts/inter-tight-500.ttf"),
     ),
 ];
 
@@ -206,6 +222,7 @@ mod tests {
                 (DISPLAY, DISPLAY.to_string(), FontWeight::SEMIBOLD.0),
                 (MONO, MONO.to_string(), FontWeight::MEDIUM.0),
                 (MONO, MONO.to_string(), FontWeight::NORMAL.0),
+                (SANS, SANS.to_string(), FontWeight::MEDIUM.0),
             ]
         );
     }

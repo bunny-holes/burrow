@@ -5,6 +5,7 @@ use gpui::{AnyElement, Context, Entity, IntoElement, Render, Subscription, Windo
 
 use crate::app::window::{Page, Running, ToolbarFacts, ToolbarState, WindowActions, WindowView};
 use crate::pages::desk::{DeskScreen, NoticeScreen, ShowShelf};
+use crate::pages::settings::{SettingsState, SettingsView};
 
 /// The window's root. The page it shows is the `app` layer's own state (`design/UI.md`, "Where state lives"): no page
 /// owns it and the core does not know it.
@@ -61,11 +62,13 @@ impl Root {
         self.desk.update(cx, |desk, cx| desk.show_shelf(window, cx));
     }
 
-    /// The open page's panel. Settings and Log have none yet.
+    /// The open page's panel. Settings shows what the core has none of yet, and Log has no panel yet.
     fn panel(&self) -> AnyElement {
         match self.page {
             Page::Desk => self.desk.clone().into_any_element(),
-            Page::Settings | Page::Log => div().into_any_element(),
+            // The core knows no setting yet (until `Store`), so the page is drawn empty, not with the draft's values.
+            Page::Settings => SettingsView::new(SettingsState::default()).into_any_element(),
+            Page::Log => div().into_any_element(),
         }
     }
 

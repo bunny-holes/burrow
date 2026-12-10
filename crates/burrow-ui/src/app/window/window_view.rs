@@ -117,6 +117,8 @@ impl RenderOnce for WindowView {
                                             .role(Role::TabPanel)
                                             .aria_label(open.name())
                                             .size_full()
+                                            // The draft's tabpanel is `md:p-6`: every page stands 24px inside it.
+                                            .p(px(24.))
                                             .child(self.panel),
                                     )
                                     .children(self.notice),

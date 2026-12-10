@@ -222,6 +222,20 @@ pub(crate) enum Corner {
     BottomLeft,
 }
 
+/// The crosshairs of a box whose line is drawn by `plate`.
+///
+/// The draft's Marks stand 6px inside the CSS border, so 7px from the outside edge; a plate draws its line over the
+/// box's own edge and takes no room, so this layer stands 1px inside the box and puts the marks in it.
+pub(crate) fn marks_inside_plate(corners: &[Corner], color: Hsla) -> impl IntoElement {
+    div()
+        .absolute()
+        .top(px(1.))
+        .left(px(1.))
+        .right(px(1.))
+        .bottom(px(1.))
+        .children(corners.iter().map(|&corner| mark(corner, color)))
+}
+
 const MARK_SIZE: f32 = 9.;
 const MARK_INSET: f32 = 6.;
 
@@ -234,6 +248,7 @@ pub(crate) fn mark(corner: Corner, color: Hsla) -> impl IntoElement {
         .size(px(MARK_SIZE))
         .child(line().left(middle).top_0().w(px(1.)).h(px(MARK_SIZE)))
         .child(line().top(middle).left_0().h(px(1.)).w(px(MARK_SIZE)));
+    let cross = cross.debug_selector(|| "mark".to_owned());
     match corner {
         Corner::TopLeft => cross.top(px(MARK_INSET)).left(px(MARK_INSET)),
         Corner::TopRight => cross.top(px(MARK_INSET)).right(px(MARK_INSET)),
@@ -406,9 +421,41 @@ pub(crate) fn live_ring(size: f32, color: Hsla) -> impl IntoElement {
 
 #[cfg(test)]
 mod tests {
-    use gpui::{Bounds, Pixels, point, px, size};
+    use gpui::{
+        Bounds, Context, Pixels, Render, TestAppContext, VisualTestContext, Window, point, px, size,
+    };
 
     use super::*;
+    use crate::shared::theme::Theme;
+
+    struct PlateWithMark;
+
+    impl Render for PlateWithMark {
+        fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+            let theme = Theme::light();
+            div().absolute().left(px(30.)).top(px(40.)).child(
+                div()
+                    .debug_selector(|| "box".to_owned())
+                    .relative()
+                    .size(px(100.))
+                    .child(plate(Cut::default(), Some(theme.panel), Some(theme.ink)))
+                    .child(marks_inside_plate(&[Corner::TopLeft], theme.hair)),
+            )
+        }
+    }
+
+    #[gpui::test]
+    fn a_mark_inside_a_plate_stands_seven_pixels_in(cx: &mut TestAppContext) {
+        let (_probe, window) = cx.add_window_view(|_, _| PlateWithMark);
+        window.run_until_parked();
+        let mut window: VisualTestContext = window.clone();
+
+        let outer = window.debug_bounds("box").expect("the box is drawn");
+        let mark = window.debug_bounds("mark").expect("the mark is drawn");
+
+        assert_eq!(mark.origin, outer.origin + point(px(7.), px(7.)));
+        assert_eq!(mark.size, size(px(9.), px(9.)));
+    }
 
     /// The area of a polygon, by the shoelace formula.
     fn area(polygon: &[Xy]) -> f32 {

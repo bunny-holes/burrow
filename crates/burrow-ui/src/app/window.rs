@@ -515,6 +515,18 @@ mod tests {
     }
 
     #[gpui::test]
+    fn the_settings_tab_shows_the_settings_page_inside_the_panel_padding(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = the_desk(cx);
+
+        press_tab(&mut window, "tab-settings");
+
+        let panel = row_bounds(&mut window, "window-panel");
+        let settings = row_bounds(&mut window, "settings");
+        assert_eq!(settings.origin, panel.origin + point(px(24.), px(24.)));
+        assert_eq!(window.debug_bounds("shelf"), None, "the desk is not drawn");
+    }
+
+    #[gpui::test]
     fn switching_pages_keeps_the_window_still(cx: &mut TestAppContext) {
         const STILL: [&str; 15] = [
             "window-toolbar",

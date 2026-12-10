@@ -14,6 +14,8 @@ pub(crate) struct Theme {
     /// The draft's `--muted` (surface 600 in light, 400 in dark): icons and the text that matters less.
     pub(crate) muted: Hsla,
     pub(crate) hair: Hsla,
+    /// The draft's `--faint`: the line of a box that only says something, quieter than `hair`.
+    pub(crate) faint: Hsla,
     pub(crate) accent: Hsla,
     /// The filled surface of a notice: the ink colour, so it stands out from the panel.
     pub(crate) plate: Hsla,
@@ -50,6 +52,7 @@ impl Theme {
             ink: rgb(0x0d0d0f).into(),
             muted: rgb(0x65656b).into(),
             hair: rgb(0xa1a1a1).into(),
+            faint: rgb(0xc7c7c5).into(),
             accent: rgb(0xf16222).into(),
             plate: rgb(0x0d0d0f).into(),
             onplate: rgb(0xf5f5f3).into(),
@@ -69,6 +72,7 @@ impl Theme {
             ink: rgb(0xf5f5f3).into(),
             muted: rgb(0xa1a1a1).into(),
             hair: rgb(0x65656b).into(),
+            faint: rgb(0x26262a).into(),
             accent: rgb(0xfd7f44).into(),
             plate: rgb(0xf5f5f3).into(),
             onplate: rgb(0x0d0d0f).into(),
@@ -83,6 +87,9 @@ impl Theme {
 
 /// The font of computer names and titles.
 pub(crate) const DISPLAY: &str = "Chakra Petch";
+
+/// The font of the words a control says: option titles.
+pub(crate) const SANS: &str = "Inter Tight";
 
 /// The font of the small upper-case lines under a name.
 pub(crate) const MONO: &str = "JetBrains Mono";

@@ -7,11 +7,9 @@ use gpui::{
 use crate::pages::desk::lib::{os_icon, os_name};
 use crate::shared::a11y::disabled;
 use crate::shared::assets::Icon;
-use crate::shared::draw::{Corner, Cut, mark, plate};
+use crate::shared::draw::{Corner, Cut, marks_inside_plate, plate};
+use crate::shared::text::NO_VALUE;
 use crate::shared::theme::{DISPLAY, MONO, Theme};
-
-/// What the line says when the core does not know the value.
-const NO_VALUE: &str = "\u{2014}";
 
 #[derive(Clone, PartialEq, Debug)]
 pub(crate) struct InspectorState {
@@ -72,9 +70,10 @@ impl RenderOnce for InspectorView {
                 Some(theme.panel),
                 Some(theme.ink),
             ))
-            .child(mark(Corner::TopLeft, theme.hair))
-            .child(mark(Corner::TopRight, theme.hair))
-            .child(mark(Corner::BottomLeft, theme.hair))
+            .child(marks_inside_plate(
+                &[Corner::TopLeft, Corner::TopRight, Corner::BottomLeft],
+                theme.hair,
+            ))
             .child(
                 div()
                     .flex()

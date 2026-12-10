@@ -10,6 +10,9 @@ use gpui::{
 
 use crate::shared::theme::MONO;
 
+/// What a line or a box shows for a value the core does not know: the draft's dash.
+pub(crate) const NO_VALUE: &str = "\u{2014}";
+
 /// The size of `.micro` in the draft (`design/src/routes/layout.css`).
 const MICRO_SIZE: f32 = 11.5;
 

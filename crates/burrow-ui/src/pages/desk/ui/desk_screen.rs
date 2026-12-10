@@ -82,7 +82,6 @@ impl Render for DeskScreen {
         // The draft's frame: the board and the shelf in the left column, the inspector at the right.
         div()
             .size_full()
-            .p(px(24.))
             .flex()
             .gap(px(24.))
             .child(
