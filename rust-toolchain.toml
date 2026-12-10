@@ -1,5 +1,6 @@
 [toolchain]
-# The channel of the pinned zed commit, so GPUI builds the way Zed builds it. Bump both together.
+# The channel zed-industries/gpui builds the pinned release with, so GPUI builds the way its makers build it. Bump both
+# together.
 channel = "1.100.0"
 profile = "minimal"
 components = ["rustfmt", "clippy"]

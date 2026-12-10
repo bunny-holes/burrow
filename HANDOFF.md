@@ -10,13 +10,15 @@
 - 적대적 검토로 덜어 낸 것: 기한 있는 예외 파일과 그 규칙(위반을 남겨야 할 때 사람이 정하고 그때 만든다), `@x`·작은 슬라이스의 기계 검사, 크레이트마다 바깥 의존 허용 목록(domain·app만 남김), `missing_docs` 계열 린트, 공유 View마다 테스트 네 개.
 - 넣은 것: 코어 루프의 모양(`update` 서명, 효과 버퍼 재사용, `Changed`일 때만 `Presenter`), 패닉과 종료, 네트워크 신뢰 경계와 mDNS 정리, ALPN 버전, 입력 안전(눌린 키 떼기, 탈출 키), 저장(설정과 신원 분리, 원자적 쓰기), OS 권한, 로그.
 - 앱 번들 ID는 `io.github.bunny-holes.burrow`, 선반 상한은 64대(2026-12-09 정함). 디버그 빌드는 다른 앱으로 `io.github.bunny-holes.burrow.dev`, 이름 "Burrow Dev"(1.x·릴리스와 권한·알림 설정이 섞이지 않게). 앱 아이콘은 시안의 로고를 밝은 색으로(2026-12-10 정함).
+- GPUI는 crates.io의 판을 정확히 묶는다(`=0.3.0`, 2026-12-10 정함). 올리는 법은 `ARCHITECTURE.md` §4.
 - 앱은 시안대로 보인다(2026-12-10 정함). 1단계까지의 앱은 제목 줄과 선반뿐이라(선반은 제목 줄 바로 아래 창 너비로) 시안과 전혀 달라 보였다. 그래서 시안의 창 전체를 기능보다 먼저 옮기고, 아직 없는 사실은 빈 상태로, 아직 없는 동작의 컨트롤은 그리기만 한다. 지어낸 데이터와 가짜 동작은 없다(`AGENTS.md`, `design/UI.md` "Porting the draft").
 - 저장소는 포크 관계를 끊었다(2026-12-09, GitHub API에서 `fork: false`). 1.x 릴리스, `v1.*` 태그, `main`은 그대로다.
 - 알림은 넷뿐이다: 근처에서 찾음, 연결됨, 끊김, 클립보드가 너무 커서 안 넘어옴. 넷째만 설정에서 끌 수 있다(기본 켬). 창이 활성이면 창 안, 아니면 OS 알림(내용만). 커서가 넘어가는 것은 알리지 않는다.
 
 ## 끝난 것
 
-- 이번 커밋: U1a `micro` 글자 간격. `shared::text`의 `SpacedLine`이 한 줄 글을 `layout_line`으로 모양 짓고 글리프마다 0.14em씩 밀어 `paint_glyph`로 그린다(CSS `letter-spacing`처럼 마지막 글자 뒤에도 간격이 붙어 상자 너비에 든다). 글꼴·크기·색·`.truncate()`는 둘레의 글 스타일에서 읽고, 자리가 좁으면 줄어들어 말줄임을 그린다. `micro`의 줄 높이도 시안처럼 1.2em(13.8px)이 되었다. 제목 줄 "BURROW"와 알림 둘째 줄의 글자 사이와 너비가 시안과 같다(밝음·어둠). 접근성은 전과 같다: id 없는 글이라 트리에 나오지 않고, 알림 카드는 자기 `aria_label`이 있다. macOS 테스트 2개(CoreText로 잰 너비·높이, 좁은 상자에서 넘치지 않음).
+- 이번 커밋: GPUI를 crates.io 0.3.0으로. 2026-12-09에 GPUI가 독립 저장소 zed-industries/gpui로 나와 crates.io에 0.3.0이 올라왔다. zed git 핀 대신 `=0.3.0`으로 묶었다. 코드는 그대로이고 `gpui_apple`이 `gpui_platform_apple`로 이름만 바뀌었다. lock에 git 출처가 없어져 `deny.toml`의 `allow-git`을 지웠다(font-kit·xim·scap 포크는 `zed-font-kit`·`zed-xim`·`zed-scap`으로 crates.io에 있다). 툴체인 1.100.0은 그 판과 같다. 이 Mac에서 check.sh, ignore 테스트, 릴리스 빌드, 나란히 보기(창 그림이 전과 같음)를 확인했다. gpui-kit은 아직 `gpui-pre`에 묶여 있어 그대로 들이지 않는다.
+- `54343a30` U1a `micro` 글자 간격. `shared::text`의 `SpacedLine`이 한 줄 글을 `layout_line`으로 모양 짓고 글리프마다 0.14em씩 밀어 `paint_glyph`로 그린다(CSS `letter-spacing`처럼 마지막 글자 뒤에도 간격이 붙어 상자 너비에 든다). 글꼴·크기·색·`.truncate()`는 둘레의 글 스타일에서 읽고, 자리가 좁으면 줄어들어 말줄임을 그린다. `micro`의 줄 높이도 시안처럼 1.2em(13.8px)이 되었다. 제목 줄 "BURROW"와 알림 둘째 줄의 글자 사이와 너비가 시안과 같다(밝음·어둠). 접근성은 전과 같다: id 없는 글이라 트리에 나오지 않고, 알림 카드는 자기 `aria_label`이 있다. macOS 테스트 2개(CoreText로 잰 너비·높이, 좁은 상자에서 넘치지 않음).
 - `e0f03718` U1 창 뼈대. 데스크 창이 시안 창의 크기(1312×841)와 줄이 되었다: 제목 줄, 툴바 줄(81), 왼쪽 64px 탭 줄과 패널 칸, 발밑 줄(36). 틀은 `app::window`의 `WindowView`가 그리고 `Root`는 그것에 Desk 화면을 넣기만 한다. 툴바·탭·발밑 줄은 비어 있다. 줄의 자리와 패널 오른쪽 위의 알림은 시안에서 잰 값으로 테스트한다(시안 테스트 "a computer found nearby is announced inside the window, at the top right of the panel"을 옮김). Library에 창 이야기(`window`)가 생겼고 시안 창과 나란히 본다.
 - `ed368e07` U0 시안 비교 도구. `node scripts/ui-compare.mjs`가 Library 이야기를 헤드리스로 그리고(macOS ignore 테스트 `story_pictures`), 시안 부분을 Playwright로 찍어, 짝마다 나란히 붙인다(쓰는 법은 "다음" 위). Library 이야기는 표 하나(`STORIES`: 키, 제목, 시안 안에서의 너비, View)가 되어 창과 그림이 같은 것을 그린다. 새 dev 의존은 macOS의 `gpui_apple`(같은 GPUI 핀)과 `gpui_platform`의 `test-support`.
 - `38d2a466` 앱을 시안대로 가져가기로 한 결정과 그 규칙. `AGENTS.md`(UI 규칙 한 줄, "Build ahead"의 예외), `design/UI.md` "Porting the draft"(옮길 범위, 값의 출처, 지어낸 데이터 없음, 그리기만 한 컨트롤, 나란히 보기, `pages::log`), `ARCHITECTURE.md` §1의 이유, 이 파일의 U 단계와 "그리기만 한 컨트롤". 코드는 바꾸지 않았다.
@@ -110,7 +112,7 @@
 - `reuse`는 PATH에 없다. `uvx --from 'reuse[charset-normalizer]' reuse lint`로 돌린다. gitignore된 폴더는 건너뛴다.
 - 시안 밖에서 Playwright 스크립트를 돌릴 때는 `NODE_PATH=design/node_modules`.
 - 의존은 쓰는 단계에 넣는다. cargo 1.100은 쓰지 않는 의존과 쓰지 않는 `[workspace.dependencies]` 항목을 경고하고, `cargo deny`는 쓰지 않는 git 허용을 경고한다.
-- GPUI를 들이면 `cargo deny`가 중복 버전 경고를 길게 낸다(gpui 아래의 `thiserror` 1·2 등). 경고일 뿐 실패가 아니다. `Cargo.lock`에 `zed-scap` git 항목이 있지만 그래프에 들어오지 않아 `allow-git`에 넣으면 "unmatched" 경고가 난다.
+- GPUI를 들이면 `cargo deny`가 중복 버전 경고를 길게 낸다(gpui 아래의 `thiserror` 1·2 등). 경고일 뿐 실패가 아니다.
 - 디버그 빌드에만 쓰는 것(Library와 그것이 쓰는 다시 내보내기)은 `#[cfg(debug_assertions)]`로 감싼다. 안 그러면 릴리스 빌드만 경고를 내는데, `check.sh`는 릴리스를 빌드하지 않아 모른다. 그런 것을 고쳤으면 `cargo build -p burrow-ui --release`로 확인한다.
 - `#[gpui::test]`의 애셋 소스는 `()`라서 아이콘이 그려지는지는 테스트가 보지 못한다. 아이콘 파일은 `Assets.load` 테스트로, 모습은 Library에서 눈으로 본다.
 - gpui의 `debug_selector`는 테스트(debug + `test-support`)에서만 기록된다. `aria_label`은 `.id(...)`가 있는 요소에만 붙는다.
@@ -131,7 +133,8 @@
 - `screencapture`는 화면 전체(사람의 다른 창까지)를 찍는다. 찍었으면 보고 바로 지우고, 저장소나 바깥에 내보내지 않는다. 시안 비교는 창 하나만 찍거나(`-l <창 id>`) 헤드리스로 그린다.
 - 루프에서 앱을 띄워 볼 때는 디버그 빌드의 `--library`만 띄운다(코어와 mDNS가 없어 권한 창이 뜨지 않는다). desk와 번들 앱은 사람이 보고 있을 때만, 띄운 것은 pid로 끈다.
 - 시안의 표본(studio-mac, desk-pc, 3 ms, 192.168.0.21 같은 것)을 앱 화면에 넣지 않는다. 표본은 Library 이야기에만 쓴다.
-- `gpui_platform`의 기본 기능 `multithreaded`는 wasm용이라 껐다. 켜면 `wasm_thread` git 포크가 lock에 들어와 `deny.toml`의 `allow-git`에 더해야 한다.
+- `gpui_platform`의 기본 기능 `multithreaded`는 wasm용이라 껐다.
+- `deny.toml`은 git 출처를 하나도 허용하지 않는다(`unknown-git = "deny"`). git 의존을 들이면 `cargo deny`가 막는다.
 - macOS의 bash는 3.2다. `set -u`에서 빈 배열을 펼치면 오류라서 `${a[@]+"${a[@]}"}` 꼴로 쓴다. `scripts/bundle-macos.sh`는 CI가 돌리지 않으니 고쳤으면 이 Mac에서 `shellcheck`와 한 번 돌리기로 확인한다.
 - 번들 앱은 사람이 보고 있을 때만 켠다. 로컬 네트워크·알림 권한 창이 사람의 화면에 뜬다. 이 Mac에는 1.x Burrow가 같은 번들 ID로 설치돼 돌고 있으니, 개발 인스턴스는 늘 pid로 찾고 끈다. 이름이나 번들 ID로 다루면 1.x를 건드린다.
 - macOS에서 창의 style mask를 바꾸면 first responder가 창으로 간다. GPUI 뷰로 되돌리지 않으면 키 누름은 key equivalent로만 오고 뗌은 오지 않는다. gpui 테스트는 AppKit을 거치지 않아 못 잡으니, 창 틀을 고쳤으면 번들에서 Enter·Space로 확인한다.
@@ -144,10 +147,10 @@
 - 그 PC의 LAN 어댑터는 Public 프로필이라 방화벽이 새 실행 파일의 들어오는 UDP를 막는다. 시험 동안 그 실행 파일만 허용하는 규칙을 넣고 끝나면 지웠다. 규칙 없이 어떻게 되는지(허용 창, `PermissionNeeded`)는 아직 보지 않았다.
 - Windows 디버그 빌드는 켤 때 `gpui_d3d11`이 DXGI 디버그 인터페이스가 없다는 ERROR·WARN을 남긴다. SDK 디버그 계층이 없을 때 나는 것이라 무시한다.
 - macOS 로컬 네트워크 권한 창은 앱 이름으로 `CFBundleName`이 아니라 번들 파일 이름("Burrow")을 쓴다. 디버그 번들도 그 창에서는 "Burrow"로 보인다.
-- macOS에서 `gpui_platform::bench_text_system`은 메인 스레드에서만 된다(플랫폼을 만들어서). 테스트에서 CoreText가 필요하면 `gpui_apple::AppleTextSystem::new()`를 직접 쓴다. `HeadlessAppContext`와 `gpui_platform::current_headless_renderer`(Metal)는 nextest의 테스트 스레드에서 된다.
+- macOS에서 `gpui_platform::bench_text_system`은 메인 스레드에서만 된다(플랫폼을 만들어서). 테스트에서 CoreText가 필요하면 `gpui_platform_apple::AppleTextSystem::new()`를 직접 쓴다. `HeadlessAppContext`와 `gpui_platform::current_headless_renderer`(Metal)는 nextest의 테스트 스레드에서 된다.
 - 헤드리스 그림에서 테스트 포인터는 창의 (0,0)에 있어서 거기 놓인 것이 hover로 그려진다. 찍기 전에 창 밖으로 `MouseMove`를 보낸다. 애니메이션은 테스트 시계를 따르니 `advance_clock` 다음 `window.draw`로 다시 그려야 끝 모습이 찍힌다.
 - GPUI는 `request_measured_layout`이 돌려준 크기를 기기 픽셀로 올림한다(배율 2면 0.5px 단위). 직접 만든 엘리먼트의 크기를 테스트할 때는 올림한 값까지 허용한다. 글리프는 정확한 자리에 그려진다.
 - `TextStyle::line_height_in_pixels`는 반올림한다. 시안의 13.8px 같은 줄 높이는 `line_height.to_pixels(font_size, rem)`로 읽는다.
-- `#[gpui::test]`의 텍스트 시스템은 글자 너비가 0이다. 글자 크기를 재는 테스트는 macOS에서 `TestAppContext::build_with_text_system`에 `gpui_apple::AppleTextSystem`을 준다.
+- `#[gpui::test]`의 텍스트 시스템은 글자 너비가 0이다. 글자 크기를 재는 테스트는 macOS에서 `TestAppContext::build_with_text_system`에 `gpui_platform_apple::AppleTextSystem`을 준다.
 - `vp dev`는 node 자식 프로세스를 띄운다. `vp`만 끄면 서버가 남으니 프로세스 묶음째 끈다.
 - 시제품에 pedantic을 켜면 경고가 153개 나온다. 그래서 pedantic은 허용 목록과 함께 켠다. 목록을 넓히기 전에 코드를 고친다.

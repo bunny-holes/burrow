@@ -285,7 +285,7 @@ mod tests {
         let mut app = TestAppContext::build_with_text_system(
             TestDispatcher::new(0),
             None,
-            Arc::new(gpui_apple::AppleTextSystem::new()),
+            Arc::new(gpui_platform_apple::AppleTextSystem::new()),
         );
         app.update(assets::load_fonts);
         let (_probe, window) = app.add_window_view(|_, _| Probe { make });
