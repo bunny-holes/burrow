@@ -16,7 +16,8 @@
 
 ## 끝난 것
 
-- 이번 커밋: U0 시안 비교 도구. `node scripts/ui-compare.mjs`가 Library 이야기를 헤드리스로 그리고(macOS ignore 테스트 `story_pictures`), 시안 부분을 Playwright로 찍어, 짝마다 나란히 붙인다(쓰는 법은 "다음" 위). Library 이야기는 표 하나(`STORIES`: 키, 제목, 시안 안에서의 너비, View)가 되어 창과 그림이 같은 것을 그린다. 새 dev 의존은 macOS의 `gpui_apple`(같은 GPUI 핀)과 `gpui_platform`의 `test-support`.
+- 이번 커밋: U1 창 뼈대. 데스크 창이 시안 창의 크기(1312×841)와 줄이 되었다: 제목 줄, 툴바 줄(81), 왼쪽 64px 탭 줄과 패널 칸, 발밑 줄(36). 틀은 `app::window`의 `WindowView`가 그리고 `Root`는 그것에 Desk 화면을 넣기만 한다. 툴바·탭·발밑 줄은 비어 있다. 줄의 자리와 패널 오른쪽 위의 알림은 시안에서 잰 값으로 테스트한다(시안 테스트 "a computer found nearby is announced inside the window, at the top right of the panel"을 옮김). Library에 창 이야기(`window`)가 생겼고 시안 창과 나란히 본다.
+- `ed368e07` U0 시안 비교 도구. `node scripts/ui-compare.mjs`가 Library 이야기를 헤드리스로 그리고(macOS ignore 테스트 `story_pictures`), 시안 부분을 Playwright로 찍어, 짝마다 나란히 붙인다(쓰는 법은 "다음" 위). Library 이야기는 표 하나(`STORIES`: 키, 제목, 시안 안에서의 너비, View)가 되어 창과 그림이 같은 것을 그린다. 새 dev 의존은 macOS의 `gpui_apple`(같은 GPUI 핀)과 `gpui_platform`의 `test-support`.
 - `38d2a466` 앱을 시안대로 가져가기로 한 결정과 그 규칙. `AGENTS.md`(UI 규칙 한 줄, "Build ahead"의 예외), `design/UI.md` "Porting the draft"(옮길 범위, 값의 출처, 지어낸 데이터 없음, 그리기만 한 컨트롤, 나란히 보기, `pages::log`), `ARCHITECTURE.md` §1의 이유, 이 파일의 U 단계와 "그리기만 한 컨트롤". 코드는 바꾸지 않았다.
 - `b9f8f6e0` 실제 컴퓨터 두 대(이 Mac과 같은 LAN의 Windows 11 PC)에서 1단계를 확인했고, 디버그 번들을 따로 떼고 앱 아이콘을 넣었다.
   - 두 대: 서로의 선반에 OS 아이콘과 이름으로 보인다. 창이 활성이면 창 안 알림, 아니면 OS 알림(macOS 배너 "Found nearby, waiting on the shelf.", Windows 토스트)이 양쪽에서 떴다. Windows 창을 닫으면(WM_CLOSE) 0.5초 안에 끝나며 mDNS에서 내리고, Mac 선반에서 몇 초 안에 빠졌다. Windows 빌드는 그 PC에서 `cargo build -p burrow --locked`로 했다.
@@ -63,14 +64,15 @@
 
 나란히 보기: 저장소 뿌리에서 `node scripts/ui-compare.mjs`. Library 이야기를 하나씩 헤드리스로 그리고(macOS ignore 테스트 `story_pictures`, Metal·CoreText, 배율 2, `target/ui-compare/app/`), `design/`에서 `vp dev`(포트 5199)를 띄워 Playwright로 시안 부분을 `data-anchor`로 밝음·어둠에서 찍고(`draft/`), 스크립트의 `PAIRS`에 적힌 짝을 나란히 붙인다(`side/`). 부분을 옮기는 단계는 이야기(`app::library`의 `STORIES`, 시안 창이 그 부분에 주는 너비), 찍을 곳(`SHOTS`), 짝(`PAIRS`)을 더한다. 시안에서 눌러야 나오는 상태(알림, 묻는 창)는 그 단계에서 `SHOTS`에 누르기를 더한다. 그림은 `target/` 밖으로 내지 않는다.
 
-U0에서 본 지금 앱과 시안의 차이(1600px 페이지):
-- 창: 제목 줄과 선반뿐이다. 툴바, 탭 줄, 패널 칸, 배치판, 상세 패널, 힌트 줄, 발밑 줄이 없다(U1–U7). 시안 창은 1312×841.
+지금 앱과 시안의 차이(1600px 페이지, 단계마다 고친다):
+- 창: 크기, 테두리, 깎인 모서리, 십자, 줄과 선의 자리는 시안과 같다. 툴바·탭·발밑 줄이 비었고, 패널 칸에는 선반만 있다(배치판, 상세 패널, 힌트 줄은 U4).
+- 제목 줄의 "BURROW"(`micro`): 시안은 글자 사이가 0.14em 벌어져 있고 앱은 붙어 있다. GPUI 글자에 간격이 없어서다(U1a).
 - 선반: 너비는 같고(914) 높이가 시안 151, 앱 120이다. 카드 아래 무시(×)·놓기(↑) 단추 줄과 그 아래 여백이 없고, 무시한 카드(점선 테두리, 흐린 이름, 되돌리기 ↶)가 없다. 선반 이야기의 표본은 배치판의 컴퓨터(studio-mac, desk-pc, thinkpad)인데 시안 선반은 air-13, surface-7, kiosk-02(무시함)다. 셋 다 U4에서 고친다.
-- 알림 카드와 로고: 시안에서는 데모 단추를 누르거나 창 전체를 찍어야 보여서 아직 짝이 없다. 알림은 U8, 로고는 U1의 제목 줄과 함께 비교한다.
+- 알림 카드: 시안에서는 데모 단추를 눌러야 보여서 아직 짝이 없다(U8). 로고는 창 그림에서 시안과 같다.
 
-1. U1 창 뼈대. 제목 줄 아래 툴바 줄, 왼쪽 64px 탭 줄과 패널 칸, 발밑 줄. 탭마다의 패널은 한 칸에 겹쳐 창이 가장 큰 패널 크기를 지킨다. 창 안 알림은 창이 아니라 패널 칸의 오른쪽 위에 뜬다. 창 크기는 시안 창 크기. 줄마다 처음엔 비어 있어도 된다(다음 단계가 채운다).
+1. U1a `micro` 글자 간격. 시안 `.micro`는 JetBrains Mono 500, 11.5px, 대문자, 글자 사이 0.14em. GPUI 글자에는 간격이 없다(`ARCHITECTURE.md` §4). `shared`에 한 줄 글 엘리먼트를 직접 만든다: `window.text_system().shape_line`으로 모양 짓고 글자마다 0.14em씩 밀어 `window.paint_glyph`로 그린다(고정폭 글꼴이라 정확하다). 접근성에는 글 그대로 한 덩이로 나와야 한다. `micro`를 쓰는 곳(제목 줄, 알림 카드 둘째 줄)이 함께 바뀌고, 둘 다 시안과 나란히 본다.
 2. U2 툴바. 지금 탭의 아이콘(28px)과 이름(26px Chakra Petch), 상태 다섯(연결 수, 조종 중인 컴퓨터, 지연, 포트, 키 교환: 칸마다 고정 너비, 멈춘 동안 흐림, 툴팁), 전원 단추(꺼짐 모양 O). 코어에 있는 값만 쓰고 없는 값은 `—`. 꾹 눌러 켜기·끄기는 2단계까지 그리기만.
-3. U3 탭 줄. Desk·Settings·Log, 고른 탭의 accent 막대와 배경, 키보드(화살표, Home·End, Cmd-1·2·3), 다른 탭에 있을 때 선반에 새 컴퓨터가 있으면 Desk 탭의 점, 툴팁. 탭은 `app` 층의 지금 페이지라서 처음부터 바뀐다. 아직 없는 패널은 빈 칸.
+3. U3 탭 줄. 탭마다의 패널은 패널 칸 한 자리에 겹쳐, 창이 가장 큰 패널 크기를 지킨다. 알림은 지금 Desk 화면 안에 있어 그 탭에서만 보이니, 어느 탭에서나 패널 칸 오른쪽 위에 뜨도록 패널 칸 쪽으로 옮긴다. Desk·Settings·Log, 고른 탭의 accent 막대와 배경, 키보드(화살표, Home·End, Cmd-1·2·3), 다른 탭에 있을 때 선반에 새 컴퓨터가 있으면 Desk 탭의 점, 툴팁. 탭은 `app` 층의 지금 페이지라서 처음부터 바뀐다. 아직 없는 패널은 빈 칸.
 4. U4 Desk 패널(`LayoutView.svelte`). 배치판(5×3 격자, 모니터 모양 카드, 상태 고리, 연결선과 지연), 오른쪽 상세 패널, 그 아래 선반(칸 다섯, 카드 아래 무시·놓기 단추, 무시한 카드는 흐리게, 되돌리기), 힌트 줄. 지금의 선반을 이 자리로 옮기고, 1단계에 남은 선반의 접근성 역할도 여기서 준다. 배치판에 이 컴퓨터를 어디에 둘지는 배치 규칙이라 domain이 정한다(`desk.svelte.ts`에서 규칙을 가져온다, UI에서 정하지 않는다). 무시·되돌리기는 네트워크가 필요 없어 코어 규칙으로 넣어도 되고, 배치·놓기·빼기는 3단계까지 그리기만.
 5. U5 Settings 패널(`SettingsView.svelte`). 저장(`Store`)이 오기 전까지 컨트롤은 그리기만, 값은 시안의 기본값이 아니라 코어가 가진 값(없으면 빈 상태).
 6. U6 Log 패널(`LogView.svelte`). 코어에 기록이 생기기 전까지 빈 상태.

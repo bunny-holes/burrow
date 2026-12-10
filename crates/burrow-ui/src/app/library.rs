@@ -3,11 +3,13 @@
 
 use burrow_domain::{ComputerId, NoticeKind, Os};
 use gpui::{
-    AnyElement, App, AppContext, Context, InteractiveElement, IntoElement, ParentElement, Render,
-    StatefulInteractiveElement, Styled, Window, WindowOptions, div, px,
+    AnyElement, App, AppContext, Bounds, Context, InteractiveElement, IntoElement, ParentElement,
+    Pixels, Render, Size, StatefulInteractiveElement, Styled, Window, WindowBounds, WindowOptions,
+    div, px, size,
 };
 
 use crate::app::theme;
+use crate::app::window::{DESK_SIZE, WindowView};
 use crate::pages::desk::{
     NoticeCardActions, NoticeCardState, NoticeCardView, NoticeMotion, ShelfCardState, ShelfState,
     ShelfView,
@@ -19,50 +21,58 @@ use crate::shared::theme::Theme;
 /// The width of the draft's shelf (`tray`) on a 1600-pixel-wide page, in pixels. The shelf stories are drawn this wide.
 const DRAFT_SHELF_WIDTH: f32 = 914.;
 
-/// How wide a story is drawn: at its own size, or at the width the draft's window gives the part.
+/// Where a story stands, as in the draft: a part at its own size or at the width the draft's window gives it, both on
+/// the window's panel; or the whole window, at its size on the page's ground.
 #[derive(Clone, Copy)]
-enum StoryWidth {
+enum StoryFrame {
     Own,
     Draft(f32),
+    Window,
 }
 
 struct Story {
     key: &'static str,
     title: &'static str,
-    width: StoryWidth,
+    frame: StoryFrame,
     view: fn(Theme) -> AnyElement,
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 5] = [
+const STORIES: [Story; 6] = [
+    Story {
+        key: "window",
+        title: "Window: the frame and its rows, still empty, with an empty panel",
+        frame: StoryFrame::Window,
+        view: window,
+    },
     Story {
         key: "shelf-empty",
         title: "Shelf: nothing heard yet",
-        width: StoryWidth::Draft(DRAFT_SHELF_WIDTH),
+        frame: StoryFrame::Draft(DRAFT_SHELF_WIDTH),
         view: shelf_empty,
     },
     Story {
         key: "shelf-three",
         title: "Shelf: one computer for each system",
-        width: StoryWidth::Draft(DRAFT_SHELF_WIDTH),
+        frame: StoryFrame::Draft(DRAFT_SHELF_WIDTH),
         view: shelf_three,
     },
     Story {
         key: "shelf-seven",
         title: "Shelf: seven computers, past the five cells, scrolling sideways",
-        width: StoryWidth::Draft(DRAFT_SHELF_WIDTH),
+        frame: StoryFrame::Draft(DRAFT_SHELF_WIDTH),
         view: shelf_seven,
     },
     Story {
         key: "notice-found",
         title: "Notice: a computer found nearby, at its own size",
-        width: StoryWidth::Own,
+        frame: StoryFrame::Own,
         view: notice_found,
     },
     Story {
         key: "logo",
         title: "Logo: the title bar's 20px and a large 64px",
-        width: StoryWidth::Own,
+        frame: StoryFrame::Own,
         view: logos,
     },
 ];
@@ -86,10 +96,22 @@ const SEVEN: [Sample; 7] = [
     ("seven-den", "den-mac", Os::Mac),
 ];
 
-/// Registers the fonts and opens the Library window. The window's size and frame come with the window chrome.
+/// The Library window's size: the width of the window story and 24px on each side of it.
+const LIBRARY_SIZE: Size<Pixels> = size(px(1400.), px(900.));
+
+/// Registers the fonts and opens the Library window, at a size that shows the window story whole. The frame comes with
+/// the window chrome.
 pub fn open_library(cx: &mut App) {
     assets::load_fonts(cx);
-    cx.open_window(WindowOptions::default(), |window, cx| {
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
+            None,
+            LIBRARY_SIZE,
+            cx,
+        ))),
+        ..WindowOptions::default()
+    };
+    cx.open_window(options, |window, cx| {
         theme::follow_appearance(window, cx);
         cx.new(|_| Library)
     })
@@ -131,15 +153,22 @@ fn story(story: &'static Story, theme: Theme) -> impl IntoElement {
         .child(framed(story, theme))
 }
 
-/// A story's View on the window's panel, where the draft puts every part a story shows today, with no padding, so a
-/// picture of it is the size of the part.
+/// A story's View where the draft puts it: a part on the window's panel, with no padding, so a picture of it is the
+/// size of the part; the window on the page's ground, at its own size.
 fn framed(story: &Story, theme: Theme) -> impl IntoElement {
-    let frame = div().bg(theme.panel);
-    let frame = match story.width {
-        StoryWidth::Own => frame.self_start(),
-        StoryWidth::Draft(width) => frame.w(px(width)),
+    let frame = match story.frame {
+        StoryFrame::Own => div().bg(theme.panel).self_start(),
+        StoryFrame::Draft(width) => div().bg(theme.panel).w(px(width)),
+        StoryFrame::Window => div()
+            .bg(theme.ground)
+            .w(DESK_SIZE.width)
+            .h(DESK_SIZE.height),
     };
     frame.child((story.view)(theme))
+}
+
+fn window(_: Theme) -> AnyElement {
+    WindowView::new(Box::new(|_, _, _| {}), div()).into_any_element()
 }
 
 fn shelf_empty(_: Theme) -> AnyElement {

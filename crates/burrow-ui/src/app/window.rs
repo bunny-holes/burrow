@@ -2,6 +2,7 @@
 
 mod chrome;
 mod title_bar_view;
+mod window_view;
 
 use burrow_app::{Msg, Outbox};
 use burrow_domain::WindowFocus;
@@ -18,12 +19,13 @@ use crate::pages::desk::DeskScreen;
 use crate::shared::assets;
 
 pub(crate) use title_bar_view::TitleBarView;
+pub(crate) use window_view::WindowView;
 
-/// The desk window's size, as in the GPUI prototype.
-const DESK_SIZE: Size<Pixels> = size(px(1420.), px(800.));
+/// The desk window's size: the draft's window, measured on a 1600px-wide page.
+pub(crate) const DESK_SIZE: Size<Pixels> = size(px(1312.), px(841.));
 
 /// The window has no system frame and its corners are cut, so what lies outside the cut shows what is behind the
-/// window. The app draws the frame (`TitleBarView`, the plate of `Root`) and moves the window itself.
+/// window. The app draws the frame (`WindowView`) and moves the window itself.
 fn desk_window_options(cx: &App) -> WindowOptions {
     WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
@@ -287,6 +289,63 @@ mod tests {
         assert_eq!(size, DESK_SIZE);
     }
 
+    fn row_bounds(window: &mut VisualTestContext, key: &'static str) -> Bounds<Pixels> {
+        window
+            .debug_bounds(key)
+            .unwrap_or_else(|| panic!("the window draws {key}"))
+    }
+
+    fn bounds_at(x: f32, y: f32, width: f32, height: f32) -> Bounds<Pixels> {
+        Bounds {
+            origin: point(px(x), px(y)),
+            size: size(px(width), px(height)),
+        }
+    }
+
+    #[gpui::test]
+    fn the_rows_sit_where_the_draft_puts_them(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = the_desk(cx);
+
+        assert_eq!(
+            row_bounds(&mut window, "window-toolbar"),
+            bounds_at(1., 41., 1310., 81.)
+        );
+        assert_eq!(
+            row_bounds(&mut window, "window-tabs"),
+            bounds_at(1., 122., 64., 682.)
+        );
+        assert_eq!(
+            row_bounds(&mut window, "window-panel"),
+            bounds_at(65., 122., 1246., 682.)
+        );
+        assert_eq!(
+            row_bounds(&mut window, "window-footer"),
+            bounds_at(1., 804., 1310., 36.)
+        );
+    }
+
+    #[gpui::test]
+    fn a_notice_floats_at_the_top_right_of_the_panel(cx: &mut TestAppContext) {
+        let (mut presenter, mut window) = the_desk(cx);
+
+        presenter.present(snapshot_telling(1, "pi", "pi-zero", vec![]));
+        cx.run_until_parked();
+
+        let notice = notice_bounds(&mut window).expect("the notice is drawn");
+        let toolbar = row_bounds(&mut window, "window-toolbar");
+        let panel = row_bounds(&mut window, "window-panel");
+        assert_eq!(notice.size, size(px(340.), px(64.)));
+        assert!(notice.top() >= toolbar.bottom(), "under the toolbar");
+        assert!(
+            notice.left() >= panel.left() && notice.right() <= panel.right(),
+            "inside the panel"
+        );
+        assert!(
+            DESK_SIZE.width - notice.right() < px(40.),
+            "near the window's right edge"
+        );
+    }
+
     #[gpui::test]
     fn the_title_bar_has_close_minimize_and_zoom_from_the_left(cx: &mut TestAppContext) {
         let (_presenter, mut window) = the_desk(cx);
@@ -346,15 +405,16 @@ mod tests {
     }
 
     #[gpui::test]
-    fn the_shelf_starts_under_the_title_bar(cx: &mut TestAppContext) {
+    fn the_shelf_starts_inside_the_panel(cx: &mut TestAppContext) {
         let (_presenter, mut window) = the_desk(cx);
 
         let shelf = window.debug_bounds("shelf").expect("the shelf is drawn");
+        let panel = row_bounds(&mut window, "window-panel");
 
         assert_eq!(
-            shelf.top(),
-            px(40. + 24.),
-            "the title bar, then the desk's padding"
+            shelf.origin,
+            point(panel.left() + px(24.), panel.top() + px(24.)),
+            "the desk's padding, inside the panel"
         );
     }
 

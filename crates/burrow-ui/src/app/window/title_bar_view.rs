@@ -40,6 +40,8 @@ impl RenderOnce for TitleBarView {
             .h(px(HEIGHT))
             .gap(px(16.))
             .pl(px(20.))
+            // The draft's `pr-14`: the handle stops short of the cut top right corner.
+            .pr(px(56.))
             .border_b_1()
             .border_color(theme.hair)
             .child(

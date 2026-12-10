@@ -38,7 +38,10 @@ const SHOTS = [
 ];
 
 // Which Library story stands beside which part of the draft. Each step that ports a part adds its pair.
-const PAIRS = [{ story: 'shelf-three', shot: 'tray' }];
+const PAIRS = [
+  { story: 'window', shot: 'window' },
+  { story: 'shelf-three', shot: 'tray' },
+];
 
 function drawApp() {
   const run = spawnSync(
