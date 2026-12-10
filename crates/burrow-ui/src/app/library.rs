@@ -10,8 +10,8 @@ use gpui::{
 
 use crate::app::theme;
 use crate::app::window::{
-    DESK_SIZE, Page, Running, TabsActions, TabsView, ToolbarFacts, ToolbarState, ToolbarView,
-    WindowActions, WindowView,
+    DESK_SIZE, HoldCursorView, Page, Running, TabsActions, TabsView, ToolbarFacts, ToolbarState,
+    ToolbarView, WindowActions, WindowView,
 };
 use crate::pages::debug::{
     ComputerLink, DebugActions, DebugComputer, DebugFacts, DebugState, DebugView,
@@ -77,7 +77,7 @@ struct Story {
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 30] = [
+const STORIES: [Story; 32] = [
     Story {
         key: "window",
         title: "Window: the frame and its rows, with the toolbar sharing and an empty panel",
@@ -265,6 +265,20 @@ const STORIES: [Story; 30] = [
         frame: StoryFrame::Own,
         pointer: None,
         view: notice_found,
+    },
+    Story {
+        key: "hold-cursor",
+        title: "Hold cursor: the pointer resting on a hold button",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: hold_cursor,
+    },
+    Story {
+        key: "hold-cursor-held",
+        title: "Hold cursor: a hold button held for half its time",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: hold_cursor_held,
     },
     Story {
         key: "toast",
@@ -833,6 +847,14 @@ fn notice_found(_: Theme) -> AnyElement {
         },
     )
     .into_any_element()
+}
+
+fn hold_cursor(_: Theme) -> AnyElement {
+    HoldCursorView::new(0.).into_any_element()
+}
+
+fn hold_cursor_held(_: Theme) -> AnyElement {
+    HoldCursorView::new(0.5).into_any_element()
 }
 
 /// The answer the draft gives when the port goes back to Auto.

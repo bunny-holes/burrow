@@ -120,6 +120,7 @@ burrow (bin): 조립, 시스템 시계
   - `WindowKind::Floating`은 macOS에서 NSPanel이고, 패널은 다른 앱이 앞에 오면 숨는다(`hidesOnDeactivate`, GPUI가 바꾸지 않음) → 디버그 창은 `chrome::floating`이 틀을 뗄 때 `setHidesOnDeactivate: NO`도 보낸다.
   - 창 그림자는 시안의 CSS 그림자(데스크 창 `0 18px 26px rgb(0 0 0 / .14)`, 디버그 창 `0 12px 24px rgb(0 0 0 / .18)`)가 아니라 macOS 시스템 그림자다. 투명 창에서 그린 모양을 따르지만 퍼짐과 짙기가 조금 다르다.
   - 테스트 플랫폼의 `start_window_move`는 구현되지 않아 패닉한다. 끌기는 손으로 본다.
+  - GPUI는 시스템의 동작 줄이기 설정을 읽지 않는다. macOS 플랫폼이 `App::set_reduce_motion`을 부르지 않아 `reduce_motion`은 앱이 넣어야 켜진다. 또 `reduce_motion`이면 반복 애니메이션(`Animation::repeat`)을 시작 모습(delta 0)으로 멈춰 그린다. 시안의 멈춘 모습이 시작 모습과 다르면(새 고리의 sweep) `with_animation`을 빼고 멈춘 모습을 직접 그린다.
 - **대안 비교** (요약): iced(MIT, 접근성 없음, 연 1회), Slint(GPL-3/상용, AccessKit), egui(MIT/Apache, 즉시 모드, kittest), Floem(정체), Makepad(드묾), Dioxus Native(알파), Xilem(Apache-2.0, 연 1회). 그림 자유도·다중 창·테스트·접근성을 다 갖춘 건 GPUI뿐이다.
 - **결정**: crates.io의 `gpui`를 `=x.y.z`로 정확히 고정하고 `Cargo.lock`을 커밋한다. `gpui-pre`·gpui-kit을 옆에 두지 않는다.
 

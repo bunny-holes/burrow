@@ -71,6 +71,9 @@ fn context_for(appearance: WindowAppearance) -> HeadlessAppContext {
     cx.update(|cx| {
         assets::load_fonts(cx);
         cx.set_global(theme_for(appearance));
+        // The draft's pictures are taken with `reducedMotion: 'reduce'`, so the stories are drawn the same way; that is
+        // also why a new ring's outer circle stands whole, as it does in the draft's pictures.
+        cx.set_reduce_motion(true);
     });
     cx
 }

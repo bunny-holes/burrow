@@ -14,7 +14,7 @@ use crate::shared::a11y::disabled;
 use crate::shared::assets::Icon;
 use crate::shared::callback::Callback;
 use crate::shared::draw::{
-    Border, Cut, edged_plate, empty_ring, focus_ring, focus_visible, live_ring, new_ring,
+    Border, Cut, NewRing, edged_plate, empty_ring, focus_ring, focus_visible, live_ring,
 };
 use crate::shared::theme::Theme;
 use crate::shared::ui::tip::{Tip, TipAt};
@@ -155,7 +155,7 @@ impl RenderOnce for ShelfCardView {
 fn ring(look: ShelfCardLook, theme: Theme) -> AnyElement {
     const SIZE: f32 = 14.;
     match look {
-        ShelfCardLook::New => new_ring(SIZE, theme.accent).into_any_element(),
+        ShelfCardLook::New => NewRing::new(SIZE, theme.accent).into_any_element(),
         ShelfCardLook::Ignored => empty_ring(SIZE, theme.hair).into_any_element(),
         ShelfCardLook::Placed => live_ring(SIZE, theme.muted).into_any_element(),
     }

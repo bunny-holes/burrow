@@ -1,10 +1,14 @@
 //! CSS gave the web draft these shapes for free: 45-degree cut corners and rings. GPUI draws them as paths, each in a
 //! canvas that fills its parent.
 
+use std::time::Duration;
+
 use gpui::{
-    App, Bounds, FocusHandle, Hsla, InteractiveElement, IntoElement, ParentElement, PathBuilder,
-    Pixels, Point, Styled, Window, canvas, div, point, px,
+    Animation, AnimationExt as _, App, Bounds, FocusHandle, Hsla, InteractiveElement, IntoElement,
+    ParentElement, PathBuilder, Pixels, Point, RenderOnce, Styled, Window, canvas, div, point, px,
 };
+
+use crate::shared::motion::ease_out;
 
 /// How much each corner is cut, in pixels. Zero keeps the corner square.
 #[derive(Clone, Copy, Default)]
@@ -388,14 +392,101 @@ fn ring_canvas(
     .flex_none()
 }
 
-/// The ring of a computer just heard nearby: two circles in the accent colour.
-pub(crate) fn new_ring(size: f32, accent: Hsla) -> impl IntoElement {
-    ring_canvas(size, move |window, center, unit| {
-        let rings = [(10. * unit, accent.opacity(0.45)), (4.5 * unit, accent)];
-        for (radius, color) in rings {
-            paint_circle(window, center, radius, ring_line(size), color);
+/// How long the new ring's outer circle takes to sweep out, as the draft's `--animate-sweep`.
+const SWEEP: Duration = Duration::from_secs(2);
+
+/// How far the new ring's outer circle has swept out, as the draft's `sweep` keyframes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Sweep {
+    scale: f32,
+    opacity: f32,
+}
+
+impl Sweep {
+    /// Where reduced motion leaves it: at its own size and whole, since the draft does not sweep then.
+    const STILL: Self = Self {
+        scale: 1.,
+        opacity: 1.,
+    };
+
+    /// `progress` is the eased share of the two seconds.
+    fn at(progress: f32) -> Self {
+        Self {
+            scale: 0.35 + 0.9 * progress,
+            opacity: 1. - progress,
         }
-    })
+    }
+}
+
+/// The ring of a computer just heard nearby: a small circle in a larger one that sweeps out from it every two
+/// seconds. With reduced motion the larger one stands still and whole, as the draft draws it, so a screen that must not
+/// move still has the ring's shape.
+#[derive(IntoElement)]
+pub(crate) struct NewRing {
+    size: f32,
+    accent: Hsla,
+}
+
+impl NewRing {
+    pub(crate) fn new(size: f32, accent: Hsla) -> Self {
+        Self { size, accent }
+    }
+}
+
+impl RenderOnce for NewRing {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let ring = SweptRing {
+            size: self.size,
+            accent: self.accent,
+            sweep: Sweep::STILL,
+        };
+        // GPUI draws a repeating animation at its start under reduced motion, which here is the outer circle at a third
+        // of its size; the draft shows it whole then, so the animation is left out.
+        if cx.reduce_motion() {
+            return ring.into_any_element();
+        }
+        ring.with_animation(
+            "sweep",
+            Animation::new(SWEEP).repeat().with_easing(ease_out),
+            |ring, progress| ring.swept(Sweep::at(progress)),
+        )
+        .into_any_element()
+    }
+}
+
+/// The new ring with its outer circle at one point of the sweep.
+#[derive(IntoElement)]
+struct SweptRing {
+    size: f32,
+    accent: Hsla,
+    sweep: Sweep,
+}
+
+impl SweptRing {
+    fn swept(self, sweep: Sweep) -> Self {
+        Self { sweep, ..self }
+    }
+}
+
+impl RenderOnce for SweptRing {
+    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+        let Self {
+            size,
+            accent,
+            sweep,
+        } = self;
+        ring_canvas(size, move |window, center, unit| {
+            // The draft scales the circle as CSS does, so its line grows with it.
+            paint_circle(
+                window,
+                center,
+                10. * unit * sweep.scale,
+                PathBuilder::stroke(px(unit * sweep.scale)),
+                accent.opacity(sweep.opacity),
+            );
+            paint_circle(window, center, 4.5 * unit, ring_line(size), accent);
+        })
+    }
 }
 
 /// The ring of a computer that was ignored: a small hollow circle, faint.
@@ -456,6 +547,46 @@ mod tests {
                     .child(marks_inside_plate(&[Corner::TopLeft], theme.hair)),
             )
         }
+    }
+
+    struct OneNewRing;
+
+    impl Render for OneNewRing {
+        fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+            NewRing::new(22., Theme::light().accent)
+        }
+    }
+
+    /// How many frame callbacks are waiting after the ring is drawn: more than none means it asked for another frame.
+    fn frames_asked_for(cx: &mut TestAppContext) -> usize {
+        let (_ring, window) = cx.add_window_view(|_, _| OneNewRing);
+        let mut window: VisualTestContext = window.clone();
+        window.run_until_parked();
+        window.update(Window::simulate_next_frame)
+    }
+
+    #[test]
+    fn the_sweep_grows_from_a_third_and_fades_out() {
+        for (progress, scale, opacity) in [(0., 0.35, 1.), (0.5, 0.8, 0.5), (1., 1.25, 0.)] {
+            let sweep = Sweep::at(progress);
+            assert!((sweep.scale - scale).abs() < 1e-6, "scale at {progress}");
+            assert!(
+                (sweep.opacity - opacity).abs() < 1e-6,
+                "opacity at {progress}"
+            );
+        }
+    }
+
+    #[gpui::test]
+    fn a_new_ring_keeps_drawing_while_it_sweeps(cx: &mut TestAppContext) {
+        assert!(frames_asked_for(cx) > 0);
+    }
+
+    #[gpui::test]
+    fn with_reduced_motion_a_new_ring_stands_still(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.set_reduce_motion(true));
+
+        assert_eq!(frames_asked_for(cx), 0);
     }
 
     #[gpui::test]

@@ -3,6 +3,9 @@
 mod chrome;
 mod debug_button;
 mod debug_window;
+// Only the Library draws it until the run button is held, so release builds leave it out.
+#[cfg(debug_assertions)]
+mod hold_cursor_view;
 mod tabs_view;
 mod title_bar_view;
 mod toolbar_view;
@@ -23,6 +26,8 @@ use crate::pages::desk::{DeskScreen, NoticeScreen};
 use crate::shared::assets;
 
 pub(crate) use debug_window::{DebugWindow, open_debug};
+#[cfg(debug_assertions)]
+pub(crate) use hold_cursor_view::HoldCursorView;
 pub(crate) use tabs_view::{Page, TabsActions, TabsView};
 pub(crate) use title_bar_view::TitleBarView;
 pub(crate) use toolbar_view::{Running, ToolbarFacts, ToolbarState, ToolbarView};

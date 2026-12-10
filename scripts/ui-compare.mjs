@@ -65,6 +65,9 @@ const SHOTS = [
     after: 'button[aria-label="Close debug window"]',
   },
   { name: 'toolbar-stopped', anchor: 'toolbar', tab: 'layout', hold: 'run-stop' },
+  // The ring floats over the start button that the shot before left stopped; the draft's picture shows the button
+  // through the ring's see-through ground.
+  { name: 'hold-cursor', selector: 'div[aria-hidden="true"].fixed > svg', tab: 'layout', hover: '#run-start' },
   { name: 'inspector-this-computer', anchor: 'inspector', tab: 'layout', press: '[data-anchor=card-studio]' },
   // The pointer rests on air-13's Ignore button while it is still new.
   { name: 'tray-hover', anchor: 'tray', tab: 'layout', hover: 'button[aria-label="Ignore air-13"]' },
@@ -99,6 +102,9 @@ const SHOTS = [
     tab: 'settings',
     press: ['[role=radio]:has-text("Auto")', 'dialog button:has-text("Change")'],
   },
+  // Finding a computer adds pi-zero to the draft's shelf, so this goes last. The notice goes away after 4 seconds, so
+  // the picture is taken right after the press.
+  { name: 'notice', selector: '[data-notice] > button', tab: 'layout', press: 'button:has-text("근처에서 발견")' },
 ];
 
 // Which Library story stands beside which part of the draft. Each step that ports a part adds its pair.
@@ -109,6 +115,7 @@ const PAIRS = [
   { story: 'shelf-placed', shot: 'tray-placed' },
   { story: 'toolbar-sharing', shot: 'toolbar' },
   { story: 'toolbar-stopped', shot: 'toolbar-stopped' },
+  { story: 'hold-cursor', shot: 'hold-cursor' },
   { story: 'tabs-desk', shot: 'tabs' },
   { story: 'tabs-settings', shot: 'tabs-settings' },
   // The tip stands outside the tab strip, so neither picture holds it: this pair shows the icon turned ink under the pointer.
@@ -121,6 +128,7 @@ const PAIRS = [
   { story: 'settings-manual', shot: 'settings-changed' },
   { story: 'ask', shot: 'ask' },
   { story: 'toast', shot: 'toast' },
+  { story: 'notice-found', shot: 'notice' },
   { story: 'log', shot: 'log' },
   { story: 'debug', shot: 'debug' },
 ];

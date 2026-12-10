@@ -9,7 +9,7 @@ use gpui::{
 
 use crate::shared::assets::Icon;
 use crate::shared::callback::Callback;
-use crate::shared::draw::{Cut, focus_ring, focus_visible, new_ring, plate};
+use crate::shared::draw::{Cut, NewRing, focus_ring, focus_visible, plate};
 use crate::shared::motion;
 use crate::shared::text::micro;
 use crate::shared::theme::{DISPLAY, Theme};
@@ -142,7 +142,7 @@ impl RenderOnce for NoticeCardView {
                     .items_center()
                     .justify_center()
                     .bg(theme.accent)
-                    .child(new_ring(22., theme.onaccent)),
+                    .child(NewRing::new(22., theme.onaccent)),
             )
             .child(
                 div()
@@ -156,7 +156,8 @@ impl RenderOnce for NoticeCardView {
                             .font_family(DISPLAY)
                             .text_size(px(17.))
                             .font_weight(gpui::FontWeight::SEMIBOLD)
-                            .line_height(px(18.7))
+                            // The draft's `leading-tight`: 1.25 times the size.
+                            .line_height(px(21.25))
                             .child(name),
                     )
                     .child(
