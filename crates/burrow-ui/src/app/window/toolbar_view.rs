@@ -1,6 +1,7 @@
 //! The toolbar under the title bar of the desk window: the page you are on, the facts worth a glance and the run
 //! button, as the draft's `AppWindow` draws them.
 
+use gpui::prelude::FluentBuilder as _;
 use gpui::{
     App, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
     SharedString, StatefulInteractiveElement, Styled, Window, div, px, svg,
@@ -9,6 +10,7 @@ use gpui::{
 use crate::shared::a11y::disabled;
 use crate::shared::assets::Icon;
 use crate::shared::theme::{DISPLAY, MONO, Theme};
+use crate::shared::ui::tip::Tip;
 
 /// The power button's 48px and 16px above and below it, then the 1px line under the row.
 const HEIGHT: f32 = 81.;
@@ -197,38 +199,69 @@ fn fact_row(facts: ToolbarFacts, running: &Running, theme: Theme) -> impl IntoEl
         .line_height(px(FACT_SIZE * 1.5))
         .text_color(value_color)
         .children(FACTS.into_iter().zip(facts.into_values()).enumerate().map(
-            |(index, ((icon, name, chars), value))| fact(index, icon, name, chars, value, theme),
+            |(index, ((icon, name, chars), value))| Fact {
+                index,
+                icon,
+                name,
+                chars,
+                value,
+                theme,
+            },
         ))
 }
 
-fn fact(
+/// One fact. While the pointer is on it, its name floats under it.
+#[derive(IntoElement)]
+struct Fact {
     index: usize,
     icon: Icon,
     name: &'static str,
     chars: f32,
     value: Option<SharedString>,
     theme: Theme,
-) -> impl IntoElement {
-    let value = value.unwrap_or_else(|| NO_VALUE.into());
-    div()
-        .id(SharedString::from(format!("toolbar-fact-{index}")))
-        .debug_selector(|| format!("toolbar-fact-{index}"))
-        .role(Role::Label)
-        .aria_label(name)
-        .aria_value(value.clone())
-        .flex()
-        .items_center()
-        .justify_end()
-        .gap(px(6.))
-        .w(px(MONO_CH * chars + FACT_ICON_AND_GAP))
-        .child(
-            svg()
-                .path(icon.path())
-                .size(px(FACT_ICON_SIZE))
-                .flex_none()
-                .text_color(theme.muted),
-        )
-        .child(div().truncate().child(value))
+}
+
+impl RenderOnce for Fact {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let Self {
+            index,
+            icon,
+            name,
+            chars,
+            value,
+            theme,
+        } = self;
+        let value = value.unwrap_or_else(|| NO_VALUE.into());
+        let hovered = window.use_keyed_state(("toolbar-fact-hover", index), cx, |_, _| false);
+        let named = *hovered.read(cx);
+        div()
+            .id(SharedString::from(format!("toolbar-fact-{index}")))
+            .debug_selector(|| format!("toolbar-fact-{index}"))
+            .role(Role::Label)
+            .aria_label(name)
+            .aria_value(value.clone())
+            .relative()
+            .flex()
+            .items_center()
+            .justify_end()
+            .gap(px(6.))
+            .w(px(MONO_CH * chars + FACT_ICON_AND_GAP))
+            .on_hover(move |&on, _, cx| {
+                hovered.update(cx, |hovered, cx| {
+                    *hovered = on;
+                    cx.notify();
+                });
+            })
+            .child(
+                svg()
+                    .path(icon.path())
+                    .size(px(FACT_ICON_SIZE))
+                    .flex_none()
+                    .text_color(theme.muted),
+            )
+            .child(div().truncate().child(value))
+            .when(named, |fact| fact.child(Tip::new(name)))
+    }
 }
 
 /// The run button shows the state like a power switch: the power sign in the accent while sharing, a bare ring while

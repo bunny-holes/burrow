@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use gpui::{
     App, AvailableSpace, Bounds, Div, Element, ElementId, FontId, FontWeight, GlobalElementId,
-    GlyphId, Hsla, InspectorElementId, LayoutId, ParentElement, Pixels, SharedString, Size, Style,
-    Styled, TextOverflow, Window, div, point, px, size,
+    GlyphId, Hsla, InspectorElementId, IntoElement, LayoutId, ParentElement, Pixels, SharedString,
+    Size, Style, Styled, TextOverflow, Window, div, point, px, size,
 };
 
 use crate::shared::theme::MONO;
@@ -29,7 +29,16 @@ pub(crate) fn micro(text: &str) -> Div {
         .text_size(px(MICRO_SIZE))
         .font_weight(FontWeight::MEDIUM)
         .line_height(px(MICRO_SIZE * MICRO_LINE_HEIGHT))
-        .child(SpacedLine::new(text.to_uppercase(), MICRO_SPACING))
+        .child(spaced_line(text.to_uppercase(), MICRO_SPACING))
+}
+
+/// One line of text with `spacing_em` after every letter, in the text style around it and as typed (`micro` is the
+/// one that upper-cases). GPUI text has no letter spacing, so the line is drawn by `SpacedLine`.
+pub(crate) fn spaced_line(text: impl Into<SharedString>, spacing_em: f32) -> impl IntoElement {
+    SpacedLine {
+        text: text.into(),
+        spacing_em,
+    }
 }
 
 /// One line of text with the same space after every letter, as CSS `letter-spacing` adds it. GPUI text has no letter
@@ -38,15 +47,6 @@ pub(crate) fn micro(text: &str) -> Div {
 struct SpacedLine {
     text: SharedString,
     spacing_em: f32,
-}
-
-impl SpacedLine {
-    fn new(text: String, spacing_em: f32) -> Self {
-        Self {
-            text: text.into(),
-            spacing_em,
-        }
-    }
 }
 
 /// A glyph of the line, placed with the spaces of the letters before it.

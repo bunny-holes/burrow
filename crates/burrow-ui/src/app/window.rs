@@ -426,6 +426,52 @@ mod tests {
     }
 
     #[gpui::test]
+    fn hovering_a_fact_shows_its_name_under_it(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = the_desk(cx);
+        let fact = row_bounds(&mut window, "toolbar-fact-2");
+        assert_eq!(
+            window.debug_bounds("tip"),
+            None,
+            "no tip before the pointer comes"
+        );
+
+        window.simulate_mouse_move(fact.center(), None, Modifiers::none());
+        window.run_until_parked();
+        pass(cx, Duration::from_millis(300));
+
+        let tip = window.debug_bounds("tip").expect("the tip is drawn");
+        assert!(
+            (f32::from(tip.top() - fact.bottom()) - 6.).abs() <= 0.5,
+            "6px under the fact: {tip:?} under {fact:?}"
+        );
+
+        let panel = row_bounds(&mut window, "window-panel");
+        window.simulate_mouse_move(
+            point(panel.left() + px(235.), panel.top() + px(378.)),
+            None,
+            Modifiers::none(),
+        );
+        window.run_until_parked();
+        assert_eq!(
+            window.debug_bounds("tip"),
+            None,
+            "the tip goes with the pointer"
+        );
+    }
+
+    #[gpui::test]
+    fn the_run_button_shows_no_tip(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = the_desk(cx);
+        let run = row_bounds(&mut window, "toolbar-run");
+
+        window.simulate_mouse_move(run.center(), None, Modifiers::none());
+        window.run_until_parked();
+        pass(cx, Duration::from_millis(300));
+
+        assert_eq!(window.debug_bounds("tip"), None);
+    }
+
+    #[gpui::test]
     fn a_notice_floats_at_the_top_right_of_the_panel(cx: &mut TestAppContext) {
         let (mut presenter, mut window) = the_desk(cx);
 

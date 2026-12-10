@@ -19,6 +19,7 @@ use crate::pages::desk::{
 use crate::shared::assets::{self, Icon};
 use crate::shared::logo::logo;
 use crate::shared::theme::Theme;
+use crate::shared::ui::tip::TipLabel;
 
 /// The width of the draft's shelf (`tray`) on a 1600-pixel-wide page, in pixels. The shelf stories are drawn this wide.
 const DRAFT_SHELF_WIDTH: f32 = 914.;
@@ -43,7 +44,7 @@ struct Story {
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 8] = [
+const STORIES: [Story; 9] = [
     Story {
         key: "window",
         title: "Window: the frame and its rows, with the toolbar sharing and an empty panel",
@@ -61,6 +62,12 @@ const STORIES: [Story; 8] = [
         title: "Toolbar: stopped, after the draft's button is held",
         frame: StoryFrame::Draft(DRAFT_TOOLBAR_WIDTH),
         view: toolbar_stopped,
+    },
+    Story {
+        key: "tip",
+        title: "Tip: the name of a toolbar fact, as Latency shows it",
+        frame: StoryFrame::Own,
+        view: tip,
     },
     Story {
         key: "shelf-empty",
@@ -194,6 +201,10 @@ fn toolbar_sharing(_: Theme) -> AnyElement {
 
 fn toolbar_stopped(_: Theme) -> AnyElement {
     ToolbarView::new(stopped_toolbar()).into_any_element()
+}
+
+fn tip(_: Theme) -> AnyElement {
+    TipLabel::new("Latency").into_any_element()
 }
 
 /// The toolbar of the draft's window as it opens, sharing with one of two computers. The draft's sample values live

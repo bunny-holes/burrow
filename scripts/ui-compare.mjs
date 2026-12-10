@@ -30,7 +30,9 @@ const HOLD_MS = 800;
 
 // Each part of the draft to capture: its name, the anchor, and the tab to open first. With `hold`, the element with that
 // id is held down first, which is how the draft stops sharing; so a shot that holds goes last, since what it changes
-// stays changed for the shots after it.
+// stays changed for the shots after it. With `selector`, the shot is of the element it matches rather than of the
+// `data-anchor`: a tip has no anchor. With `hover`, the pointer rests on the element it matches first, since that is
+// what shows a tip.
 const SHOTS = [
   { name: 'window', anchor: 'window', tab: 'layout' },
   { name: 'toolbar', anchor: 'toolbar', tab: 'layout' },
@@ -40,6 +42,12 @@ const SHOTS = [
   { name: 'inspector', anchor: 'inspector', tab: 'layout' },
   { name: 'window-settings', anchor: 'window', tab: 'settings' },
   { name: 'window-log', anchor: 'window', tab: 'log' },
+  {
+    name: 'tip',
+    selector: '[data-anchor=status] > div:nth-child(3) span[aria-hidden=true]',
+    hover: '[data-anchor=status] > div:nth-child(3)',
+    tab: 'layout',
+  },
   { name: 'toolbar-stopped', anchor: 'toolbar', tab: 'layout', hold: 'run-stop' },
 ];
 
@@ -49,6 +57,7 @@ const PAIRS = [
   { story: 'shelf-three', shot: 'tray' },
   { story: 'toolbar-sharing', shot: 'toolbar' },
   { story: 'toolbar-stopped', shot: 'toolbar-stopped' },
+  { story: 'tip', shot: 'tip' },
 ];
 
 function drawApp() {
@@ -107,6 +116,19 @@ async function holdDown(page, id) {
   await page.mouse.move(0, 0);
 }
 
+// Rests the pointer in the middle of the element for the draft's tip to show: its 150ms wait and 150ms fade are CSS
+// transitions, so the picture is taken well after both. Then the pointer goes to the corner, away from everything.
+const TIP_SETTLE_MS = 400;
+
+async function hoverOn(page, selector, shoot) {
+  const box = await page.locator(selector).boundingBox();
+  if (box === null) throw new Error(`${selector} is not drawn, so it cannot be hovered`);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.waitForTimeout(TIP_SETTLE_MS);
+  await shoot();
+  await page.mouse.move(0, 0);
+}
+
 async function captureDraft(browser) {
   for (const scheme of SCHEMES) {
     const context = await browser.newContext({
@@ -117,13 +139,16 @@ async function captureDraft(browser) {
     });
     const page = await context.newPage();
     await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'networkidle' });
-    for (const { name, anchor, tab, hold } of SHOTS) {
+    for (const { name, anchor, selector, tab, hold, hover } of SHOTS) {
       await page.locator(`[data-anchor="nav-${tab}"]`).click();
       if (hold) await holdDown(page, hold);
-      await page.locator(`[data-anchor="${anchor}"]`).screenshot({
-        path: join(dirs.draft, `${name}-${scheme}.png`),
-        animations: 'disabled',
-      });
+      const shoot = () =>
+        page.locator(selector ?? `[data-anchor="${anchor}"]`).screenshot({
+          path: join(dirs.draft, `${name}-${scheme}.png`),
+          animations: 'disabled',
+        });
+      if (hover) await hoverOn(page, hover, shoot);
+      else await shoot();
     }
     await context.close();
   }
