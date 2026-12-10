@@ -5,6 +5,7 @@ use burrow_app::{ComputerStatus, ListeningStatus, Snapshot};
 use gpui::SharedString;
 
 use super::toolbar_view::{Running, SharingState, ToolbarFacts};
+use crate::shared::text::whole_milliseconds;
 
 /// The toolbar's sharing line and facts. It says only what the core has: the facts it does not know yet stay `None`.
 pub(crate) fn sharing_state(snapshot: &Snapshot) -> SharingState {
@@ -32,13 +33,25 @@ pub(crate) fn sharing_state(snapshot: &Snapshot) -> SharingState {
         },
         facts: ToolbarFacts {
             connected: Some(format!("{connected}/{on_desk}").into()),
-            // Who is in control comes with sharing, and the round trip with the keep-alive.
+            // Who is in control comes with sharing.
             in_control: None,
-            latency: None,
+            latency: latency(snapshot),
             port: port.map(|port| port.get().to_string().into()),
             key_exchange: snapshot.key_exchange.map(key_exchange_text),
         },
     }
+}
+
+/// The slowest of the connected computers' last round trips: the toolbar shows the worst the desk has. None while none
+/// is measured.
+fn latency(snapshot: &Snapshot) -> Option<SharedString> {
+    let slowest = snapshot
+        .desk
+        .iter()
+        .filter(|on_desk| on_desk.status == ComputerStatus::Connected)
+        .filter_map(|on_desk| on_desk.round_trips.last())
+        .max()?;
+    Some(format!("{} ms", whole_milliseconds(*slowest)).into())
 }
 
 fn key_exchange_text(key_exchange: KeyExchange) -> SharedString {
@@ -50,6 +63,8 @@ fn key_exchange_text(key_exchange: KeyExchange) -> SharedString {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use burrow_app::port::transport::{KeyExchange, Peer};
     use burrow_app::{Connection, DiscoveryStatus, OnDesk};
     use burrow_domain::{Cell, PortNumber};
@@ -62,6 +77,7 @@ mod tests {
             computer: computer(key, name),
             cell: Cell::new(column, 1).expect("a test cell is on the desk"),
             status,
+            round_trips: Vec::new(),
         }
     }
 
@@ -154,6 +170,44 @@ mod tests {
         let sharing = sharing_state(&snapshot(on(24801), Some(KeyExchange::PostQuantum)));
 
         assert_eq!(text(sharing.facts.in_control.as_ref()), None);
+        assert_eq!(text(sharing.facts.latency.as_ref()), None);
+    }
+
+    fn with_round_trips(mut snapshot: Snapshot, key: &str, millis: &[u64]) -> Snapshot {
+        let on_desk = snapshot
+            .desk
+            .iter_mut()
+            .find(|on_desk| on_desk.computer.id == computer(key, key).id)
+            .expect("the computer is on the desk");
+        on_desk.round_trips = millis.iter().copied().map(Duration::from_millis).collect();
+        snapshot
+    }
+
+    #[test]
+    fn the_latency_is_the_slowest_round_trip_on_the_desk() {
+        let mut snapshot = snapshot(on(24801), Some(KeyExchange::PostQuantum));
+        snapshot
+            .desk
+            .push(on_desk("laptop", "laptop", 4, ComputerStatus::Connected));
+        let snapshot = with_round_trips(snapshot, "desk", &[5, 2]);
+        let snapshot = with_round_trips(snapshot, "laptop", &[4]);
+
+        let sharing = sharing_state(&snapshot);
+
+        // Each computer's last one counts: 2 ms and 4 ms.
+        assert_eq!(text(sharing.facts.latency.as_ref()), Some("4 ms"));
+    }
+
+    #[test]
+    fn a_computer_out_of_reach_does_not_set_the_latency() {
+        let snapshot = with_round_trips(
+            snapshot(on(24801), Some(KeyExchange::PostQuantum)),
+            "thinkpad",
+            &[90],
+        );
+
+        let sharing = sharing_state(&snapshot);
+
         assert_eq!(text(sharing.facts.latency.as_ref()), None);
     }
 }

@@ -1,4 +1,5 @@
 use std::net::SocketAddr;
+use std::time::Duration;
 
 use burrow_domain::{Cell, ComputerId, Nearby, Placed, PortNumber, WindowFocus};
 
@@ -31,6 +32,11 @@ pub enum Msg {
     },
     /// A connection ended, whoever ended it.
     ConnectionClosed(ConnectionId),
+    /// A connection measured how long the way to the other computer and back takes.
+    RoundTrip {
+        connection: ConnectionId,
+        round_trip: Duration,
+    },
     /// The window gained or lost the OS focus.
     WindowFocus(WindowFocus),
     /// The user set a computer on the shelf aside.
@@ -69,6 +75,13 @@ impl From<transport::Event> for Msg {
                 Self::Unreachable { address, reason }
             }
             transport::Event::Closed { connection } => Self::ConnectionClosed(connection),
+            transport::Event::RoundTrip {
+                connection,
+                round_trip,
+            } => Self::RoundTrip {
+                connection,
+                round_trip,
+            },
         }
     }
 }

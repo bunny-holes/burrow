@@ -2,7 +2,7 @@
 //! connection learn which fingerprint TLS proved at the other end, where it is, and which of them dialed. Closing a
 //! connection ends it on both sides, this one included; closing one it does not know does nothing. A computer that
 //! stops closes its connections at once, and says nothing more itself. Stopping what never started, or stopping
-//! twice, does nothing.
+//! twice, does nothing. Round trips are not checked here: measuring one needs a clock, so `burrow-net`'s own tests do.
 //!
 //! Each check takes `join`, which makes one new adapter, not started, with the fingerprint it will prove.
 

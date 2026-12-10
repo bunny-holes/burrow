@@ -287,6 +287,7 @@ fn a_computer_that_dials_twice_is_kept_on_one_connection() {
             }
             Event::Closed { connection } => closed = Some(connection),
             Event::Unreachable { .. } => panic!("the studio listens"),
+            Event::RoundTrip { .. } => {}
         }
     }
     assert_eq!(stood.len(), 2, "both dials stood before one was let go");
@@ -341,6 +342,81 @@ fn a_desk_kept_by_an_earlier_start_is_on_the_screen() {
                 .iter()
                 .any(|on_desk| on_desk.computer == air && on_desk.status == ComputerStatus::Offline)
         });
+
+    outbox.send(Msg::Quit);
+    core.join().expect("the core loop ends on Quit");
+}
+
+#[test]
+fn a_measured_round_trip_reaches_the_screen() {
+    let folder = MemoryFolder::new();
+    let air = computer_with_fingerprint(8, "air");
+    folder
+        .open()
+        .keep_desk(&[
+            Placed {
+                computer: computer("studio", "studio-mac"),
+                cell: Cell::MIDDLE,
+            },
+            Placed {
+                computer: air.clone(),
+                cell: Cell::new(3, 1).expect("a test cell is on the board"),
+            },
+        ])
+        .expect("the folder takes a desk");
+    let wire = Wire::new();
+    let (discovery, _network) = fake_discovery();
+    let (ports, fakes) = ports_kept_in(discovery, wire.join(fingerprint(5)), &folder);
+    let (outbox, inbox) = mailbox();
+    let core = thread::spawn(move || {
+        run(
+            State::new(computer("studio", "studio-mac"), fingerprint(5)),
+            ports,
+            &inbox,
+        );
+    });
+    let studio_port = match fakes
+        .presenter
+        .wait_for("the port it listens on", |snapshot| {
+            matches!(snapshot.listening, ListeningStatus::On(_))
+        })
+        .listening
+    {
+        ListeningStatus::On(port) => port,
+        other => panic!("not listening: {other:?}"),
+    };
+
+    // Air is played by the test, so that exactly one connection stands and the round trip cannot meet a connection that
+    // is let go.
+    let mut stranger = wire.join(fingerprint(8));
+    stranger
+        .start(PortRange::AUTO, Sink::new(|_| {}))
+        .expect("a port is free for the stranger too");
+    stranger.connect(std::net::SocketAddr::new(
+        [192, 168, 0, 40].into(),
+        studio_port.get(),
+    ));
+    let _ = fakes
+        .presenter
+        .wait_for("air connected on the desk", |snapshot| {
+            snapshot.desk.iter().any(|on_desk| {
+                on_desk.computer == air && on_desk.status == ComputerStatus::Connected
+            })
+        });
+    wire.measure(Duration::from_millis(2));
+
+    let shown = fakes.presenter.wait_for("air's round trip", |snapshot| {
+        snapshot
+            .desk
+            .iter()
+            .any(|on_desk| on_desk.round_trips == [Duration::from_millis(2)])
+    });
+    let on_desk = shown
+        .desk
+        .iter()
+        .find(|on_desk| on_desk.computer == air)
+        .expect("air is on the desk");
+    assert_eq!(on_desk.round_trips, [Duration::from_millis(2)]);
 
     outbox.send(Msg::Quit);
     core.join().expect("the core loop ends on Quit");

@@ -1,6 +1,7 @@
 //! Connections to other computers: listening on a port, dialing an address, and who turned out to be at the other end.
 
 use std::net::SocketAddr;
+use std::time::Duration;
 
 use burrow_domain::{Fingerprint, PortNumber, PortRange};
 
@@ -53,6 +54,12 @@ pub enum Event {
     Unreachable { address: SocketAddr, reason: String },
     /// A connection ended: the other computer closed it or stopped, or the network went quiet.
     Closed { connection: ConnectionId },
+    /// How long the way to the other computer and back took on this connection, as last measured. A standing connection
+    /// tells it about once a second, measured on the keep-alive (`PLAN.md` §5). Never after its `Closed`.
+    RoundTrip {
+        connection: ConnectionId,
+        round_trip: Duration,
+    },
 }
 
 /// Listening needs no permission on any OS, so there is no `PermissionNeeded` here.

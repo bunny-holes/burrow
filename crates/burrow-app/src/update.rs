@@ -1,3 +1,4 @@
+use std::collections::VecDeque;
 use std::net::SocketAddr;
 use std::time::Duration;
 
@@ -70,10 +71,15 @@ pub fn update(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Eff
                 direction,
                 address,
                 since: now,
+                round_trips: VecDeque::new(),
             },
             effects,
         ),
         Msg::ConnectionClosed(id) => connection_closed(state, now, id, effects),
+        Msg::RoundTrip {
+            connection,
+            round_trip,
+        } => round_trip_measured(state, connection, round_trip),
         Msg::Unreachable { address, reason } => unreachable(state, address, &reason, effects),
         Msg::WindowFocus(focus) => {
             state.window = focus;
@@ -208,6 +214,18 @@ fn connection_closed(
     // The network may have been quiet for a moment. A computer that left is not on the shelf, so it is not dialed.
     dial(state, &ComputerId::from_fingerprint(fingerprint), effects);
     Changed::Yes
+}
+
+/// Kept, and shown only when the computer at the other end is on the desk: nothing else of it reaches the screen.
+fn round_trip_measured(
+    state: &mut State,
+    connection: ConnectionId,
+    round_trip: Duration,
+) -> Changed {
+    let Some(fingerprint) = state.connections.measured(connection, round_trip) else {
+        return Changed::No;
+    };
+    changed_if(state.desk.holds(&ComputerId::from_fingerprint(fingerprint)))
 }
 
 fn unreachable(

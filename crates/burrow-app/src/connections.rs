@@ -1,9 +1,14 @@
+use std::collections::VecDeque;
 use std::net::SocketAddr;
+use std::time::Duration;
 
 use burrow_domain::{ComputerId, Fingerprint, Timestamp};
 
 use crate::port::transport::{ConnectionId, Direction, KeyExchange, Peer};
 use crate::snapshot::Connection;
+
+/// How many round trips a connection keeps: the draft's graph has this many columns.
+const ROUND_TRIPS_KEPT: usize = 40;
 
 /// The connections that stand, at most one to each computer.
 pub(crate) struct Connections {
@@ -18,6 +23,8 @@ pub(crate) struct Standing {
     pub(crate) address: SocketAddr,
     /// When it stood.
     pub(crate) since: Timestamp,
+    /// What was measured on it, the oldest first, at most `ROUND_TRIPS_KEPT`.
+    pub(crate) round_trips: VecDeque<Duration>,
 }
 
 /// A kept connection that closed: who was at the other end, and when it stood.
@@ -74,6 +81,32 @@ impl Connections {
         self.standing
             .iter()
             .any(|kept| ComputerId::from_fingerprint(kept.peer.fingerprint) == *computer)
+    }
+
+    /// Keeps a round trip measured on a connection, dropping the oldest past `ROUND_TRIPS_KEPT`. Returns who is at its
+    /// other end, or None for a connection that is not standing.
+    pub(crate) fn measured(
+        &mut self,
+        connection: ConnectionId,
+        round_trip: Duration,
+    ) -> Option<Fingerprint> {
+        let kept = self
+            .standing
+            .iter_mut()
+            .find(|kept| kept.id == connection)?;
+        if kept.round_trips.len() == ROUND_TRIPS_KEPT {
+            kept.round_trips.pop_front();
+        }
+        kept.round_trips.push_back(round_trip);
+        Some(kept.peer.fingerprint)
+    }
+
+    /// The round trips measured on the connection to `computer`, the oldest first. Empty when none stands to it.
+    pub(crate) fn round_trips_to(&self, computer: &ComputerId) -> Vec<Duration> {
+        self.standing
+            .iter()
+            .find(|kept| ComputerId::from_fingerprint(kept.peer.fingerprint) == *computer)
+            .map_or_else(Vec::new, |kept| kept.round_trips.iter().copied().collect())
     }
 
     /// Forgets a connection that closed. Returns who was at its other end when it was one that was kept.

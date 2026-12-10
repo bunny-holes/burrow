@@ -4,10 +4,10 @@
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::OnceLock;
 use std::sync::mpsc::{self, Receiver};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use burrow_app::port::Sink;
-use burrow_app::port::transport::{Error, Event, Transport};
+use burrow_app::port::transport::{ConnectionId, Error, Event, Transport};
 use burrow_domain::{PortNumber, PortRange};
 use burrow_net::{Identity, QuicTransport};
 use socket2::{Domain, Protocol, Socket, Type};
@@ -45,10 +45,10 @@ fn ears() -> (Sink<Event>, Receiver<Event>) {
     (sink, ears)
 }
 
-fn wait_to_connect(ears: &Receiver<Event>) {
+fn wait_to_connect(ears: &Receiver<Event>) -> ConnectionId {
     loop {
         match ears.recv_timeout(PATIENCE) {
-            Ok(Event::Connected { .. }) => return,
+            Ok(Event::Connected { connection, .. }) => return connection,
             Ok(_) => {}
             Err(error) => panic!("waited {PATIENCE:?} for a handshake to end: {error}"),
         }
@@ -167,4 +167,83 @@ fn a_range_whose_every_port_is_held_has_no_free_port() {
     let result = computer.start(only, sink);
 
     assert_eq!(result, Err(Error::NoFreePort(only)));
+}
+
+/// What `connection` told about its round trip until `until`.
+fn round_trips_until(
+    ears: &Receiver<Event>,
+    connection: ConnectionId,
+    until: Instant,
+) -> Vec<Duration> {
+    let mut told = Vec::new();
+    while let Ok(event) = ears.recv_timeout(until.saturating_duration_since(Instant::now())) {
+        if let Event::RoundTrip {
+            connection: on,
+            round_trip,
+        } = event
+            && on == connection
+        {
+            told.push(round_trip);
+        }
+    }
+    told
+}
+
+#[test]
+#[ignore = "needs UDP sockets on loopback"]
+fn a_standing_connection_tells_its_round_trip_about_every_second() {
+    // Three keep-alives fit, with room for a slow machine to miss one.
+    const LISTENED_FOR: Duration = Duration::from_millis(3500);
+    // A second and a half is longer than the interval between two round trips.
+    const QUIET_FOR: Duration = Duration::from_millis(1500);
+    let (mut listener, mut dialer) = (transport(), transport());
+    let (listener_sink, listener_ears) = ears();
+    let (dialer_sink, dialer_ears) = ears();
+    let ports = range(47900, 47949);
+    let port = listener
+        .start(ports, listener_sink)
+        .expect("a port in the range is free");
+    dialer
+        .start(ports, dialer_sink)
+        .expect("a port in the range is free");
+    dialer.connect(SocketAddr::from((Ipv4Addr::LOCALHOST, port.get())));
+    let heard_by_listener = wait_to_connect(&listener_ears);
+    let heard_by_dialer = wait_to_connect(&dialer_ears);
+
+    let until = Instant::now() + LISTENED_FOR;
+    let by_listener = round_trips_until(&listener_ears, heard_by_listener, until);
+    let by_dialer = round_trips_until(&dialer_ears, heard_by_dialer, until);
+
+    for (end, told) in [("listener", &by_listener), ("dialer", &by_dialer)] {
+        assert!(told.len() >= 2, "the {end} heard {told:?}");
+        for round_trip in told {
+            assert!(
+                *round_trip > Duration::ZERO && *round_trip < Duration::from_secs(1),
+                "the {end} heard {round_trip:?} on loopback"
+            );
+        }
+    }
+
+    dialer.close(heard_by_dialer);
+    for (ears, connection) in [
+        (&listener_ears, heard_by_listener),
+        (&dialer_ears, heard_by_dialer),
+    ] {
+        loop {
+            match ears.recv_timeout(PATIENCE) {
+                Ok(Event::Closed { connection: closed }) if closed == connection => break,
+                Ok(_) => {}
+                Err(error) => panic!("waited {PATIENCE:?} for the close: {error}"),
+            }
+        }
+    }
+    let after = Instant::now() + QUIET_FOR;
+    let late_for_listener = round_trips_until(&listener_ears, heard_by_listener, after);
+    let late_for_dialer = round_trips_until(&dialer_ears, heard_by_dialer, after);
+    assert!(
+        late_for_listener.is_empty() && late_for_dialer.is_empty(),
+        "heard {late_for_listener:?} and {late_for_dialer:?} after the close"
+    );
+    listener.stop();
+    dialer.stop();
 }

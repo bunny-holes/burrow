@@ -22,6 +22,9 @@ use crate::tls::{TlsError, client_config, server_config};
 
 /// How often a connection says it is still there when nothing else is sent.
 const KEEP_ALIVE: Duration = Duration::from_secs(1);
+/// How often a standing connection tells the core how long its way there and back takes. It is measured on the
+/// keep-alive, which is as often, so no message of ours is sent for it.
+const ROUND_TRIP_EVERY: Duration = Duration::from_secs(1);
 /// How long a connection may hear nothing before it is over. With a keep-alive every second, five lost in a row means
 /// the other computer is gone. A dial to an address nobody listens on ends as `Unreachable` after this time.
 const QUIET_LIMIT_MS: u32 = 5_000;
@@ -287,7 +290,8 @@ fn unreachable(shared: &Shared, address: SocketAddr, error: &dyn std::fmt::Displ
 }
 
 /// Tells the core about a connection that stood, keeps its handle until it ends (quinn closes a connection whose
-/// handles are all dropped) and in `Shared::standing` for `close`, and tells the core when it ended.
+/// handles are all dropped) and in `Shared::standing` for `close`, tells the core how long it takes there and back
+/// every `ROUND_TRIP_EVERY`, and tells the core when it ended.
 async fn hold(connection: Connection, side: Side, shared: &Shared) {
     let peer = match peer_of(&connection) {
         Ok(peer) => peer,
@@ -316,7 +320,16 @@ async fn hold(connection: Connection, side: Side, shared: &Shared) {
         direction: side.direction(),
         address,
     });
-    connection.closed().await;
+    // One task does all of it in turn, so a round trip is never told after the close.
+    while tokio::time::timeout(ROUND_TRIP_EVERY, connection.closed())
+        .await
+        .is_err()
+    {
+        shared.outlet.send(Event::RoundTrip {
+            connection: id,
+            round_trip: connection.rtt(),
+        });
+    }
     shared.fall(id);
     shared.outlet.send(Event::Closed { connection: id });
 }

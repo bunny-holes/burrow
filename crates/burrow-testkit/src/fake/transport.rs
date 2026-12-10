@@ -2,6 +2,7 @@
 
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use burrow_app::port::Sink;
 use burrow_app::port::transport::{
@@ -21,6 +22,23 @@ pub struct Wire {
 impl Wire {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Tells both ends of every connection that stands that its round trip took `round_trip`, from the calling thread.
+    /// The fake has no clock, so the test decides when a round trip is measured.
+    pub fn measure(&self, round_trip: Duration) {
+        let network = lock(&self.network);
+        for link in &network.links {
+            for end in [link.dialer, link.acceptor] {
+                network.deliver(
+                    end.computer,
+                    Event::RoundTrip {
+                        connection: end.connection,
+                        round_trip,
+                    },
+                );
+            }
+        }
     }
 
     /// Another computer on this wire, not started, that proves `fingerprint` to the computers it connects to.

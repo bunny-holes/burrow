@@ -1,9 +1,13 @@
 //! Presentation transforms: what the core presented, as what the debug window draws.
 
+use std::time::Duration;
+
 use burrow_app::port::transport::KeyExchange;
 use burrow_app::{ComputerStatus, ListeningStatus, OnDesk, Snapshot};
 use burrow_domain::Fingerprint;
 use gpui::SharedString;
+
+use crate::shared::text::whole_milliseconds;
 
 use super::ui::{ComputerLink, DebugComputer, DebugFacts, DebugState};
 
@@ -18,14 +22,27 @@ pub(super) fn debug_state(snapshot: &Snapshot) -> DebugState {
 fn computer(on_desk: &OnDesk) -> Option<DebugComputer> {
     let link = match on_desk.status {
         ComputerStatus::ThisComputer => return None,
-        // The round trip comes with the keep-alive (2h2).
-        ComputerStatus::Connected => ComputerLink::Measuring,
+        ComputerStatus::Connected => measured_link(&on_desk.round_trips),
         ComputerStatus::Offline => ComputerLink::Offline,
     };
     Some(DebugComputer {
         name: SharedString::from(on_desk.computer.name.to_string()),
         link,
     })
+}
+
+/// The graph takes every round trip as it was measured, and the line the last one in whole milliseconds.
+fn measured_link(round_trips: &[Duration]) -> ComputerLink {
+    let Some(last) = round_trips.last() else {
+        return ComputerLink::Measuring;
+    };
+    ComputerLink::Live {
+        latency: format!("{} ms", whole_milliseconds(*last)).into(),
+        samples: round_trips
+            .iter()
+            .map(|round_trip| round_trip.as_secs_f32() * 1000.)
+            .collect(),
+    }
 }
 
 fn facts(snapshot: &Snapshot) -> DebugFacts {
@@ -77,6 +94,7 @@ mod tests {
             computer: computer(key, name),
             cell: Cell::new(column, 1).expect("a test cell is on the desk"),
             status,
+            round_trips: Vec::new(),
         }
     }
 
@@ -135,6 +153,25 @@ mod tests {
                     link: ComputerLink::Measuring,
                 },
             ]
+        );
+    }
+
+    #[test]
+    fn a_measured_computer_shows_its_round_trips() {
+        let mut snapshot = snapshot(on(24801), Some(KeyExchange::PostQuantum));
+        snapshot.desk[2].round_trips = vec![Duration::from_millis(2), Duration::from_millis(3)];
+
+        let state = debug_state(&snapshot);
+
+        assert_eq!(
+            state.computers[1],
+            DebugComputer {
+                name: "desk-pc".into(),
+                link: ComputerLink::Live {
+                    latency: "3 ms".into(),
+                    samples: vec![2.0, 3.0],
+                },
+            }
         );
     }
 

@@ -148,11 +148,13 @@ fn a_recalled_desk_is_the_desk_again() {
                 computer: computer("studio", "studio-mac"),
                 cell: Cell::MIDDLE,
                 status: ComputerStatus::ThisComputer,
+                round_trips: Vec::new(),
             },
             OnDesk {
                 computer: air(),
                 cell: cell(3, 1),
                 status: ComputerStatus::Offline,
+                round_trips: Vec::new(),
             },
         ]
     );

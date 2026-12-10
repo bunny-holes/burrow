@@ -232,6 +232,7 @@ mod tests {
                 computer: computer("this", "this-mac"),
                 cell: Cell::MIDDLE,
                 status: ComputerStatus::ThisComputer,
+                round_trips: Vec::new(),
             }],
             joins: Vec::new(),
             shelf,
@@ -509,6 +510,7 @@ mod tests {
             computer: computer("this", "this-mac"),
             cell: Cell::MIDDLE,
             status: ComputerStatus::ThisComputer,
+            round_trips: Vec::new(),
         }];
         let mut connections = Vec::new();
         for (n, ((name, status), column)) in (2..).zip(others.iter().zip(COLUMNS)) {
@@ -516,6 +518,7 @@ mod tests {
                 computer: computer(name, name),
                 cell: Cell::new(column, 1).expect("a test cell is on the desk"),
                 status: *status,
+                round_trips: Vec::new(),
             });
             if *status == ComputerStatus::Connected {
                 connections.push(Connection {
@@ -574,6 +577,27 @@ mod tests {
         assert!(
             node_named(&nodes, "Button", "Start").is_none(),
             "only one run button is drawn"
+        );
+    }
+
+    #[gpui::test]
+    fn a_measured_round_trip_shows_in_the_toolbar_and_the_debug_window(cx: &mut TestAppContext) {
+        let (mut presenter, mut window) = the_desk(cx);
+        let mut snapshot = listening_snapshot(&[("desk-pc", ComputerStatus::Connected)]);
+        snapshot.desk[1].round_trips = vec![Duration::from_millis(5), Duration::from_millis(3)];
+
+        presenter.present(snapshot);
+        cx.run_until_parked();
+        press_button(&mut window, "debug-window");
+
+        let nodes = accessibility_nodes(&mut window);
+        let latency = node_named(&nodes, "Label", "Latency").expect("Latency is in the tree");
+        assert_eq!(latency["aria"]["value"], "3 ms");
+        let mut debug = VisualTestContext::from_window(the_debug_window(cx).into(), cx);
+        let nodes = accessibility_nodes(&mut debug);
+        assert!(
+            node_named(&nodes, "ListItem", "desk-pc 3 ms").is_some(),
+            "the debug window lists the computer with its round trip"
         );
     }
 

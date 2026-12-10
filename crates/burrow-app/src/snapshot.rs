@@ -1,4 +1,5 @@
 use std::net::SocketAddr;
+use std::time::Duration;
 
 use burrow_domain::{Cell, Computer, Fingerprint, Join, Notice, OnShelf, PortNumber};
 
@@ -35,6 +36,8 @@ pub struct OnDesk {
     pub computer: Computer,
     pub cell: Cell,
     pub status: ComputerStatus,
+    /// The round trips measured on its connection, oldest first, at most 40. Empty unless it is connected and measured.
+    pub round_trips: Vec<Duration>,
 }
 
 /// A join on the desk as the screen shows it: live when neither end is offline (the draft's `findLinks`).
@@ -42,6 +45,9 @@ pub struct OnDesk {
 pub struct DeskJoin {
     pub join: Join,
     pub live: bool,
+    /// Only while live: the last round trip to the end that is not this computer, which is the one the join runs to
+    /// when it runs from this computer and the one it runs from otherwise. None before it was measured.
+    pub round_trip: Option<Duration>,
 }
 
 /// Whether a computer on the desk is this one, connected, or out of reach.

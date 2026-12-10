@@ -19,13 +19,6 @@ use crate::shared::theme::{MONO, SANS, Theme};
 pub(crate) enum ComputerLink {
     /// Connected: a ring with a dot, the latest round trip written for people, and the recent round trips in
     /// milliseconds, oldest first.
-    #[cfg_attr(
-        not(debug_assertions),
-        expect(
-            dead_code,
-            reason = "the core measures no round trip yet, so only the Library shows one"
-        )
-    )]
     Live {
         latency: SharedString,
         samples: Vec<f32>,

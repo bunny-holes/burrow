@@ -51,6 +51,7 @@ fn this_computer_on_desk() -> OnDesk {
         computer: computer("studio", "studio-mac"),
         cell: Cell::MIDDLE,
         status: ComputerStatus::ThisComputer,
+        round_trips: Vec::new(),
     }
 }
 
@@ -73,6 +74,7 @@ fn air_on_desk(cell: Cell, status: ComputerStatus) -> OnDesk {
         computer: computer("air", "air-13"),
         cell,
         status,
+        round_trips: Vec::new(),
     }
 }
 

@@ -1,4 +1,8 @@
-use burrow_domain::{Computer, Desk, Fingerprint, Placed, Shelf, Timestamp, WindowFocus};
+use std::time::Duration;
+
+use burrow_domain::{
+    Cell, Computer, Desk, Fingerprint, Join, Placed, Shelf, Timestamp, WindowFocus,
+};
 
 use crate::connections::Connections;
 use crate::dialing::Dialing;
@@ -77,9 +81,17 @@ impl State {
         self.desk
             .joins()
             .into_iter()
-            .map(|join| DeskJoin {
-                join,
-                live: reachable(join.from()) && reachable(join.to()),
+            .map(|join| {
+                let live = reachable(join.from()) && reachable(join.to());
+                DeskJoin {
+                    join,
+                    live,
+                    round_trip: if live {
+                        far_round_trip(join, desk)
+                    } else {
+                        None
+                    },
+                }
             })
             .collect()
     }
@@ -97,10 +109,25 @@ impl State {
             computer: placed.computer.clone(),
             cell: placed.cell,
             status,
+            round_trips: self.connections.round_trips_to(id),
         }
     }
 
     pub fn has_quit(&self) -> bool {
         self.phase == Phase::Quit
     }
+}
+
+/// The last round trip to the end of `join` that is not this computer: the one it runs to when it runs from this
+/// computer (the draft's `findLinks`), and the one it runs from otherwise.
+fn far_round_trip(join: Join, desk: &[OnDesk]) -> Option<Duration> {
+    let on_desk = |cell: Cell| desk.iter().find(|on_desk| on_desk.cell == cell);
+    let from_this_computer =
+        on_desk(join.from()).is_some_and(|from| from.status == ComputerStatus::ThisComputer);
+    let far = if from_this_computer {
+        join.to()
+    } else {
+        join.from()
+    };
+    on_desk(far)?.round_trips.last().copied()
 }
