@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use burrow_domain::{Cell, DESK_COLUMNS, DESK_ROWS};
+use burrow_domain::{Cell, DESK_COLUMNS, DESK_ROWS, Toward};
 use gpui::{
     AnyElement, App, ClickEvent, ContentMask, Div, InteractiveElement, IntoElement, ParentElement,
     PathBuilder, Pixels, Point, RenderOnce, Role, SharedString, Size, StatefulInteractiveElement,
@@ -60,29 +60,8 @@ const LATENCY_LIFT: f32 = 14.;
 const LATENCY_BESIDE: f32 = 14.;
 const LATENCY_BELOW: f32 = 4.;
 
-/// Which way a join runs from its first computer: to the one on its right, or to the one below.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-#[cfg_attr(
-    not(debug_assertions),
-    expect(
-        dead_code,
-        reason = "nothing is joined before slice 3, so only the Library draws a join"
-    )
-)]
-pub(crate) enum Toward {
-    Right,
-    Down,
-}
-
 /// What a join says: both ends are on, with the round trip when it was measured; or one end is off.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-#[cfg_attr(
-    not(debug_assertions),
-    expect(
-        dead_code,
-        reason = "nothing is joined before slice 3, so only the Library draws a join"
-    )
-)]
 pub(crate) enum JoinLook {
     Live { latency_ms: Option<u32> },
     Down,

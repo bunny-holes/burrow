@@ -4,7 +4,7 @@ use std::net::SocketAddr;
 
 use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Peer};
 use burrow_app::{Changed, ComputerStatus, Effect, Msg, OnDesk, State, update};
-use burrow_domain::{Cell, Nearby, WindowFocus};
+use burrow_domain::{Cell, Nearby, Toward, WindowFocus};
 use burrow_testkit::build::{
     at, computer, computer_with_fingerprint, fingerprint, id, nearby, placed, port, waiting,
 };
@@ -274,4 +274,53 @@ fn a_placed_computer_is_dialed_again_when_a_steady_connection_closes() {
         apply_at(&mut state, 10, closed(0)),
         [Effect::Connect(socket("192.168.0.40:24801"))]
     );
+}
+
+/// What the desk's joins say, as (from, toward, live).
+fn joins_of(state: &State) -> Vec<(Cell, Toward, bool)> {
+    state
+        .snapshot()
+        .joins
+        .iter()
+        .map(|desk_join| {
+            (
+                desk_join.join.from(),
+                desk_join.join.toward(),
+                desk_join.live,
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_computer_placed_beside_this_one_is_joined_and_live_while_connected() {
+    let mut state = started();
+    let _ = apply(&mut state, heard_with_fingerprint());
+    let _ = apply(
+        &mut state,
+        Msg::Place {
+            computer: the_computer_with_fingerprint_8(),
+            cell: cell(3, 1),
+        },
+    );
+
+    assert_eq!(joins_of(&state), [(Cell::MIDDLE, Toward::Right, false)]);
+
+    let _ = apply(
+        &mut state,
+        dialed_and_stood(0, 8, socket("192.168.0.40:24801")),
+    );
+    assert_eq!(joins_of(&state), [(Cell::MIDDLE, Toward::Right, true)]);
+
+    let _ = apply_at(&mut state, 2, closed(0));
+    assert_eq!(joins_of(&state), [(Cell::MIDDLE, Toward::Right, false)]);
+}
+
+#[test]
+fn a_computer_placed_apart_is_not_joined() {
+    let mut state = with_air_on_the_shelf();
+
+    let _ = apply(&mut state, place("air", cell(4, 0)));
+
+    assert_eq!(joins_of(&state), []);
 }

@@ -3,7 +3,7 @@ use burrow_domain::{Computer, Desk, Fingerprint, Placed, Shelf, Timestamp, Windo
 use crate::connections::Connections;
 use crate::dialing::Dialing;
 use crate::snapshot::{
-    ComputerStatus, DiscoveryStatus, ListeningStatus, OnDesk, Snapshot, WindowNotice,
+    ComputerStatus, DeskJoin, DiscoveryStatus, ListeningStatus, OnDesk, Snapshot, WindowNotice,
 };
 
 /// Everything the core knows. Only `update` changes it.
@@ -48,20 +48,38 @@ impl State {
     }
 
     pub fn snapshot(&self) -> Snapshot {
+        let desk: Vec<OnDesk> = self
+            .desk
+            .placed()
+            .iter()
+            .map(|placed| self.on_desk(placed))
+            .collect();
         Snapshot {
             this_computer: self.this_computer.clone(),
-            desk: self
-                .desk
-                .placed()
-                .iter()
-                .map(|placed| self.on_desk(placed))
-                .collect(),
+            joins: self.desk_joins(&desk),
+            desk,
             shelf: self.shelf.computers(&self.desk),
             notice: self.notice.clone(),
             discovery: self.discovery.clone(),
             listening: self.listening.clone(),
             connections: self.connections.snapshot(),
         }
+    }
+
+    fn desk_joins(&self, desk: &[OnDesk]) -> Vec<DeskJoin> {
+        let reachable = |cell| {
+            desk.iter()
+                .find(|on_desk| on_desk.cell == cell)
+                .is_some_and(|on_desk| on_desk.status != ComputerStatus::Offline)
+        };
+        self.desk
+            .joins()
+            .into_iter()
+            .map(|join| DeskJoin {
+                join,
+                live: reachable(join.from()) && reachable(join.to()),
+            })
+            .collect()
     }
 
     fn on_desk(&self, placed: &Placed) -> OnDesk {

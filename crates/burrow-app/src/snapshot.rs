@@ -1,6 +1,6 @@
 use std::net::SocketAddr;
 
-use burrow_domain::{Cell, Computer, Notice, OnShelf, PortNumber};
+use burrow_domain::{Cell, Computer, Join, Notice, OnShelf, PortNumber};
 
 use crate::port::discovery;
 use crate::port::transport::{self, Peer};
@@ -11,6 +11,8 @@ pub struct Snapshot {
     pub this_computer: Computer,
     /// The computers on the desk, this computer among them, and whether each can be reached.
     pub desk: Vec<OnDesk>,
+    /// The computers on the desk that are side by side, in the desk's order.
+    pub joins: Vec<DeskJoin>,
     /// The computers heard nearby, in the order they were first heard, and what the user made of each.
     pub shelf: Vec<OnShelf>,
     /// The last notice for the window, if any. The window decides how long it stays.
@@ -28,6 +30,13 @@ pub struct OnDesk {
     pub computer: Computer,
     pub cell: Cell,
     pub status: ComputerStatus,
+}
+
+/// A join on the desk as the screen shows it: live when neither end is offline (the draft's `findLinks`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct DeskJoin {
+    pub join: Join,
+    pub live: bool,
 }
 
 /// Whether a computer on the desk is this one, connected, or out of reach.

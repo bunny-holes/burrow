@@ -20,7 +20,8 @@ pub use mailbox::{Inbox, Outbox, mailbox};
 pub use msg::Msg;
 pub use run::{Ports, run};
 pub use snapshot::{
-    ComputerStatus, Connection, DiscoveryStatus, ListeningStatus, OnDesk, Snapshot, WindowNotice,
+    ComputerStatus, Connection, DeskJoin, DiscoveryStatus, ListeningStatus, OnDesk, Snapshot,
+    WindowNotice,
 };
 pub use state::State;
 pub use update::{Changed, update};

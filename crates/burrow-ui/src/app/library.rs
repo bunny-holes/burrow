@@ -1,7 +1,7 @@
 //! The stories of this app, in one window. Debug builds only; the bin reads `--library` and opens it. A `shared` View
 //! shows in every state it has, a slice View in the states it can be placed in.
 
-use burrow_domain::{Cell, ComputerId, NoticeKind, Os};
+use burrow_domain::{Cell, ComputerId, NoticeKind, Os, Toward};
 use gpui::{
     AnyElement, App, AppContext, Bounds, Context, InteractiveElement, IntoElement, ParentElement,
     Pixels, Render, Size, StatefulInteractiveElement, Styled, Window, WindowBounds, WindowOptions,
@@ -20,7 +20,7 @@ use crate::pages::debug::{
 use crate::pages::desk::{
     BoardCardState, BoardPicking, BoardState, BoardView, CardLook, InspectorState, InspectorView,
     JoinLook, JoinState, NoticeCardActions, NoticeCardState, NoticeCardView, NoticeMotion,
-    ShelfActions, ShelfCardLook, ShelfCardState, ShelfState, ShelfView, Toward,
+    ShelfActions, ShelfCardLook, ShelfCardState, ShelfState, ShelfView,
 };
 use crate::pages::log::{LogLevel, LogLine, LogState, LogView};
 use crate::pages::settings::{PortLook, SettingsState, SettingsView};

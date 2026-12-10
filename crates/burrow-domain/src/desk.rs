@@ -29,6 +29,45 @@ impl Cell {
     }
 }
 
+/// Which way a join runs from its first computer: to the one on its right, or to the one below.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Toward {
+    Right,
+    Down,
+}
+
+/// Two computers next to each other on the desk, from the left or upper one: where the cursor will cross between
+/// them. Only a desk makes one, so its cells are always on the board and both hold a computer.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Join {
+    from: Cell,
+    toward: Toward,
+}
+
+impl Join {
+    pub fn from(self) -> Cell {
+        self.from
+    }
+
+    pub fn toward(self) -> Toward {
+        self.toward
+    }
+
+    /// The cell of the computer it runs to.
+    pub fn to(self) -> Cell {
+        match self.toward {
+            Toward::Right => Cell {
+                column: self.from.column + 1,
+                row: self.from.row,
+            },
+            Toward::Down => Cell {
+                column: self.from.column,
+                row: self.from.row + 1,
+            },
+        }
+    }
+}
+
 /// A computer on the desk, and its cell.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Placed {
@@ -57,6 +96,28 @@ impl Desk {
 
     pub fn placed(&self) -> &[Placed] {
         &self.placed
+    }
+
+    /// The computer in a cell, if any.
+    pub fn at(&self, cell: Cell) -> Option<&Placed> {
+        self.placed.iter().find(|placed| placed.cell == cell)
+    }
+
+    /// Every pair of computers side by side, in the order the desk holds them: for each computer, the one on its
+    /// right and then the one below it.
+    pub fn joins(&self) -> Vec<Join> {
+        self.placed
+            .iter()
+            .flat_map(|placed| {
+                [Toward::Right, Toward::Down].map(|toward| Join {
+                    from: placed.cell,
+                    toward,
+                })
+            })
+            .filter(|join| {
+                Cell::new(join.to().column, join.to().row).is_some_and(|to| self.at(to).is_some())
+            })
+            .collect()
     }
 
     /// Whether the computer is on the desk.
@@ -140,6 +201,11 @@ mod tests {
 
         let cells: Vec<_> = desk.placed().iter().map(|placed| placed.cell).collect();
         assert_eq!(cells, [Cell::MIDDLE, cell(3, 1)]);
+        assert_eq!(
+            desk.at(cell(3, 1)).map(|placed| &placed.computer.id),
+            Some(&computer("air").id)
+        );
+        assert_eq!(desk.at(cell(0, 0)), None);
         assert!(desk.holds(&computer("air").id));
         assert!(!desk.holds(&computer("pi").id));
     }
@@ -155,6 +221,37 @@ mod tests {
 
         assert_eq!(desk.placed().len(), 1);
         assert!(desk.holds(&computer("me").id));
+    }
+
+    #[test]
+    fn computers_side_by_side_are_joined_right_and_down() {
+        let mut desk = Desk::new(computer("me"));
+        desk.place(computer("right"), cell(3, 1));
+        desk.place(computer("below"), cell(2, 2));
+
+        let joins = desk.joins();
+
+        let seen: Vec<_> = joins
+            .iter()
+            .map(|join| (join.from(), join.toward(), join.to()))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                (cell(2, 1), Toward::Right, cell(3, 1)),
+                (cell(2, 1), Toward::Down, cell(2, 2)),
+            ]
+        );
+    }
+
+    #[test]
+    fn computers_apart_or_on_a_slant_are_not_joined() {
+        let mut desk = Desk::new(computer("me"));
+        desk.place(computer("far"), cell(4, 0));
+        desk.place(computer("left-below"), cell(0, 2));
+        desk.place(computer("slant"), cell(3, 2));
+
+        assert_eq!(desk.joins(), []);
     }
 
     proptest! {
@@ -178,6 +275,38 @@ mod tests {
                     desk.placed().iter().find(|placed| placed.computer.id == computer("me").id).map(|placed| placed.cell),
                     Some(Cell::MIDDLE)
                 );
+            }
+        }
+
+        #[test]
+        fn every_join_runs_between_two_neighbours_on_the_desk(
+            tries in proptest::collection::vec((0u8..6, 0u8..5, 0u8..3), 0..20)
+        ) {
+            let mut desk = Desk::new(computer("me"));
+            for (key, column, row) in tries {
+                if let Some(cell) = Cell::new(column, row) {
+                    desk.place(computer(&format!("c{key}")), cell);
+                }
+            }
+
+            let joins = desk.joins();
+
+            for join in &joins {
+                let (from, to) = (join.from(), join.to());
+                prop_assert!(desk.at(from).is_some() && desk.at(to).is_some());
+                match join.toward() {
+                    Toward::Right => prop_assert_eq!((to.column(), to.row()), (from.column() + 1, from.row())),
+                    Toward::Down => prop_assert_eq!((to.column(), to.row()), (from.column(), from.row() + 1)),
+                }
+            }
+            let neighbours = desk.placed().iter().map(|placed| placed.cell).map(|cell| {
+                let right = Cell::new(cell.column() + 1, cell.row()).and_then(|next| desk.at(next));
+                let below = Cell::new(cell.column(), cell.row() + 1).and_then(|next| desk.at(next));
+                usize::from(right.is_some()) + usize::from(below.is_some())
+            }).sum::<usize>();
+            prop_assert_eq!(joins.len(), neighbours, "every pair once");
+            for (at, join) in joins.iter().enumerate() {
+                prop_assert!(!joins[..at].contains(join), "a join twice");
             }
         }
 

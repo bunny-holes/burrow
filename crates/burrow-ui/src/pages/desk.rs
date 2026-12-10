@@ -12,5 +12,5 @@ pub(crate) use ui::{DeskScreen, NoticeScreen, ShowShelf};
 pub(crate) use ui::{
     BoardCardState, BoardPicking, BoardState, BoardView, CardLook, InspectorState, InspectorView,
     JoinLook, JoinState, NoticeCardActions, NoticeCardState, NoticeCardView, NoticeMotion,
-    ShelfActions, ShelfCardLook, ShelfCardState, ShelfState, ShelfView, Toward,
+    ShelfActions, ShelfCardLook, ShelfCardState, ShelfState, ShelfView,
 };

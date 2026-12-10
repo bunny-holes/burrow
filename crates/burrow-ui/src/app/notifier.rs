@@ -13,7 +13,8 @@ use crate::app::root::Root;
 
 /// What the core sends to the UI thread. One channel keeps the order between a snapshot and the notice beside it.
 pub(crate) enum ToUi {
-    Snapshot(Snapshot),
+    // Boxed: a snapshot is much bigger than a notice.
+    Snapshot(Box<Snapshot>),
     Notice(Notice),
 }
 
@@ -26,7 +27,7 @@ impl Presenter for UiPresenter {
     fn present(&mut self, snapshot: Snapshot) {
         // A send fails only when the receiving task is gone, which is only after the app quit. The core keeps running
         // without a UI (a later `--headless`), so this is not an error.
-        let _ = self.to_ui.try_send(ToUi::Snapshot(snapshot));
+        let _ = self.to_ui.try_send(ToUi::Snapshot(Box::new(snapshot)));
     }
 }
 
@@ -81,7 +82,7 @@ fn take_batch(first: ToUi, from_core: &Receiver<ToUi>, cx: &AsyncApp) -> Option<
     let mut next = Some(first);
     while let Some(message) = next {
         match message {
-            ToUi::Snapshot(snapshot) => latest = Some(snapshot),
+            ToUi::Snapshot(snapshot) => latest = Some(*snapshot),
             ToUi::Notice(notice) => cx.update(|cx| cx.show_system_notification(banner(&notice))),
         }
         next = from_core.try_recv().ok();

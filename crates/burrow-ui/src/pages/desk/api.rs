@@ -1,12 +1,12 @@
 //! Presentation transforms: what the core presented, as what the desk draws.
 
-use burrow_app::{ComputerStatus, OnDesk, Snapshot};
+use burrow_app::{ComputerStatus, DeskJoin, OnDesk, Snapshot};
 use burrow_domain::{OnShelf, Standing};
 use gpui::SharedString;
 
 use super::ui::{
-    BoardCardState, BoardState, CardLook, InspectorState, NoticeCardState, ShelfCardLook,
-    ShelfCardState, ShelfState,
+    BoardCardState, BoardState, CardLook, InspectorState, JoinLook, JoinState, NoticeCardState,
+    ShelfCardLook, ShelfCardState, ShelfState,
 };
 
 pub(super) fn shelf_state(snapshot: &Snapshot) -> ShelfState {
@@ -18,9 +18,20 @@ pub(super) fn shelf_state(snapshot: &Snapshot) -> ShelfState {
 pub(super) fn board_state(snapshot: &Snapshot) -> BoardState {
     BoardState {
         cards: snapshot.desk.iter().map(board_card_state).collect(),
-        // Who is joined to whom comes with the second computer on the desk (slice 3), as a rule of the domain; the
-        // round trip comes from the keep-alive (slice 2).
-        joins: Vec::new(),
+        joins: snapshot.joins.iter().copied().map(join_state).collect(),
+    }
+}
+
+fn join_state(desk_join: DeskJoin) -> JoinState {
+    JoinState {
+        from: desk_join.join.from(),
+        toward: desk_join.join.toward(),
+        look: if desk_join.live {
+            // The round trip comes with the keep-alive (2h).
+            JoinLook::Live { latency_ms: None }
+        } else {
+            JoinLook::Down
+        },
     }
 }
 
@@ -83,7 +94,7 @@ fn card_state(on_shelf: &OnShelf) -> ShelfCardState {
 #[cfg(test)]
 mod tests {
     use burrow_app::{DiscoveryStatus, ListeningStatus, WindowNotice};
-    use burrow_domain::{Cell, Notice, NoticeKind, Os};
+    use burrow_domain::{Cell, Desk, Notice, NoticeKind, Os, Toward};
     use burrow_testkit::build::{computer, ignored, placed, waiting};
 
     use super::*;
@@ -96,6 +107,7 @@ mod tests {
                 cell: Cell::MIDDLE,
                 status: ComputerStatus::ThisComputer,
             }],
+            joins: Vec::new(),
             shelf,
             notice: None,
             discovery: DiscoveryStatus::Looking,
@@ -171,6 +183,48 @@ mod tests {
         let board = board_state(&snapshot_with(Vec::new()));
 
         assert_eq!(board.joins, Vec::new());
+    }
+
+    #[test]
+    fn a_join_is_drawn_live_or_down_with_no_round_trip_yet() {
+        let mut snapshot = snapshot_with(Vec::new());
+        let join_of = |toward| {
+            let mut desk = Desk::new(computer("this", "this-mac"));
+            let cell = match toward {
+                Toward::Right => Cell::new(3, 1),
+                Toward::Down => Cell::new(2, 2),
+            };
+            desk.place(computer("air", "air-13"), cell.expect("on the board"));
+            desk.joins()[0]
+        };
+        snapshot.joins = vec![
+            DeskJoin {
+                join: join_of(Toward::Right),
+                live: true,
+            },
+            DeskJoin {
+                join: join_of(Toward::Down),
+                live: false,
+            },
+        ];
+
+        let board = board_state(&snapshot);
+
+        assert_eq!(
+            board.joins,
+            vec![
+                JoinState {
+                    from: Cell::MIDDLE,
+                    toward: Toward::Right,
+                    look: JoinLook::Live { latency_ms: None },
+                },
+                JoinState {
+                    from: Cell::MIDDLE,
+                    toward: Toward::Down,
+                    look: JoinLook::Down,
+                },
+            ]
+        );
     }
 
     #[test]

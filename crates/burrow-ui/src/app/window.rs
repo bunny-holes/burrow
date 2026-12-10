@@ -224,6 +224,7 @@ mod tests {
                 cell: Cell::MIDDLE,
                 status: ComputerStatus::ThisComputer,
             }],
+            joins: Vec::new(),
             shelf,
             notice: None,
             discovery: DiscoveryStatus::Looking,
