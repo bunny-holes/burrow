@@ -45,6 +45,9 @@ importers:
       playwright:
         specifier: ^1.65.1
         version: 1.65.2
+      saseon:
+        specifier: github:bunny-holes/saseon#v0.2.0&path:/web
+        version: https://codeload.github.com/bunny-holes/saseon/tar.gz/db58c69c8143c5ccb19568a0ed7130fbfc0b9d2f#path:/web(@skeletonlabs/skeleton@5.0.7(tailwindcss@4.3.5))(tailwindcss@4.3.5)
       svelte:
         specifier: ^5.57.3
         version: 5.60.2
@@ -1112,6 +1115,13 @@ packages:
     resolution: {integrity: sha512-xal3CZX1Xlo/k4ApwCFrHVACi9fBqJ7V+mwhBsuf/1IOKbBy098Fex+Wa/5QMubw09pSZ/u8EY8PWgevJsXp1A==}
     engines: {node: '>=6'}
 
+  saseon@https://codeload.github.com/bunny-holes/saseon/tar.gz/db58c69c8143c5ccb19568a0ed7130fbfc0b9d2f#path:/web:
+    resolution: {gitHosted: true, integrity: sha512-+itxGGCe8Nb8rrZrnOWPHIQlOlz4Uh59qiErNTo258hhSwPpP0lTXgt0m15u1PH4vPoWXYAFoH2ZZKXtIWYiYg==, path: /web, tarball: https://codeload.github.com/bunny-holes/saseon/tar.gz/db58c69c8143c5ccb19568a0ed7130fbfc0b9d2f}
+    version: 0.2.0
+    peerDependencies:
+      '@skeletonlabs/skeleton': ^5.0.7
+      tailwindcss: ^4.3.5
+
   sirv@3.0.2:
     resolution: {integrity: sha512-2wcC/oGxHis/BoHkkPwldgiPSYcpZK3JU28WoMVv55yHJgcZ8rlXvuG9iZggz+sU1d4bRgIGASwyWqjxu3FM0g==}
     engines: {node: '>=18'}
@@ -1986,6 +1996,11 @@ snapshots:
   sade@1.8.1:
     dependencies:
       mri: 1.2.0
+
+  saseon@https://codeload.github.com/bunny-holes/saseon/tar.gz/db58c69c8143c5ccb19568a0ed7130fbfc0b9d2f#path:/web(@skeletonlabs/skeleton@5.0.7(tailwindcss@4.3.5))(tailwindcss@4.3.5):
+    dependencies:
+      '@skeletonlabs/skeleton': 5.0.7(tailwindcss@4.3.5)
+      tailwindcss: 4.3.5
 
   sirv@3.0.2:
     dependencies:

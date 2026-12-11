@@ -17,10 +17,12 @@
 - 3단계로 써 볼 수 있을 때까지 화면 일(그리기만 한 컨트롤 잇기, 시안과 나란히 맞추기, 다듬기)은 하지 않는다. 화면 컴포넌트는 이미 다 있다(2026-12-10, 사람이 정함).
 - 알림은 넷뿐이다: 근처에서 찾음, 연결됨, 끊김, 클립보드가 너무 커서 안 넘어옴. 넷째만 설정에서 끌 수 있다(기본 켬). 창이 활성이면 창 안, 아니면 OS 알림(내용만). 커서가 넘어가는 것은 알리지 않는다.
 - 선 언어를 saseon으로 뺐다(2026-12-11, 사람이 정함). `burrow-ui`의 `shared`에서 Burrow만의 것(로고와 그 색, `whole_milliseconds`)을 뺀 나머지를 bunny-holes/saseon(공개, MIT OR Apache-2.0, 이름은 사선)으로 옮기고 Burrow는 git 태그로 묶는다. 다른 GPUI 앱에서 다시 쓰려는 것이고, "3단계까지 화면 일은 하지 않는다"의 예외로 사람이 지금 하라고 했다.
+- 시안의 테마 CSS(`burrow.css`의 팔레트, `layout.css`의 토큰·바탕·명령·유틸리티)도 saseon의 `web/`으로 옮겼다(2026-12-11, 사람이 정함, MIT OR Apache-2.0으로). 시안은 그것을 saseon과 같은 git 태그로 쓰고, 사본은 saseon에 하나만 있다.
 
 ## 끝난 것
 
-- (이 커밋) saseon.xiyo.dev 배포를 saseon으로 옮겼다. 첫 화면은 saseon 저장소의 소개 페이지(`site/`)이고, 시안은 https://saseon.xiyo.dev/draft/ 로 옮겼다. 그래서 `design/wrangler.jsonc`와 `deploy` 스크립트를 지웠다.
+- (이 커밋) 시안이 saseon의 웹 판을 쓴다. `design/src/lib/theme/burrow.css`를 지웠고, `design/src/routes/layout.css`는 글꼴과 `saseon/theme.css`, `saseon/line.css`만 불러온다. `design/package.json`은 `saseon`을 `github:bunny-holes/saseon#v0.2.0&path:/web`으로 묶는다. 시안 그림 넷(첫 화면과 `/lab`, 밝음·어둠, 1600px)이 옮기기 전과 바이트까지 같다. Cargo의 saseon도 같은 태그 `v0.2.0`으로 올렸다: 크레이트는 `Icon::ALL`이 공개가 된 것만 다르다. saseon 0.2.0에는 갤러리 앱(macOS, iOS, Windows, Linux, 웹에서 그린 그림과 웹에서 도는 판)과 SvelteKit·Tailwind·Skeleton으로 다시 만든 소개 페이지가 들어갔다.
+- `7aac212a` saseon.xiyo.dev 배포를 saseon으로 옮겼다. 첫 화면은 saseon 저장소의 소개 페이지(`site/`)이고, 시안은 https://saseon.xiyo.dev/draft/ 로 옮겼다. 그래서 `design/wrangler.jsonc`와 `deploy` 스크립트를 지웠다.
 - `c07b8520` 시안을 saseon.xiyo.dev에 올렸다(Cloudflare Workers 정적 애셋 `bunny-holes-saseon`, 커스텀 도메인).
 - `a950d225` 선 언어를 saseon으로. `burrow-ui/src/shared`의 테마 토큰(`Theme`에서 로고 색 셋을 뺐다), 그리기, 글자, 움직임, 접근성, 애셋(글꼴·아이콘), 콜백, 작은 컨트롤 다섯(Toggle, OptionRow, Tip, Toast, AskDialog)을 bunny-holes/saseon `v0.1.0`으로 옮겼다. saseon에서는 공개 API로 열고(`missing_docs`), 문서의 "컴퓨터" 같은 말을 일반 말로 바꿨으며, 토스트와 묻는 창의 디버그 빌드 한정을 풀었다. Burrow의 `shared`에는 로고, 로고 색(`shared::theme::logo_colors`), `whole_milliseconds`만 남는다. `deny.toml`은 그 저장소 하나만 git 출처로 허용한다. Library 그림 78장(`story_pictures`, 밝음·어둠)이 옮기기 전과 바이트까지 같다.
 - `bd8d893f` 4b1 클립보드 포트와 macOS. `burrow_app::port::clipboard`: `Clipboard`(`start(sink)`, `write`, `stop`), 이벤트 `Copied`, 오류 `PermissionNeeded`·`Failed`. `Effect::StartClipboard`·`StopClipboard`, `Msg::Copied`·`ClipboardFailed`. 코어는 공유와 함께 켜고 끄며(시작, 공유 켜기·끄기, 종료) 복사를 로그로만 남긴다(바이트 수와 너무 큰지, 내용은 남기지 않는다). 새 크레이트 burrow-clipboard의 `SystemClipboard`: macOS는 objc2-app-kit `NSPasteboard`를 직접 쓴다(arboard를 버린 이유는 `ARCHITECTURE.md` §5). 스레드 하나가 `changeCount`를 250ms마다 보고 바뀌었을 때만 글자를 읽는다. `write`는 `clearContents`가 돌려준 번호를 기억해 자기가 쓴 것을 알리지 않고, 숨김 표시(`org.nspasteboard.ConcealedType`·`TransientType`)가 있으면 알리지 않는다. macOS 15.4부터 `accessBehavior`가 늘 거부면 `PermissionNeeded`. 다른 OS는 `Failed("not on this OS yet")`. testkit에 `FakeClipboard`와 계약 여섯(가짜에서 돌고, 진짜는 `burrow-clipboard/tests/contract.rs`에 macOS ignore로 있다. 진짜 클립보드를 바꾸므로 사람이 있을 때만 돌린다). 라이선스 BSL-1.0을 허용 목록에 더했다(2026-12-11 사람이 허용, Windows의 clipboard-win·error-code). 구현은 Codex(gpt-6.2-astra high).
@@ -123,7 +125,7 @@
 
 ## 다음: 2단계 연결, 3단계 마우스·키보드, 4단계 클립보드
 
-규칙은 `design/UI.md` "Porting the draft". 시안은 `design/src/lib/components/AppWindow.svelte`와 그것이 담는 것, 값은 Tailwind 클래스와 `design/src/lib/theme/burrow.css`에서 읽는다. 한 번호가 커밋 하나보다 크면 루프가 하위 단계(U4a, U4b…)로 나눠 여기에 적는다. 모든 단계는 커밋 전에 시안과 나란히 본다(밝음·어둠).
+규칙은 `design/UI.md` "Porting the draft". 시안은 `design/src/lib/components/AppWindow.svelte`와 그것이 담는 것, 값은 Tailwind 클래스와 saseon의 웹 판(`design/node_modules/saseon`의 `theme.css`, `line.css`)에서 읽는다. 한 번호가 커밋 하나보다 크면 루프가 하위 단계(U4a, U4b…)로 나눠 여기에 적는다. 모든 단계는 커밋 전에 시안과 나란히 본다(밝음·어둠).
 
 나란히 보기: 저장소 뿌리에서 `node scripts/ui-compare.mjs`. Library 이야기를 하나씩 헤드리스로 그리고(macOS ignore 테스트 `story_pictures`, Metal·CoreText, 배율 2, `target/ui-compare/app/`), `design/`에서 `vp dev`(포트 5199)를 띄워 Playwright로 시안 부분을 `data-anchor`로 밝음·어둠에서 찍고(`draft/`), 스크립트의 `PAIRS`에 적힌 짝을 나란히 붙인다(`side/`). 부분을 옮기는 단계는 이야기(`app::library`의 `STORIES`, 시안 창이 그 부분에 주는 너비), 찍을 곳(`SHOTS`), 짝(`PAIRS`)을 더한다. 시안에서 눌러야 나오는 상태(알림, 묻는 창)는 그 단계에서 `SHOTS`에 누르기를 더한다. 그림은 `target/` 밖으로 내지 않는다.
 
@@ -239,7 +241,7 @@
 - `plate`는 선을 자리 없이 상자 가장자리에 그린다. 시안에서 `border` 상자 안의 십자(Marks)는 바깥에서 7px이니 `saseon::draw::marks_inside_plate`로 둔다. `mark`를 그 상자에 바로 두면 1px 바깥이다.
 - saseon의 `Theme`은 `Hsla` 13개(로고 색 셋은 Burrow에 남았다), 208바이트로 값으로 넘기는 clippy 한도(`large_types_passed_by_value`, 256) 안이다. 밝음·어둠이 같은 색은 필드가 아니라 연관 상수(`Theme::VEIL`)로 둔다. 모양마다 다른 토큰이 더 필요하면 clippy 한도를 넓히지 말고 `Theme`을 참조로 넘기게 바꾼다.
 - 앱에 묶은 글꼴은 쓰는 굵기만 있다: Chakra Petch 600, JetBrains Mono 400·500, Inter Tight 500. 다른 굵기를 쓰면 GPUI가 조용히 다른 글꼴로 그린다. 그때는 saseon에 파일을 더하고 그곳의 `FONTS` 테스트에 넣는다.
-- saseon 부품(그리기만 한 Toggle 같은 것)에 동작을 붙이거나 모양을 고치는 일은 saseon 저장소에서 한다. 고치고 그곳의 `scripts/check.sh` → 태그 `vX.Y.Z` → Burrow `Cargo.toml`의 태그 → `cargo update -p saseon` → Burrow `scripts/check.sh`와 `story_pictures`. 둘을 함께 고치는 동안은 Burrow 루트 `Cargo.toml`에 `[patch."https://github.com/bunny-holes/saseon"] saseon = { path = "../saseon" }`를 두고, 커밋 전에 지운다.
+- saseon 부품(그리기만 한 Toggle 같은 것)에 동작을 붙이거나 모양을 고치는 일은 saseon 저장소에서 한다. 고치고 그곳의 `scripts/check.sh` → 태그 `vX.Y.Z` → Burrow `Cargo.toml`과 `design/package.json`의 태그 → 빌드와 `pnpm --dir design install`(두 lock은 도구가 고친다. `cargo update -p saseon`은 2026-12-11에 상관없는 의존까지 다시 골라 쓰지 않는다) → Burrow `scripts/check.sh`, `story_pictures`, 시안 그림. 둘을 함께 고치는 동안은 Burrow 루트 `Cargo.toml`에 `[patch."https://github.com/bunny-holes/saseon"] saseon = { path = "../saseon" }`를, 시안에는 `"saseon": "link:../../saseon/web"`을 두고, 커밋 전에 되돌린다.
 - GPUI 테스트 플랫폼의 `start_window_move`는 구현되지 않아 패닉한다. 끌기 손잡이를 누르는 테스트는 쓰지 않는다. 손잡이와 단추가 형제인지는 자리로 본다.
 - `plate`를 깐 상자에 `border_1()`을 쓰면 plate는 테두리 안쪽 상자를 채워 1px씩 줄어든다. 시안의 1px 테두리는 그 몫을 padding으로 두고 plate가 선을 그리게 한다.
 - lan-mouse `input-capture`에 같은 핸들을 두 번 `create`하거나, 주지 않은 핸들을 `destroy`하면 패닉한다. 그래서 `burrow-input`의 `watch`는 지난번과 달라진 변만 만들고 지운다. lan-mouse의 `log` 줄에는 debug·warn에도 키 코드가 있으니 bin의 로그 필터에서 그 둘을 닫아 둔 것을 풀지 않는다.

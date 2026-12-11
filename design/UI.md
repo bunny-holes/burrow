@@ -6,13 +6,13 @@ Read this before touching `burrow-ui`. The rules for the core are in `AGENTS.md`
 
 FSD v2.1 (https://feature-sliced.design) organises `burrow-ui` only. Its layers are the crate's top-level modules, top to bottom:
 
-| Layer      | Holds                                                                                                                                                                                          |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `app`      | Segments named by purpose: `window` (setup and chrome), `theme`, `keymap`, `tray`, `notifier` (the `Presenter` and `Notifier` adapters), `root` (the root view), `library` (debug builds only) |
-| `pages`    | One slice per screen: `desk`, `settings`, `log`, `debug` (the user-facing debug window, `PLAN.md` §5)                                                                                          |
-| `widgets`  | A self-contained block that two or more slices above use                                                                                                                                       |
-| `features` | Something the user does, used by two or more slices above                                                                                                                                      |
-| `entities` | How one business thing looks, where several slices show it                                                                                                                                     |
+| Layer      | Holds                                                                                                                                                                                                                            |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app`      | Segments named by purpose: `window` (setup and chrome), `theme`, `keymap`, `tray`, `notifier` (the `Presenter` and `Notifier` adapters), `root` (the root view), `library` (debug builds only)                                   |
+| `pages`    | One slice per screen: `desk`, `settings`, `log`, `debug` (the user-facing debug window, `PLAN.md` §5)                                                                                                                            |
+| `widgets`  | A self-contained block that two or more slices above use                                                                                                                                                                         |
+| `features` | Something the user does, used by two or more slices above                                                                                                                                                                        |
+| `entities` | How one business thing looks, where several slices show it                                                                                                                                                                       |
 | `shared`   | Nothing with business words, and Burrow's own: the logo and its colours, how a round trip reads. The line language (theme tokens, fonts, drawing, icons, buttons, fields, switches) is the `saseon` crate's (bunny-holes/saseon) |
 
 - `widgets`, `features` and `entities` exist only once the ladder below sends code there.
@@ -68,7 +68,7 @@ Ask from the top; the first yes decides.
 The app looks like the draft, and its screens come before the features behind them (decided 2026-12-10).
 
 - What is ported: the draft's app window, `AppWindow.svelte` and everything it holds (title bar, toolbar, tabs, the Desk, Settings and Log panels, notice, toast, footer, debug window, ask dialog). Not the showcase around it in `routes/+page.svelte` (heading, demo buttons, symbol table, notes) and not the `lab` route.
-- Sizes, spacing, borders, font sizes and weights, colours and icons come from the draft's classes and `design/src/lib/theme/burrow.css`, through theme tokens. The window is the size of the draft's window on a 1600-pixel-wide page. A visible difference is a bug, unless GPUI cannot draw it: then the gap goes in `ARCHITECTURE.md` §4, and when the difference is plain to see, the user decides.
+- Sizes, spacing, borders, font sizes and weights, colours and icons come from the draft's classes and saseon's web package (`theme.css` and `line.css`, which the draft imports), through theme tokens. The window is the size of the draft's window on a 1600-pixel-wide page. A visible difference is a bug, unless GPUI cannot draw it: then the gap goes in `ARCHITECTURE.md` §4, and when the difference is plain to see, the user decides.
 - No invented data. The draft's sample computers, addresses and latencies live only in Library stories. A Screen shows what the snapshot has; where the core has no such fact yet, the View is in the draft's empty or stopped state (no computers, `—` for a value, the run button off).
 - A control whose action has not come yet is drawn as the draft draws it and does nothing: no `Msg`, no focus, no hover change, and AccessKit reports it disabled. `HANDOFF.md` lists these controls, and the slice that brings the action wires them. Switching tabs is the `app` layer's current page, so it works from the start.
 - Every View gets Library stories in the states the draft shows, with the draft's sample data.
@@ -77,13 +77,13 @@ The app looks like the draft, and its screens come before the features behind th
 
 ## Tests
 
-| What                    | Test                                                                                                                                                                                  | Tool                 |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
-| Presentation transforms | Required: snapshot in, State out                                                                                                                                                      | `#[test]`, no GPUI   |
-| saseon and `shared` Views | Required: every state in the Library, rendered by one test (saseon's tests live in saseon)                                                                                       | `#[gpui::test]`      |
-| Slice Views             | Their states in the Library                                                                                                                                                           | Library              |
-| Screens                 | No logic, so only: a click sends the right `Msg`, state shows as the right text and accessible name, and nothing moves (`debug_bounds`; port `design/src/routes/page.svelte.spec.ts`) | `VisualTestContext`  |
-| Key screens             | A few pixel screenshots, macOS only, updated on purpose                                                                                                                               | `HeadlessAppContext` |
+| What                      | Test                                                                                                                                                                                  | Tool                 |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| Presentation transforms   | Required: snapshot in, State out                                                                                                                                                      | `#[test]`, no GPUI   |
+| saseon and `shared` Views | Required: every state in the Library, rendered by one test (saseon's tests live in saseon)                                                                                            | `#[gpui::test]`      |
+| Slice Views               | Their states in the Library                                                                                                                                                           | Library              |
+| Screens                   | No logic, so only: a click sends the right `Msg`, state shows as the right text and accessible name, and nothing moves (`debug_bounds`; port `design/src/routes/page.svelte.spec.ts`) | `VisualTestContext`  |
+| Key screens               | A few pixel screenshots, macOS only, updated on purpose                                                                                                                               | `HeadlessAppContext` |
 
 - `gpui` is a dev-dependency with `test-support`. `debug_bounds` has values only with that feature in a debug build, so a `None` is a failure.
 - The default test platform measures no text. A test that depends on text width builds its context with `TestAppContext::build_with_text_system` and the bundled fonts.
