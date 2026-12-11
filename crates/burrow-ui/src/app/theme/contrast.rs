@@ -19,12 +19,15 @@ const MUTED_TEXT: &str =
     "muted on panel: details, micro lines, a log line's time, an offline or placed computer's name";
 const MUTED_ON_PANEL2: &str = "muted on panel2: a number field's unit, a join's latency";
 const HAIR_TEXT: &str = "hair on panel: an ignored computer's name";
-const ONACCENT_TEXT: &str = "onaccent on accent: this computer's card, the Place button pressed";
+const ONACCENT_TEXT: &str =
+    "onaccent on accent: this computer's card, the Place button pressed, a notice's icon";
 const ONPLATE_TEXT: &str = "onplate on plate: a notice's name, the chosen port";
 const ONPLATE_LINE: &str = "onplate at 70% on plate: a notice's line";
 const OVER_NAME: &str =
     "ink on accent at 20% over panel2: the name in the cell a computer is dragged over";
-const INK_MARK: &str = "ink on panel: a button's line, the debug window's rings";
+const INK_MARK: &str = "ink on panel: a button's line, the debug window's live ring";
+const FAINT_INK: &str = "ink at 60% on panel: the debug window's offline ring";
+const FAINT_ONACCENT: &str = "onaccent at 60% on accent: a notice's disconnected ring";
 const MUTED_MARK: &str =
     "muted on panel: a closed tab's icon, an OS icon, a quiet button, the placed ring";
 const ACCENT_MARK: &str =
@@ -32,15 +35,19 @@ const ACCENT_MARK: &str =
 const ACCENT_ON_PANEL2: &str =
     "accent on panel2: the open tab's bar, a free cell's line and mark, a live join";
 const INK_ON_PANEL2: &str = "ink on panel2: the open tab's icon";
-const HAIR_MARK: &str =
-    "hair on panel: an ignored computer's line, icon and ring, the log's info mark";
+const HAIR_MARK: &str = "hair on panel: an ignored computer's line and icon, the log's info mark";
+const IGNORED_RING: &str = "hair at 60% on panel: an ignored computer's ring";
 const HAIR_ON_PANEL2: &str = "hair on panel2: a join that is down";
 const TAKEN_HATCH: &str = "muted at 55% on panel2: a taken cell's hatching";
 const TAKEN_CROSS: &str =
     "on_veil on veil over panel2: the cross on a taken cell under the pointer";
 
+/// How much of its colour saseon's faint rings keep (`draw::empty_ring`, `draw::offline_ring` take the colour and
+/// fade it themselves); saseon does not export it.
+const FAINT_RING: f32 = 0.6;
+
 /// The pairs Burrow's views draw, in the colours and shares the draft gives them.
-fn pairs_drawn(theme: &Theme) -> [Pair; 18] {
+fn pairs_drawn(theme: &Theme) -> [Pair; 21] {
     let pair = |what, fore, back, need| Pair {
         what,
         fore,
@@ -70,11 +77,29 @@ fn pairs_drawn(theme: &Theme) -> [Pair; 18] {
             Need::Text,
         ),
         pair(INK_MARK, theme.ink, theme.panel, Need::Graphic),
+        pair(
+            FAINT_INK,
+            theme.ink.opacity(FAINT_RING),
+            theme.panel,
+            Need::Graphic,
+        ),
+        pair(
+            FAINT_ONACCENT,
+            theme.onaccent.opacity(FAINT_RING),
+            theme.accent,
+            Need::Graphic,
+        ),
         pair(MUTED_MARK, theme.muted, theme.panel, Need::Graphic),
         pair(ACCENT_MARK, theme.accent, theme.panel, Need::Graphic),
         pair(ACCENT_ON_PANEL2, theme.accent, theme.panel2, Need::Graphic),
         pair(INK_ON_PANEL2, theme.ink, theme.panel2, Need::Graphic),
         pair(HAIR_MARK, theme.hair, theme.panel, Need::Graphic),
+        pair(
+            IGNORED_RING,
+            theme.hair.opacity(FAINT_RING),
+            theme.panel,
+            Need::Graphic,
+        ),
         pair(HAIR_ON_PANEL2, theme.hair, theme.panel2, Need::Graphic),
         pair(
             TAKEN_HATCH,
@@ -99,12 +124,14 @@ const DRAFT_DIMS: &str = "the draft's dim marks, #27";
 
 /// The pairs under what they need today, by look, with why and where they are to be fixed. A pair that falls under its
 /// need fails the test, and so does one of these once it passes.
-const UNDER: [(Look, &str, &str); 9] = [
+const UNDER: [(Look, &str, &str); 11] = [
     (Look::Light, ACCENT_MARK, SASEON_ACCENT),
     (Look::Light, ACCENT_ON_PANEL2, SASEON_ACCENT),
     (Look::Light, HAIR_TEXT, DRAFT_DIMS),
     (Look::Dark, HAIR_TEXT, DRAFT_DIMS),
     (Look::Light, HAIR_MARK, DRAFT_DIMS),
+    (Look::Light, IGNORED_RING, DRAFT_DIMS),
+    (Look::Dark, IGNORED_RING, DRAFT_DIMS),
     (Look::Light, HAIR_ON_PANEL2, DRAFT_DIMS),
     (Look::Dark, HAIR_ON_PANEL2, DRAFT_DIMS),
     (Look::Light, TAKEN_HATCH, DRAFT_DIMS),
