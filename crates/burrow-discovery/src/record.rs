@@ -1,31 +1,54 @@
-//! Translation between mDNS records and domain values. No I/O: what the network says is a claim, cleaned here.
+//! Translation between this computer, the services jeopseon tells and finds, and domain values. No I/O. jeopseon drops
+//! a record that breaks a rule of DNS-SD; what is left is still a claim, and what its TXT means to Burrow is cleaned
+//! here.
 
-use std::net::IpAddr;
+use std::num::NonZeroU16;
 
 use burrow_domain::{Computer, ComputerId, ComputerName, Nearby, Os, PortNumber};
+use jeopseon::discovery::{Error, Found, InstanceName, Service, ServiceType, Txt};
 
-pub(crate) const SERVICE_TYPE: &str = "_burrow._udp.local.";
+const SERVICE_TYPE: &str = "_burrow._udp.local.";
 
 /// The TXT `v` this version tells. Slice 1 only tells it; the `v` of a record heard is not read yet.
 const PROTOCOL_VERSION: &str = "2";
 
-/// One TXT line is at most 255 bytes, and `name=` takes five of them. A 63-character emoji name is 252 bytes.
+/// One TXT pair is at most 255 bytes, and `name=` takes five of them. A 63-character emoji name is 252 bytes.
 const NAME_MAX_BYTES: usize = 250;
 
-/// The longest DNS label. An id is a 64-character fingerprint, one more than fits.
-const LABEL_MAX_BYTES: usize = 63;
+/// The longest instance name, which is a DNS label. An id is a 64-character fingerprint, one more than fits.
+const INSTANCE_MAX_BYTES: usize = 63;
 
-/// What a record says about a computer, as the network claims it: nothing is checked yet.
-pub(crate) struct Claim<'a> {
-    pub(crate) id: Option<&'a str>,
-    pub(crate) name: Option<&'a str>,
-    pub(crate) os: Option<&'a str>,
-    pub(crate) port: u16,
-    pub(crate) addresses: Vec<IpAddr>,
+pub(crate) fn service_type() -> ServiceType {
+    ServiceType::new(SERVICE_TYPE).expect("Burrow's service type keeps the rules of DNS-SD")
 }
 
-/// The TXT properties that tell the network about this computer, in the order they are sent.
-pub(crate) fn txt(this_computer: &Computer) -> [(&'static str, String); 4] {
+/// This computer as a service: told under its id, waiting on `port`, and saying the rest in its TXT.
+pub(crate) fn service(this_computer: &Computer, port: PortNumber) -> Result<Service, Error> {
+    Ok(Service {
+        instance: instance_name(&this_computer.id)?,
+        port: NonZeroU16::new(port.get()).expect("a port number is never 0"),
+        txt: Txt::new(txt(this_computer))?,
+    })
+}
+
+/// The computer a service found describes, or `None` when its TXT has no id this version accepts and it is dropped.
+pub(crate) fn nearby(found: Found) -> Option<Nearby> {
+    let txt = &found.service.txt;
+    let id = ComputerId::from_claim(txt.get("id")?)?;
+    let name = txt
+        .get("name")
+        .and_then(ComputerName::from_claim)
+        .unwrap_or_else(ComputerName::unnamed);
+    let os = os_from_tag(txt.get("os"));
+    Some(Nearby {
+        computer: Computer { id, name, os },
+        port: PortNumber::new(found.service.port.get())?,
+        addresses: found.addresses,
+    })
+}
+
+/// The TXT pairs that tell the network about this computer, in the order they are sent.
+fn txt(this_computer: &Computer) -> [(&'static str, String); 4] {
     [
         ("id", this_computer.id.as_str().to_owned()),
         ("v", PROTOCOL_VERSION.to_owned()),
@@ -37,34 +60,10 @@ pub(crate) fn txt(this_computer: &Computer) -> [(&'static str, String); 4] {
     ]
 }
 
-/// The service instance name and host label. It is the id and not the name: names may repeat, and may be longer
-/// than the 63 bytes a label holds.
-pub(crate) fn label(id: &ComputerId) -> &str {
-    cut_to_bytes(id.as_str(), LABEL_MAX_BYTES)
-}
-
-/// The computer a record describes, or `None` when it has no id or port this version accepts and is dropped.
-pub(crate) fn nearby(claim: Claim<'_>) -> Option<Nearby> {
-    let id = ComputerId::from_claim(claim.id?)?;
-    let port = PortNumber::new(claim.port)?;
-    let name = claim
-        .name
-        .and_then(ComputerName::from_claim)
-        .unwrap_or_else(ComputerName::unnamed);
-    // mdns-sd hands addresses over in a hash set, in a different order each time, and the shelf takes a change in
-    // `Nearby` for a change on the network.
-    let mut addresses = claim.addresses;
-    addresses.sort();
-    addresses.dedup();
-    Some(Nearby {
-        computer: Computer {
-            id,
-            name,
-            os: os_from_tag(claim.os),
-        },
-        addresses,
-        port,
-    })
+/// The service instance name. It is the id and not the name: names may repeat, and may be longer than the 63 bytes an
+/// instance name holds.
+fn instance_name(id: &ComputerId) -> Result<InstanceName, Error> {
+    InstanceName::new(cut_to_bytes(id.as_str(), INSTANCE_MAX_BYTES))
 }
 
 fn os_tag(os: Os) -> &'static str {
@@ -97,11 +96,13 @@ fn cut_to_bytes(text: &str, max: usize) -> &str {
 #[cfg(test)]
 mod tests {
     use std::net::{IpAddr, Ipv4Addr};
+    use std::num::NonZeroU16;
 
     use burrow_domain::{Computer, ComputerId, ComputerName, Nearby, Os, PortNumber};
+    use jeopseon::discovery::{Found, InstanceName, Service, Txt};
     use proptest::prelude::*;
 
-    use super::{Claim, NAME_MAX_BYTES, label, nearby, txt};
+    use super::{NAME_MAX_BYTES, nearby, service, service_type};
 
     fn computer(id: &str, name: &str, os: Os) -> Computer {
         Computer {
@@ -111,26 +112,39 @@ mod tests {
         }
     }
 
+    fn port() -> PortNumber {
+        PortNumber::new(24801).expect("a test port is not 0")
+    }
+
     fn address(last: u8) -> IpAddr {
         IpAddr::V4(Ipv4Addr::new(192, 168, 0, last))
     }
 
-    fn claim<'a>(id: Option<&'a str>, name: Option<&'a str>, os: Option<&'a str>) -> Claim<'a> {
-        Claim {
-            id,
-            name,
-            os,
-            port: 24801,
-            addresses: vec![address(1)],
+    /// A service found with `pairs` as its TXT, on two addresses.
+    fn found(pairs: &[(&str, &str)]) -> Found {
+        Found {
+            service: Service {
+                instance: InstanceName::new("air").expect("a test instance name keeps the rules"),
+                port: NonZeroU16::new(24801).expect("a test port is not 0"),
+                txt: Txt::new(pairs.iter().copied()).expect("test pairs keep the rules"),
+            },
+            addresses: vec![address(1), address(2)],
         }
     }
 
     #[test]
-    fn this_computer_is_told_as_id_version_os_and_name() {
-        let told = txt(&computer("studio", "studio-mac", Os::Mac));
-        let told: Vec<(&str, &str)> = told.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    fn the_service_type_keeps_the_rules_of_dns_sd() {
+        assert_eq!(service_type().as_str(), "_burrow._udp.local.");
+    }
+
+    #[test]
+    fn this_computer_is_told_under_its_id_as_id_version_os_and_name() {
+        let told = service(&computer("studio", "studio-mac", Os::Mac), port())
+            .expect("jeopseon takes this computer");
+        assert_eq!(told.instance.as_str(), "studio");
+        assert_eq!(told.port.get(), 24801);
         assert_eq!(
-            told,
+            told.txt.iter().collect::<Vec<_>>(),
             [
                 ("id", "studio"),
                 ("v", "2"),
@@ -141,71 +155,79 @@ mod tests {
     }
 
     #[test]
-    fn a_claim_becomes_a_computer_nearby() {
-        let heard = nearby(Claim {
-            id: Some("air"),
-            name: Some("air-13"),
-            os: Some("windows"),
-            port: 24801,
-            addresses: vec![address(2), address(1), address(1)],
-        });
+    fn the_longest_id_and_name_make_a_service_jeopseon_takes() {
+        let long = "a1b2".repeat(16);
+        let this_computer = Computer {
+            id: ComputerId::from_claim(&long).expect("64 characters is the longest id"),
+            name: ComputerName::from_claim(&"😀".repeat(63)).expect("emoji are visible"),
+            os: Os::Other,
+        };
+        let told = service(&this_computer, port()).expect("jeopseon takes the longest service");
+        assert_eq!(told.instance.as_str(), &long[..63]);
+        assert!(
+            told.txt
+                .get("name")
+                .is_some_and(|name| name.len() <= NAME_MAX_BYTES)
+        );
+    }
+
+    #[test]
+    fn a_service_found_becomes_a_computer_nearby() {
+        let heard = nearby(found(&[
+            ("id", "air"),
+            ("v", "2"),
+            ("os", "windows"),
+            ("name", "air-13"),
+        ]));
         assert_eq!(
             heard,
             Some(Nearby {
                 computer: computer("air", "air-13", Os::Windows),
                 addresses: vec![address(1), address(2)],
-                port: PortNumber::new(24801).expect("a test port is not 0"),
+                port: port(),
             })
         );
     }
 
     #[test]
-    fn a_claim_without_a_valid_id_is_dropped() {
-        for id in [None, Some(""), Some("has space")] {
-            assert_eq!(nearby(claim(id, Some("air-13"), Some("mac"))), None);
+    fn a_service_without_a_valid_id_is_dropped() {
+        let too_long = "a".repeat(65);
+        for pairs in [
+            &[("name", "air-13")][..],
+            &[("id", "")],
+            &[("id", "has space")],
+            &[("id", too_long.as_str())],
+        ] {
+            assert_eq!(nearby(found(pairs)), None, "{pairs:?} was taken");
         }
     }
 
     #[test]
-    fn a_claim_without_a_port_is_dropped() {
-        let mut no_port = claim(Some("air"), Some("air-13"), Some("mac"));
-        no_port.port = 0;
-        assert_eq!(nearby(no_port), None);
-    }
-
-    #[test]
-    fn a_claimed_name_is_cleaned_and_a_missing_one_is_unnamed() {
-        let name = |claimed| {
-            nearby(claim(Some("air"), claimed, Some("mac")))
-                .expect("the id is valid")
-                .computer
-                .name
-        };
-        assert_eq!(name(Some("  air\u{7}-13 ")).as_str(), "air-13");
-        assert_eq!(name(None), ComputerName::unnamed());
-        assert_eq!(name(Some("\u{1b}")), ComputerName::unnamed());
+    fn a_claimed_name_is_trimmed_and_a_missing_or_blank_one_is_unnamed() {
+        let name =
+            |pairs: &[(&str, &str)]| nearby(found(pairs)).expect("the id is valid").computer.name;
+        assert_eq!(
+            name(&[("id", "air"), ("name", "  air-13 ")]).as_str(),
+            "air-13"
+        );
+        assert_eq!(name(&[("id", "air")]), ComputerName::unnamed());
+        assert_eq!(
+            name(&[("id", "air"), ("name", "   ")]),
+            ComputerName::unnamed()
+        );
     }
 
     #[test]
     fn an_os_this_version_does_not_know_is_other() {
-        let os = |tag| {
-            nearby(claim(Some("air"), None, tag))
-                .expect("the id is valid")
-                .computer
-                .os
+        let os = |tag: Option<&str>| {
+            let mut pairs = vec![("id", "air")];
+            pairs.extend(tag.map(|tag| ("os", tag)));
+            nearby(found(&pairs)).expect("the id is valid").computer.os
         };
         assert_eq!(os(Some("linux")), Os::Linux);
         assert_eq!(os(Some("mac")), Os::Mac);
         assert_eq!(os(Some("beos")), Os::Other);
         assert_eq!(os(None), Os::Other);
-    }
-
-    #[test]
-    fn a_long_id_makes_a_label_that_fits_dns() {
-        let long = "a1b2".repeat(16);
-        let id = ComputerId::from_claim(&long).expect("64 characters is the longest id");
-        assert_eq!(label(&id).len(), 63);
-        assert!(long.starts_with(label(&id)));
     }
 
     proptest! {
@@ -217,10 +239,9 @@ mod tests {
                     name: name.clone(),
                     os: Os::Mac,
                 };
-                let told = txt(&this);
-                let told_name = told[3].1.as_str();
-                prop_assert!(told_name.len() <= NAME_MAX_BYTES);
-                let heard = nearby(claim(Some("studio"), Some(told_name), Some("mac")))
+                let told = service(&this, port()).expect("jeopseon takes every name");
+                prop_assert!(told.txt.get("name").is_some_and(|told| told.len() <= NAME_MAX_BYTES));
+                let heard = nearby(Found { service: told, addresses: vec![address(1)] })
                     .expect("the id is valid")
                     .computer
                     .name;

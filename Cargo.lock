@@ -807,7 +807,7 @@ dependencies = [
  "burrow-app",
  "burrow-domain",
  "burrow-testkit",
- "mdns-sd",
+ "jeopseon",
  "proptest",
  "tracing",
 ]
@@ -3213,6 +3213,16 @@ name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
+
+[[package]]
+name = "jeopseon"
+version = "0.1.0"
+source = "git+https://github.com/bunny-holes/jeopseon?rev=e7b640f09459cd3cbed2e6315ad503fa800d2b5f#e7b640f09459cd3cbed2e6315ad503fa800d2b5f"
+dependencies = [
+ "mdns-sd",
+ "thiserror 2.0.21",
+ "tracing",
+]
 
 [[package]]
 name = "jiff"

@@ -17,11 +17,13 @@
 - 3단계로 써 볼 수 있을 때까지 화면 일(그리기만 한 컨트롤 잇기, 시안과 나란히 맞추기, 다듬기)은 하지 않는다. 화면 컴포넌트는 이미 다 있다(2026-12-10, 사람이 정함).
 - 알림은 넷뿐이다: 근처에서 찾음, 연결됨, 끊김, 클립보드가 너무 커서 안 넘어옴. 넷째만 설정에서 끌 수 있다(기본 켬). 창이 활성이면 창 안, 아니면 OS 알림(내용만). 커서가 넘어가는 것은 알리지 않는다.
 - 선 언어를 saseon으로 뺐다(2026-12-11, 사람이 정함). `burrow-ui`의 `shared`에서 Burrow만의 것(로고와 그 색, `whole_milliseconds`)을 뺀 나머지를 bunny-holes/saseon(공개, MIT OR Apache-2.0, 이름은 사선)으로 옮기고 Burrow는 git 태그로 묶는다. 다른 GPUI 앱에서 다시 쓰려는 것이고, "3단계까지 화면 일은 하지 않는다"의 예외로 사람이 지금 하라고 했다.
+- 여러 앱의 어댑터가 함께 쓰는 메커니즘은 bunny-holes/jeopseon(공개, MIT OR Apache-2.0, 이름은 접선)에 둔다(2026-12-11 정함). 포트는 Burrow 코어가 정하고, 어댑터가 그 안에서 jeopseon의 모듈을 쓴다. 첫 모듈은 근처 찾기(`discovery`, mdns-sd를 감쌈)이고, 첫 태그 전이라 `main`의 커밋에 묶었다. jeopseon에 없는 것(권한 거부 가려내기, TXT 바꾸기, 특정 주소만 알리기 같은)이 필요하면 Burrow에서 우회하지 않고 jeopseon에서 고친다. Burrow 코드(GPL)를 그리로 옮기거나 베끼지 않는다. 둘을 함께 고치는 동안은 루트 `Cargo.toml`에 `[patch."https://github.com/bunny-holes/jeopseon"] jeopseon = { path = "../jeopseon" }`를 두고 커밋 전에 되돌린다.
 - 시안의 테마 CSS(`burrow.css`의 팔레트, `layout.css`의 토큰·바탕·명령·유틸리티)도 saseon의 `web/`으로 옮겼다(2026-12-11, 사람이 정함, MIT OR Apache-2.0으로). 시안은 그것을 saseon과 같은 git 태그로 쓰고, 사본은 saseon에 하나만 있다.
 
 ## 끝난 것
 
-- (이 커밋) 4d 디버그 창의 마지막 클립보드. `Snapshot.last_clipboard`(`LastClipboard { from: Computer, size: ClipboardSize }`, `ClipboardSize::Text`·`TooBig`에 바이트 수, 내용은 싣지 않는다)를 코어가 정한다: 이 컴퓨터에서 복사해 하나 이상에 보냈으면 이 컴퓨터, 믿는 연결에서 받았으면 보낸 컴퓨터. 아무에게도 안 보낸 복사와 믿지 않는 연결에서 온 것은 바꾸지 않고, 공유를 멈춰도 지우지 않는다(지난 사실이다). 디버그 창의 `clip` 줄은 시안처럼 "studio-mac · 12 KB", 너무 큼은 "desk-pc · 3.3 MB too big"(`pages/debug/api.rs`의 `size_text`: 1024 미만 B, 반올림한 KB, 1023.5 KiB부터 소수 한 자리 MB). 테스트: app 6, api 3. 구현은 Codex(gpt-6.2-astra high)가 했고, 마지막 검증 중 한도에 걸려 메인이 검사를 돌렸다.
+- (이 커밋) 근처 찾기를 jeopseon으로(#20). `burrow-discovery`가 mdns-sd를 직접 부르지 않고 jeopseon의 `discovery`를 쓴다: `Advertiser`로 이 컴퓨터를 알리고 `Browser`로 찾는다. 둘은 저마다 데몬과 스레드를 갖고, 버리면 goodbye를 보낸 뒤 끝날 때까지 기다린다(`Running`의 필드 순서대로 알리기 먼저). 찾은 것은 `heard.rs`의 `Heard`가 포트의 이벤트로 옮긴다: `Appeared`·`Changed`는 `Heard`, `Gone`은 그 인스턴스로 들은 id의 `Gone`, 같은 인스턴스의 id가 바뀌거나 틀려지면 앞 컴퓨터의 `Gone`. `record.rs`에는 Burrow의 뜻만 남았다(TXT `id`·`v`·`os`·`name`, 인스턴스 이름은 `id`의 앞 63바이트, 이름은 250바이트로 자름). 인스턴스 이름·TXT·포트 0 검사와 주소 정렬·중복 제거는 jeopseon이 한다. 달라진 것: DNS-SD 규칙을 어기는 기록(TXT 값의 제어 문자 같은 것)과 링크 로컬 IPv6로만 답하는 기록은 들리지 않는다. 호스트 이름은 jeopseon이 인스턴스 이름에서 만든다(읽을 수 있는 앞부분과 해시). 포트·오류 enum·가짜·계약과 서비스 타입·TXT는 그대로라 전후 빌드가 서로 찾는다. `PermissionNeeded`는 전처럼 나오지 않는다. 의존은 `jeopseon = { git, rev = "e7b640f…", features = ["discovery"] }`이고 `v0.1.0` 태그가 나오면 태그로 바꾼다. mdns-sd는 workspace 의존에서 빠졌다(jeopseon 밑에 lock으로 남는다). `deny.toml`이 jeopseon의 git 출처를 허용한다. 저장소 루트에 `CHANGELOG.md`(Keep a Changelog)를 두고, 사람이나 다른 앱이 보는 변경은 같은 PR에서 Unreleased에 적는다(`AGENTS.md` Checks). 테스트: record 7, heard 5. 진짜 mDNS ignore 테스트(계약 넷과 bin의 두 컴퓨터 둘)를 이 Mac에서 10번, 계약 넷만 20번 더 돌려 모두 통과.
+- `7e7f4341` 4d 디버그 창의 마지막 클립보드. `Snapshot.last_clipboard`(`LastClipboard { from: Computer, size: ClipboardSize }`, `ClipboardSize::Text`·`TooBig`에 바이트 수, 내용은 싣지 않는다)를 코어가 정한다: 이 컴퓨터에서 복사해 하나 이상에 보냈으면 이 컴퓨터, 믿는 연결에서 받았으면 보낸 컴퓨터. 아무에게도 안 보낸 복사와 믿지 않는 연결에서 온 것은 바꾸지 않고, 공유를 멈춰도 지우지 않는다(지난 사실이다). 디버그 창의 `clip` 줄은 시안처럼 "studio-mac · 12 KB", 너무 큼은 "desk-pc · 3.3 MB too big"(`pages/debug/api.rs`의 `size_text`: 1024 미만 B, 반올림한 KB, 1023.5 KiB부터 소수 한 자리 MB). 테스트: app 6, api 3. 구현은 Codex(gpt-6.2-astra high)가 했고, 마지막 검증 중 한도에 걸려 메인이 검사를 돌렸다.
 - `80629c85` 4c 클립보드 규칙과 넷째 알림. 결정은 `burrow-app/src/clipboard.rs`에 있다. 공유 중 이 컴퓨터에서 복사되면(`Msg::Copied`) 선 연결 가운데 배치판에 놓인 컴퓨터마다 `Effect::SendClipboard`(너무 크면 크기만), 놓인 지문의 연결에서 온 글자는 `Effect::WriteClipboard`, 너무 큼은 넷째 알림(`NoticeKind::ClipboardTooBig`): 창이 활성이면 창 안 카드, 아니면 OS 배너("Clipboard too big to share.", 태그 `clipboard-too-big:<id>`). 이 알림은 시작 5초 안에도 띄운다(연결 소식이 아니라 사용자가 다른 컴퓨터에서 한 일이라서, `PLAN.md` §5). 받아 쓴 것은 포트 계약상 `Copied`로 돌아오지 않아 코어가 따로 거르지 않고, 두 코어 테스트가 되돌아가지 않음을 지킨다. 로그는 바이트 수와 보낸 컴퓨터 수, 이름과 지문 앞 8자뿐이다. "놓였는가"는 `State::computer_on_desk` 하나로 모았다(조종, 연결 알림, 클립보드). 알림 카드: 아이콘 상자에 고리 대신 22px clipboard, 줄 "clipboard too big to share", 화살표 자리만, 누르면 Desk 화면. 시안처럼 버튼 이름(`go`, 누르면 어디로 가는지)과 따로 polite Status(`say`, 소식)를 둔다: 넷 모두 그렇게 바뀌었다. 시안 판의 1px 테두리가 padding 밖이라 카드 안쪽 여백을 11·17로 고쳤다(넷 모두, 그림으로 확인). testkit의 `Observed`가 input과 clipboard 가짜가 함께 쓰도록 `fake.rs`로 내려왔고 `FakeClipboard::wait_for_write`가 생겼다. Library `notice-clipboard`와 ui-compare 짝(밝음·어둠에서 시안과 같다). 테스트: app 10(`tests/clipboard.rs`)과 두 코어 2(`tests/run.rs`), 창 2. 구현은 Codex(gpt-6.2-astra high).
 - `75c02a2a` 4b2 burrow-clipboard의 Windows. clipboard-win 5.5.0(BSL-1.0, 기능 없이)으로 바뀜 번호(`seq_num`, `GetClipboardSequenceNumber`)를 250ms마다 보고, 바뀌었으면 클립보드를 연 채로 숨김 표시(`ExcludeClipboardContentFromMonitorProcessing`가 있거나 `CanIncludeInClipboardHistory`가 0이거나 못 읽음, 순수 함수 `formats::windows_concealed`)를 본 뒤 Unicode 글자를 읽는다. 다른 프로그램이 클립보드를 잡고 있으면 번호를 그대로 두고 다음 틱에 다시 본다. `write`는 클립보드를 비우고 쓴 뒤 닫고 나서의 번호를 기억해 알리지 않는다(닫기와 번호 읽기 사이에 다른 프로그램이 복사하면 그 하나는 놓친다, 두 틱 사이의 복사 둘처럼). 쓰기가 잡혀 밀리면 마지막 것만 다시 쓴다. 스레드, 쓰기 줄, 250ms 대기는 macOS와 함께 `worker.rs`로 나눴고 OS마다 `Board`(`open`, `poll`, `write_finished`)만 다르다. 진짜 클립보드 계약 여섯은 Windows에서도 ignore로 돈다(clipboard-win으로 다른 프로그램의 복사를 흉내). 이 Mac에서는 Windows 대상 clippy까지 봤고, 진짜 동작은 Windows PC에서 사람이 본다. 구현은 Codex(gpt-6.2-astra high).
 - `0001f675` 시안이 saseon의 웹 판을 쓴다. `design/src/lib/theme/burrow.css`를 지웠고, `design/src/routes/layout.css`는 글꼴과 `saseon/theme.css`, `saseon/line.css`만 불러온다. `design/package.json`은 `saseon`을 `github:bunny-holes/saseon#v0.2.0&path:/web`으로 묶는다. 시안 그림 넷(첫 화면과 `/lab`, 밝음·어둠, 1600px)이 옮기기 전과 바이트까지 같다. Cargo의 saseon도 같은 태그 `v0.2.0`으로 올렸다: 크레이트는 `Icon::ALL`이 공개가 된 것만 다르다. saseon 0.2.0에는 갤러리 앱(macOS, iOS, Windows, Linux, 웹에서 그린 그림과 웹에서 도는 판)과 SvelteKit·Tailwind·Skeleton으로 다시 만든 소개 페이지가 들어갔다.
@@ -185,7 +187,7 @@
    - 4b1 끝남(`bd8d893f`): `Clipboard` 포트, testkit 가짜·계약, burrow-clipboard의 macOS(objc2-app-kit `NSPasteboard`), bin 잇기. 코어는 공유와 함께 켜고 끄며 복사를 로그로만 남긴다.
    - 4b2 끝남(`75c02a2a`): burrow-clipboard의 Windows(clipboard-win 5.5.0). 진짜 동작은 Windows PC에서 사람이 본다.
    - 4c 끝남(`80629c85`): 복사하면 배치판에 놓였고 연결된 컴퓨터 모두에 보내고, 믿는 연결에서 온 글자는 쓰고, 너무 큼은 넷째 알림(창 안 카드, OS 배너). 설정 스위치는 아직 없어 둘 다 켬이다.
-   - 4d 끝남(이 커밋): 디버그 창의 마지막 클립보드(어느 컴퓨터에서 왔는지와 크기, 내용은 없다).
+   - 4d 끝남(`7e7f4341`): 디버그 창의 마지막 클립보드(어느 컴퓨터에서 왔는지와 크기, 내용은 없다).
    - 남은 것은 사람이 할 일이다: 3d(두 컴퓨터에서 마우스·키보드), 클립보드를 두 컴퓨터에서 실제로(복사·붙여넣기, 너무 큼 알림, 암호 관리자의 숨김, macOS 붙여넣기 권한), 위의 CI 결정과 CI 켜기. 그다음 `v2.0.0-next.1` 태그.
 4. 마우스·키보드를 써 볼 수 있게 된 뒤로 미룬 것:
    - 포인터를 QUIC 데이터그램으로, 넘김 번호와 함께(`PLAN.md` §0).
@@ -199,7 +201,7 @@
    - 걸기마다 번호: 잊었다가(`NearbyGone`) 5초 안에 다시 들은 컴퓨터에 같은 주소로 걸면, 앞서 건 것의 늦은 `Unreachable`이 새 걸기를 다음 주소로 넘겨 같은 쪽에서 건 둘이 함께 설 수 있다. 두 컴퓨터가 서로 다른 것을 남기면 둘 다 닫히고, 서자마자 닫혀 다시 걸지도 않는다(선반에서 다시 들려 `Updated`가 와야 건다). 드물어서 미룬다. 고치려면 코어가 걸기마다 번호를 매기고 transport가 `Unreachable`과 건 쪽의 `Connected`에 그 번호를 돌려준다(포트가 바뀐다).
    - 디버그 창의 mdns 사실: 서비스 이름(`_burrow._udp`)은 discovery 어댑터의 것이라 코어가 모른다. bin이 이어 줄지 정해서 채운다.
    - Linux의 동작 줄이기(`app::motion`의 Linux 갈래): xdg 데스크톱 포털 Settings의 `org.freedesktop.appearance` `reduced-motion`을 ashpd(`Settings::reduced_motion`, `receive_reduced_motion_changed`)로 읽는다. ashpd 0.13·0.14는 GPUI의 Linux 플랫폼을 따라 이미 lock에 있다. 비동기라 GPUI 실행기에서 돌린다.
-   - 1단계에 남은 것: 막혔을 때 `Discovery`가 `PermissionNeeded`를 돌려주게 한다. 지금은 모든 실패가 `Failed`이고, macOS 권한 거부는 데몬 안의 전송 오류로만 보인다(mdns-sd `monitor()`의 `DaemonEvent::Error`에서 가려낼 수 있는지 먼저 확인). 진짜 거부로 확인하려면 사람이 시스템 설정에서 Burrow Dev의 로컬 네트워크를 껐다 켠다.
+   - 1단계에 남은 것: 막혔을 때 `Discovery`가 `PermissionNeeded`를 돌려주게 한다. 지금은 모든 실패가 `Failed`이고, macOS 권한 거부는 데몬 안의 전송 오류로만 보인다(이제 mDNS는 jeopseon 밑에 있으니 가려내기는 jeopseon의 `discovery`에서 한다. 지금 그 `Error`는 `Invalid`·`Failed`뿐이다. mdns-sd `monitor()`의 `DaemonEvent::Error`에서 가려낼 수 있는지 먼저 확인). 진짜 거부로 확인하려면 사람이 시스템 설정에서 Burrow Dev의 로컬 네트워크를 껐다 켠다.
 
 남겨 둔 것: 켤 때 GPUI가 "RefCell already borrowed" 오류를 한 줄 남긴다. `open_window` 안에서 style mask를 바꾸면 AppKit이 그 자리에서 크기 바뀜을 보내는데, 그때 GPUI가 App을 빌리고 있다. 그 크기 바뀜 하나만 버려지고 창은 맞게 그려진다. App을 빌리지 않은 때로 옮기면 첫 프레임에 제목 줄이 비칠 수 있어 그대로 뒀다.
 
@@ -264,7 +266,7 @@
 - CI에는 macOS가 없다. 푸시 전에 이 Mac에서 `scripts/check.sh`와 `cargo nextest run --workspace --locked --run-ignored only --no-tests=pass`를 돌린다. 건너뛰면 macOS는 아무도 확인하지 않는다.
 - `gh`에는 기본 저장소가 정해져 있지 않아서 upstream(deskflow)을 볼 수 있다. `gh run list` 같은 명령에는 늘 `-R bunny-holes/burrow`를 붙인다.
 - CI는 꺼 두었다(2026-12-10, GitHub에서 워크플로 `CI`를 disable). 지금은 빌드·배포 준비보다 개발이 먼저라, 커밋마다 이 Mac에서 `scripts/check.sh`만 돌린다. 어댑터나 코어 루프를 건드렸으면 ignore 테스트도 돌린다. Windows는 3d에서 Windows PC로 직접 본다. 푸시는 백업으로 계속한다.
-- mdns-sd 주소를 `IpAddr`로 바꾸면 IPv6 링크 로컬 주소의 범위(scope id)가 사라진다. 2단계에서 `fe80::`로 연결하려면 범위를 함께 넘겨야 한다.
+- mDNS로 들은 IPv6 링크 로컬 주소는 범위(scope id, 들은 인터페이스) 없이는 걸 수 없다. jeopseon의 `discovery`는 그런 주소를 빼고 넘겨서, 링크 로컬 IPv6로만 답하는 컴퓨터는 들리지 않는다. `fe80::`로 걸려면 jeopseon이 범위를 함께 넘겨야 한다. Burrow에서 우회하지 않는다.
 - 아키텍처 픽스처를 새로 만들 때는 깨끗한 domain·app·`burrow-ui`를 함께 둔다. 빠지면 그것을 읽는 규칙이 "읽은 것 없음"으로 끼어들어, 픽스처가 제 규칙 하나로만 깨지지 않는다.
 - UI 규칙은 문법이 아니라 글자를 줄마다 훑는다. 코드 뒤 주석이나 문자열 속 `crate::app`·`rgb(`도 위반으로 잡히고, `super::` 경로는 보지 않는다. 오탐이 나면 코드를 돌려 쓰지 말고 `ui_rules.rs`를 고친다.
 - GPUI 테스트에서 다른 스레드(진짜 코어 루프)가 채널로 전경 작업을 깨우면 먼저 `cx.executor().allow_parking()`을 부른다. 테스트 스케줄러는 기본이 결정적이어서 바깥 스레드를 기다려 주지 않는다.
@@ -282,7 +284,7 @@
 - 루프에서 앱을 띄워 볼 때는 디버그 빌드의 `--library`만 띄운다(코어와 mDNS가 없어 권한 창이 뜨지 않는다). desk와 번들 앱은 사람이 보고 있을 때만, 띄운 것은 pid로 끈다.
 - 시안의 표본(studio-mac, desk-pc, 3 ms, 192.168.0.21 같은 것)을 앱 화면에 넣지 않는다. 표본은 Library 이야기에만 쓴다.
 - `gpui_platform`의 기본 기능 `multithreaded`는 wasm용이라 껐다.
-- `deny.toml`은 git 출처로 bunny-holes/saseon 하나만 허용한다(`unknown-git = "deny"`와 `allow-git`). 다른 git 의존을 들이면 `cargo deny`가 막는다.
+- `deny.toml`은 git 출처로 bunny-holes/saseon과 bunny-holes/jeopseon만 허용한다(`unknown-git = "deny"`와 `allow-git`). 다른 git 의존을 들이면 `cargo deny`가 막는다.
 - macOS의 bash는 3.2다. `set -u`에서 빈 배열을 펼치면 오류라서 `${a[@]+"${a[@]}"}` 꼴로 쓴다. `scripts/bundle-macos.sh`는 CI가 돌리지 않으니 고쳤으면 이 Mac에서 `shellcheck`와 한 번 돌리기로 확인한다.
 - 번들 앱은 사람이 보고 있을 때만 켠다. 로컬 네트워크·알림 권한 창이 사람의 화면에 뜬다. 이 Mac에는 1.x Burrow가 같은 번들 ID로 설치돼 돌고 있으니, 개발 인스턴스는 늘 pid로 찾고 끈다. 이름이나 번들 ID로 다루면 1.x를 건드린다.
 - macOS에서 창의 style mask를 바꾸면 first responder가 창으로 간다. GPUI 뷰로 되돌리지 않으면 키 누름은 key equivalent로만 오고 뗌은 오지 않는다. gpui 테스트는 AppKit을 거치지 않아 못 잡으니, 창 틀을 고쳤으면 번들에서 Enter·Space로 확인한다.

@@ -51,8 +51,10 @@ windows = { version = "0.62", default-features = false }
 
 thiserror = "2"
 tracing = { version = "0.1", default-features = false, features = ["std"] }
-# mDNS runs on its own thread, so no `async`. `logging` lets the bin route its `log` lines into tracing.
-mdns-sd = { version = "0.22", default-features = false, features = ["logging"] }
+# Finds computers nearby and tells them about this one over mDNS, on threads of its own, so no `async`: the `discovery`
+# module of our own crate jeopseon (bunny-holes/jeopseon), which wraps mdns-sd. Pinned to a commit of its `main` until its
+# first tag; Cargo.lock holds it too. mdns-sd writes `log` lines, which the bin routes into tracing.
+jeopseon = { git = "https://github.com/bunny-holes/jeopseon", rev = "e7b640f09459cd3cbed2e6315ad503fa800d2b5f", features = ["discovery"] }
 
 # What captures this computer's mouse and keyboard and puts another's in, on macOS and Windows. `burrow-input` takes them for
 # those two only. No default features: they are the Linux backends (libei, X11, Wayland), which come later.
@@ -95,7 +97,8 @@ anyhow = "1"
 serde = { version = "1", features = ["derive"] }
 # The name this computer goes by on the desk.
 gethostname = "1"
-# Prints the tracing lines to stderr; its `log` bridge also takes the lines GPUI and mdns-sd write.
+# Prints the tracing lines to stderr; its `log` bridge also takes the lines GPUI, lan-mouse and mdns-sd (under jeopseon)
+# write.
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 cargo_metadata = "0.23"
 proptest = "1"
