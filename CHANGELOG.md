@@ -12,13 +12,13 @@ Burrow 2.0, the new Rust app on the `next` branch, has not been released yet.
 ### Changed
 
 - **Computers connect with `burrow/3` now, so builds from before do not connect.** While the computer in control holds
-  a key or a button down it says it is still there (`KeepAlive`). To move: put the same build on every computer.
+  a key or a button down it says it is still there (`KeepAlive`). To move: put the same build on every computer. (#41)
 - Burrow captures and puts in the mouse and keyboard through mousehop's input crates 0.17.1
   ([jondkinney/mousehop](https://github.com/jondkinney/mousehop), a fork of lan-mouse, GPL-3.0-or-later) instead of
   lan-mouse's 0.4.0. A key held down repeats at the receiving computer's own key repeat settings, and Caps Lock no
   longer repeats. On Windows the capture keeps working after Windows takes its hooks away, and no edge is crossed
   while the screen is locked. When the OS ends the capture, the pointer and keyboard come back as with the release
-  keys.
+  keys. (#41)
 - Burrow takes saseon 0.4.0 (`bd1145e`), in the app and in the draft. 0.4.0 releases the changes Burrow already took
   from saseon's `main` below (#26, #27, #30), so nothing Burrow draws changes with it. (#32)
 - The look of the window is checked by text the tests keep instead of pictures beside the draft: the contrast of the
@@ -52,20 +52,20 @@ Burrow 2.0, the new Rust app on the `next` branch, has not been released yet.
 
 - A key could stay down on the computer the pointer was on and type itself until that computer restarted (seen
   between two Macs). lan-mouse 0.4.0's macOS key repeat could miss the key's release, and then put in nothing else,
-  letting go included. mousehop's crates end the repeat and let go of the key.
+  letting go included. mousehop's crates end the repeat and let go of the key. (#41)
 - The computer the pointer is on lets go of every key and button put in when the connection closes, when the computer
   in control has said nothing for 400 ms while something is held (it says it is still there every 100 ms while it
-  holds anything), when sharing stops, when Burrow quits and when it panics.
+  holds anything), when sharing stops, when Burrow quits and when it panics. (#41)
 - Using the mouse or keyboard of the computer the pointer is on takes control back there: what was put in is let go,
   and the computer in control is told to give the pointer back. On macOS what Burrow puts in is told apart from what a
-  person does by where each comes from.
-- Input that comes faster than 4,000 a second is let go of and dropped, and control comes back.
+  person does by where each comes from. (#41)
+- Input that comes faster than 4,000 a second is let go of and dropped, and control comes back. (#41)
 - For 300 ms after the pointer comes over an edge, reaching that edge again gives the pointer back to this computer
-  quietly instead of crossing back, so a pointer resting on the edge no longer bounces between two computers.
+  quietly instead of crossing back, so a pointer resting on the edge no longer bounces between two computers. (#41)
 - On macOS Burrow asks for Accessibility and Input Monitoring the first time it shares. While they are missing the
   toolbar's In control fact says "No access", and Burrow tries again every 2 seconds, so allowing them works without
   starting Burrow again. The log says when Universal Control is on, which moves the pointer between nearby Macs as
-  well; Burrow only reads that setting.
+  well; Burrow only reads that setting. (#41)
 - The log no longer has GPUI's "RefCell already borrowed" error each time Burrow starts, nor when the debug window
   opens. On macOS the desk window and the debug window now open hidden, their system frame comes off once GPUI has
   finished opening them, and then they show, so the resize that taking the frame off makes reaches GPUI. Nothing is
