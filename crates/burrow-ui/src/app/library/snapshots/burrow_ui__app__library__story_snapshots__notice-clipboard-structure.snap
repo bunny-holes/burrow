@@ -1,0 +1,11 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Group
+    Button "desk-pc copied something too big to share. Show it on the desk"  on_action=Click
+    Status "desk-pc copied something too big to share. Pasting here gives the last thing that came over."  value="desk-pc copied something too big to share. Pasting here gives the last thing that came over."
+
+story   0,0 340x64
+notice  0,0 340x64

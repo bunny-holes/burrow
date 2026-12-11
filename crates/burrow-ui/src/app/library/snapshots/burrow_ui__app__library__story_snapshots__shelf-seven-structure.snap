@@ -1,0 +1,49 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Region "Found nearby"  description="6 waiting"
+    Group "studio-mac, macOS, waiting"
+      Button "Ignore studio-mac"  on_action=Click,Focus
+      Button "Place studio-mac"  on_action=Click,Focus toggled=False
+    Group "air-13, macOS, waiting"
+      Button "Ignore air-13"  on_action=Click,Focus
+      Button "Place air-13"  on_action=Click,Focus toggled=False
+    Group "desk-pc, Windows, waiting"
+      Button "Ignore desk-pc"  on_action=Click,Focus
+      Button "Place desk-pc"  on_action=Click,Focus toggled=False
+    Group "thinkpad, Linux, waiting"
+      Button "Ignore thinkpad"  on_action=Click,Focus
+      Button "Place thinkpad"  on_action=Click,Focus toggled=False
+    Group "pi-zero, Linux, waiting"
+      Button "Ignore pi-zero"  on_action=Click,Focus
+      Button "Place pi-zero"  on_action=Click,Focus toggled=False
+    Group "loft-pc, Windows, ignored"
+      Button "Restore loft-pc"  on_action=Click,Focus
+    Group "den-mac, macOS, waiting"
+      Button "Ignore den-mac"  on_action=Click,Focus
+      Button "Place den-mac"  on_action=Click,Focus toggled=False
+
+story                        0,0 914x151
+shelf                        0,0 914x151
+shelf-card-seven-studio      21,20 142.5x82
+shelf-place-seven-studio     94,107 28x28
+shelf-ignore-seven-studio    62,107 28x28
+shelf-card-seven-air         204.5,20 141.5x81.5
+shelf-place-seven-air        277,106.5 28x28
+shelf-ignore-seven-air       245,106.5 28x28
+shelf-card-seven-desk        387,20 141x81.5
+shelf-place-seven-desk       459.5,106.5 28x28
+shelf-ignore-seven-desk      427.5,106.5 28x28
+shelf-card-seven-thinkpad    569,20 141.5x81.5
+shelf-place-seven-thinkpad   642,106.5 28x28
+shelf-ignore-seven-thinkpad  610,106.5 28x28
+shelf-card-seven-pi          751.5,20 141.5x81.5
+shelf-place-seven-pi         824.5,106.5 28x28
+shelf-ignore-seven-pi        792.5,106.5 28x28
+shelf-card-seven-loft        934,20 141.5x81.5
+shelf-restore-seven-loft     990.5,106.5 28x28
+shelf-card-seven-den         1116.5,20 141.5x81.5
+shelf-place-seven-den        1189,106.5 28x28
+shelf-ignore-seven-den       1157,106.5 28x28

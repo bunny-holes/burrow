@@ -1,0 +1,17 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Dialog "Remove desk-pc?"
+    Heading "Remove desk-pc?"  level=2
+    Button "Cancel"
+    Button "Remove"
+
+story       0,0 400x178
+ask         0,0 400x178
+ask-icon    21,21 48x48
+ask-title   85,23 294x25
+ask-detail  85,54 294x42
+ask-cancel  161,129 109x36
+ask-yes     278,129 109x36

@@ -1,0 +1,44 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Dialog "Debug"
+    Button "Close debug window"  on_action=Click,Focus
+    List
+    DescriptionList
+      Term "tls"
+      Definition "—"
+      Term "port"
+      Definition "—"
+      Term "mdns"
+      Definition "—"
+      Term "rev"
+      Definition "—"
+      Term "ctl"
+      Definition "—"
+      Term "clip"
+      Definition "—"
+      Term "fp"
+      Definition "—"
+        Button "Copy fingerprint"
+
+story                0,0 320x243
+debug                0,0 320x243
+debug-handle         1,1 286x35
+debug-close          287,4.5 28x28
+debug-fact-row-tls   13,74 294x18
+debug-fact-tls       58,74 249x18
+debug-fact-row-port  13,96 294x18
+debug-fact-port      58,96 249x18
+debug-fact-row-mdns  13,118 294x18
+debug-fact-mdns      58,118 249x18
+debug-fact-row-rev   13,140 294x18
+debug-fact-rev       58,140 249x18
+debug-fact-row-ctl   13,162 294x18
+debug-fact-ctl       58,162 249x18
+debug-fact-row-clip  13,184 294x18
+debug-fact-clip      58,184 249x18
+debug-fact-row-fp    13,206 294x24
+debug-fact-fp        58,206 249x24
+debug-copy           283,206 24x24

@@ -1,0 +1,25 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Heading "Network"  level=3
+  RadioGroup "Port"
+    RadioButton "Auto"  toggled=False
+    RadioButton "Manual"  toggled=False
+  Heading "Switching screens"  level=3
+  SpinButton "Wait at the edge"
+  SpinButton "Double tap within"
+  Switch "Relative mouse movement"  toggled=False
+  Switch "Scroll Lock keeps the cursor here"  toggled=False
+  Heading "Clipboard"  level=3
+  Switch "Share the clipboard"  toggled=False
+  Switch "Tell me when it is too big to share"  toggled=False
+
+story         0,0 1198x404
+settings      0,0 1198x404
+toggle        526,361 42x22
+toggle-knob   531,366 12x12
+option-row    21,361 547x22
+option-icon   21,362 20x20
+option-title  53,361.5 461x20.5

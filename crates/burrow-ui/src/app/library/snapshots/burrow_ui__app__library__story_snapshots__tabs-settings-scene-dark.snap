@@ -1,0 +1,13 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: "scene.draw(size(px(width), px(height)), |_, cx| cx.new(|_| Alone(story)))"
+---
+window 1600x1200
+quad  #1a1a1e  0,0 64x682
+quad  #88888e  63,0 1x682
+quad  #fd7f44  39.5,24 8x8
+quad  #26262a  7.5,68 48x48
+quad  #fd7f44  7.5,76 3x32
+icon  #a1a1a1  20.5,29 22x22
+icon  #f5f5f3  20.5,81 22x22
+icon  #a1a1a1  20.5,133 22x22

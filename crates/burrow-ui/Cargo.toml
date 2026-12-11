@@ -29,6 +29,9 @@ windows = { workspace = true, features = ["Win32_UI_WindowsAndMessaging"] }
 burrow-testkit.workspace = true
 gpui = { workspace = true, features = ["test-support"] }
 serde_json.workspace = true
+# The tables, the accessibility tree, the boxes and the scenes the look is checked by, kept as text with insta.
+saseon = { workspace = true, features = ["test-support"] }
+insta.workspace = true
 
 # Draws the Library's stories with Metal and CoreText, for the side-by-side check with the draft.
 [target.'cfg(target_os = "macos")'.dev-dependencies]

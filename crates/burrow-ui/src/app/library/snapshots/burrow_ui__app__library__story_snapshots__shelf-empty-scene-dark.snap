@@ -1,0 +1,26 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: "scene.draw(size(px(width), px(height)), |_, cx| cx.new(|_| Alone(story)))"
+---
+window 1600x1200
+quad  #1a1a1e    0,0 914x151
+quad  #88888e00  0,0 914x1.5            border 1 #88888e dashed
+quad  #88888e00  183.5,1 182.5x0.5      border 0,0,0,1 #88888e dashed
+quad  #88888e00  366,1 182x0.5          border 0,0,0,1 #88888e dashed
+quad  #88888e00  548,1 182.5x0.5        border 0,0,0,1 #88888e dashed
+quad  #88888e00  730.5,1 182.5x0.5      border 0,0,0,1 #88888e dashed
+quad  #88888e00  0,1.5 1.5x148          border 1 #88888e dashed
+quad  #88888e00  183.5,1.5 1.5x148      border 0,0,0,1 #88888e dashed
+quad  #88888e00  365.5,1.5 0.5x148      border 0,0,0,1 #88888e dashed
+quad  #88888e00  366,1.5 1.5x148        border 0,0,0,1 #88888e dashed
+quad  #88888e00  547.5,1.5 0.5x148      border 0,0,0,1 #88888e dashed
+quad  #88888e00  548,1.5 1.5x148        border 0,0,0,1 #88888e dashed
+quad  #88888e00  730,1.5 0.5x148        border 0,0,0,1 #88888e dashed
+quad  #88888e00  730.5,1.5 1.5x148      border 0,0,0,1 #88888e dashed
+quad  #88888e00  912.5,1.5 0.5x148      border 0,0,0,1 #88888e dashed
+quad  #88888e00  912.5,1.5 1.5x148      border 1 #88888e dashed
+quad  #88888e00  0,149.5 914x1.5        border 1 #88888e dashed
+quad  #88888e00  183.5,149.5 182.5x0.5  border 0,0,0,1 #88888e dashed
+quad  #88888e00  366,149.5 182x0.5      border 0,0,0,1 #88888e dashed
+quad  #88888e00  548,149.5 182.5x0.5    border 0,0,0,1 #88888e dashed
+quad  #88888e00  730.5,149.5 182.5x0.5  border 0,0,0,1 #88888e dashed

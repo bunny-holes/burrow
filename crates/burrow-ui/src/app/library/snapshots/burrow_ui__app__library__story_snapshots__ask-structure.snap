@@ -1,0 +1,17 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Dialog "Change the port?"
+    Heading "Change the port?"  level=2
+    Button "Cancel"
+    Button "Change"
+
+story       0,0 400x199
+ask         0,0 400x199
+ask-icon    21,21 48x48
+ask-title   85,23 294x25
+ask-detail  85,54 294x63
+ask-cancel  161,150 109x36
+ask-yes     278,150 109x36

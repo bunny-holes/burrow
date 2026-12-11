@@ -15,11 +15,11 @@
 	{:else if kind === 'live'}
 		<circle cx="12" cy="12" r="8" class="fill-none stroke-current" /><circle cx="12" cy="12" r="2.5" class="fill-current" />
 	{:else if kind === 'offline'}
-		<circle cx="12" cy="12" r="7.5" class="fill-none stroke-current opacity-60" stroke-dasharray="2.5 2.5" />
+		<circle cx="12" cy="12" r="7.5" class="fill-none stroke-current opacity-75" stroke-dasharray="2.5 2.5" />
 	{:else if kind === 'new'}
 		<circle cx="12" cy="12" r="10" class="origin-center fill-none {tone} [transform-box:fill-box] motion-safe:animate-sweep" />
 		<circle cx="12" cy="12" r="4.5" class="fill-none {tone}" />
 	{:else}
-		<circle cx="12" cy="12" r="3" class="fill-none stroke-current opacity-60" />
+		<circle cx="12" cy="12" r="3" class="fill-none stroke-current opacity-75" />
 	{/if}
 </svg>

@@ -1,0 +1,225 @@
+//! Every Library story kept as text, so a change of look shows as a diff in review (`design/UI.md`, "Tests"): what a
+//! screen reader is told and where the boxes stand, once, since light and dark change only colours; and everything a frame
+//! draws, in light and dark, with no GPU and no window, on any OS. The formats are `saseon::testing`'s. The snapshots are
+//! in `snapshots/` beside this file; a change made on purpose is taken with `INSTA_UPDATE=always` or `cargo insta review`.
+
+use std::sync::LazyLock;
+use std::time::Duration;
+
+use burrow_domain::{Cell, DESK_COLUMNS, DESK_ROWS};
+use gpui::{
+    AppContext as _, Context, InteractiveElement as _, IntoElement, Modifiers, ParentElement as _,
+    Render, Styled as _, TestAppContext, VisualTestContext, Window, div, point, px, size,
+};
+use saseon::assets::{self, Assets};
+use saseon::testing::{self, SceneTest};
+use saseon::theme::{Look, Theme};
+
+use super::{PLACED, SEVEN, STORIES, Story, THREE, framed};
+use crate::app::theme::SCHEME;
+
+const LOOKS: [(Look, &str); 2] = [(Look::Light, "light"), (Look::Dark, "dark")];
+
+/// The window a scene is drawn in: big enough for every story, which stands at its top left at its own size.
+const WINDOW: (f32, f32) = (1600., 1200.);
+
+/// How long the clock runs before the tree and the boxes are read, as before a picture: what the pointer hovers has shown
+/// (a tip waits and fades in) and a card that slides in has arrived.
+const SETTLE: Duration = Duration::from_secs(2);
+
+/// A story and nothing else, at the window's top left and at its own size.
+struct Alone(&'static Story);
+
+impl Render for Alone {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = *cx.global::<Theme>();
+        div().size_full().child(
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .debug_selector(|| "story".to_owned())
+                .child(framed(self.0, theme)),
+        )
+    }
+}
+
+/// Every `debug_selector` the stories are drawn with, by part: the story's own box, the window's, the pages', then
+/// saseon's controls. A story's boxes are the ones of these it draws, so a new selector is added here. Made once, since
+/// `boxes` takes `&'static str`s.
+static SELECTORS: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
+    selectors()
+        .into_iter()
+        .map(|selector| &*Box::leak(selector.into_boxed_str()))
+        .collect()
+});
+
+fn selectors() -> Vec<String> {
+    let mut all: Vec<String> = Vec::new();
+    let mut add = |names: &[&str]| all.extend(names.iter().map(|name| (*name).to_owned()));
+    add(&["story"]);
+    add(&[
+        "window-panel",
+        "window-footer",
+        "app-version",
+        "debug-window",
+        "title-bar-logo",
+        "title-bar-close",
+        "title-bar-minimize",
+        "title-bar-zoom",
+    ]);
+    add(&[
+        "window-toolbar",
+        "toolbar-title-icon",
+        "toolbar-title-name",
+        "toolbar-run",
+        "toolbar-run-icon",
+        "toolbar-fact-0",
+        "toolbar-fact-1",
+        "toolbar-fact-2",
+        "toolbar-fact-3",
+        "toolbar-fact-4",
+    ]);
+    add(&[
+        "window-tabs",
+        "tab-desk",
+        "tab-desk-icon",
+        "tab-settings",
+        "tab-settings-icon",
+        "tab-log",
+        "tab-log-icon",
+        "tab-bar",
+        "tab-dot",
+        "hold-cursor",
+    ]);
+    add(&["board"]);
+    add(&[
+        "board-card-studio",
+        "board-card-desk",
+        "board-card-thinkpad",
+    ]);
+    let cells: Vec<String> = (0..DESK_ROWS)
+        .flat_map(|row| (0..DESK_COLUMNS).map(move |column| (column, row)))
+        .map(|(column, row)| {
+            let cell = Cell::new(column, row).expect("the cell is on the board");
+            format!("{}{}", char::from(b'A' + cell.column()), cell.row() + 1)
+        })
+        .collect();
+    all.extend(cells.iter().map(|cell| format!("board-put-{cell}")));
+    all.extend(cells.iter().map(|cell| format!("board-taken-{cell}")));
+    all.push("board-over".to_owned());
+    for cell in &cells {
+        all.extend(["right", "down"].map(|toward| format!("board-latency-{cell}-{toward}")));
+    }
+    all.extend(["inspector", "inspector-remove", "shelf"].map(str::to_owned));
+    for (id, ..) in THREE.iter().chain(&PLACED).chain(&SEVEN) {
+        all.push(format!("shelf-card-{id}"));
+        all.extend(["place", "ignore", "restore", "undo"].map(|kind| format!("shelf-{kind}-{id}")));
+    }
+    all.extend(["settings", "log", "log-line", "log-warn-bar"].map(str::to_owned));
+    all.extend(
+        [
+            "debug",
+            "debug-handle",
+            "debug-close",
+            "debug-computer",
+            "debug-name",
+            "debug-latency",
+            "sparkline",
+        ]
+        .map(str::to_owned),
+    );
+    for fact in ["tls", "port", "mdns", "rev", "ctl", "clip", "fp"] {
+        all.push(format!("debug-fact-row-{fact}"));
+        all.push(format!("debug-fact-{fact}"));
+    }
+    all.extend(["debug-copy", "notice"].map(str::to_owned));
+    all.extend(
+        [
+            "tip",
+            "toggle",
+            "toggle-knob",
+            "option-row",
+            "option-icon",
+            "option-title",
+            "toast",
+            "toast-icon",
+            "toast-part-0",
+            "toast-part-1",
+            "toast-rule",
+            "ask",
+            "ask-icon",
+            "ask-title",
+            "ask-detail",
+            "ask-cancel",
+            "ask-yes",
+        ]
+        .map(str::to_owned),
+    );
+    all
+}
+
+/// The story's tree and the boxes it draws, in `look`, with the pointer where the story wants it and the clock run.
+fn structure(cx: &mut TestAppContext, story: &'static Story, look: Look) -> String {
+    cx.update(|cx| {
+        cx.set_global(Theme::new(SCHEME, look));
+        cx.set_reduce_motion(true);
+    });
+    let executor = cx.executor();
+    let (_alone, window) = cx.add_window_view(|_, _| Alone(story));
+    let mut window: VisualTestContext = window.clone();
+    // The test pointer rests on the window's corner, which would hover what stands there, so a story that wants none has
+    // the pointer put just outside.
+    let (x, y) = story.pointer.unwrap_or((-1., -1.));
+    window.simulate_mouse_move(point(px(x), px(y)), None, Modifiers::none());
+    executor.advance_clock(SETTLE);
+    window.run_until_parked();
+    let drawn: Vec<&'static str> = SELECTORS
+        .iter()
+        .copied()
+        .filter(|&selector| window.debug_bounds(selector).is_some())
+        .collect();
+    format!(
+        "{}\n{}",
+        testing::a11y_tree(&mut window),
+        testing::boxes(&mut window, &drawn)
+    )
+}
+
+#[gpui::test]
+fn every_story_keeps_its_tree_and_boxes(cx: &mut TestAppContext) {
+    cx.update(assets::load_fonts);
+    for story in &STORIES {
+        let light = structure(cx, story, Look::Light);
+        assert_eq!(
+            structure(cx, story, Look::Dark),
+            light,
+            "{}: dark changes the colours only",
+            story.key
+        );
+        insta::assert_snapshot!(format!("{}-structure", story.key), light);
+    }
+}
+
+/// A scene is drawn with no pointer, so a story that only puts the pointer on another has none of its own: its tree and
+/// boxes keep what the pointer shows.
+#[test]
+fn every_story_keeps_its_scene_in_each_look() {
+    let (width, height) = WINDOW;
+    for (look, look_name) in LOOKS {
+        let mut scene = SceneTest::new(Assets);
+        scene.app().update(|cx| {
+            assets::load_fonts(cx);
+            cx.set_global(Theme::new(SCHEME, look));
+            // A new ring's outer circle then stands whole, as in the pictures, instead of at some point of its sweep.
+            cx.set_reduce_motion(true);
+        });
+        for story in STORIES.iter().filter(|story| story.pointer.is_none()) {
+            insta::assert_snapshot!(
+                format!("{}-scene-{look_name}", story.key),
+                scene.draw(size(px(width), px(height)), |_, cx| cx
+                    .new(|_| Alone(story)))
+            );
+        }
+    }
+}

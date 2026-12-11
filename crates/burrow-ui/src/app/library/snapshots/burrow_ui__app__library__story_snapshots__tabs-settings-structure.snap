@@ -1,0 +1,20 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  TabList "Sections"  orientation=Vertical
+    Tab "Desk"  on_action=Click,Focus position_in_set=1 selected=false size_of_set=3
+    Tab "Settings"  on_action=Click,Focus position_in_set=2 selected=true size_of_set=3
+    Tab "Log"  on_action=Click,Focus position_in_set=3 selected=false size_of_set=3
+
+story              0,0 64x682
+window-tabs        0,0 64x682
+tab-desk           7.5,16 48x48
+tab-desk-icon      20.5,29 22x22
+tab-settings       7.5,68 48x48
+tab-settings-icon  20.5,81 22x22
+tab-log            7.5,120 48x48
+tab-log-icon       20.5,133 22x22
+tab-bar            7.5,76 3x32
+tab-dot            39.5,24 8x8

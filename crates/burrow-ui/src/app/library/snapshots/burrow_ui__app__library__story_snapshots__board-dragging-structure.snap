@@ -1,0 +1,15 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Button "studio-mac, column C, row 2, this computer, in control"  toggled=False
+  Button "thinkpad, column B, row 2, offline"  toggled=False
+  Button "desk-pc, column D, row 2, connected"  toggled=True
+
+story                   0,0 914x411.5
+board                   0,0 914x411.5
+board-card-studio       386,156.5 142x82
+board-card-desk         203.5,156.5 142x82
+board-card-thinkpad     203.5,156.5 142x82
+board-latency-C2-right  534.5,172.5 27x14

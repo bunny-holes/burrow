@@ -1,0 +1,13 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Heading "desk-pc"  level=3
+  Label "Windows, 192.168.0.21"
+  Label "Encryption: TLS 1.3 · ML-KEM"
+  Button "Remove from layout"
+
+story             0,0 260x182.5
+inspector         0,0 260x182.5
+inspector-remove  195,117.5 44x44
