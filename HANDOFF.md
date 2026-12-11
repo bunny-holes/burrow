@@ -20,7 +20,8 @@
 
 ## 끝난 것
 
-- (이 커밋) 시안을 saseon의 홈페이지로. `design/`의 빌드(한 장짜리 `index.html`)를 Cloudflare Workers 정적 애셋 `bunny-holes-saseon`으로 올려 https://saseon.xiyo.dev 에서 연다(`design/wrangler.jsonc`, 커스텀 도메인). saseon README와 GitHub 저장소 홈페이지가 그곳을 가리킨다.
+- (이 커밋) saseon.xiyo.dev 배포를 saseon으로 옮겼다. 첫 화면은 saseon 저장소의 소개 페이지(`site/`)이고, 시안은 https://saseon.xiyo.dev/draft/ 로 옮겼다. 그래서 `design/wrangler.jsonc`와 `deploy` 스크립트를 지웠다.
+- `c07b8520` 시안을 saseon.xiyo.dev에 올렸다(Cloudflare Workers 정적 애셋 `bunny-holes-saseon`, 커스텀 도메인).
 - `a950d225` 선 언어를 saseon으로. `burrow-ui/src/shared`의 테마 토큰(`Theme`에서 로고 색 셋을 뺐다), 그리기, 글자, 움직임, 접근성, 애셋(글꼴·아이콘), 콜백, 작은 컨트롤 다섯(Toggle, OptionRow, Tip, Toast, AskDialog)을 bunny-holes/saseon `v0.1.0`으로 옮겼다. saseon에서는 공개 API로 열고(`missing_docs`), 문서의 "컴퓨터" 같은 말을 일반 말로 바꿨으며, 토스트와 묻는 창의 디버그 빌드 한정을 풀었다. Burrow의 `shared`에는 로고, 로고 색(`shared::theme::logo_colors`), `whole_milliseconds`만 남는다. `deny.toml`은 그 저장소 하나만 git 출처로 허용한다. Library 그림 78장(`story_pictures`, 밝음·어둠)이 옮기기 전과 바이트까지 같다.
 - `bd8d893f` 4b1 클립보드 포트와 macOS. `burrow_app::port::clipboard`: `Clipboard`(`start(sink)`, `write`, `stop`), 이벤트 `Copied`, 오류 `PermissionNeeded`·`Failed`. `Effect::StartClipboard`·`StopClipboard`, `Msg::Copied`·`ClipboardFailed`. 코어는 공유와 함께 켜고 끄며(시작, 공유 켜기·끄기, 종료) 복사를 로그로만 남긴다(바이트 수와 너무 큰지, 내용은 남기지 않는다). 새 크레이트 burrow-clipboard의 `SystemClipboard`: macOS는 objc2-app-kit `NSPasteboard`를 직접 쓴다(arboard를 버린 이유는 `ARCHITECTURE.md` §5). 스레드 하나가 `changeCount`를 250ms마다 보고 바뀌었을 때만 글자를 읽는다. `write`는 `clearContents`가 돌려준 번호를 기억해 자기가 쓴 것을 알리지 않고, 숨김 표시(`org.nspasteboard.ConcealedType`·`TransientType`)가 있으면 알리지 않는다. macOS 15.4부터 `accessBehavior`가 늘 거부면 `PermissionNeeded`. 다른 OS는 `Failed("not on this OS yet")`. testkit에 `FakeClipboard`와 계약 여섯(가짜에서 돌고, 진짜는 `burrow-clipboard/tests/contract.rs`에 macOS ignore로 있다. 진짜 클립보드를 바꾸므로 사람이 있을 때만 돌린다). 라이선스 BSL-1.0을 허용 목록에 더했다(2026-12-11 사람이 허용, Windows의 clipboard-win·error-code). 구현은 Codex(gpt-6.2-astra high).
 - `2d5c15f9` 4a 클립보드를 나르는 길. domain에 `CLIPBOARD_LIMIT`(1 MiB), `ClipboardText`(`Arc<str>`, Debug는 바이트 수만), `Copied`(글자 또는 너무 큼과 크기). `Transport::send_clipboard`와 `Event::ClipboardReceived`. burrow-net은 연결의 방향마다 uni 스트림이 둘이고, 모든 uni 스트림이 첫 바이트로 이름을 댄다(0 메시지, 1 클립보드). 클립보드 프레임은 4바이트 big-endian 길이 + postcard, 본문은 1 MiB + 4바이트까지이며 길이를 본 뒤에야 버퍼를 잡는다. 모르는 이름표, 같은 이름표 둘, 셋째 스트림, 일찍 끝난 프레임은 연결을 닫고, 읽는 중 연결이 끊긴 것은 조용히 끝낸다. 와이어가 바뀌어 ALPN을 `burrow/2`로, mDNS TXT `v`를 2로 올렸다: 그 전 빌드와는 연결되지 않는다. 코어는 받은 클립보드를 로그로만 남긴다(믿는 연결이면 이름과 바이트 수, 아니면 버렸다고, 내용은 남기지 않는다). 테스트: domain 4, wire 5와 스냅숏 3, 계약 6(가짜와 실제 QUIC), 스트림 이름표 1(실제 QUIC), 코어 3. 구현은 Codex(gpt-6.2-astra high).
@@ -248,7 +249,7 @@
 - 한 `Wire`에 코어 여럿을 기다리지 않고 띄우는 테스트에서 어느 코어가 범위의 첫 포트를 잡는지는 경쟁이다. 포트 번호를 기대하려면 앞 코어의 `listening_on()`을 기다린 뒤 다음 코어를 띄운다(Windows CI에서 순서가 뒤집혔다).
 - `reuse`는 PATH에 없다. `uvx --from 'reuse[charset-normalizer]' reuse lint`로 돌린다. gitignore된 폴더는 건너뛴다.
 - 시안 밖에서 Playwright 스크립트를 돌릴 때는 `NODE_PATH=design/node_modules`.
-- 시안은 https://saseon.xiyo.dev 에 올라 있다. 시안을 고쳤으면 `design/`에서 `vp run deploy`(빌드한 뒤 `vpx wrangler@4 deploy`)로 다시 올린다. wrangler는 이 Mac의 OAuth 로그인(계정 XIYO)을 쓰고, 설정 파일에 계정 id를 적지 않는다.
+- 시안은 https://saseon.xiyo.dev/draft/ 에 올라 있다(첫 화면은 saseon 소개). 시안을 고쳤으면 saseon 저장소에서 `scripts/site.sh deploy`로 다시 올린다. 이 Burrow 저장소가 옆(`../burrow`)에 있어야 하고, 스크립트가 `design/`을 빌드해 함께 올린다. wrangler는 이 Mac의 OAuth 로그인(계정 XIYO)을 쓰고, 설정 파일에 계정 id를 적지 않는다.
 - 의존은 쓰는 단계에 넣는다. cargo 1.100은 쓰지 않는 의존과 쓰지 않는 `[workspace.dependencies]` 항목을 경고하고, `cargo deny`는 쓰지 않는 git 허용을 경고한다.
 - GPUI를 들이면 `cargo deny`가 중복 버전 경고를 길게 낸다(gpui 아래의 `thiserror` 1·2 등). 경고일 뿐 실패가 아니다.
 - 디버그 빌드에만 쓰는 것(Library와 그것이 쓰는 다시 내보내기)은 `#[cfg(debug_assertions)]`로 감싼다. 안 그러면 릴리스 빌드만 경고를 내는데, `check.sh`는 릴리스를 빌드하지 않아 모른다. 그런 것을 고쳤으면 `cargo build -p burrow-ui --release`로 확인한다.
