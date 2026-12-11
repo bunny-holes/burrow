@@ -1,8 +1,7 @@
 //! Light and dark: the only place that switches them.
 
 use gpui::{App, Window, WindowAppearance};
-
-use crate::shared::theme::Theme;
+use saseon::theme::Theme;
 
 pub(crate) fn theme_for(appearance: WindowAppearance) -> Theme {
     match appearance {

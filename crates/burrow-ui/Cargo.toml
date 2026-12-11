@@ -12,6 +12,7 @@ publish.workspace = true
 burrow-app.workspace = true
 burrow-domain.workspace = true
 gpui.workspace = true
+saseon.workspace = true
 async-channel.workspace = true
 accesskit.workspace = true
 
@@ -27,7 +28,6 @@ windows = { workspace = true, features = ["Win32_UI_WindowsAndMessaging"] }
 [dev-dependencies]
 burrow-testkit.workspace = true
 gpui = { workspace = true, features = ["test-support"] }
-skrifa.workspace = true
 serde_json.workspace = true
 
 # Draws the Library's stories with Metal and CoreText, for the side-by-side check with the draft.

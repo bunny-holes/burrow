@@ -7,12 +7,12 @@ use gpui::{
     SharedString, StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _,
     px, svg,
 };
+use saseon::a11y::disabled;
+use saseon::assets::Icon;
+use saseon::text::{NO_VALUE, micro, spaced_line};
+use saseon::theme::{MONO, Theme};
 
 use super::settings_view::PortLook;
-use crate::shared::a11y::disabled;
-use crate::shared::assets::Icon;
-use crate::shared::text::{NO_VALUE, micro, spaced_line};
-use crate::shared::theme::{MONO, Theme};
 
 /// The height of a field, and of the box that says the range.
 const BOX_HEIGHT: f32 = 38.;

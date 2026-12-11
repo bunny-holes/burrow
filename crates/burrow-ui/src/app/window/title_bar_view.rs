@@ -5,11 +5,11 @@ use gpui::{
     App, ClickEvent, InteractiveElement, IntoElement, MouseButton, ParentElement, RenderOnce, Role,
     StatefulInteractiveElement, Styled, Window, div, px,
 };
+use saseon::callback::Callback;
+use saseon::text::micro;
+use saseon::theme::Theme;
 
-use crate::shared::callback::Callback;
 use crate::shared::logo::logo;
-use crate::shared::text::micro;
-use crate::shared::theme::Theme;
 
 const HEIGHT: f32 = 40.;
 const BUTTON_SIZE: f32 = 14.;

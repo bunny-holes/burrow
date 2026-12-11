@@ -17,6 +17,7 @@ use gpui::{
     App, AppContext, Bounds, Context, Pixels, Size, Window, WindowBounds, WindowDecorations,
     WindowOptions, px, size,
 };
+use saseon::assets;
 
 use crate::app::keymap;
 use crate::app::motion;
@@ -24,7 +25,6 @@ use crate::app::notifier::{self, UiAdapters};
 use crate::app::root::Root;
 use crate::app::theme;
 use crate::pages::desk::{DeskScreen, NoticeScreen};
-use crate::shared::assets;
 
 pub(crate) use api::sharing_state;
 pub(crate) use debug_window::{DebugWindow, open_debug};

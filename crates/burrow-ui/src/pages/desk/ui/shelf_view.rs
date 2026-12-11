@@ -5,12 +5,12 @@ use gpui::{
     App, FocusHandle, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, relative,
 };
+use saseon::callback::Callback;
+use saseon::draw::{Cut, focus_ring, focus_visible};
+use saseon::theme::Theme;
 
 use super::card_face::{MARGIN_BOTTOM, MARGIN_SIDE, MARGIN_TOP};
 use super::shelf_card_view::{ShelfCardLook, ShelfCardState, ShelfCardView};
-use crate::shared::callback::Callback;
-use crate::shared::draw::{Cut, focus_ring, focus_visible};
-use crate::shared::theme::Theme;
 
 /// The shelf has the board's five columns; empty cells keep them, and more computers scroll sideways.
 const MIN_CELLS: usize = 5;

@@ -12,15 +12,15 @@ use gpui::{
     ParentElement as _, Pixels, Point, RenderOnce, Role, Stateful, StatefulInteractiveElement as _,
     Styled as _, Window, anchored, deferred, div, point, px, svg,
 };
+use saseon::assets::Icon;
+use saseon::callback::Callback;
+use saseon::draw::{Cut, focus_ring, focus_visible};
+use saseon::motion;
+use saseon::theme::Theme;
+use saseon::ui::tip::Tip;
 
 use super::hold_cursor_view::HoldCursorView;
 use super::toolbar_view::Running;
-use crate::shared::assets::Icon;
-use crate::shared::callback::Callback;
-use crate::shared::draw::{Cut, focus_ring, focus_visible};
-use crate::shared::motion;
-use crate::shared::theme::Theme;
-use crate::shared::ui::tip::Tip;
 
 /// How long the button must be held: the draft's `HOLD_MS` (`hold.ts`), which its ring fills in too.
 pub(crate) const HOLD: Duration = Duration::from_millis(800);

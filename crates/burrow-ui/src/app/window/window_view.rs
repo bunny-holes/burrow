@@ -5,14 +5,14 @@ use gpui::{
     AnyElement, App, ClickEvent, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
     StatefulInteractiveElement, Styled, Window, div, px,
 };
+use saseon::callback::Callback;
+use saseon::draw::{Corner, Cut, mark, plate};
+use saseon::text::micro;
+use saseon::theme::Theme;
 
 use super::debug_button::DebugButton;
 use super::run_button_view::RunActions;
 use crate::app::window::{Page, TabsActions, TabsView, TitleBarView, ToolbarState, ToolbarView};
-use crate::shared::callback::Callback;
-use crate::shared::draw::{Corner, Cut, mark, plate};
-use crate::shared::text::micro;
-use crate::shared::theme::Theme;
 
 /// How much the window's top right and bottom left corners are cut.
 const WINDOW_CUT: f32 = 30.;

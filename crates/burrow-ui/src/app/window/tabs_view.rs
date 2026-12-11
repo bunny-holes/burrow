@@ -7,12 +7,11 @@ use gpui::{
     App, ClickEvent, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, Orientation,
     ParentElement, RenderOnce, Role, StatefulInteractiveElement, Styled, Window, div, px, svg,
 };
-
-use crate::shared::assets::Icon;
-use crate::shared::callback::Callback;
-use crate::shared::draw::{Cut, focus_ring, focus_visible};
-use crate::shared::theme::Theme;
-use crate::shared::ui::tip::{Tip, TipAt};
+use saseon::assets::Icon;
+use saseon::callback::Callback;
+use saseon::draw::{Cut, focus_ring, focus_visible};
+use saseon::theme::Theme;
+use saseon::ui::tip::{Tip, TipAt};
 
 const STRIP_WIDTH: f32 = 64.;
 const TAB_SIZE: f32 = 48.;

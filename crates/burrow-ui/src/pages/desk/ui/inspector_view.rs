@@ -3,13 +3,13 @@ use gpui::{
     App, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
     SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, svg,
 };
+use saseon::a11y::disabled;
+use saseon::assets::Icon;
+use saseon::draw::{Corner, Cut, marks_inside_plate, plate};
+use saseon::text::NO_VALUE;
+use saseon::theme::{DISPLAY, MONO, Theme};
 
 use crate::pages::desk::lib::{os_icon, os_name};
-use crate::shared::a11y::disabled;
-use crate::shared::assets::Icon;
-use crate::shared::draw::{Corner, Cut, marks_inside_plate, plate};
-use crate::shared::text::NO_VALUE;
-use crate::shared::theme::{DISPLAY, MONO, Theme};
 
 #[derive(Clone, PartialEq, Debug)]
 pub(crate) struct InspectorState {

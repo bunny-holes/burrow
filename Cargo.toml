@@ -31,9 +31,12 @@ gpui_platform = { version = "=0.3.0", default-features = false, features = ["fon
 # The macOS text system on its own, for the tests that draw the Library's stories to pictures off the main thread
 # (gpui_platform makes it only through a platform that must live on the main thread).
 gpui_platform_apple = { version = "=0.3.0", default-features = false, features = ["font-kit"] }
+# The line language the views are drawn in: theme tokens, drawing, fonts, icons and the small controls.
+# Our own crate (bunny-holes/saseon), pinned to a tag; Cargo.lock holds its commit.
+saseon = { git = "https://github.com/bunny-holes/saseon", tag = "v0.1.0" }
 # The channel GPUI already uses: the core thread hands snapshots to a GPUI foreground task through it.
 async-channel = "2"
-# Reads accessibility properties GPUI's div has no method for; today only "disabled" (`shared::a11y`). The version GPUI uses.
+# Reads accessibility properties GPUI's div has no method for (disabled, toggled); saseon uses it too. The version GPUI uses.
 accesskit = "0.24"
 # GPUI gives every macOS window a titled frame; the window module takes it off through the AppKit window.
 objc2 = "=0.6.5"
@@ -93,8 +96,6 @@ gethostname = "1"
 # Prints the tracing lines to stderr; its `log` bridge also takes the lines GPUI and mdns-sd write.
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 cargo_metadata = "0.23"
-# Reads the name table of the fonts compiled into burrow-ui, in its tests. GPUI already brings it in through usvg.
-skrifa = { version = "0.44", default-features = false, features = ["std"] }
 proptest = "1"
 # Pins the shape of the desk file to a snapshot, so a change to what is kept on disk is seen in review.
 insta = { version = "1.49", default-features = false }

@@ -14,11 +14,11 @@ use gpui::{
     ParentElement, Pixels, PlatformInput, Render, Styled, Window, WindowAppearance, canvas, div,
     point, px, size,
 };
+use saseon::assets::{self, Assets};
+use saseon::theme::Theme;
 
 use super::{STORIES, Story, framed};
 use crate::app::theme::theme_for;
-use crate::shared::assets::{self, Assets};
-use crate::shared::theme::Theme;
 
 /// The test platform's window scale. The draft's pictures are taken at the same scale.
 const SCALE: u32 = 2;

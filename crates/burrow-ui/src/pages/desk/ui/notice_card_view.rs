@@ -6,15 +6,12 @@ use gpui::{
     InteractiveElement, IntoElement, ParentElement, RenderOnce, SharedString,
     StatefulInteractiveElement, Styled, Window, div, point, prelude::FluentBuilder, px, svg,
 };
-
-use crate::shared::assets::Icon;
-use crate::shared::callback::Callback;
-use crate::shared::draw::{
-    Cut, NewRing, focus_ring, focus_visible, live_ring, offline_ring, plate,
-};
-use crate::shared::motion;
-use crate::shared::text::micro;
-use crate::shared::theme::{DISPLAY, Theme};
+use saseon::assets::Icon;
+use saseon::callback::Callback;
+use saseon::draw::{Cut, NewRing, focus_ring, focus_visible, live_ring, offline_ring, plate};
+use saseon::motion;
+use saseon::text::micro;
+use saseon::theme::{DISPLAY, Theme};
 
 /// How long the notice takes to arrive and to leave, as in the web draft.
 pub(crate) const NOTICE_FADE: Duration = Duration::from_millis(180);

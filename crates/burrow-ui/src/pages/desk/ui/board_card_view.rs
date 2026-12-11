@@ -6,12 +6,12 @@ use gpui::{
     SharedString, Stateful, StatefulInteractiveElement, Styled, Toggled, Window, div,
     prelude::FluentBuilder, px, relative,
 };
+use saseon::assets::Icon;
+use saseon::draw::{Cut, focus_ring, focus_visible, hatch, plate};
+use saseon::theme::Theme;
 
 use super::board_view::{BoardInput, OnBoardInput};
 use super::card_face::{PLATE_CUT, brackets, glyph, icon_row, name_label};
-use crate::shared::assets::Icon;
-use crate::shared::draw::{Cut, focus_ring, focus_visible, hatch, plate};
-use crate::shared::theme::Theme;
 
 /// What the plate says, as in the draft: orange is this computer, white is connected, hatched is offline.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

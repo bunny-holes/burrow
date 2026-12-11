@@ -13,7 +13,7 @@ FSD v2.1 (https://feature-sliced.design) organises `burrow-ui` only. Its layers 
 | `widgets`  | A self-contained block that two or more slices above use                                                                                                                                       |
 | `features` | Something the user does, used by two or more slices above                                                                                                                                      |
 | `entities` | How one business thing looks, where several slices show it                                                                                                                                     |
-| `shared`   | Nothing with business words: theme tokens, fonts, drawing, icons, buttons, fields, switches                                                                                                    |
+| `shared`   | Nothing with business words, and Burrow's own: the logo and its colours, how a round trip reads. The line language (theme tokens, fonts, drawing, icons, buttons, fields, switches) is the `saseon` crate's (bunny-holes/saseon) |
 
 - `widgets`, `features` and `entities` exist only once the ladder below sends code there.
 - A slice imports only from layers strictly below its own. Slices on the same layer never import each other. `app` and `shared` have no slices, and their segments may use each other.
@@ -22,7 +22,7 @@ FSD v2.1 (https://feature-sliced.design) organises `burrow-ui` only. Its layers 
 
 ## Slices, segments, files
 
-- A slice is a module file such as `pages/desk.rs`. It declares its segments as private modules and re-exports what other slices or the Library use (`pub(crate) use ui::DeskScreen;`), so Rust privacy blocks reaching inside it. No glob re-exports, and none at a layer's root. `shared` has no index: use its parts by full path (`crate::shared::ui::button::Button`).
+- A slice is a module file such as `pages/desk.rs`. It declares its segments as private modules and re-exports what other slices or the Library use (`pub(crate) use ui::DeskScreen;`), so Rust privacy blocks reaching inside it. No glob re-exports, and none at a layer's root. `shared` has no index: use its parts by full path (`crate::shared::logo::logo`), and saseon's the same way (`saseon::ui::toggle::Toggle`).
 - Segments are named by purpose: `ui` (Views and Screens), `model` (this slice's view state that outlives one view), `api` (presentation transforms and the `Msg` the slice sends), `lib` (pure helpers), `config` (constants). Never `components`, `types`, `utils` or `helpers`.
 - One View or Screen per file, named after it (`shelf_view.rs` holds `ShelfView`). Its State and Actions live in the same file.
 
@@ -40,7 +40,7 @@ FSD v2.1 (https://feature-sliced.design) organises `burrow-ui` only. Its layers 
 ## Where code is born, and when it moves
 
 1. It is born in the page that uses it. Much of it never leaves.
-2. It moves down only when a second slice uses it. How one business thing looks goes to `entities`; something the user does goes to `features`; a self-contained block goes to `widgets`. A part goes to `shared` only when it has no business words (in its name, fields, the types it uses, or default text: its words are required fields) and has two call sites or is a named part of the Svelte draft.
+2. It moves down only when a second slice uses it. How one business thing looks goes to `entities`; something the user does goes to `features`; a self-contained block goes to `widgets`. A part goes to `shared` only when it has no business words (in its name, fields, the types it uses, or default text: its words are required fields) and has two call sites or is a named part of the Svelte draft. Such a part that another app could use goes to saseon instead: change it there, tag it, bump the tag here.
 3. When unsure, it goes to the higher layer (`widgets`).
 4. When its users drop to one, it moves back up in the next change that touches it. Users are distinct slices on higher layers; `app` counts as one, the Library as none.
 
@@ -58,10 +58,10 @@ Ask from the top; the first yes decides.
 
 ## Look
 
-- Colours, sizes and fonts come from the theme tokens in `shared`. Outside the theme module, gpui colour constructors (`rgb`, `rgba`, `hsla`, `opaque_grey`, `black`, `white`, `red`, `green`, `blue`, `yellow`, `transparent_black`, `transparent_white`) and `Rgba { … }` / `Hsla { … }` literals are violations.
+- Colours, sizes and fonts come from saseon's theme tokens (`saseon::theme`). Outside `shared/theme.rs`, which holds only Burrow's own logo colours, gpui colour constructors (`rgb`, `rgba`, `hsla`, `opaque_grey`, `black`, `white`, `red`, `green`, `blue`, `yellow`, `transparent_black`, `transparent_white`) and `Rgba { … }` / `Hsla { … }` literals are violations.
 - Light and dark are switched in `app::theme` only.
-- The Library (`app::library`, debug builds, `--library`) is this app's stories: every `shared` View in all its states, and every slice View in the states it can be in (an empty, a full and an offline shelf).
-- Porting `design/gpui`: theme, draw and assets go to `shared`; chrome to `app::window`; the tray to `app::tray`; the Library to `app::library`; the prototype's part functions become `RenderOnce` Views when ported; everything else starts in the page that uses it.
+- The Library (`app::library`, debug builds, `--library`) is this app's stories: every saseon and `shared` View in all its states, and every slice View in the states it can be in (an empty, a full and an offline shelf).
+- Porting `design/gpui`: theme, draw and assets go to saseon; chrome to `app::window`; the tray to `app::tray`; the Library to `app::library`; the prototype's part functions become `RenderOnce` Views when ported; everything else starts in the page that uses it.
 
 ## Porting the draft
 
@@ -80,7 +80,7 @@ The app looks like the draft, and its screens come before the features behind th
 | What                    | Test                                                                                                                                                                                  | Tool                 |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
 | Presentation transforms | Required: snapshot in, State out                                                                                                                                                      | `#[test]`, no GPUI   |
-| `shared` Views          | Required: every state in the Library, rendered by one test                                                                                                                            | `#[gpui::test]`      |
+| saseon and `shared` Views | Required: every state in the Library, rendered by one test (saseon's tests live in saseon)                                                                                       | `#[gpui::test]`      |
 | Slice Views             | Their states in the Library                                                                                                                                                           | Library              |
 | Screens                 | No logic, so only: a click sends the right `Msg`, state shows as the right text and accessible name, and nothing moves (`debug_bounds`; port `design/src/routes/page.svelte.spec.ts`) | `VisualTestContext`  |
 | Key screens             | A few pixel screenshots, macOS only, updated on purpose                                                                                                                               | `HeadlessAppContext` |

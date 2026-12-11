@@ -5,12 +5,11 @@ use gpui::{
     StatefulInteractiveElement as _, Styled as _, Toggled, Window, div,
     prelude::FluentBuilder as _, px, svg,
 };
-
-use crate::shared::assets::Icon;
-use crate::shared::callback::Callback;
-use crate::shared::draw::{Cut, focus_ring, focus_visible};
-use crate::shared::theme::Theme;
-use crate::shared::ui::tip::{Tip, TipAt};
+use saseon::assets::Icon;
+use saseon::callback::Callback;
+use saseon::draw::{Cut, focus_ring, focus_visible};
+use saseon::theme::Theme;
+use saseon::ui::tip::{Tip, TipAt};
 
 const SIZE: f32 = 28.;
 const ICON_SIZE: f32 = 16.;

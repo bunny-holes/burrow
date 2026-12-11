@@ -5,14 +5,14 @@ use gpui::{
     MouseButton, ParentElement as _, Pixels, RenderOnce, Role, SharedString, Size, Stateful,
     StatefulInteractiveElement as _, Styled as _, Window, div, px, size, svg,
 };
+use saseon::a11y::disabled;
+use saseon::assets::Icon;
+use saseon::callback::Callback;
+use saseon::draw::{Cut, focus_ring, focus_visible, live_ring, offline_ring, plate};
+use saseon::text::{NO_VALUE, micro};
+use saseon::theme::{MONO, SANS, Theme};
 
 use super::sparkline::sparkline;
-use crate::shared::a11y::disabled;
-use crate::shared::assets::Icon;
-use crate::shared::callback::Callback;
-use crate::shared::draw::{Cut, focus_ring, focus_visible, live_ring, offline_ring, plate};
-use crate::shared::text::{NO_VALUE, micro};
-use crate::shared::theme::{MONO, SANS, Theme};
 
 /// How a computer on the desk answers, as the debug window shows it.
 #[derive(Clone, PartialEq, Debug)]

@@ -8,14 +8,14 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, canvas, div, point, prelude::FluentBuilder, px,
     relative, size, svg,
 };
+use saseon::a11y::disabled;
+use saseon::assets::Icon;
+use saseon::callback::Callback;
+use saseon::draw::{Cut, circle, focus_ring, focus_visible, hatch_lines, polygon};
+use saseon::theme::{DISPLAY, MONO, Theme};
 
 use super::board_card_view::{BoardCardState, BoardCardView, STEM};
 use super::card_face::{MARGIN_BOTTOM, MARGIN_SIDE, MARGIN_TOP, PLATE_CUT};
-use crate::shared::a11y::disabled;
-use crate::shared::assets::Icon;
-use crate::shared::callback::Callback;
-use crate::shared::draw::{Cut, circle, focus_ring, focus_visible, hatch_lines, polygon};
-use crate::shared::theme::{DISPLAY, MONO, Theme};
 
 /// The board is 80 to 36 across, so a cell is four to three.
 const ASPECT: f32 = 80. / 36.;

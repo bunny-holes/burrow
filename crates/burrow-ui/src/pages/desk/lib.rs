@@ -1,8 +1,7 @@
 //! Pure helpers the desk's views share.
 
 use burrow_domain::Os;
-
-use crate::shared::assets::Icon;
+use saseon::assets::Icon;
 
 // The draft draws the four panes for every system but macOS, so Linux and the rest share the Windows glyph.
 pub(super) fn os_icon(os: Os) -> Icon {

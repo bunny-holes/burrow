@@ -5,11 +5,10 @@ use gpui::{
     Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
     prelude::FluentBuilder as _, px, svg,
 };
-
-use crate::shared::a11y::disabled;
-use crate::shared::assets::Icon;
-use crate::shared::draw::{Cut, plate};
-use crate::shared::theme::{MONO, Theme};
+use saseon::a11y::disabled;
+use saseon::assets::Icon;
+use saseon::draw::{Cut, plate};
+use saseon::theme::{MONO, Theme};
 
 /// How much a line of the log matters: the draft's two levels.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

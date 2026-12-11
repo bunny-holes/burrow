@@ -6,17 +6,17 @@ use gpui::{
     RenderOnce, Role, SharedString, Stateful, StatefulInteractiveElement, StyleRefinement, Styled,
     Toggled, Window, div, prelude::FluentBuilder, px, svg,
 };
+use saseon::assets::Icon;
+use saseon::callback::Callback;
+use saseon::draw::{
+    Border, Cut, NewRing, edged_plate, empty_ring, focus_ring, focus_visible, live_ring,
+};
+use saseon::theme::Theme;
+use saseon::ui::tip::{Tip, TipAt};
 
 use super::card_face::{PLATE_CUT, brackets, icon_row, name_label};
 use super::shelf_view::ShelfActions;
 use crate::pages::desk::lib::os_name;
-use crate::shared::assets::Icon;
-use crate::shared::callback::Callback;
-use crate::shared::draw::{
-    Border, Cut, NewRing, edged_plate, empty_ring, focus_ring, focus_visible, live_ring,
-};
-use crate::shared::theme::Theme;
-use crate::shared::ui::tip::{Tip, TipAt};
 
 /// What the card says of the computer, as the draft's shelf does: new, ignored, or placed on the board.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

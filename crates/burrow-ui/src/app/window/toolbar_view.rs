@@ -6,12 +6,12 @@ use gpui::{
     App, FocusHandle, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
     SharedString, StatefulInteractiveElement, Styled, Window, div, px, svg,
 };
+use saseon::assets::Icon;
+use saseon::theme::{DISPLAY, MONO, Theme};
+use saseon::ui::tip::Tip;
 
 use super::run_button_view::{RunActions, RunButtonView, RunLook};
 use crate::app::window::Page;
-use crate::shared::assets::Icon;
-use crate::shared::theme::{DISPLAY, MONO, Theme};
-use crate::shared::ui::tip::Tip;
 
 /// The power button's 48px and 16px above and below it, then the 1px line under the row.
 const HEIGHT: f32 = 81.;

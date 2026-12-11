@@ -8,9 +8,8 @@ use gpui::{
     App, InteractiveElement as _, IntoElement, ParentElement as _, PathBuilder, Pixels, Point,
     RenderOnce, Styled as _, Window, canvas, div, point, px,
 };
-
-use crate::shared::draw::circle;
-use crate::shared::theme::Theme;
+use saseon::draw::circle;
+use saseon::theme::Theme;
 
 /// The draft's 48 by 48 `svg`, whose circles all share its middle.
 const SIZE: f32 = 48.;

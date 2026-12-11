@@ -895,8 +895,8 @@ dependencies = [
  "gpui_platform_apple",
  "objc2 0.6.5",
  "raw-window-handle",
+ "saseon",
  "serde_json",
- "skrifa 0.44.0",
  "windows 0.62.2",
 ]
 
@@ -5362,6 +5362,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "93fc1dc3aaa9bfed95e02e6eadabb4baf7e3078b0bd1b4d7b6b0b68378900502"
 dependencies = [
  "winapi-util",
+]
+
+[[package]]
+name = "saseon"
+version = "0.1.0"
+source = "git+https://github.com/bunny-holes/saseon?tag=v0.1.0#fd0c3704596fa18bb151a616d127c2dd6b2e4062"
+dependencies = [
+ "accesskit",
+ "gpui",
 ]
 
 [[package]]

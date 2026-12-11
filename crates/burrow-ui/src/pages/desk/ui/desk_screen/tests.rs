@@ -6,9 +6,9 @@ use burrow_testkit::build::{computer, fingerprint, id, ignored, placed, waiting}
 use gpui::{
     Bounds, Modifiers, MouseButton, Pixels, Point, TestAppContext, VisualTestContext, point,
 };
+use saseon::theme::Theme;
 
 use super::DeskScreen;
-use crate::shared::theme::Theme;
 
 fn cell(column: u8, row: u8) -> Cell {
     Cell::new(column, row).expect("the test cell is on the board")

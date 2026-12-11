@@ -7,6 +7,14 @@ use gpui::{
     Pixels, Render, Size, StatefulInteractiveElement, Styled, Window, WindowBounds, WindowOptions,
     div, px, size,
 };
+use saseon::assets;
+use saseon::assets::Icon;
+use saseon::theme::Theme;
+use saseon::ui::ask_dialog::{AskDialog, Question};
+use saseon::ui::option_row::OptionRow;
+use saseon::ui::tip::TipLabel;
+use saseon::ui::toast::Toast;
+use saseon::ui::toggle::Toggle;
 
 use crate::app::motion;
 use crate::app::theme;
@@ -24,15 +32,7 @@ use crate::pages::desk::{
 };
 use crate::pages::log::{LogLevel, LogLine, LogState, LogView};
 use crate::pages::settings::{PortLook, SettingsState, SettingsView};
-use crate::shared::assets;
-use crate::shared::assets::Icon;
 use crate::shared::logo::logo;
-use crate::shared::theme::Theme;
-use crate::shared::ui::ask_dialog::{AskDialog, Question};
-use crate::shared::ui::option_row::OptionRow;
-use crate::shared::ui::tip::TipLabel;
-use crate::shared::ui::toast::Toast;
-use crate::shared::ui::toggle::Toggle;
 
 /// The width of the draft's left column on a 1600-pixel-wide page, in pixels, which the board and the shelf fill. Their
 /// stories are drawn this wide.

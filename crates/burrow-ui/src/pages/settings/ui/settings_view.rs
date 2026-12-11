@@ -3,13 +3,13 @@ use gpui::{
     RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px,
     svg,
 };
+use saseon::assets::Icon;
+use saseon::draw::{Corner, Cut, marks_inside_plate, plate};
+use saseon::text::micro;
+use saseon::theme::{DISPLAY, Theme};
+use saseon::ui::option_row::OptionRow;
 
 use super::controls::{labelled_number, number_field, port_choice, range_box};
-use crate::shared::assets::Icon;
-use crate::shared::draw::{Corner, Cut, marks_inside_plate, plate};
-use crate::shared::text::micro;
-use crate::shared::theme::{DISPLAY, Theme};
-use crate::shared::ui::option_row::OptionRow;
 
 /// What the Port setting shows.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]

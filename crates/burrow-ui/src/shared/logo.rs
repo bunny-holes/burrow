@@ -2,9 +2,10 @@
 //! coordinates are on a 32-unit square; every length here is in those units until a `Frame` scales it.
 
 use gpui::{App, Hsla, IntoElement, PathBuilder, Pixels, Point, Styled, Window, canvas, point, px};
+use saseon::draw::polygon;
+use saseon::theme::Theme;
 
-use crate::shared::draw::polygon;
-use crate::shared::theme::Theme;
+use crate::shared::theme::logo_colors;
 
 /// The side of the draft's square, in its own units.
 const UNITS: f32 = 32.;
@@ -123,13 +124,14 @@ fn stroke(
 }
 
 fn paint(frame: Frame, theme: Theme, window: &mut Window) {
+    let logo = logo_colors();
     fill(window, theme.accent, |builder| {
         polygon(&plate_corners(frame), builder)
     });
     stroke(frame, window, theme.ink, |builder| {
         polygon(&plate_corners(frame), builder)
     });
-    fill(window, theme.logo_hole, |builder| {
+    fill(window, logo.hole, |builder| {
         ellipse(
             frame,
             HOLE_CENTER,
@@ -140,7 +142,7 @@ fn paint(frame: Frame, theme: Theme, window: &mut Window) {
     });
     for (center, tilt) in EARS {
         let axis = ear_axis_degrees(tilt);
-        fill(window, theme.logo_ear, |builder| {
+        fill(window, logo.ear, |builder| {
             ellipse(frame, center, EAR_RADII, axis, builder)
         });
         stroke(frame, window, theme.onaccent, |builder| {
@@ -148,7 +150,7 @@ fn paint(frame: Frame, theme: Theme, window: &mut Window) {
         });
     }
     for (center, tilt) in EARS {
-        fill(window, theme.logo_ear_inside, |builder| {
+        fill(window, logo.ear_inside, |builder| {
             ellipse(
                 frame,
                 center,
@@ -158,9 +160,7 @@ fn paint(frame: Frame, theme: Theme, window: &mut Window) {
             )
         });
     }
-    fill(window, theme.logo_hole, |builder| {
-        hole_front(frame, builder)
-    });
+    fill(window, logo.hole, |builder| hole_front(frame, builder));
 }
 
 /// The burrow mark, `size` pixels square.

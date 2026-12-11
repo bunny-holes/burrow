@@ -16,10 +16,12 @@
 - 마우스·키보드를 써 볼 수 있게 하는 것(2단계 연결, 3단계 마우스·키보드)을 먼저 한다(2026-12-10 정함). 화면은 시안대로 다 옮겼으니, Linux의 동작 줄이기와 `PermissionNeeded` 같은 다듬기는 그 뒤로 미룬다.
 - 3단계로 써 볼 수 있을 때까지 화면 일(그리기만 한 컨트롤 잇기, 시안과 나란히 맞추기, 다듬기)은 하지 않는다. 화면 컴포넌트는 이미 다 있다(2026-12-10, 사람이 정함).
 - 알림은 넷뿐이다: 근처에서 찾음, 연결됨, 끊김, 클립보드가 너무 커서 안 넘어옴. 넷째만 설정에서 끌 수 있다(기본 켬). 창이 활성이면 창 안, 아니면 OS 알림(내용만). 커서가 넘어가는 것은 알리지 않는다.
+- 선 언어를 saseon으로 뺐다(2026-12-11, 사람이 정함). `burrow-ui`의 `shared`에서 Burrow만의 것(로고와 그 색, `whole_milliseconds`)을 뺀 나머지를 bunny-holes/saseon(공개, MIT OR Apache-2.0, 이름은 사선)으로 옮기고 Burrow는 git 태그로 묶는다. 다른 GPUI 앱에서 다시 쓰려는 것이고, "3단계까지 화면 일은 하지 않는다"의 예외로 사람이 지금 하라고 했다.
 
 ## 끝난 것
 
-- (이 커밋) 4b1 클립보드 포트와 macOS. `burrow_app::port::clipboard`: `Clipboard`(`start(sink)`, `write`, `stop`), 이벤트 `Copied`, 오류 `PermissionNeeded`·`Failed`. `Effect::StartClipboard`·`StopClipboard`, `Msg::Copied`·`ClipboardFailed`. 코어는 공유와 함께 켜고 끄며(시작, 공유 켜기·끄기, 종료) 복사를 로그로만 남긴다(바이트 수와 너무 큰지, 내용은 남기지 않는다). 새 크레이트 burrow-clipboard의 `SystemClipboard`: macOS는 objc2-app-kit `NSPasteboard`를 직접 쓴다(arboard를 버린 이유는 `ARCHITECTURE.md` §5). 스레드 하나가 `changeCount`를 250ms마다 보고 바뀌었을 때만 글자를 읽는다. `write`는 `clearContents`가 돌려준 번호를 기억해 자기가 쓴 것을 알리지 않고, 숨김 표시(`org.nspasteboard.ConcealedType`·`TransientType`)가 있으면 알리지 않는다. macOS 15.4부터 `accessBehavior`가 늘 거부면 `PermissionNeeded`. 다른 OS는 `Failed("not on this OS yet")`. testkit에 `FakeClipboard`와 계약 여섯(가짜에서 돌고, 진짜는 `burrow-clipboard/tests/contract.rs`에 macOS ignore로 있다. 진짜 클립보드를 바꾸므로 사람이 있을 때만 돌린다). 라이선스 BSL-1.0을 허용 목록에 더했다(2026-12-11 사람이 허용, Windows의 clipboard-win·error-code). 구현은 Codex(gpt-6.2-astra high).
+- (이 커밋) 선 언어를 saseon으로. `burrow-ui/src/shared`의 테마 토큰(`Theme`에서 로고 색 셋을 뺐다), 그리기, 글자, 움직임, 접근성, 애셋(글꼴·아이콘), 콜백, 작은 컨트롤 다섯(Toggle, OptionRow, Tip, Toast, AskDialog)을 bunny-holes/saseon `v0.1.0`으로 옮겼다. saseon에서는 공개 API로 열고(`missing_docs`), 문서의 "컴퓨터" 같은 말을 일반 말로 바꿨으며, 토스트와 묻는 창의 디버그 빌드 한정을 풀었다. Burrow의 `shared`에는 로고, 로고 색(`shared::theme::logo_colors`), `whole_milliseconds`만 남는다. `deny.toml`은 그 저장소 하나만 git 출처로 허용한다. Library 그림 78장(`story_pictures`, 밝음·어둠)이 옮기기 전과 바이트까지 같다.
+- `bd8d893f` 4b1 클립보드 포트와 macOS. `burrow_app::port::clipboard`: `Clipboard`(`start(sink)`, `write`, `stop`), 이벤트 `Copied`, 오류 `PermissionNeeded`·`Failed`. `Effect::StartClipboard`·`StopClipboard`, `Msg::Copied`·`ClipboardFailed`. 코어는 공유와 함께 켜고 끄며(시작, 공유 켜기·끄기, 종료) 복사를 로그로만 남긴다(바이트 수와 너무 큰지, 내용은 남기지 않는다). 새 크레이트 burrow-clipboard의 `SystemClipboard`: macOS는 objc2-app-kit `NSPasteboard`를 직접 쓴다(arboard를 버린 이유는 `ARCHITECTURE.md` §5). 스레드 하나가 `changeCount`를 250ms마다 보고 바뀌었을 때만 글자를 읽는다. `write`는 `clearContents`가 돌려준 번호를 기억해 자기가 쓴 것을 알리지 않고, 숨김 표시(`org.nspasteboard.ConcealedType`·`TransientType`)가 있으면 알리지 않는다. macOS 15.4부터 `accessBehavior`가 늘 거부면 `PermissionNeeded`. 다른 OS는 `Failed("not on this OS yet")`. testkit에 `FakeClipboard`와 계약 여섯(가짜에서 돌고, 진짜는 `burrow-clipboard/tests/contract.rs`에 macOS ignore로 있다. 진짜 클립보드를 바꾸므로 사람이 있을 때만 돌린다). 라이선스 BSL-1.0을 허용 목록에 더했다(2026-12-11 사람이 허용, Windows의 clipboard-win·error-code). 구현은 Codex(gpt-6.2-astra high).
 - `2d5c15f9` 4a 클립보드를 나르는 길. domain에 `CLIPBOARD_LIMIT`(1 MiB), `ClipboardText`(`Arc<str>`, Debug는 바이트 수만), `Copied`(글자 또는 너무 큼과 크기). `Transport::send_clipboard`와 `Event::ClipboardReceived`. burrow-net은 연결의 방향마다 uni 스트림이 둘이고, 모든 uni 스트림이 첫 바이트로 이름을 댄다(0 메시지, 1 클립보드). 클립보드 프레임은 4바이트 big-endian 길이 + postcard, 본문은 1 MiB + 4바이트까지이며 길이를 본 뒤에야 버퍼를 잡는다. 모르는 이름표, 같은 이름표 둘, 셋째 스트림, 일찍 끝난 프레임은 연결을 닫고, 읽는 중 연결이 끊긴 것은 조용히 끝낸다. 와이어가 바뀌어 ALPN을 `burrow/2`로, mDNS TXT `v`를 2로 올렸다: 그 전 빌드와는 연결되지 않는다. 코어는 받은 클립보드를 로그로만 남긴다(믿는 연결이면 이름과 바이트 수, 아니면 버렸다고, 내용은 남기지 않는다). 테스트: domain 4, wire 5와 스냅숏 3, 계약 6(가짜와 실제 QUIC), 스트림 이름표 1(실제 QUIC), 코어 3. 구현은 Codex(gpt-6.2-astra high).
 - `0448e664` 종료할 때 로그에 "quitting" 한 줄. 끝난 로그가 종료인지 죽은 것인지 가려진다.
 - `77a07315` U5a 배치판 끌기. 배치판 카드를 누르고 끌면 카드가 포인터 아래 칸으로 칸마다 옮겨 그려지고(맨 위, 불투명도 0.8, 받침 숨김, 커서 grabbing), 놓으면 `Msg::Move`, 다른 컴퓨터가 있는 칸이면 둘이 자리를 바꾼다(domain `Desk::move_to`). 판 밖에서 놓으면 시안처럼 마지막으로 그린 칸으로 간다. 배치판 카드는 이제 Tab 정거장이고(실행 단추, 열린 탭 다음, 선반 단추 앞), 화살표 키로 빈 칸으로만 한 칸 민다(`Msg::Nudge`, `Desk::nudge`). 선반의 새 컴퓨터를 끌면 배치판이 받는 칸과 찬 칸을 보이고, 포인터 아래 빈 칸은 시안의 `over`(accent 20% 바탕, 실선, 이름)로 바뀌며, 빈 칸에 놓으면 `Msg::Place`다. 찬 칸이나 판 밖에 놓으면 아무것도 보내지 않는다(토스트는 U5b). Escape, 다른 화면 열기, 창이 비활성이 되거나 포인터가 창을 떠나면 끄기를 버린다. 끄는 상태는 `DeskScreen`(`Drag`)에, 옮길 수 있는지는 코어에 있다. 코어는 옮김·바꿈·밀기와 안 된 이유를 info로 남긴다. GPUI의 `on_drag`를 쓰지 않은 이유는 `ARCHITECTURE.md` §4. Library 이야기 `board-dragging`. 테스트: domain 5, app 4(`tests/placing.rs`, 이웃이 바뀌면 `WatchEdges`가 따라옴 포함), UI 10(`pages/desk/ui/desk_screen/tests.rs`). 구현은 Codex(gpt-6.2-astra, Orca)가 했다.
@@ -173,7 +175,7 @@
    - 3d 사람이 한다(다음): 4a부터 와이어가 `burrow/2`라 두 컴퓨터에 같은 빌드를 새로 깐다. 번들을 만들어 이 Mac과 Windows PC로, 또는 같은 LAN의 다른 Mac으로 써 본다. macOS 손쉬운 사용·입력 모니터링 권한 창(넣기 권한이 어느 항목인지도 이때 확인), 멈출 때 macOS 커서가 다시 보이는지.
 3. 4단계 클립보드(`PLAN.md` §5, 2026-12-11에 정한 것 포함). 여기까지 되면 첫 미리보기 `v2.0.0-next.1`이다(`PLAN.md` 버전과 브랜치). 태그 전에 CI를 다시 켠다(`gh workflow enable CI -R bunny-holes/burrow`). 하위 단계마다 커밋 하나:
    - 4a 끝남(`2d5c15f9`): 도메인의 클립보드 값, `Transport`로 보내고 받기, burrow-net의 클립보드 스트림.
-   - 4b1 끝남(이 커밋): `Clipboard` 포트, testkit 가짜·계약, burrow-clipboard의 macOS(objc2-app-kit `NSPasteboard`), bin 잇기. 코어는 공유와 함께 켜고 끄며 복사를 로그로만 남긴다.
+   - 4b1 끝남(`bd8d893f`): `Clipboard` 포트, testkit 가짜·계약, burrow-clipboard의 macOS(objc2-app-kit `NSPasteboard`), bin 잇기. 코어는 공유와 함께 켜고 끄며 복사를 로그로만 남긴다.
    - 4b2(다음): burrow-clipboard의 Windows. clipboard-win 5.5.0(BSL-1.0)으로 `GetClipboardSequenceNumber`를 250ms마다 보고, 바뀌었을 때만 글자를 읽는다. `write`한 뒤의 번호는 알리지 않는다. 숨김 표시(`ExcludeClipboardContentFromMonitorProcessing`가 있거나 `CanIncludeInClipboardHistory`가 0)는 알리지 않는다. 이름 목록을 받는 순수 함수(`formats.rs`)와 그 테스트를 먼저 쓴다. 확인은 이 Mac에서 `cargo clippy -p burrow-clipboard --target x86_64-pc-windows-msvc --all-targets -- -D warnings`, 진짜 동작은 Windows PC에서 사람이 본다.
    - 4c: 코어 규칙. 공유 중 복사되면 배치판에 놓였고 연결된 컴퓨터 모두에 `send_clipboard`, 믿는 연결에서 온 글자는 `write`, 너무 큼은 넷째 알림(`NoticeKind::ClipboardTooBig`). 설정 스위치는 아직 없으니 둘 다 켬으로.
    - 4d: 화면. 알림 카드의 너무 큼, 디버그 창의 마지막 클립보드(어느 컴퓨터, 크기).
@@ -202,9 +204,9 @@
 - 고르는 중 배치판의 찬 칸(`pages::desk` `BoardView`의 `taken_cell`): 시안은 누르면 토스트 "<칸> is taken by <이름>."를 띄운다. 시안처럼 비활성으로 보고하고 Tab에 닿지 않으며, 포인터가 오면 어두운 막과 X는 보인다. "미룬 것"의 배치판 동작에서 토스트와 함께 잇는다.
 - 상세 패널의 빼기 단추(`pages::desk` `InspectorView`): 시안은 묻고 나서 고른 컴퓨터를 선반으로 돌려보낸다. 3단계에서 잇는다. 시안처럼 이 컴퓨터일 때는 흐리다(0.45). 시안은 흐린 단추에도 포인터가 오면 툴팁 "Remove"를 위에 띄우는데, 그리기만 하는 동안은 띄우지 않는다.
 - 디버그 창의 지문 복사 단추(`pages::debug` `DebugView`): 시안은 이 컴퓨터의 지문을 클립보드에 넣고 체크 아이콘을 1.5초 보인다. 지문은 2h1부터 코어가 준다. `Clipboard` 포트가 4b1에 생겼으니 4c의 쓰기(`Effect` → `Clipboard::write`)가 선 뒤에 `Msg`로 잇는다. 지금 지문은 95글자라 320px 창에서 잘려 보이니, 복사로 맞춰 본다.
-- 토스트와 묻는 창(`shared::ui::toast`, `shared::ui::ask_dialog`): 띄우는 동작(포트 바꾸기, 빼기, 칸이 찼음)을 이을 때 창에 자리를 준다. 토스트는 창 안쪽 아래에서 56px 위 가운데에 떠서 200ms에 나타나고 2.6초 뒤 사라지며 누를 수 없다. 묻는 창은 창 가운데에 뜨고 창을 덮는 막(black 55%, 새 토큰, 창의 깎인 모양을 따름)을 깔고, 처음 포커스는 Cancel, Escape는 Cancel이다. 단추에 포인터가 오면 Cancel은 테두리가 글자색, 예 단추는 accent-hover. 그때 `shared::ui`의 `cfg(debug_assertions)`를 지운다.
+- 토스트와 묻는 창(`saseon::ui::toast`, `saseon::ui::ask_dialog`): 띄우는 동작(포트 바꾸기, 빼기, 칸이 찼음)을 이을 때 창에 자리를 준다. 토스트는 창 안쪽 아래에서 56px 위 가운데에 떠서 200ms에 나타나고 2.6초 뒤 사라지며 누를 수 없다. 묻는 창은 창 가운데에 뜨고 창을 덮는 막(black 55%, 새 토큰, 창의 깎인 모양을 따름)을 깔고, 처음 포커스는 Cancel, Escape는 Cancel이다. 단추에 포인터가 오면 Cancel은 테두리가 글자색, 예 단추는 accent-hover. 그때 `shared::ui`의 `cfg(debug_assertions)`를 지운다.
 - Log의 복사 단추(`pages::log` `LogView`): 시안은 기록을 클립보드에 넣고 체크 아이콘과 "Copied"를 1.5초 보인다. 왼쪽 툴팁(`Tip at="left"`, 아직 `TipAt`에 없다)도 단다. 코어가 기록을 내보낼 때 잇는다(`PLAN.md`의 로그 파일과 함께). 그때 Log 패널의 줄도 코어에서 받고, 줄이 많아질 때 패널을 어떻게 미는지 정하고, 시안 spec "copying the log keeps the log still"을 옮긴다.
-- Settings의 컨트롤(`pages::settings` `SettingsView`, `shared::ui::toggle::Toggle`):
+- Settings의 컨트롤(`pages::settings` `SettingsView`, `saseon::ui::toggle::Toggle`):
   - 포트 라디오와 포트 칸은 2단계에서 잇는다. 시안은 바꾸기 전에 묻는다.
   - 숫자 칸 둘과 스위치 넷은 그것을 쓰는 기능과 `Store`가 올 때 잇는다.
   - 그때 할 일:
@@ -232,9 +234,10 @@
 
 - GPUI는 숨긴 창에 프레임을 주지 않고, 보이지만 활성이 아닌 창은 약 30fps로 줄인다. 처음부터 보여야 할 것을 애니메이션으로 띄우면 숨긴 창에서는 안 보인다(시제품 `--notice`에서 겪음).
 - macOS `osascript display notification`은 종료 코드 0이어도 배너가 안 뜰 수 있다. GPUI `show_system_notification`은 앱 번들 밖에서 조용히 버려진다. OS 알림은 `set_app_identity`와 서명된 `.app`으로 확인한다.
-- `plate`는 선을 자리 없이 상자 가장자리에 그린다. 시안에서 `border` 상자 안의 십자(Marks)는 바깥에서 7px이니 `draw::marks_inside_plate`로 둔다. `mark`를 그 상자에 바로 두면 1px 바깥이다.
-- `Theme`은 `Hsla` 16개, 256바이트라 값으로 넘기는 clippy 한도(`large_types_passed_by_value`, 256)에 꼭 맞는다. 밝음·어둠이 같은 색은 필드가 아니라 연관 상수(`Theme::VEIL`)로 둔다. 모양마다 다른 토큰이 더 필요하면 clippy 한도를 넓히지 말고 `Theme`을 참조로 넘기게 바꾼다.
-- 앱에 묶은 글꼴은 쓰는 굵기만 있다: Chakra Petch 600, JetBrains Mono 400·500, Inter Tight 500. 다른 굵기를 쓰면 GPUI가 조용히 다른 글꼴로 그린다. 그때는 파일을 더하고 `FONTS` 테스트에 넣는다.
+- `plate`는 선을 자리 없이 상자 가장자리에 그린다. 시안에서 `border` 상자 안의 십자(Marks)는 바깥에서 7px이니 `saseon::draw::marks_inside_plate`로 둔다. `mark`를 그 상자에 바로 두면 1px 바깥이다.
+- saseon의 `Theme`은 `Hsla` 13개(로고 색 셋은 Burrow에 남았다), 208바이트로 값으로 넘기는 clippy 한도(`large_types_passed_by_value`, 256) 안이다. 밝음·어둠이 같은 색은 필드가 아니라 연관 상수(`Theme::VEIL`)로 둔다. 모양마다 다른 토큰이 더 필요하면 clippy 한도를 넓히지 말고 `Theme`을 참조로 넘기게 바꾼다.
+- 앱에 묶은 글꼴은 쓰는 굵기만 있다: Chakra Petch 600, JetBrains Mono 400·500, Inter Tight 500. 다른 굵기를 쓰면 GPUI가 조용히 다른 글꼴로 그린다. 그때는 saseon에 파일을 더하고 그곳의 `FONTS` 테스트에 넣는다.
+- saseon 부품(그리기만 한 Toggle 같은 것)에 동작을 붙이거나 모양을 고치는 일은 saseon 저장소에서 한다. 고치고 그곳의 `scripts/check.sh` → 태그 `vX.Y.Z` → Burrow `Cargo.toml`의 태그 → `cargo update -p saseon` → Burrow `scripts/check.sh`와 `story_pictures`. 둘을 함께 고치는 동안은 Burrow 루트 `Cargo.toml`에 `[patch."https://github.com/bunny-holes/saseon"] saseon = { path = "../saseon" }`를 두고, 커밋 전에 지운다.
 - GPUI 테스트 플랫폼의 `start_window_move`는 구현되지 않아 패닉한다. 끌기 손잡이를 누르는 테스트는 쓰지 않는다. 손잡이와 단추가 형제인지는 자리로 본다.
 - `plate`를 깐 상자에 `border_1()`을 쓰면 plate는 테두리 안쪽 상자를 채워 1px씩 줄어든다. 시안의 1px 테두리는 그 몫을 padding으로 두고 plate가 선을 그리게 한다.
 - lan-mouse `input-capture`에 같은 핸들을 두 번 `create`하거나, 주지 않은 핸들을 `destroy`하면 패닉한다. 그래서 `burrow-input`의 `watch`는 지난번과 달라진 변만 만들고 지운다. lan-mouse의 `log` 줄에는 debug·warn에도 키 코드가 있으니 bin의 로그 필터에서 그 둘을 닫아 둔 것을 풀지 않는다.
@@ -270,7 +273,7 @@
 - 루프에서 앱을 띄워 볼 때는 디버그 빌드의 `--library`만 띄운다(코어와 mDNS가 없어 권한 창이 뜨지 않는다). desk와 번들 앱은 사람이 보고 있을 때만, 띄운 것은 pid로 끈다.
 - 시안의 표본(studio-mac, desk-pc, 3 ms, 192.168.0.21 같은 것)을 앱 화면에 넣지 않는다. 표본은 Library 이야기에만 쓴다.
 - `gpui_platform`의 기본 기능 `multithreaded`는 wasm용이라 껐다.
-- `deny.toml`은 git 출처를 하나도 허용하지 않는다(`unknown-git = "deny"`). git 의존을 들이면 `cargo deny`가 막는다.
+- `deny.toml`은 git 출처로 bunny-holes/saseon 하나만 허용한다(`unknown-git = "deny"`와 `allow-git`). 다른 git 의존을 들이면 `cargo deny`가 막는다.
 - macOS의 bash는 3.2다. `set -u`에서 빈 배열을 펼치면 오류라서 `${a[@]+"${a[@]}"}` 꼴로 쓴다. `scripts/bundle-macos.sh`는 CI가 돌리지 않으니 고쳤으면 이 Mac에서 `shellcheck`와 한 번 돌리기로 확인한다.
 - 번들 앱은 사람이 보고 있을 때만 켠다. 로컬 네트워크·알림 권한 창이 사람의 화면에 뜬다. 이 Mac에는 1.x Burrow가 같은 번들 ID로 설치돼 돌고 있으니, 개발 인스턴스는 늘 pid로 찾고 끈다. 이름이나 번들 ID로 다루면 1.x를 건드린다.
 - macOS에서 창의 style mask를 바꾸면 first responder가 창으로 간다. GPUI 뷰로 되돌리지 않으면 키 누름은 key equivalent로만 오고 뗌은 오지 않는다. gpui 테스트는 AppKit을 거치지 않아 못 잡으니, 창 틀을 고쳤으면 번들에서 Enter·Space로 확인한다.
