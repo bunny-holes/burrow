@@ -5,6 +5,7 @@ expression: light
 Window
   Dialog "Change the port?"
     Heading "Change the port?"  level=2
+    Label  value="Connected computers drop for a moment and come back on the new port."
     Button "Cancel"
     Button "Change"
 

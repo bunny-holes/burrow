@@ -5,7 +5,7 @@ use gpui::{
     MouseButton, ParentElement as _, Pixels, RenderOnce, Role, SharedString, Size, Stateful,
     StatefulInteractiveElement as _, Styled as _, Window, div, px, size, svg,
 };
-use saseon::a11y::disabled;
+use saseon::a11y::{disabled, static_text};
 use saseon::assets::Icon;
 use saseon::callback::Callback;
 use saseon::draw::{Cut, focus_ring, focus_visible, live_ring, offline_ring, plate};
@@ -205,7 +205,11 @@ fn head(actions: DebugActions, theme: Theme) -> impl IntoElement {
                         .flex_none()
                         .text_color(theme.ink),
                 )
-                .child(micro("DEBUG").text_color(theme.ink)),
+                .child(static_text(
+                    "debug-title",
+                    "Debug",
+                    micro("DEBUG").text_color(theme.ink),
+                )),
         )
         .child(CloseButton { on_close, theme })
 }

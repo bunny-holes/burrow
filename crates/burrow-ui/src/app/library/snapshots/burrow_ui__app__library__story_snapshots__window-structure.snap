@@ -6,6 +6,7 @@ Window
   Button "Close"  on_action=Click
   Button "Minimize"  on_action=Click
   Button "Zoom"  on_action=Click
+  Label  value=Burrow
   Heading "Desk"  level=1
   Status "Sharing with 1 of 2"
   Label "Connected"  value="1/2"
@@ -20,6 +21,7 @@ Window
     Tab "Log"  on_action=Click,Focus position_in_set=3 selected=false size_of_set=3
   TabPanel "Desk"
   Button "Debug window"  on_action=Click,Focus toggled=False
+  Label  value="2.0.0-next.1"
 
 story               0,0 1312x841
 window-panel        65,122 1246x682

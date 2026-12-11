@@ -5,6 +5,7 @@ use gpui::{
     App, ClickEvent, InteractiveElement, IntoElement, MouseButton, ParentElement, RenderOnce, Role,
     StatefulInteractiveElement, Styled, Window, div, px,
 };
+use saseon::a11y::static_text;
 use saseon::callback::Callback;
 use saseon::text::micro;
 use saseon::theme::Theme;
@@ -77,7 +78,11 @@ impl RenderOnce for TitleBarView {
                             .debug_selector(|| "title-bar-logo".to_owned())
                             .child(logo(LOGO_SIZE, &theme)),
                     )
-                    .child(micro("BURROW").text_color(theme.ink)),
+                    .child(static_text(
+                        "title-bar-name",
+                        "Burrow",
+                        micro("BURROW").text_color(theme.ink),
+                    )),
             )
     }
 }

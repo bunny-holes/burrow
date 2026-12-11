@@ -4,12 +4,15 @@ expression: light
 ---
 Window
   Heading "Network"  level=3
+  Label  value=Port
   RadioGroup "Port"
     RadioButton "Auto"  toggled=True
     RadioButton "Manual"  toggled=False
   Group "24800–24809: Burrow takes a free one of these, and the other computer finds it by itself"
   Heading "Switching screens"  level=3
+  Label  value="Wait at the edge"
   SpinButton "Wait at the edge"  numeric_value=250.0
+  Label  value="Double tap within"
   SpinButton "Double tap within"  numeric_value=0.0
   Switch "Relative mouse movement"  toggled=False
   Switch "Scroll Lock keeps the cursor here"  toggled=True

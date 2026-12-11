@@ -4,6 +4,7 @@ expression: light
 ---
 Window
   Dialog "Debug"
+    Label  value=Debug
     Button "Close debug window"  on_action=Click,Focus
     List
       ListItem "desk-pc 2 ms"
