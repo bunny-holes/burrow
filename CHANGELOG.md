@@ -9,8 +9,43 @@ to move.
 
 Burrow 2.0, the new Rust app on the `next` branch, has not been released yet.
 
+### Added
+
+- Placing a computer on one desk is enough to pair the two. The computer placed asks its user in a dialog over the
+  window, "<name> wants to share this keyboard and mouse", for the six-digit code the other computer shows on its card
+  and under the board ("Enter 482 913 on <name> to pair."). The right code places the asking computer on this desk too,
+  in the mirrored cell or the free cell nearest it, and keeps the desk. A wrong code says so and how many tries are
+  left; three wrong codes or two minutes decline. Escape and the Decline button decline at once. A computer the user
+  ignored is declined without asking. (#42)
+- When a computer is declined, the computer that asked shows the toast "<name> declined." and puts its card back on the
+  shelf. (#42)
+- The pairing code never crosses the network. Right after TLS, the two computers swap a random number each on a stream
+  of their own, the dialer promising its number by its SHA-256 before it hears the other's, and each reads the code
+  from the two fingerprints and the two numbers. A computer in the middle has one chance in a million of making the
+  two codes match. Until the code is typed, a connection carries only the pairing: no input, desk or clipboard. (#42)
+- Two new notices: a computer asks to pair, and a computer ended the pairing. While the window is active the dialog
+  stands for the first; while it is not, the OS notification brings the window to the dialog. The second shows like
+  the others and leads to the shelf. (#42)
+
 ### Changed
 
+- **Computers connect with `burrow/4` and tell `v=4` nearby, so builds from before do not connect.** Pairing has
+  messages of its own: a computer is told where it stands, accepts, declines, and ends a pairing. To move: put the same
+  build on every computer. Computers that were placed on each other's desks stay paired without a code; one placed on
+  only one desk asks for the code. (#42)
+- Each desk has its own computer in the centre cell, always, and its card cannot be moved. A desk kept by an earlier
+  build is moved as a whole so this computer stands in the centre, and a computer pushed past the board goes to the
+  free cell nearest the edge it went past. (#42)
+- Only the computer that placed the other arranges the two. Its moves are sent, and the other desk mirrors them: right
+  there is left here, top there is bottom here. On the other computer that card cannot be dragged, nudged or swapped;
+  a press says "This card is arranged on <A>, so only <A> moves it." in a toast. Taking the card off the desk with
+  the shelf's undo button, on either computer, ends the pairing on both and drops the trust: the other computer has
+  the card taken off too and a notice, and pairing again asks for the code. (#42)
+- Two desks always agree on which side each computer stands, so the pointer comes back the way it went. Desks kept by
+  earlier builds that disagree are put right on connect: the cell on the arranging computer wins, and the log says so.
+  When each desk had placed the other on its own, the computer with the smaller fingerprint arranges. (#42)
+- `desk.toml` writes `arranged_by = "it"` under a computer that arranges the two itself. Without it this computer
+  arranges, so files from earlier builds read as before. (#42)
 - **Computers connect with `burrow/3` now, so builds from before do not connect.** While the computer in control holds
   a key or a button down it says it is still there (`KeepAlive`). To move: put the same build on every computer. (#41)
 - Burrow captures and puts in the mouse and keyboard through mousehop's input crates 0.17.1

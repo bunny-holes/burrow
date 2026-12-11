@@ -8,7 +8,7 @@ use burrow_app::port::Sink;
 use burrow_app::port::transport::{
     ConnectionId, Direction, Error, Event, KeyExchange, Message, Peer, Transport,
 };
-use burrow_domain::{Copied, Fingerprint, PortNumber, PortRange};
+use burrow_domain::{Copied, Fingerprint, PairingCode, PortNumber, PortRange};
 
 use super::lock;
 
@@ -68,6 +68,8 @@ pub struct FakeTransport {
 struct Network {
     computers: Vec<Computer>,
     links: Vec<Link>,
+    /// How many connections were ever made, so each has a pairing code of its own.
+    links_made: u32,
 }
 
 struct Computer {
@@ -194,11 +196,13 @@ impl Network {
         let dialer = self.new_end(from);
         let acceptor = self.new_end(to);
         self.links.push(Link { dialer, acceptor });
+        self.links_made += 1;
+        let code = self.code(from, to);
         self.deliver(
             dialer.computer,
             Event::Connected {
                 connection: dialer.connection,
-                peer: self.peer(to),
+                peer: self.peer(to, code),
                 direction: Direction::Dialed,
                 address,
             },
@@ -207,7 +211,7 @@ impl Network {
             acceptor.computer,
             Event::Connected {
                 connection: acceptor.connection,
-                peer: self.peer(from),
+                peer: self.peer(from, code),
                 direction: Direction::Accepted,
                 address: SocketAddr::new(address.ip(), dialing_port.get()),
             },
@@ -275,11 +279,29 @@ impl Network {
         }
     }
 
-    fn peer(&self, computer: usize) -> Peer {
+    fn peer(&self, computer: usize, code: PairingCode) -> Peer {
         Peer {
             fingerprint: self.computers[computer].fingerprint,
             key_exchange: KeyExchange::PostQuantum,
+            code,
         }
+    }
+
+    /// The same at both ends of a connection and another on the next one, like the real code; made from the two
+    /// fingerprints and the connection's number, with no hashing, as nothing here needs to be hard to guess.
+    fn code(&self, from: usize, to: usize) -> PairingCode {
+        const BOUND: u32 = 1_000_000;
+        let [a, b] = [from, to].map(|computer| self.computers[computer].fingerprint);
+        let mut mixed = [0; 32];
+        for (byte, (a, b)) in mixed.iter_mut().zip(a.as_bytes().iter().zip(b.as_bytes())) {
+            *byte = a ^ b;
+        }
+        let [first, second, third, fourth, ..] = mixed;
+        let number = (u32::from_be_bytes([first, second, third, fourth]) % BOUND
+            + self.links_made % BOUND)
+            % BOUND;
+        mixed[..4].copy_from_slice(&number.to_be_bytes());
+        PairingCode::from_digest(&mixed)
     }
 
     fn deliver(&self, computer: usize, event: Event) {

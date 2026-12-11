@@ -3,7 +3,7 @@
 use std::fs;
 
 use burrow_app::port::store::{Error, Store};
-use burrow_domain::{Cell, Computer, ComputerId, ComputerName, Os, Placed};
+use burrow_domain::{Arranger, Cell, Computer, ComputerId, ComputerName, Os, Placed};
 use burrow_store::FileStore;
 use tempfile::TempDir;
 
@@ -18,6 +18,7 @@ fn placed(id: &str, name: &str, os: Os, column: u8, row: u8) -> Placed {
             os,
         },
         cell: Cell::new(column, row).expect("a test cell is on the board"),
+        arranger: Arranger::ThisComputer,
     }
 }
 
@@ -79,6 +80,25 @@ row = 1
     let recalled = recall(&folder).expect("the file is readable");
 
     assert_eq!(recalled, [placed(AIR_ID, "air-13", Os::Mac, 3, 1)]);
+}
+
+#[test]
+fn a_computer_that_arranges_itself_is_kept_so() {
+    let folder = TempDir::new().expect("a temporary folder is made");
+    let desk = [
+        placed(STUDIO_ID, "studio-mac", Os::Mac, 2, 1),
+        Placed {
+            arranger: Arranger::Other,
+            ..placed(AIR_ID, "air-13", Os::Mac, 1, 1)
+        },
+    ];
+    let mut store = FileStore::at(folder.path().to_owned());
+    store.keep_desk(&desk).expect("the folder takes a desk");
+
+    let text = fs::read_to_string(folder.path().join("desk.toml")).expect("the file was kept");
+
+    insta::assert_snapshot!(text);
+    assert_eq!(recall(&folder).expect("the file is readable"), desk);
 }
 
 #[test]

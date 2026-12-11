@@ -8,6 +8,7 @@ Window
   Label "Encryption: —"
   Button "Remove from layout"
 
-story             0,0 260x182.5
-inspector         0,0 260x182.5
-inspector-remove  195,117.5 44x44
+story               0,0 260x204.5
+inspector           0,0 260x204.5
+inspector-arranged  21,101.5 218x18
+inspector-remove    195,139.5 44x44

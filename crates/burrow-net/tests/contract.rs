@@ -35,6 +35,18 @@ fn a_dialed_computer_and_the_dialer_learn_each_others_fingerprint() {
 
 #[test]
 #[ignore = "needs UDP sockets on loopback"]
+fn both_ends_of_a_connection_read_the_same_pairing_code() {
+    transport::both_ends_of_a_connection_read_the_same_pairing_code(join);
+}
+
+#[test]
+#[ignore = "needs UDP sockets on loopback"]
+fn another_connection_between_the_same_computers_has_another_code() {
+    transport::another_connection_between_the_same_computers_has_another_code(join);
+}
+
+#[test]
+#[ignore = "needs UDP sockets on loopback"]
 fn the_keys_are_agreed_post_quantum() {
     transport::the_keys_are_agreed_post_quantum(join);
 }

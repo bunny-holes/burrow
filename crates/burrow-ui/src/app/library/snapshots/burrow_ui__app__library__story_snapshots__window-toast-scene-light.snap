@@ -1,0 +1,76 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: "scene.draw(size(px(width), px(height)), |_, cx| cx.new(|_| Alone(story)))"
+---
+window 1600x1200
+quad    #d4d4d2    0,0 1312x841
+path    #f5f5f3    0,0 1312x841             corners 0,0 1282,0 1312,30 1312,841 30,841 0,811
+path    #0d0d0f    0,0 1312x841             edges 25
+path    #0d0d0f    95,10.5 20x20            edges 21
+path    #ed5f1e    95.31,10.81 19.38x19.38  corners 95.31,10.81 110.63,10.81 114.69,14.88 114.69,30.19 95.31,30.19
+path    #1a0b06    100.16,14.16 4.68x10.8   edges 27 curved
+path    #1a0b06    105.16,14.16 4.68x10.8   edges 26 curved
+path    #ffffff    100.47,14.47 4.05x10.18  edges 13 curved
+path    #ffffff    105.47,14.47 4.05x10.18  edges 13 curved
+path    #f6a5bb    101.45,16.01 2.1x7.1     edges 13 curved
+path    #f6a5bb    106.45,16.01 2.1x7.1     edges 13 curved
+path    #2a1a12    98.75,23.38 12.5x4.25    edges 8 curved
+path    #2a1a12    98.75,25.5 12.5x2.13     edges 5 curved
+text    #0d0d0f    123,20 49.5x8            glyphs 6
+icon    #0d0d0f    21,67 28x28
+icon    #5a5a5f    822,73 16x16
+icon    #5a5a5f    884,73 16x16
+icon    #5a5a5f    1007,73 16x16
+icon    #5a5a5f    1077,73 16x16
+icon    #5a5a5f    1154,73 16x16
+text    #0d0d0f    61,80 62x18              glyphs 4
+text    #0d0d0f    844,80 23.5x9            glyphs 3
+text    #0d0d0f    906,80 78x9              glyphs 10
+text    #0d0d0f    1029,80 31x9             glyphs 4
+text    #0d0d0f    1099,80 39x9             glyphs 5
+text    #0d0d0f    1176,80 47x9             glyphs 6
+icon    #5a5a5f    21.5,203 22x22
+icon    #5a5a5f    21.5,255 22x22
+icon    #5a5a5f    47,814.5 16x16
+text    #5a5a5f    1188.5,822 100.5x8       glyphs 12
+quad    #88888e    11,7 1x9
+quad    #88888e    7,11 9x1
+quad    #0d0d0f00  21,13.5 14x3.26          border 1 #0d0d0f corners 7
+quad    #0d0d0f00  43,13.5 14x3.26          border 1 #0d0d0f corners 7
+quad    #0d0d0f00  65,13.5 14x3.26          border 1 #0d0d0f corners 7
+quad    #0d0d0f00  21,16.76 3.26x7.49       border 1 #0d0d0f corners 7
+quad    #0d0d0f00  31.74,16.76 3.26x7.49    border 1 #0d0d0f corners 7
+quad    #0d0d0f00  43,16.76 3.26x7.49       border 1 #0d0d0f corners 7
+quad    #0d0d0f00  53.74,16.76 3.26x7.49    border 1 #0d0d0f corners 7
+quad    #0d0d0f00  65,16.76 3.26x7.49       border 1 #0d0d0f corners 7
+quad    #0d0d0f00  75.74,16.76 3.26x7.49    border 1 #0d0d0f corners 7
+quad    #ed5f1e    25.5,18 5x1.23           corners 2.5
+quad    #ed5f1e    25.5,19.23 1.23x2.54     corners 2.5
+quad    #ed5f1e    26.73,19.23 2.54x2.54
+quad    #ed5f1e    29.27,19.23 1.23x2.54    corners 2.5
+quad    #ed5f1e    25.5,21.77 5x1.23        corners 2.5
+quad    #0d0d0f00  21,24.24 14x3.26         border 1 #0d0d0f corners 7
+quad    #0d0d0f00  43,24.24 14x3.26         border 1 #0d0d0f corners 7
+quad    #0d0d0f00  65,24.24 14x3.26         border 1 #0d0d0f corners 7
+quad    #88888e    1,40 1310x1
+quad    #ed5f1e    1243,57 48x48
+quad    #ed5f1e    1243,57 48x1
+quad    #ed5f1e    1243,58 1x46
+quad    #ed5f1e    1290,58 1x46
+quad    #ed5f1e    1243,104 48x1
+quad    #88888e    1,121 1310x1
+quad    #88888e    64,122 1x682
+quad    #ebebe9    8.5,138 48x48
+quad    #d54e19    8.5,146 3x32
+quad    #88888e    1,804 1310x1
+quad    #88888e    1300,825 1x9
+quad    #88888e    1296,829 9x1
+icon    #1a0b06    1256,70 22x22
+icon    #0d0d0f    21.5,151 22x22
+shadow  #00000040  547,744 218x50           blur 24
+path    #0d0d0f    547,734 218x50           corners 547,734 765,734 765,775 756,784 547,784
+text    #f5f5f3    600,758 50.5x10          glyphs 6
+text    #f5f5f3    676,758 67x10            glyphs 8
+quad    #ed5f1e    556,743 32x32
+quad    #f5f5f34d  663,751 1x16
+icon    #1a0b06    563,750 18x18

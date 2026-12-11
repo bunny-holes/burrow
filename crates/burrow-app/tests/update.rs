@@ -2,7 +2,9 @@
 
 use burrow_app::port::{discovery, transport};
 use burrow_app::{Changed, ComputerStatus, DiscoveryStatus, Effect, Msg, OnDesk, State, update};
-use burrow_domain::{Cell, Notice, NoticeKind, PortRange, SHELF_CAPACITY, Timestamp, WindowFocus};
+use burrow_domain::{
+    Arranger, Cell, Notice, NoticeKind, PortRange, SHELF_CAPACITY, Timestamp, WindowFocus,
+};
 use burrow_testkit::build::{at, computer, fingerprint, id, ignored, nearby, port, waiting};
 
 /// This computer, started at 0 s and listening; returns the state and what starting and listening asked for.
@@ -50,6 +52,7 @@ fn the_snapshot_puts_this_computer_in_the_middle_of_the_desk() {
             cell: Cell::MIDDLE,
             status: ComputerStatus::ThisComputer,
             round_trips: Vec::new(),
+            arranger: Arranger::ThisComputer,
         }]
     );
 }

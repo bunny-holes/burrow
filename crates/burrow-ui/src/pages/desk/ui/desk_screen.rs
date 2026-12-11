@@ -2,12 +2,18 @@ use std::rc::Rc;
 
 use burrow_app::{Msg, Snapshot};
 use burrow_domain::{Cell, ComputerId};
-use gpui::{Context, FocusHandle, IntoElement, Render, Subscription, Window, div, prelude::*, px};
+use gpui::{
+    AppContext as _, Context, Entity, FocusHandle, IntoElement, Render, Subscription, Window, div,
+    prelude::*, px,
+};
 
+use super::board_card_view::BoardCardState;
 use super::board_view::{BoardInput, BoardPicking, BoardState, BoardView};
 use super::inspector_view::{InspectorState, InspectorView};
+use super::pairing_hint_view::{PairingHintState, PairingHintView};
 use super::shelf_card_view::ShelfCardLook;
 use super::shelf_view::{ShelfActions, ShelfState, ShelfView};
+use super::toast_screen::{ToastNews, ToastScreen};
 use crate::pages::desk::api;
 
 #[cfg(test)]
@@ -32,6 +38,10 @@ pub(crate) struct DeskScreen {
     shelf: ShelfState,
     /// None until the first snapshot, so that no name is made up.
     inspector: Option<InspectorState>,
+    /// A computer placed here that waits for its code, said under the board.
+    pairing_hint: Option<PairingHintState>,
+    /// The answers to what the user did here. The window places it, since it floats over the whole window.
+    toast: Entity<ToastScreen>,
     /// The draft's `picking`: the computer whose cell the user is choosing, so the board shows where it can go. How the
     /// desk looks right now, so it is never sent to the core; the core decides whether the cell takes it.
     picking: Option<ComputerId>,
@@ -67,6 +77,8 @@ impl DeskScreen {
             board: BoardState::default(),
             shelf: ShelfState::default(),
             inspector: None,
+            pairing_hint: None,
+            toast: cx.new(|_| ToastScreen::new()),
             picking: None,
             drag: None,
         }
@@ -76,6 +88,8 @@ impl DeskScreen {
         self.board = api::board_state(snapshot);
         self.shelf = api::shelf_state(snapshot);
         self.inspector = Some(api::inspector_state(snapshot));
+        self.pairing_hint = api::pairing_hint_state(snapshot);
+        self.toast.update(cx, |toast, cx| toast.show(snapshot, cx));
         // A computer that is no longer new on the shelf (gone, ignored or placed) is not being placed any more.
         if self
             .picking
@@ -100,12 +114,31 @@ impl DeskScreen {
             .any(|card| &card.id == id && card.look == ShelfCardLook::New)
     }
 
+    fn board_card(&self, id: &ComputerId) -> Option<&BoardCardState> {
+        self.board.cards.iter().find(|card| &card.id == id)
+    }
+
     fn board_cell(&self, id: &ComputerId) -> Option<Cell> {
-        self.board
-            .cards
-            .iter()
-            .find(|card| &card.id == id)
-            .map(|card| card.cell)
+        self.board_card(id).map(|card| card.cell)
+    }
+
+    /// The card the user may pick up, or none: this computer stays in the middle without a word, and a card the other
+    /// computer arranges says so in a toast.
+    fn movable_card(&self, id: &ComputerId, cx: &mut Context<Self>) -> Option<Cell> {
+        let card = self.board_card(id)?;
+        if card.movable {
+            return Some(card.cell);
+        }
+        if let Some(on) = card.arranged_on.clone() {
+            self.toast
+                .update(cx, |toast, cx| toast.say(ToastNews::Arranged { on }, cx));
+        }
+        None
+    }
+
+    /// The toast over the window, which the window places.
+    pub(crate) fn toast(&self) -> Entity<ToastScreen> {
+        self.toast.clone()
     }
 
     /// Escape ends either way of choosing a cell.
@@ -124,7 +157,7 @@ impl DeskScreen {
     fn board_input(&mut self, input: &BoardInput, _: &mut Window, cx: &mut Context<Self>) {
         match input {
             BoardInput::Pressed(computer) => {
-                if let Some(from) = self.board_cell(computer) {
+                if let Some(from) = self.movable_card(computer, cx) {
                     self.drag = Some(Drag::Board {
                         computer: computer.clone(),
                         from,
@@ -146,10 +179,14 @@ impl DeskScreen {
             },
             BoardInput::Released(cell) => self.release_drag(*cell, cx),
             BoardInput::Cancelled => self.cancel_drag(cx),
-            BoardInput::Nudged(id, toward) => (self.to_core)(Msg::Nudge {
-                computer: id.clone(),
-                toward: *toward,
-            }),
+            BoardInput::Nudged(id, toward) => {
+                if self.movable_card(id, cx).is_some() {
+                    (self.to_core)(Msg::Nudge {
+                        computer: id.clone(),
+                        toward: *toward,
+                    });
+                }
+            }
         }
     }
 
@@ -256,6 +293,11 @@ impl DeskScreen {
     pub(crate) fn card_names(&self) -> Vec<String> {
         self.shelf.card_names()
     }
+
+    #[cfg(test)]
+    pub(crate) fn toast_shown(&self, cx: &gpui::App) -> Option<ToastNews> {
+        self.toast.read(cx).shown().cloned()
+    }
 }
 
 impl Render for DeskScreen {
@@ -294,8 +336,9 @@ impl Render for DeskScreen {
                             .child(board)
                             .child(div().mt(px(16.)).child(shelf_view)),
                     )
-                    // The line under the board where a removed computer is said (slice 3); empty until then.
-                    .child(div().debug_selector(|| "desk-hint".into()).h(px(28.))),
+                    // The line under the board: the code a computer placed here waits for. A removed computer is said
+                    // here too once taking one off comes (slice 3).
+                    .child(PairingHintView::new(self.pairing_hint.clone())),
             )
             .children(self.inspector.clone().map(InspectorView::new))
     }

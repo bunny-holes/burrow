@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 use std::sync::Arc;
 
 use aws_lc_rs::digest;
-use burrow_app::port::transport::{KeyExchange, Peer};
+use burrow_app::port::transport::KeyExchange;
 use burrow_domain::Fingerprint;
 use rcgen::{KeyPair, PublicKeyData};
 use rustls::pki_types::ServerName;
@@ -13,7 +13,7 @@ use rustls::{
 };
 
 use crate::identity::Identity;
-use crate::peer::{PeerError, peer_from};
+use crate::peer::{PeerError, Proved, peer_from};
 use crate::tls::{ALPN, client_builder, client_config, kx_groups, provider, server_config};
 
 struct Ended {
@@ -61,7 +61,7 @@ fn sha256_of(bytes: &[u8]) -> Fingerprint {
     Fingerprint::from_sha256(digest.as_ref().try_into().expect("SHA-256 is 32 bytes"))
 }
 
-fn peer_of(connection: &CommonState) -> Result<Peer, PeerError> {
+fn peer_of(connection: &CommonState) -> Result<Proved, PeerError> {
     peer_from(
         connection.peer_certificates(),
         connection
@@ -71,7 +71,7 @@ fn peer_of(connection: &CommonState) -> Result<Peer, PeerError> {
     )
 }
 
-fn both_peers(ended: &Ended) -> (Peer, Peer) {
+fn both_peers(ended: &Ended) -> (Proved, Proved) {
     (
         peer_of(&ended.client).expect("the client knows its peer"),
         peer_of(&ended.server).expect("the server knows its peer"),
@@ -131,12 +131,15 @@ fn a_computer_without_post_quantum_is_marked_classic() {
 }
 
 #[test]
-fn the_protocol_without_stream_tags_does_not_connect() {
-    let (ours, theirs) = (identity(), identity());
-    let mut client = client_config(&ours).expect("client config");
-    client.alpn_protocols = vec![b"burrow/1".to_vec()];
-    let result = handshake(client, server_config(&theirs).expect("server config"));
-    assert!(result.is_err());
+fn an_older_protocol_does_not_connect() {
+    // 1 had no stream tags, 2 no keep-alive and 3 no pairing code.
+    for older in [b"burrow/1", b"burrow/2", b"burrow/3"] {
+        let (ours, theirs) = (identity(), identity());
+        let mut client = client_config(&ours).expect("client config");
+        client.alpn_protocols = vec![older.to_vec()];
+        let result = handshake(client, server_config(&theirs).expect("server config"));
+        assert!(result.is_err());
+    }
 }
 
 #[test]

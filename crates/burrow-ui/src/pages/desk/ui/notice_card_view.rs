@@ -211,24 +211,33 @@ fn symbol(kind: NoticeKind, theme: &Theme) -> AnyElement {
             .size(px(22.))
             .text_color(theme.onaccent)
             .into_any_element(),
-        NoticeKind::Disconnected => offline_ring(22., theme.onaccent).into_any_element(),
+        NoticeKind::Disconnected | NoticeKind::PairingEnded => {
+            offline_ring(22., theme.onaccent).into_any_element()
+        }
+        NoticeKind::PairingAsked => svg()
+            .path(Icon::Link.path())
+            .size(px(22.))
+            .text_color(theme.onaccent)
+            .into_any_element(),
     }
 }
 
-/// The arrow at the right edge points to the shelf, so only the news of a computer found nearby has one. The others
-/// keep its place empty, as the draft does with `invisible`, so the words stand where they do.
+/// The arrow at the right edge points to the shelf, so only the news of a computer that waits there has one: found
+/// nearby, or off the desk since it ended the pairing. The others keep its place empty, as the draft does with
+/// `invisible`, so the words stand where they do.
 fn arrow(kind: NoticeKind, theme: &Theme) -> AnyElement {
     match kind {
-        NoticeKind::FoundNearby => svg()
+        NoticeKind::FoundNearby | NoticeKind::PairingEnded => svg()
             .path(Icon::ArrowUp.path())
             .ml_auto()
             .size(px(18.))
             .flex_none()
             .text_color(theme.onplate)
             .into_any_element(),
-        NoticeKind::Connected | NoticeKind::Disconnected | NoticeKind::ClipboardTooBig => {
-            div().ml_auto().size(px(18.)).flex_none().into_any_element()
-        }
+        NoticeKind::Connected
+        | NoticeKind::Disconnected
+        | NoticeKind::ClipboardTooBig
+        | NoticeKind::PairingAsked => div().ml_auto().size(px(18.)).flex_none().into_any_element(),
     }
 }
 
@@ -239,6 +248,8 @@ fn line(kind: NoticeKind) -> &'static str {
         NoticeKind::Connected => "CONNECTED",
         NoticeKind::Disconnected => "DISCONNECTED",
         NoticeKind::ClipboardTooBig => "CLIPBOARD TOO BIG TO SHARE",
+        NoticeKind::PairingAsked => "ASKS TO PAIR",
+        NoticeKind::PairingEnded => "ENDED THE PAIRING · ON THE SHELF",
     }
 }
 
@@ -251,6 +262,8 @@ fn go(kind: NoticeKind, name: &str) -> String {
         NoticeKind::FoundNearby => format!("{name} found nearby. Show the shelf"),
         NoticeKind::Connected => format!("{name} connected. Show it on the desk"),
         NoticeKind::Disconnected => format!("{name} disconnected. Show it on the desk"),
+        NoticeKind::PairingAsked => format!("{name} asks to pair. Show the desk"),
+        NoticeKind::PairingEnded => format!("{name} ended the pairing. Show the shelf"),
     }
 }
 
@@ -264,6 +277,10 @@ fn say(kind: NoticeKind, name: &str) -> String {
         NoticeKind::Disconnected => format!("{name} disconnected."),
         NoticeKind::ClipboardTooBig => format!(
             "{name} copied something too big to share. Pasting here gives the last thing that came over."
+        ),
+        NoticeKind::PairingAsked => format!("{name} asks to pair."),
+        NoticeKind::PairingEnded => format!(
+            "{name} ended the pairing, so it is off the desk here too. It waits on the shelf below the board."
         ),
     }
 }

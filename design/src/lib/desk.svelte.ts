@@ -1,5 +1,6 @@
 export type Tab = "layout" | "settings" | "log";
-export type Status = "this" | "connected" | "offline";
+/** `waiting`: placed here, and its user has not typed the code this computer shows yet. */
+export type Status = "this" | "connected" | "waiting" | "offline";
 
 export interface Machine {
   id: string;
@@ -10,6 +11,25 @@ export interface Machine {
   status: Status;
   col: number;
   row: number;
+  /**
+   * The computer whose user placed the other and so arranges the two. Undefined for this computer and for a computer
+   * placed here: only the one that arranges moves the pair; the other shows it mirrored and can only end the pairing.
+   */
+  arrangedOn?: string;
+  /** While waiting: the code its user types there. Never sent: both ends work it out from the connection. */
+  code?: string;
+}
+
+/** A computer that placed this one asks to be placed too; its user types the code it shows. */
+export interface PairingAsk {
+  id: string;
+  name: string;
+  os: string;
+  /** Where it has this computer on its desk: it goes in the mirrored cell here. */
+  col: number;
+  row: number;
+  /** Wrong codes typed so far; the third ends the ask. */
+  wrong: number;
 }
 
 export interface Spot {
@@ -28,10 +48,16 @@ export interface Found {
 }
 
 /**
- * The only news the window announces: a computer found nearby, connected, disconnected, or a clipboard too big to
- * share (so pasting here does nothing new). Control moving and the user's own changes are never announced.
+ * The only news the window announces: a computer found nearby, connected, disconnected, a clipboard too big to share
+ * (so pasting here does nothing new), or a pairing ended on the other computer. Control moving and the user's own
+ * changes are never announced. A computer asking to pair is the pairing dialog, not a notice.
  */
-export type NoticeKind = "found" | "connected" | "disconnected" | "clipboardTooBig";
+export type NoticeKind =
+  | "found"
+  | "connected"
+  | "disconnected"
+  | "clipboardTooBig"
+  | "pairingEnded";
 
 export interface Notice {
   kind: NoticeKind;
@@ -50,6 +76,10 @@ export interface Link {
 
 export const COLS = 5;
 export const ROWS = 3;
+/** This computer's cell: every desk is drawn around the computer it runs on. */
+export const MIDDLE = { col: 2, row: 1 } as const;
+/** Wrong codes a pairing allows before it ends as declined. */
+export const PAIRING_TRIES = 3;
 export const TABS: Tab[] = ["layout", "settings", "log"];
 
 /**
@@ -92,6 +122,8 @@ function sampleMachines(): Machine[] {
       col: 1,
       row: 1,
       fp: "5E:B2:47:C9:11:08:FA:63",
+      // Its user placed studio-mac, so it arranges the two: here it is shown where it says, and stays there.
+      arrangedOn: "thinkpad",
     },
   ];
 }
@@ -170,6 +202,8 @@ export class Desk {
   /** Say when a clipboard was too big to share. It is the one notice that can repeat, so it is the one with a switch. */
   clipboardTooBigNotice = $state(true);
   removed = $state<Machine | null>(null);
+  /** A computer asking to pair, or null. The dialog shows it; one at a time. */
+  pairing = $state<PairingAsk | null>(null);
   /**
    * News from outside that the window is announcing, or null: a computer found nearby, connected, disconnected, or
    * a clipboard too big to share.
@@ -209,6 +243,8 @@ export class Desk {
     return got.length ? Math.max(...got) : null;
   });
   live = $derived(this.machines.filter((m) => m.status === "connected").length);
+  /** A computer placed here is told why it went back: the answer to what the user did, so a toast. */
+  declined = $state<{ name: string } | null>(null);
   peers = $derived(this.machines.filter((m) => m.status !== "this").length);
   port = $derived(
     this.portAuto ? (PORTS.find((p) => !this.portsTaken.includes(p)) ?? PORTS[0]) : this.manualPort,
@@ -231,16 +267,36 @@ export class Desk {
     });
   }
 
-  /** The demo's "look from" switch: the same layout, seen on another computer. Only "this computer" moves. */
+  /**
+   * The demo's "look from" switch: the same computers, seen on another one. Every desk has the computer it runs on in
+   * the middle, so the board shifts by one step until that one is there, and the others keep their places beside it.
+   */
   lookFrom(id: string): boolean {
     const next = this.machines.find((m) => m.id === id);
     if (!next || next.status === "offline" || next.id === this.meId) return false;
+    const dc = MIDDLE.col - next.col;
+    const dr = MIDDLE.row - next.row;
+    if (!this.machines.every((m) => this.inside(m.col + dc, m.row + dr))) return false;
+    for (const m of this.machines) {
+      m.col += dc;
+      m.row += dr;
+    }
     const prev = this.me;
-    if (prev) prev.status = "connected";
+    if (prev) {
+      prev.status = "connected";
+      // The pair is arranged where it was: seen from the other side, the one that arranges it is locked.
+      prev.arrangedOn = next.arrangedOn === undefined ? prev.id : undefined;
+    }
     next.status = "this";
+    next.arrangedOn = undefined;
     this.meId = id;
     if (this.selectedId === id && prev) this.selectedId = prev.id;
     return true;
+  }
+
+  /** Whether the user may move this computer's card here: not this computer, which stays in the middle, and not one arranged on the other computer. */
+  movable(m: Machine): boolean {
+    return m.status !== "this" && m.arrangedOn === undefined;
   }
 
   /** Someone picks up another computer's mouse: control goes there. Only a computer that is on can take it. */
@@ -303,7 +359,8 @@ export class Desk {
             from: m,
             to,
             dir,
-            live: m.status !== "offline" && to.status !== "offline",
+            // The pointer crosses only between computers that are paired: a waiting one is not trusted yet.
+            live: [m, to].every((x) => x.status === "this" || x.status === "connected"),
           });
       }
     }
@@ -314,11 +371,16 @@ export class Desk {
     if (this.machines.some((m) => m.id === id)) this.selectedId = id;
   }
 
-  /** Drop a computer on a cell. A computer already there swaps places with it. */
+  /**
+   * Drop a computer on a cell. A computer already there swaps places with it. This computer and the computers arranged
+   * on the other side stay where they are, and nothing is dropped on them.
+   */
   move(id: string, col: number, row: number): boolean {
     const m = this.machines.find((x) => x.id === id);
-    if (!m || !this.inside(col, row) || (m.col === col && m.row === row)) return false;
+    if (!m || !this.movable(m) || !this.inside(col, row) || (m.col === col && m.row === row))
+      return false;
     const other = this.at(col, row);
+    if (other && !this.movable(other)) return false;
     if (other) {
       other.col = m.col;
       other.row = m.row;
@@ -331,7 +393,7 @@ export class Desk {
   /** Arrow keys: one cell at a time, only into a free cell. */
   nudge(id: string, dc: number, dr: number): boolean {
     const m = this.machines.find((x) => x.id === id);
-    if (!m) return false;
+    if (!m || !this.movable(m)) return false;
     const c = m.col + dc;
     const r = m.row + dr;
     if (!this.inside(c, r) || this.at(c, r)) return false;
@@ -359,9 +421,11 @@ export class Desk {
       this.spot && this.spot.col === spot.col && this.spot.row === spot.row
         ? this.spot.label
         : `column ${String.fromCharCode(65 + spot.col)}, row ${spot.row + 1}`;
+    // It is asked to place this computer too, and waits for its user to type the code shown here.
     this.machines.push({
       ...$state.snapshot(f.machine),
-      status: "connected",
+      status: "waiting",
+      code: codeFor(f.machine.fp),
       col: spot.col,
       row: spot.row,
     });
@@ -437,6 +501,122 @@ export class Desk {
     this.notice = { kind, id: m.id, name: m.name };
   }
 
+  /** The computer placed here typed the code: the two are paired, and it is told as connected. */
+  accepted(id: string): boolean {
+    const m = this.machines.find((x) => x.id === id);
+    if (!m || m.status !== "waiting") return false;
+    m.status = "connected";
+    m.code = undefined;
+    this.#announce("connected", m);
+    return true;
+  }
+
+  /** The computer placed here will not place this one: its card goes back to the shelf, and a toast says so. */
+  declinedBy(id: string): boolean {
+    const m = this.machines.find((x) => x.id === id);
+    if (!m || m.status !== "waiting") return false;
+    this.machines.splice(this.machines.indexOf(m), 1);
+    const f = this.entry(id);
+    if (f) {
+      f.state = "new";
+      f.label = undefined;
+    }
+    if (this.selectedId === id && this.me) this.selectedId = this.me.id;
+    this.declined = { name: m.name };
+    return true;
+  }
+
+  /**
+   * The demo's computer nearby, pi-zero, placed this computer above itself and asks to be placed too. Its user is at
+   * the other computer, so the code to type is the one pi-zero shows.
+   */
+  askPairing(): boolean {
+    if (this.pairing || this.machines.some((m) => m.id === "pi")) return false;
+    this.pairing = { id: "pi", name: "pi-zero", os: "Windows 11", col: 2, row: 0, wrong: 0 };
+    return true;
+  }
+
+  /** What the asking computer shows. The demo knows it; the app works it out from the connection. */
+  pairingCode(): string {
+    return codeFor(PI_FP);
+  }
+
+  /**
+   * The user typed a code for the computer that asks. The right one places it in the mirror of the cell it has this
+   * computer in, or the nearest free cell, arranged by it; a wrong one is counted, and the last one allowed declines.
+   */
+  enterCode(code: string): "paired" | "wrong" | "declined" | "none" {
+    const ask = this.pairing;
+    if (!ask) return "none";
+    if (code.replace(/\s/g, "") !== this.pairingCode()) {
+      ask.wrong++;
+      if (ask.wrong < PAIRING_TRIES) return "wrong";
+      this.pairing = null;
+      return "declined";
+    }
+    const cell = this.nearestFree(COLS - 1 - ask.col, ROWS - 1 - ask.row);
+    this.pairing = null;
+    if (!cell) return "declined";
+    this.machines.push({
+      id: ask.id,
+      name: ask.name,
+      os: ask.os,
+      addr: "192.168.0.52",
+      fp: PI_FP,
+      status: "connected",
+      col: cell.col,
+      row: cell.row,
+      arrangedOn: ask.id,
+    });
+    const f = this.entry(ask.id);
+    if (f) f.state = "placed";
+    this.selectedId = ask.id;
+    return "paired";
+  }
+
+  /** The user said no to the computer that asks. */
+  declinePairing(): boolean {
+    if (!this.pairing) return false;
+    this.pairing = null;
+    return true;
+  }
+
+  /** The free cell nearest to the one wanted: fewest steps, then nearest this computer, then reading order. */
+  nearestFree(col: number, row: number): { col: number; row: number } | null {
+    let best: { col: number; row: number; key: [number, number] } | null = null;
+    for (let r = 0; r < ROWS; r++)
+      for (let c = 0; c < COLS; c++) {
+        if (this.at(c, r)) continue;
+        const key: [number, number] = [
+          Math.abs(c - col) + Math.abs(r - row),
+          Math.abs(c - MIDDLE.col) + Math.abs(r - MIDDLE.row),
+        ];
+        if (!best || key[0] < best.key[0] || (key[0] === best.key[0] && key[1] < best.key[1]))
+          best = { col: c, row: r, key };
+      }
+    return best && { col: best.col, row: best.row };
+  }
+
+  /** The other computer ended the pairing: it comes off this desk too, back to the shelf, and the window says so. */
+  pairingEnded(id: string): boolean {
+    const m = this.machines.find((x) => x.id === id);
+    if (!m || m.status === "this") return false;
+    this.machines.splice(this.machines.indexOf(m), 1);
+    if (this.leadId === id) this.leadId = this.meId;
+    const f = this.entry(id);
+    if (f) {
+      f.state = "new";
+      f.label = undefined;
+    } else
+      this.found.push({
+        machine: { ...$state.snapshot(m), arrangedOn: undefined, code: undefined },
+        state: "new",
+      });
+    if (this.selectedId === id && this.me) this.selectedId = this.me.id;
+    this.#announce("pairingEnded", m);
+    return true;
+  }
+
   /** Set a found computer aside. It stays in the list, grey, and can be restored. */
   ignore(id: string): boolean {
     const f = this.entry(id);
@@ -455,7 +635,8 @@ export class Desk {
   remove(id: string = this.selectedId): boolean {
     const i = this.machines.findIndex((m) => m.id === id);
     if (i < 0 || this.machines[i].status === "this") return false;
-    const m = $state.snapshot(this.machines[i]);
+    // Taking it off ends the pairing on both computers, so placing it again starts with a new code.
+    const m = { ...$state.snapshot(this.machines[i]), arrangedOn: undefined, code: undefined };
     this.removed = m;
     this.machines.splice(i, 1);
     if (this.leadId === id) this.leadId = this.meId;
@@ -469,13 +650,34 @@ export class Desk {
     return true;
   }
 
+  /** Putting a removed computer back places it again: it waits for its user to type a new code. */
   undoRemove(): boolean {
     const m = this.removed;
     if (!m || this.at(m.col, m.row)) return false;
-    this.machines.push(m);
+    this.machines.push(
+      m.status === "offline" ? m : { ...m, status: "waiting", code: codeFor(m.fp) },
+    );
     this.found = this.found.filter((f) => f.machine.id !== m.id);
     this.selectedId = m.id;
     this.removed = null;
     return true;
   }
+}
+
+/** pi-zero's fingerprint in the demo, the computer that asks to pair. */
+const PI_FP = "2D:8B:F4:61:0E:C3:97:5A";
+
+/**
+ * A six-digit code for the demo, made from a fingerprint so the same computer shows the same one. The app makes it
+ * from both fingerprints and two random numbers exchanged when the connection stands (`PLAN.md` §1).
+ */
+export function codeFor(fp: string): string {
+  let n = 0;
+  for (const ch of fp) n = (n * 31 + ch.charCodeAt(0)) % 1_000_000;
+  return String(n).padStart(6, "0");
+}
+
+/** A code as people read it: two groups of three. */
+export function spaced(code: string): string {
+  return `${code.slice(0, 3)} ${code.slice(3)}`;
 }

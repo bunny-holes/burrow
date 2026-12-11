@@ -5,6 +5,7 @@ import Page from "./+page.svelte";
 import "./layout.css";
 import { fontsLoaded, frames, moved, snapshot } from "../lib/test/shift";
 import { HOLD_MS } from "../lib/components/hold";
+import { Desk } from "../lib/desk.svelte";
 
 /**
  * Pressing a button must not move anything around it. Each test takes the boxes of every
@@ -17,6 +18,17 @@ async function still(action: () => Promise<unknown>) {
   await action();
   await frames(3);
   expect(moved(before, snapshot())).toEqual([]);
+  expect(document.documentElement.scrollHeight).toBe(height);
+}
+
+/** Like `still`, but the cards may move: every desk has the computer it runs on in the middle. */
+async function stillButTheCards(action: () => Promise<unknown>) {
+  await frames();
+  const before = snapshot();
+  const height = document.documentElement.scrollHeight;
+  await action();
+  await frames(3);
+  expect(moved(before, snapshot()).filter((shift) => !shift.startsWith("card-"))).toEqual([]);
   expect(document.documentElement.scrollHeight).toBe(height);
 }
 
@@ -119,15 +131,22 @@ for (const width of [1440, 900]) {
         .toBeInTheDocument();
     });
 
-    it("looking from the other computer shows the same board and keeps the window still", async () => {
-      await still(() => button("desk-pc에서 보기").click());
+    it("looking from the other computer puts it in the middle and keeps the window still", async () => {
+      await stillButTheCards(() => button("desk-pc에서 보기").click());
       await expect
-        .element(page.getByRole("button", { name: /^desk-pc, .*this computer/ }))
+        .element(page.getByRole("button", { name: /^desk-pc, column C, row 2, this computer/ }))
         .toBeInTheDocument();
       await expect
-        .element(page.getByRole("button", { name: /^studio-mac, .*connected/ }))
+        .element(
+          page.getByRole("button", {
+            name: /^studio-mac, column B, row 2, connected, arranged on studio-mac/,
+          }),
+        )
         .toBeInTheDocument();
-      await still(() => button("studio-mac에서 보기").click());
+      await stillButTheCards(() => button("studio-mac에서 보기").click());
+      await expect
+        .element(page.getByRole("button", { name: "desk-pc, column D, row 2, connected" }))
+        .toBeInTheDocument();
     });
 
     it("control moves to the computer whose mouse is used, and nothing moves", async () => {
@@ -266,6 +285,76 @@ for (const width of [1440, 900]) {
         .element(page.getByRole("status").filter({ hasText: "is off the layout" }))
         .toBeInTheDocument();
       await expect.element(button("Place desk-pc")).toBeInTheDocument();
+    });
+
+    it("a computer asking to pair opens its dialog; a wrong code says so, the right one places it", async () => {
+      await button(/짝 요청/).click();
+      const dlg = page.getByRole("dialog", {
+        name: "pi-zero wants to share this keyboard and mouse",
+      });
+      await expect.element(dlg).toBeVisible();
+      const code = dlg.getByRole("textbox", { name: "Pairing code" });
+      const right = new Desk().pairingCode();
+      await still(() => code.fill(right === "111111" ? "222222" : "111111"));
+      await expect.element(dlg.getByRole("status")).toHaveTextContent("Wrong code. 2 tries left.");
+      await code.fill(right);
+      await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+      await expect
+        .element(
+          page.getByRole("button", {
+            name: /^pi-zero, column C, row 3, connected, arranged on pi-zero/,
+          }),
+        )
+        .toBeInTheDocument();
+    });
+
+    it("declining a pairing closes its dialog and places nothing", async () => {
+      await button(/짝 요청/).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Decline" }).click();
+      await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+      await expect.element(page.getByRole("button", { name: /^pi-zero,/ })).not.toBeInTheDocument();
+    });
+
+    it("a placed computer shows its code until it answers, and a decline sends it back with a toast", async () => {
+      await still(async () => {
+        await button("Place air-13").click();
+        await button("Put air-13 here").first().click();
+      });
+      const air = new Desk().found.find((f) => f.machine.id === "air")!.machine;
+      const code = (await import("../lib/desk.svelte")).spaced(
+        (await import("../lib/desk.svelte")).codeFor(air.fp),
+      );
+      await expect
+        .element(
+          page.getByRole("button", {
+            name: `air-13, column A, row 1, waiting for its code, code ${code}`,
+          }),
+        )
+        .toBeInTheDocument();
+      await expect
+        .element(page.getByRole("status").filter({ hasText: `Enter ${code} on air-13 to pair.` }))
+        .toBeInTheDocument();
+      await still(() => button(/거절/).click());
+      await expect.element(page.getByRole("button", { name: /^air-13,/ })).not.toBeInTheDocument();
+      await expect
+        .element(page.getByRole("status").filter({ hasText: "air-13 declined." }))
+        .toBeInTheDocument();
+    });
+
+    it("a card arranged on the other computer stays put, and a toast says where it is arranged", async () => {
+      const card = page.getByRole("button", { name: /^thinkpad, .*arranged on thinkpad/ });
+      await expect.element(card).toBeInTheDocument();
+      await still(async () => {
+        const el = card.element() as HTMLElement;
+        el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+        el.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+      });
+      await expect
+        .element(page.getByRole("status").filter({ hasText: "This card is arranged on thinkpad" }))
+        .toBeInTheDocument();
+      await expect
+        .element(page.getByRole("button", { name: /^thinkpad, column B, row 2/ }))
+        .toBeInTheDocument();
     });
 
     it("the debug window floats over the window and moves nothing", async () => {

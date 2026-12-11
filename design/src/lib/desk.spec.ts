@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { Desk } from "./desk.svelte";
+import { Desk, codeFor, PAIRING_TRIES } from "./desk.svelte";
 
 describe("Desk", () => {
   it("suggests the first free cell past the chain to the right", () => {
@@ -122,9 +122,104 @@ describe("Desk", () => {
 
   it("swaps two computers when one is dropped on the other", () => {
     const d = new Desk();
-    expect(d.move("desk", 1, 1)).toBe(true);
-    expect(d.at(1, 1)?.id).toBe("desk");
-    expect(d.at(3, 1)?.id).toBe("thinkpad");
+    d.place("air", { col: 3, row: 0 });
+    expect(d.move("desk", 3, 0)).toBe(true);
+    expect(d.at(3, 0)?.id).toBe("desk");
+    expect(d.at(3, 1)?.id).toBe("air");
+  });
+
+  it("keeps this computer in the middle: it does not move, and nothing is dropped on it", () => {
+    const d = new Desk();
+    expect(d.me).toMatchObject({ col: 2, row: 1 });
+    expect(d.move("studio", 0, 0)).toBe(false);
+    expect(d.nudge("studio", 0, -1)).toBe(false);
+    expect(d.move("desk", 2, 1)).toBe(false);
+    expect(d.at(2, 1)?.id).toBe("studio");
+  });
+
+  it("leaves a computer arranged on the other side where that side puts it", () => {
+    const d = new Desk();
+    const thinkpad = d.machines.find((m) => m.id === "thinkpad")!;
+    expect(d.movable(thinkpad)).toBe(false);
+    expect(d.move("thinkpad", 0, 0)).toBe(false);
+    expect(d.nudge("thinkpad", 0, -1)).toBe(false);
+    expect(d.move("desk", 1, 1)).toBe(false);
+    expect(d.at(1, 1)?.id).toBe("thinkpad");
+  });
+
+  it("asks a placed computer to pair: it waits with a code until its user types it there", () => {
+    const d = new Desk();
+    d.place("air");
+    const air = d.machines.find((m) => m.id === "air")!;
+    expect(air).toMatchObject({ status: "waiting", code: codeFor(air.fp) });
+    expect(air.code).toMatch(/^\d{6}$/);
+    expect(d.links.find((l) => l.to.id === "air" || l.from.id === "air")?.live).toBe(false);
+
+    expect(d.accepted("air")).toBe(true);
+    expect(air).toMatchObject({ status: "connected", code: undefined });
+    expect(d.notice).toEqual({ kind: "connected", id: "air", name: "air-13" });
+  });
+
+  it("sends a computer that declined back to the shelf and says so in a toast, not a notice", () => {
+    const d = new Desk();
+    d.place("air");
+    expect(d.declinedBy("air")).toBe(true);
+    expect(d.machines.some((m) => m.id === "air")).toBe(false);
+    expect(d.entry("air")?.state).toBe("new");
+    expect(d.declined).toEqual({ name: "air-13" });
+    expect(d.notice).toBeNull();
+    expect(d.declinedBy("desk")).toBe(false);
+  });
+
+  it("places a computer that asks, once the right code is typed, in the mirrored cell and arranged by it", () => {
+    const d = new Desk();
+    expect(d.askPairing()).toBe(true);
+    expect(d.pairing).toMatchObject({ name: "pi-zero", wrong: 0 });
+    expect(d.enterCode("000000")).toBe(d.pairingCode() === "000000" ? "paired" : "wrong");
+    expect(d.pairing?.wrong).toBe(1);
+
+    expect(d.enterCode(d.pairingCode())).toBe("paired");
+    expect(d.pairing).toBeNull();
+    // It has studio-mac above it, so studio-mac has it below.
+    expect(d.at(2, 2)).toMatchObject({ id: "pi", status: "connected", arrangedOn: "pi" });
+    expect(d.notice).toBeNull();
+  });
+
+  it("ends a pairing ask after three wrong codes, or when the user declines", () => {
+    const d = new Desk();
+    d.askPairing();
+    const wrong = d.pairingCode() === "111111" ? "222222" : "111111";
+    for (let i = 1; i < PAIRING_TRIES; i++) expect(d.enterCode(wrong)).toBe("wrong");
+    expect(d.enterCode(wrong)).toBe("declined");
+    expect(d.pairing).toBeNull();
+    expect(d.machines.some((m) => m.id === "pi")).toBe(false);
+
+    d.askPairing();
+    expect(d.declinePairing()).toBe(true);
+    expect(d.pairing).toBeNull();
+  });
+
+  it("takes the free cell nearest the mirrored one when that is taken", () => {
+    const d = new Desk();
+    // (3, 1) is desk-pc's: (3, 0), (4, 1) and (3, 2) are one step away and two from the middle.
+    expect(d.nearestFree(3, 1)).toEqual({ col: 3, row: 0 });
+    expect(d.nearestFree(0, 0)).toEqual({ col: 0, row: 0 });
+  });
+
+  it("takes a computer off when it ends the pairing there, and says so", () => {
+    const d = new Desk();
+    expect(d.pairingEnded("thinkpad")).toBe(true);
+    expect(d.at(1, 1)).toBeUndefined();
+    expect(d.entry("thinkpad")?.state).toBe("new");
+    expect(d.notice).toEqual({ kind: "pairingEnded", id: "thinkpad", name: "thinkpad" });
+    expect(d.pairingEnded("studio")).toBe(false);
+  });
+
+  it("ends the pairing with a computer arranged there by taking it off here", () => {
+    const d = new Desk();
+    expect(d.remove("thinkpad")).toBe(true);
+    expect(d.entry("thinkpad")?.state).toBe("new");
+    expect(d.notice).toBeNull();
   });
 
   it("nudges only into free cells inside the grid", () => {
@@ -169,13 +264,20 @@ describe("Desk", () => {
     expect(Desk.fromView("")).toMatchObject({ meId: "studio", tab: "layout" });
   });
 
-  it("shows the same layout from another computer, with only this computer moving", () => {
+  it("shows the computers from another one, with that one in the middle and the others beside it", () => {
     const d = new Desk();
-    const before = d.machines.map((m) => [m.id, m.col, m.row]);
     expect(d.lookFrom("desk")).toBe(true);
-    expect(d.machines.map((m) => [m.id, m.col, m.row])).toEqual(before);
+    expect(d.machines.map((m) => [m.id, m.col, m.row])).toEqual([
+      ["studio", 1, 1],
+      ["desk", 2, 1],
+      ["thinkpad", 0, 1],
+    ]);
     expect(d.me?.id).toBe("desk");
-    expect(d.machines.find((m) => m.id === "studio")?.status).toBe("connected");
+    expect(d.machines.find((m) => m.id === "studio")).toMatchObject({
+      status: "connected",
+      // studio-mac placed desk-pc, so desk-pc shows it where studio-mac says.
+      arrangedOn: "studio",
+    });
     expect(d.lookFrom("thinkpad")).toBe(false);
   });
 

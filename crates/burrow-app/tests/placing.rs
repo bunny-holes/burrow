@@ -2,11 +2,14 @@
 
 use std::net::SocketAddr;
 
-use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Peer};
+use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Message, Peer};
 use burrow_app::{Changed, ComputerStatus, Effect, Msg, OnDesk, State, update};
-use burrow_domain::{Cell, Edge, Nearby, Notice, NoticeKind, Placed, Toward, WindowFocus};
+use burrow_domain::{
+    Arranger, Cell, Edge, Nearby, Notice, NoticeKind, Placed, Toward, WindowFocus,
+};
 use burrow_testkit::build::{
-    at, computer, computer_with_fingerprint, fingerprint, id, nearby, placed, port, waiting,
+    accepted_on, at, computer, computer_with_fingerprint, fingerprint, id, nearby, pairing_code,
+    placed, port, waiting,
 };
 
 /// Started and listening at 1 s, so what is heard right after is in the quiet start and brings no notice.
@@ -54,6 +57,7 @@ fn this_computer_on_desk() -> OnDesk {
         cell: Cell::MIDDLE,
         status: ComputerStatus::ThisComputer,
         round_trips: Vec::new(),
+        arranger: Arranger::ThisComputer,
     }
 }
 
@@ -61,6 +65,7 @@ fn this_placed() -> Placed {
     Placed {
         computer: computer("studio", "studio-mac"),
         cell: Cell::MIDDLE,
+        arranger: Arranger::ThisComputer,
     }
 }
 
@@ -68,6 +73,7 @@ fn air_placed(cell: Cell) -> Placed {
     Placed {
         computer: computer("air", "air-13"),
         cell,
+        arranger: Arranger::ThisComputer,
     }
 }
 
@@ -77,6 +83,7 @@ fn air_on_desk(cell: Cell, status: ComputerStatus) -> OnDesk {
         cell,
         status,
         round_trips: Vec::new(),
+        arranger: Arranger::ThisComputer,
     }
 }
 
@@ -101,6 +108,7 @@ fn dialed_and_stood(connection: u64, other: u8, address: SocketAddr) -> Msg {
         peer: Peer {
             fingerprint: fingerprint(other),
             key_exchange: KeyExchange::PostQuantum,
+            code: pairing_code(0),
         },
         direction: Direction::Dialed,
         address,
@@ -113,6 +121,19 @@ fn closed(connection: u64) -> Msg {
 
 fn the_computer_with_fingerprint_8() -> burrow_domain::ComputerId {
     computer_with_fingerprint(8, "air").id
+}
+
+/// Air says on `connection` that it has studio on its desk too: from then on the two are paired.
+fn accepted(connection: u64) -> Msg {
+    accepted_on(ConnectionId::new(connection))
+}
+
+fn mini_placed(cell: Cell) -> Placed {
+    Placed {
+        computer: computer("mini", "mini"),
+        cell,
+        arranger: Arranger::ThisComputer,
+    }
 }
 
 #[test]
@@ -218,7 +239,7 @@ fn this_computer_never_comes_off_its_desk() {
 }
 
 #[test]
-fn a_computer_on_the_desk_is_connected_while_a_connection_to_it_stands() {
+fn a_computer_on_the_desk_shows_the_code_until_it_places_this_one_and_then_is_connected() {
     let mut state = started();
     let dialed = socket("192.168.0.40:24801");
     let _ = apply(&mut state, heard_with_fingerprint());
@@ -232,6 +253,8 @@ fn a_computer_on_the_desk_is_connected_while_a_connection_to_it_stands() {
     );
 
     let status = |state: &State| state.snapshot().desk[1].status;
+    assert_eq!(status(&state), ComputerStatus::Waiting(pairing_code(0)));
+    let _ = apply(&mut state, accepted(0));
     assert_eq!(status(&state), ComputerStatus::Connected);
 
     // Closed right after it stood, so it is not dialed again.
@@ -292,6 +315,7 @@ fn a_placed_computer_is_dialed_again_when_a_steady_connection_closes() {
             cell: cell(3, 1),
         },
     );
+    let _ = apply(&mut state, accepted(0));
 
     assert_eq!(
         apply_at(&mut state, 10, closed(0)),
@@ -339,6 +363,9 @@ fn a_computer_placed_beside_this_one_is_joined_and_live_while_connected() {
         &mut state,
         dialed_and_stood(0, 8, socket("192.168.0.40:24801")),
     );
+    // Connected, but not paired until the other end's user typed the code: nothing crosses yet.
+    assert_eq!(joins_of(&state), [(Cell::MIDDLE, Toward::Right, false)]);
+    let _ = apply(&mut state, accepted_on(ConnectionId::new(0)));
     assert_eq!(joins_of(&state), [(Cell::MIDDLE, Toward::Right, true)]);
 
     let _ = apply_at(&mut state, 2, closed(0));
@@ -356,19 +383,20 @@ fn a_computer_placed_apart_is_not_joined() {
 
 #[test]
 fn moving_and_nudging_keep_the_new_layout_while_sharing_is_stopped() {
-    let mut state = started();
+    let mut state = with_air_on_the_shelf();
+    apply(&mut state, place("air", cell(3, 1)));
     apply(&mut state, Msg::StopSharing);
     for (msg, destination) in [
         (
             Msg::Move {
-                computer: id("studio"),
+                computer: id("air"),
                 cell: cell(0, 0),
             },
             cell(0, 0),
         ),
         (
             Msg::Nudge {
-                computer: id("studio"),
+                computer: id("air"),
                 toward: Edge::Bottom,
             },
             cell(0, 1),
@@ -378,19 +406,21 @@ fn moving_and_nudging_keep_the_new_layout_while_sharing_is_stopped() {
         assert_eq!(update(&mut state, at(2), msg, &mut effects), Changed::Yes);
         assert_eq!(
             effects,
-            [Effect::KeepDesk(vec![Placed {
-                cell: destination,
-                ..this_placed()
-            }])]
+            [Effect::KeepDesk(vec![
+                this_placed(),
+                air_placed(destination)
+            ])]
         );
-        assert_eq!(state.snapshot().desk[0].cell, destination);
+        assert_eq!(state.snapshot().desk[1].cell, destination);
     }
 }
 
 #[test]
 fn dropping_on_a_computer_keeps_both_swapped_cells() {
     let mut state = with_air_on_the_shelf();
+    apply(&mut state, Msg::NearbyHeard(nearby("mini", "mini")));
     apply(&mut state, place("air", cell(3, 1)));
+    apply(&mut state, place("mini", cell(1, 1)));
     let mut effects = Vec::new();
 
     let changed = update(
@@ -398,7 +428,7 @@ fn dropping_on_a_computer_keeps_both_swapped_cells() {
         at(2),
         Msg::Move {
             computer: id("air"),
-            cell: Cell::MIDDLE,
+            cell: cell(1, 1),
         },
         &mut effects,
     );
@@ -407,13 +437,40 @@ fn dropping_on_a_computer_keeps_both_swapped_cells() {
     assert_eq!(
         effects,
         [Effect::KeepDesk(vec![
-            Placed {
-                cell: cell(3, 1),
-                ..this_placed()
-            },
-            air_placed(Cell::MIDDLE)
+            this_placed(),
+            air_placed(cell(1, 1)),
+            mini_placed(cell(3, 1)),
         ])]
     );
+}
+
+#[test]
+fn this_computer_stays_in_the_middle() {
+    let mut state = with_air_on_the_shelf();
+    apply(&mut state, place("air", cell(3, 1)));
+
+    for msg in [
+        Msg::Move {
+            computer: id("studio"),
+            cell: cell(0, 0),
+        },
+        Msg::Nudge {
+            computer: id("studio"),
+            toward: Edge::Bottom,
+        },
+        Msg::Move {
+            computer: id("air"),
+            cell: Cell::MIDDLE,
+        },
+    ] {
+        assert_eq!(
+            apply_changing_at(&mut state, 2, msg.clone()),
+            (Changed::No, vec![]),
+            "{msg:?}"
+        );
+    }
+    assert_eq!(state.snapshot().desk[0].cell, Cell::MIDDLE);
+    assert_eq!(state.snapshot().desk[1].cell, cell(3, 1));
 }
 
 #[test]
@@ -467,6 +524,7 @@ fn moving_a_connected_neighbour_changes_the_watched_edge() {
             cell: cell(3, 1),
         },
     );
+    apply(&mut state, accepted(0));
     let mut effects = Vec::new();
 
     let changed = update(
@@ -487,9 +545,18 @@ fn moving_a_connected_neighbour_changes_the_watched_edge() {
                 this_placed(),
                 Placed {
                     computer: computer_with_fingerprint(8, "air"),
-                    cell: cell(1, 1)
+                    cell: cell(1, 1),
+                    arranger: Arranger::ThisComputer,
                 }
             ]),
+            Effect::Send {
+                connection: ConnectionId::new(0),
+                message: Message::Pair {
+                    name: this_placed().computer.name,
+                    os: this_placed().computer.os,
+                    cell: cell(1, 1),
+                },
+            },
             Effect::WatchEdges(vec![Edge::Left]),
         ]
     );

@@ -23,7 +23,8 @@ fn computer(on_desk: &OnDesk) -> Option<DebugComputer> {
     let link = match on_desk.status {
         ComputerStatus::ThisComputer => return None,
         ComputerStatus::Connected => measured_link(&on_desk.round_trips),
-        ComputerStatus::Offline => ComputerLink::Offline,
+        // Not paired yet, so nothing crosses to it: the debug window has no line of it to draw.
+        ComputerStatus::Waiting(_) | ComputerStatus::Offline => ComputerLink::Offline,
     };
     Some(DebugComputer {
         name: SharedString::from(on_desk.computer.name.to_string()),
@@ -106,8 +107,8 @@ fn fingerprint_text(fingerprint: Fingerprint) -> SharedString {
 mod tests {
     use burrow_app::port::transport::Peer;
     use burrow_app::{Connection, DiscoveryStatus, Sharing};
-    use burrow_domain::{Cell, PortNumber};
-    use burrow_testkit::build::{computer, fingerprint};
+    use burrow_domain::{Arranger, Cell, PortNumber};
+    use burrow_testkit::build::{computer, fingerprint, pairing_code};
 
     use super::*;
 
@@ -117,6 +118,7 @@ mod tests {
             cell: Cell::new(column, 1).expect("a test cell is on the desk"),
             status,
             round_trips: Vec::new(),
+            arranger: Arranger::ThisComputer,
         }
     }
 
@@ -138,6 +140,8 @@ mod tests {
             joins: Vec::new(),
             shelf: Vec::new(),
             notice: None,
+            toast: None,
+            pairing: None,
             last_clipboard: None,
             discovery: DiscoveryStatus::Looking,
             listening,
@@ -146,6 +150,7 @@ mod tests {
                     peer: Peer {
                         fingerprint: fingerprint(2),
                         key_exchange: exchange,
+                        code: pairing_code(482_913),
                     },
                     address: "192.168.0.40:24800"
                         .parse()

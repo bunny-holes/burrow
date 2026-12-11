@@ -74,8 +74,8 @@ mod tests {
 
     use burrow_app::port::transport::{KeyExchange, Peer};
     use burrow_app::{Connection, DiscoveryStatus, OnDesk};
-    use burrow_domain::{Cell, PortNumber};
-    use burrow_testkit::build::{computer, fingerprint};
+    use burrow_domain::{Arranger, Cell, PortNumber};
+    use burrow_testkit::build::{computer, fingerprint, pairing_code};
 
     use super::*;
 
@@ -85,6 +85,7 @@ mod tests {
             cell: Cell::new(column, 1).expect("a test cell is on the desk"),
             status,
             round_trips: Vec::new(),
+            arranger: Arranger::ThisComputer,
         }
     }
 
@@ -93,6 +94,7 @@ mod tests {
             peer: Peer {
                 fingerprint: fingerprint(n),
                 key_exchange,
+                code: pairing_code(482_913),
             },
             address: "192.168.0.40:24800"
                 .parse()
@@ -118,6 +120,8 @@ mod tests {
             joins: Vec::new(),
             shelf: Vec::new(),
             notice: None,
+            toast: None,
+            pairing: None,
             last_clipboard: None,
             discovery: DiscoveryStatus::Looking,
             listening,

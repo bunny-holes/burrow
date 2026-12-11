@@ -1,0 +1,11 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Group
+    Button "thinkpad ended the pairing. Show the shelf"  on_action=Click
+    Status "thinkpad ended the pairing, so it is off the desk here too. It waits on the shelf below the board."  value="thinkpad ended the pairing, so it is off the desk here too. It waits on the shelf below the board."
+
+story   0,0 340x64
+notice  0,0 340x64

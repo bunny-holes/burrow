@@ -13,11 +13,11 @@ use crate::effect::Effect;
 use crate::logged::{NOT_HEARD, Short, name_of, name_of_id, short_id, side};
 use crate::msg::Msg;
 use crate::port::store;
-use crate::port::transport::{self, ConnectionId, Direction, KeyExchange, Peer};
+use crate::port::transport::{self, ConnectionId, Direction, KeyExchange, Message, Peer};
 use crate::port::{input_capture, input_emulation};
 use crate::snapshot::{DiscoveryStatus, InputStatus, ListeningStatus, WindowNotice};
 use crate::state::{Control, Phase, State};
-use crate::{clipboard, control};
+use crate::{clipboard, control, pairing};
 
 /// A connection is steady once it has stood this long. Only a steady one is dialed again when it closes: a computer that
 /// closes every connection at once would otherwise make this one dial it in a loop.
@@ -37,10 +37,15 @@ pub enum Changed {
 
 /// Every decision the app makes. `now` is the only time it knows; what it wants done goes into `effects`.
 pub fn update(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>) -> Changed {
-    let changed = decide(state, now, msg, effects);
+    let decided = decide(state, now, msg, effects);
+    let expired = pairing::expire(state, now, effects);
     control::watch_edges(state, effects);
     control::watch_own_input(state, effects);
-    changed
+    if decided == Changed::Yes || expired == Changed::Yes {
+        Changed::Yes
+    } else {
+        Changed::No
+    }
 }
 
 fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>) -> Changed {
@@ -61,6 +66,10 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
         Msg::Move { computer, cell } => move_to(state, &computer, cell, effects),
         Msg::Nudge { computer, toward } => nudge(state, &computer, toward, effects),
         Msg::UndoPlace(id) => take_off(state, now, &id, effects),
+        Msg::EnterPairingCode { computer, code } => {
+            pairing::code_entered(state, &computer, code, effects)
+        }
+        Msg::DeclinePairing(computer) => pairing::declined_by_user(state, &computer, effects),
         Msg::DeskRecalled(kept) => desk_recalled(state, kept),
         Msg::DeskNotKept(error) => {
             tracing::warn!(%error, "the desk was not kept, so the next start will not have it");
@@ -81,7 +90,6 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
             address,
         } => connected(
             state,
-            now,
             Standing {
                 id: connection,
                 peer,
@@ -89,6 +97,7 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
                 address,
                 since: now,
                 round_trips: VecDeque::new(),
+                paired: false,
             },
             effects,
         ),
@@ -101,14 +110,10 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
         Msg::ClipboardReceived { connection, copied } => {
             clipboard::received(state, connection, copied, effects)
         }
-        // Control changes nothing on the screen.
         Msg::Received {
             connection,
             message,
-        } => {
-            control::received(state, now, connection, message, effects);
-            Changed::No
-        }
+        } => received(state, now, connection, message, effects),
         Msg::Crossed(edge) => {
             control::crossed(state, now, edge, effects);
             Changed::No
@@ -237,6 +242,7 @@ fn stop_sharing(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>) ->
     effects.push(Effect::StopClipboard);
     state.input_retry_at = None;
     state.connections = Connections::new();
+    state.asks.clear();
     state.dialing = Dialing::new();
     state.shelf.forget_heard();
     state.listening = ListeningStatus::Off;
@@ -321,12 +327,7 @@ fn listening_failed(state: &mut State, error: transport::Error) -> Changed {
     Changed::Yes
 }
 
-fn connected(
-    state: &mut State,
-    now: Timestamp,
-    standing: Standing,
-    effects: &mut Vec<Effect>,
-) -> Changed {
+fn connected(state: &mut State, standing: Standing, effects: &mut Vec<Effect>) -> Changed {
     let (id, peer, direction, address) = (
         standing.id,
         standing.peer,
@@ -346,7 +347,8 @@ fn connected(
                     "connected, but it is not on the desk, so it is not trusted with input"
                 );
             }
-            announce_on_desk(state, now, NoticeKind::Connected, peer.fingerprint, effects);
+            // It is told as connected once the two are paired on this connection (`pairing`).
+            pairing::greet(state, peer.fingerprint, effects);
             Changed::Yes
         }
         Arrival::Replaces(old) => {
@@ -356,6 +358,8 @@ fn connected(
             );
             record_key_exchange(state, peer, direction, address);
             effects.push(Effect::CloseConnection(old));
+            // What was said on the one replaced is said again on this one.
+            pairing::greet(state, peer.fingerprint, effects);
             Changed::Yes
         }
         Arrival::Surplus => {
@@ -414,7 +418,11 @@ fn connection_closed(
         "the connection closed"
     );
     control::control_lost(state, now, fingerprint, effects);
-    announce_on_desk(state, now, NoticeKind::Disconnected, fingerprint, effects);
+    pairing::connection_lost(state, fingerprint);
+    // Only a paired computer was told as connected.
+    if ended.paired {
+        announce_on_desk(state, now, NoticeKind::Disconnected, fingerprint, effects);
+    }
     if stood < STEADY {
         tracing::info!(
             name = %name_of(state, fingerprint),
@@ -495,6 +503,45 @@ fn gone(state: &mut State, id: &ComputerId) -> Changed {
 }
 
 /// Only a new computer goes on the desk: one the user ignored, or one already there, does not.
+/// Pairing is `pairing`'s; control is `control`'s and changes nothing on the screen.
+fn received(
+    state: &mut State,
+    now: Timestamp,
+    connection: ConnectionId,
+    message: Message,
+    effects: &mut Vec<Effect>,
+) -> Changed {
+    let said = match message {
+        Message::Pair { name, os, cell } => pairing::Said::Pair { name, os, cell },
+        Message::Accepted => pairing::Said::Accepted,
+        Message::Decline => pairing::Said::Decline,
+        Message::Unpair => pairing::Said::Unpair,
+        Message::Enter { .. }
+        | Message::Input(_)
+        | Message::ReachedEdge { .. }
+        | Message::Leave
+        | Message::KeepAlive => {
+            // An unpaired connection is heard only on pairing (`PLAN.md` §1).
+            match state.connections.fingerprint_on(connection) {
+                Some(sender) if pairing::is_paired(state, sender) => {
+                    control::received(state, now, connection, &message, effects);
+                }
+                Some(sender) => tracing::warn!(
+                    name = %name_of(state, sender),
+                    fingerprint = %Short(sender),
+                    "control from a computer not paired with this one: left out"
+                ),
+                None => tracing::debug!(
+                    ?connection,
+                    "a message on a connection that does not stand: left out"
+                ),
+            }
+            return Changed::No;
+        }
+    };
+    pairing::received(state, now, connection, said, effects)
+}
+
 fn place(state: &mut State, id: &ComputerId, cell: Cell, effects: &mut Vec<Effect>) -> Changed {
     let Some(on_shelf) = state.shelf.find(id, &state.desk) else {
         tracing::info!(id = %short_id(id), "not placed: it is not on the shelf");
@@ -522,6 +569,7 @@ fn place(state: &mut State, id: &ComputerId, cell: Cell, effects: &mut Vec<Effec
         "placed on the desk"
     );
     keep_desk(state, effects);
+    pairing::placed(state, id, effects);
     Changed::Yes
 }
 
@@ -530,8 +578,16 @@ fn move_to(state: &mut State, id: &ComputerId, cell: Cell, effects: &mut Vec<Eff
         tracing::info!(name = %name_of_id(state, id), id = %short_id(id), "not moved: it is not on the desk");
         return Changed::No;
     };
+    let swapped_with = state.desk.at(cell).map(|placed| placed.computer.id.clone());
+    if !pairing::may_move(state, id)
+        || swapped_with
+            .as_ref()
+            .is_some_and(|other| !pairing::may_move(state, other))
+    {
+        return Changed::No;
+    }
     if !state.desk.move_to(id, cell) {
-        tracing::info!(name = %name_of_id(state, id), column = cell.column(), row = cell.row(), "not moved: already in this cell");
+        tracing::info!(name = %name_of_id(state, id), column = cell.column(), row = cell.row(), "not moved: already in this cell, or the middle, where this computer stays");
         return Changed::No;
     }
     let name = name_of_id(state, id);
@@ -542,10 +598,17 @@ fn move_to(state: &mut State, id: &ComputerId, cell: Cell, effects: &mut Vec<Eff
         tracing::info!(%name, column = cell.column(), row = cell.row(), "moved on the desk");
     }
     keep_desk(state, effects);
+    pairing::moved(state, id, effects);
+    if let Some(other) = swapped_with {
+        pairing::moved(state, &other, effects);
+    }
     Changed::Yes
 }
 
 fn nudge(state: &mut State, id: &ComputerId, toward: Edge, effects: &mut Vec<Effect>) -> Changed {
+    if !pairing::may_move(state, id) {
+        return Changed::No;
+    }
     let moved = state.desk.nudge(id, toward);
     let Some(placed) = state.desk.find(id) else {
         tracing::info!(name = %name_of_id(state, id), id = %short_id(id), "not nudged: it is not on the desk");
@@ -564,6 +627,7 @@ fn nudge(state: &mut State, id: &ComputerId, toward: Edge, effects: &mut Vec<Eff
     }
     tracing::info!(%name, column = cell.column(), row = cell.row(), toward = side(toward), "nudged");
     keep_desk(state, effects);
+    pairing::moved(state, id, effects);
     Changed::Yes
 }
 
@@ -578,17 +642,19 @@ fn take_off(
         return Changed::No;
     }
     tracing::info!(name = %name, "taken off the desk");
+    // The pointer comes home before the pairing ends, so the other computer is told to leave while it still listens.
     if let Some(peer) = state.control.peer()
         && id.is_fingerprint(peer)
     {
         control::control_lost(state, now, peer, effects);
     }
+    pairing::taken_off(state, id, effects);
     keep_desk(state, effects);
     Changed::Yes
 }
 
 /// A trusted computer is one the user placed, so the desk is what has to outlive this start.
-fn keep_desk(state: &State, effects: &mut Vec<Effect>) {
+pub(crate) fn keep_desk(state: &State, effects: &mut Vec<Effect>) {
     effects.push(Effect::KeepDesk(state.desk.placed().to_vec()));
 }
 
@@ -669,7 +735,7 @@ fn is_quiet(phase: Phase, now: Timestamp) -> bool {
 
 /// News about a computer on the desk: it connected, or it dropped off. A computer not on the desk is not news, since
 /// its connection is not trusted (`PLAN.md` §0), and neither is the burst that follows starting.
-fn announce_on_desk(
+pub(crate) fn announce_on_desk(
     state: &mut State,
     now: Timestamp,
     kind: NoticeKind,

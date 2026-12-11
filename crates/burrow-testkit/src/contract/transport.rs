@@ -1,7 +1,8 @@
 //! The Transport contract. A started adapter listens on a port of its own and dials others; both ends of a
-//! connection learn which fingerprint TLS proved at the other end, where it is, and which of them dialed. Closing a
-//! connection ends it on both sides, this one included; closing one it does not know does nothing. A computer that
-//! stops closes its connections at once, and says nothing more itself. Stopping what never started, or stopping
+//! connection learn which fingerprint TLS proved at the other end, where it is, and which of them dialed, and read the
+//! same pairing code, made anew for each connection. Closing a connection ends it on both sides, this one included;
+//! closing one it does not know does nothing. A computer that stops closes its connections at once, and says nothing
+//! more itself. Stopping what never started, or stopping
 //! twice, does nothing. A message sent on a connection reaches the computer at its other end, under that end's own
 //! connection id, in the order it was sent; one sent on a connection the adapter does not know is dropped. Round trips are not checked here: measuring one needs a clock, so `burrow-net`'s own tests do.
 //!
@@ -14,7 +15,8 @@ use burrow_app::port::transport::{
     ConnectionId, Direction, Event, KeyExchange, Message, Peer, Transport,
 };
 use burrow_domain::{
-    CLIPBOARD_LIMIT, Copied, Edge, Fingerprint, Input, KeyCode, PortNumber, PortRange, Press,
+    CLIPBOARD_LIMIT, Cell, ComputerName, Copied, Edge, Fingerprint, Input, KeyCode, Os, PortNumber,
+    PortRange, Press,
 };
 
 use super::{ears, wait_for};
@@ -55,6 +57,44 @@ pub fn a_dialed_computer_and_the_dialer_learn_each_others_fingerprint(
     assert_eq!(heard_by_dialer.direction, Direction::Dialed);
     listener.transport.stop();
     dialer.transport.stop();
+}
+
+pub fn both_ends_of_a_connection_read_the_same_pairing_code(mut join: impl FnMut() -> Joined) {
+    let (mut listener, mut dialer) = (start(join()), start(join()));
+
+    dialer.transport.connect(loopback(listener.port));
+
+    let heard_by_listener = wait_to_connect(&listener.ears);
+    let heard_by_dialer = wait_to_connect(&dialer.ears);
+    assert_eq!(heard_by_listener.peer.code, heard_by_dialer.peer.code);
+    listener.transport.stop();
+    dialer.transport.stop();
+}
+
+/// A code is made anew for each connection: the same two computers read another one after a reconnect. With six
+/// digits, a real adapter could pick the same code twice once in a million runs.
+pub fn another_connection_between_the_same_computers_has_another_code(
+    join: impl FnMut() -> Joined,
+) {
+    with_connection(join, |dialer, first, listener, on_listener| {
+        dialer.transport.close(first);
+        wait_to_close(&dialer.ears, first);
+        wait_to_close(&listener.ears, on_listener);
+        let codes = |dialer: &Started, listener: &Started| {
+            (
+                wait_to_connect(&dialer.ears).peer.code,
+                wait_to_connect(&listener.ears).peer.code,
+            )
+        };
+
+        dialer.transport.connect(loopback(listener.port));
+        let (again, again_on_listener) = codes(dialer, listener);
+        dialer.transport.connect(loopback(listener.port));
+        let (third, _) = codes(dialer, listener);
+
+        assert_eq!(again, again_on_listener);
+        assert_ne!(again, third);
+    });
 }
 
 pub fn the_keys_are_agreed_post_quantum(mut join: impl FnMut() -> Joined) {
@@ -157,6 +197,12 @@ pub fn messages_reach_the_other_computer_in_the_order_sent(mut join: impl FnMut(
     let heard_by_dialer = wait_to_connect(&dialer.ears);
     let key = KeyCode::new(30);
     let sent = [
+        Message::Pair {
+            name: ComputerName::from_claim("Studio Mac").expect("a name"),
+            os: Os::Mac,
+            cell: Cell::new(3, 1).expect("on the board"),
+        },
+        Message::Accepted,
         Message::Enter { edge: Edge::Left },
         Message::Input(Input::Motion { dx: 3.5, dy: -1.0 }),
         Message::Input(Input::Key {
@@ -171,20 +217,25 @@ pub fn messages_reach_the_other_computer_in_the_order_sent(mut join: impl FnMut(
         Message::Leave,
     ];
 
-    for message in sent {
-        dialer.transport.send(heard_by_dialer.connection, message);
+    for message in &sent {
+        dialer
+            .transport
+            .send(heard_by_dialer.connection, message.clone());
     }
 
     for message in sent {
         let heard = wait_to_receive(&listener.ears, heard_by_listener.connection);
         assert_eq!(heard, message);
     }
-    let reply = Message::Leave;
-    listener.transport.send(heard_by_listener.connection, reply);
-    assert_eq!(
-        wait_to_receive(&dialer.ears, heard_by_dialer.connection),
-        reply
-    );
+    for reply in [Message::Decline, Message::Unpair] {
+        listener
+            .transport
+            .send(heard_by_listener.connection, reply.clone());
+        assert_eq!(
+            wait_to_receive(&dialer.ears, heard_by_dialer.connection),
+            reply
+        );
+    }
     listener.transport.stop();
     dialer.transport.stop();
 }
@@ -200,7 +251,9 @@ pub fn a_message_to_a_connection_it_does_not_know_is_dropped(mut join: impl FnMu
     let heard_by_listener = wait_to_connect(&listener.ears);
     let heard_by_dialer = wait_to_connect(&dialer.ears);
     let after = Message::Input(Input::Motion { dx: 1.0, dy: 2.0 });
-    dialer.transport.send(heard_by_dialer.connection, after);
+    dialer
+        .transport
+        .send(heard_by_dialer.connection, after.clone());
     assert_eq!(
         wait_to_receive(&listener.ears, heard_by_listener.connection),
         after

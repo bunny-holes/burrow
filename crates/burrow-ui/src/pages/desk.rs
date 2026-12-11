@@ -6,11 +6,12 @@ mod ui;
 
 #[cfg(test)]
 pub(crate) use ui::NOTICE_FADE;
-pub(crate) use ui::{DeskScreen, NoticeScreen, ShowDesk, ShowShelf};
+pub(crate) use ui::{DeskScreen, NoticeScreen, PairingScreen, ShowDesk, ShowShelf};
 // For the Library, which draws the shelf in every state it can be in.
 #[cfg(debug_assertions)]
 pub(crate) use ui::{
     BoardCardState, BoardPicking, BoardState, BoardView, CardLook, InspectorState, InspectorView,
     JoinLook, JoinState, NoticeCardActions, NoticeCardState, NoticeCardView, NoticeMotion,
-    ShelfActions, ShelfCardLook, ShelfCardState, ShelfState, ShelfView,
+    PairingDialogActions, PairingDialogState, PairingDialogView, PairingHintState, PairingHintView,
+    ShelfActions, ShelfCardLook, ShelfCardState, ShelfState, ShelfView, ToastNews, toast,
 };

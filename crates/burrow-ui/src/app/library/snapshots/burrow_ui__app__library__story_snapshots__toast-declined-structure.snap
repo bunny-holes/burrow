@@ -1,0 +1,13 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Status "air-13 declined."
+
+story         0,0 218x50
+toast         0,0 218x50
+toast-icon    9,9 32x32
+toast-part-0  53,14.5 51x21
+toast-part-1  129,14.5 68x21
+toast-rule    116,17 1x16

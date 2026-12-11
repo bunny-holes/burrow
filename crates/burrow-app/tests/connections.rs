@@ -6,7 +6,7 @@ use std::net::SocketAddr;
 use burrow_app::port::transport::{ConnectionId, Direction, Error, KeyExchange, Message, Peer};
 use burrow_app::{Changed, Connection, Effect, ListeningStatus, Msg, State, update};
 use burrow_domain::{Edge, Input, PortNumber, PortRange};
-use burrow_testkit::build::{at, computer, fingerprint};
+use burrow_testkit::build::{at, computer, fingerprint, pairing_code};
 
 fn new_state() -> State {
     State::new(computer("studio", "studio-mac"), fingerprint(5))
@@ -31,6 +31,7 @@ fn peer(n: u8) -> Peer {
     Peer {
         fingerprint: fingerprint(n),
         key_exchange: KeyExchange::PostQuantum,
+        code: pairing_code(0),
     }
 }
 
@@ -60,6 +61,7 @@ fn stands_classic(connection: u64, other: u8, host: u8) -> Msg {
         peer: Peer {
             fingerprint: fingerprint(other),
             key_exchange: KeyExchange::Classic,
+            code: pairing_code(0),
         },
         direction: Direction::Dialed,
         address: address(host),
@@ -318,7 +320,7 @@ fn a_message_from_another_computer_changes_nothing_yet() {
             &mut state,
             Msg::Received {
                 connection: id(1),
-                message,
+                message: message.clone(),
             },
         );
 

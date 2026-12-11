@@ -1,8 +1,9 @@
-//! Sharing a clipboard with the connected computers the user placed on the desk.
+//! Sharing a clipboard with the computers the user placed on the desk that placed this one too.
 
 use burrow_domain::{Computer, Copied, Notice, NoticeKind};
 
 use crate::logged::Short;
+use crate::pairing;
 use crate::port::transport::ConnectionId;
 use crate::update::announce;
 use crate::{Changed, ClipboardSize, Effect, LastClipboard, State};
@@ -22,7 +23,7 @@ fn last_clipboard(from: &Computer, copied: &Copied) -> LastClipboard {
 pub(crate) fn copied(state: &mut State, copied: &Copied, effects: &mut Vec<Effect>) -> Changed {
     let before = effects.len();
     for (connection, fingerprint) in state.connections.peers() {
-        if state.computer_on_desk(fingerprint).is_some() {
+        if pairing::is_paired(state, fingerprint) {
             effects.push(Effect::SendClipboard {
                 connection,
                 copied: copied.clone(),
@@ -56,6 +57,7 @@ pub(crate) fn received(
     let sender = state
         .connections
         .fingerprint_on(connection)
+        .filter(|&fingerprint| pairing::is_paired(state, fingerprint))
         .and_then(|fingerprint| Some((Short(fingerprint), state.computer_on_desk(fingerprint)?)));
     let Some((fingerprint, computer)) = sender else {
         tracing::info!(

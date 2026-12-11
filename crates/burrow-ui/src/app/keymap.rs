@@ -1,7 +1,7 @@
 //! The keys of the desk window and the actions they run.
 
 use burrow_app::{Msg, Outbox};
-use gpui::{App, KeyBinding, Menu, MenuItem, Window, actions};
+use gpui::{App, KeyBinding, Menu, MenuItem, actions};
 
 use crate::app::root::Root;
 use crate::app::window::Page;
@@ -23,8 +23,8 @@ actions!(
 /// ends it once the core has stopped.
 pub(crate) fn bind(cx: &mut App, to_core: Outbox) {
     cx.on_action(move |_: &Quit, _| to_core.send(Msg::Quit));
-    cx.on_action(|_: &FocusNext, cx| in_active_window(cx, Window::focus_next));
-    cx.on_action(|_: &FocusPrevious, cx| in_active_window(cx, Window::focus_prev));
+    cx.on_action(|_: &FocusNext, cx| move_focus_in_active_window(cx, true));
+    cx.on_action(|_: &FocusPrevious, cx| move_focus_in_active_window(cx, false));
     cx.on_action(|_: &OpenDesk, cx| open_in_active_window(cx, Page::Desk));
     cx.on_action(|_: &OpenSettings, cx| open_in_active_window(cx, Page::Settings));
     cx.on_action(|_: &OpenLog, cx| open_in_active_window(cx, Page::Log));
@@ -51,16 +51,29 @@ pub(crate) fn bind(cx: &mut App, to_core: Outbox) {
     }]);
 }
 
-/// Runs `move_focus` in the window the keys went to. The action is global because a window with nothing focused has no
-/// view on its path to answer it; and it runs a moment later because the window is in use while its action runs.
-fn in_active_window(cx: &mut App, move_focus: fn(&mut Window, &mut App)) {
+/// Moves the focus in the window the keys went to: in the desk window its root decides, since a dialog there keeps the
+/// focus; in another window, the Library's, it goes to the next stop. The action is global because a window with nothing
+/// focused has no view on its path to answer it; and it runs a moment later because the window is in use while its
+/// action runs.
+fn move_focus_in_active_window(cx: &mut App, forward: bool) {
     let Some(window) = cx.active_window() else {
         return;
     };
     cx.defer(move |cx| {
         // The window may have closed in the meantime, and then there is no focus to move.
+        if let Some(desk) = window.downcast::<Root>() {
+            desk.update(cx, |root, window, cx| root.move_focus(forward, window, cx))
+                .ok();
+            return;
+        }
         window
-            .update(cx, |_, window, cx| move_focus(window, cx))
+            .update(cx, |_, window, cx| {
+                if forward {
+                    window.focus_next(cx);
+                } else {
+                    window.focus_prev(cx);
+                }
+            })
             .ok();
     });
 }

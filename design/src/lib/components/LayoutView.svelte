@@ -4,7 +4,7 @@
 	import Ring from './Ring.svelte';
 	import Tip from './Tip.svelte';
 		import { getDesk } from '../context';
-	import { COLS, ROWS, type Machine } from '../desk.svelte';
+	import { COLS, ROWS, spaced, type Machine } from '../desk.svelte';
 	import { osIcon } from '../os';
 	import { toast } from './notice.svelte';
 	import { asker } from './ask.svelte';
@@ -33,7 +33,17 @@
 	let picking = $state<string | null>(null);
 	const target = $derived(picking ?? (drag?.tray ? drag.id : null));
 	const targetName = $derived(target ? (desk.entry(target)?.machine.name ?? '') : '');
-	const hint = $derived(desk.removed ? 'removed' : 'none');
+	// A computer placed here waits for its user to type the code this computer shows.
+	const waiting = $derived(desk.machines.find((m) => m.status === 'waiting'));
+	const hint = $derived(desk.removed ? 'removed' : waiting ? 'waiting' : 'none');
+
+	// The answer to placing it: it said no, so its card went back to the shelf.
+	$effect(() => {
+		const d = desk.declined;
+		if (!d) return;
+		toast.show({ icon: 'close', parts: [d.name, 'declined'], say: `${d.name} declined.` });
+		desk.declined = null;
+	});
 
 
 	// A removed computer can be put back for a few seconds.
@@ -45,6 +55,10 @@
 
 	function down(e: PointerEvent, m: Machine) {
 		desk.select(m.id);
+		if (!desk.movable(m)) {
+			locked(m);
+			return;
+		}
 		drag = { id: m.id, col: m.col, row: m.row };
 		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
 	}
@@ -66,11 +80,23 @@
 		drag = null;
 	}
 	// Taking a computer off the desk is asked first.
+	// A computer arranged on the other side can only end the pairing, which takes it off both desks.
 	async function removeAsk(m: Machine) {
-		const yes = await asker.ask({ icon: 'trash', title: `Remove ${m.name}?`, detail: 'It goes back to the shelf, where it can be placed again.', yes: 'Remove' });
+		const yes = await asker.ask(
+			m.arrangedOn
+				? { icon: 'trash', title: `End pairing with ${m.name}?`, detail: `It comes off the desk here and on ${m.name}. Pairing again starts with a new code.`, yes: 'End pairing' }
+				: { icon: 'trash', title: `Remove ${m.name}?`, detail: 'It goes back to the shelf, where it can be placed again.', yes: 'Remove' },
+		);
 		if (yes) desk.remove(m.id);
 	}
 	const cellName = (c: number, r: number) => `${String.fromCharCode(65 + c)}${r + 1}`;
+	// A card the other computer arranges does not move here; the popup says where it does. This computer stays in the
+	// middle without a word: it is where every desk starts from.
+	function locked(m: Machine) {
+		if (!m.arrangedOn) return;
+		const on = desk.machines.find((x) => x.id === m.arrangedOn)?.name ?? m.name;
+		toast.show({ icon: 'layout', parts: [`Arranged on ${on}`], say: `This card is arranged on ${on}, so only ${on} moves it.` });
+	}
 	// Dropping on a filled cell does nothing to the board; the popup says why.
 	function refuse(c: number, r: number) {
 		const who = desk.at(c, r);
@@ -99,7 +125,8 @@
 		if (!d) return;
 		e.preventDefault();
 		desk.select(m.id);
-		desk.nudge(m.id, d[0], d[1]);
+		if (!desk.movable(m)) locked(m);
+		else desk.nudge(m.id, d[0], d[1]);
 	}
 
 	// The plate says the state: orange is this computer, white is connected, hatched is offline. A cursor in the corner
@@ -107,6 +134,7 @@
 	const look = {
 		this: { plate: 'bg-accent text-onaccent', state: 'this computer' },
 		connected: { plate: 'bg-panel', state: 'connected' },
+		waiting: { plate: 'border-dashed bg-panel', state: 'waiting for its code' },
 		offline: { plate: 'hatch text-muted', state: 'offline' },
 	};
 </script>
@@ -155,9 +183,9 @@
 							<div
 								role="button"
 								tabindex="0"
-								aria-label="{m.name}, column {String.fromCharCode(65 + m.col)}, row {m.row + 1}, {l.state}{lead ? ', in control' : ''}"
+								aria-label="{m.name}, column {String.fromCharCode(65 + m.col)}, row {m.row + 1}, {l.state}{m.code ? `, code ${spaced(m.code)}` : ''}{m.arrangedOn ? `, arranged on ${desk.machines.find((x) => x.id === m.arrangedOn)?.name ?? m.name}` : ''}{lead ? ', in control' : ''}"
 								aria-pressed={desk.selectedId === m.id}
-								class="relative touch-none select-none focus-visible:outline-accent-on-panel2 {cell} {colAt[col]} {rowAt[row]} {dragging ? 'z-30 cursor-grabbing opacity-80' : 'z-10 cursor-grab'}"
+								class="relative touch-none select-none focus-visible:outline-accent-on-panel2 {cell} {colAt[col]} {rowAt[row]} {dragging ? 'z-30 cursor-grabbing opacity-80' : desk.movable(m) ? 'z-10 cursor-grab' : 'z-10'}"
 								onpointerdown={(e) => down(e, m)}
 								onpointermove={move}
 								onpointerup={up}
@@ -173,6 +201,8 @@
 									</div>
 									<div class="grid flex-1 place-content-center px-1 pb-2 text-center">
 										<div class="truncate font-display text-[17px] leading-tight font-semibold">{m.name}</div>
+										<!-- Placed here and waiting: the code its user types there. -->
+										{#if m.code}<div class="mt-0.5 font-mono text-[12px] tabular-nums text-muted" data-code>{spaced(m.code)}</div>{/if}
 									</div>
 								</div>
 								<!-- The stand under the screen. -->
@@ -281,7 +311,11 @@
 			<p class="flex items-center gap-2 text-[14px] font-medium {hint === 'removed' ? '' : 'invisible'}">
 				<Icon name="trash" size={18} /><span>{desk.removed?.name}</span><Icon name="arrow" size={14} class="text-muted" /><Icon name="nearby" size={18} class="text-muted" />
 			</p>
-			<span class="sr-only" role="status">{desk.removed ? `${desk.removed.name} is off the layout. It waits on the shelf below the board, where it can be placed again.` : ''}</span>
+			<!-- The other half of pairing is at the other computer: its user types this code there. -->
+			<p class="flex items-center gap-2 text-[14px] font-medium {hint === 'waiting' ? '' : 'invisible'}" data-anchor="pairing-hint">
+				<Icon name="link" size={18} /><span>Enter</span><span class="font-mono tabular-nums">{waiting?.code ? spaced(waiting.code) : ''}</span><span>on {waiting?.name}</span>
+			</p>
+			<span class="sr-only" role="status">{desk.removed ? `${desk.removed.name} is off the layout. It waits on the shelf below the board, where it can be placed again.` : waiting ? `Enter ${spaced(waiting.code ?? '')} on ${waiting.name} to pair.` : ''}</span>
 		</div>
 	</div>
 
@@ -294,10 +328,15 @@
 				<p class="mt-1 flex items-center gap-2 font-mono text-[12px] {secured ? '' : 'text-muted'}">
 					<Icon name="lock" size={15} /><span class="sr-only">Encryption:</span>{secured ? 'TLS 1.3 · ML-KEM' : '—'}
 				</p>
+				<!-- Why it does not move here: the computer whose user placed the other arranges the two. The line is kept for
+				     every computer, so choosing another moves nothing. -->
+				<p class="mt-1 flex items-center gap-2 font-mono text-[12px] text-muted {sel.arrangedOn ? '' : 'invisible'}" data-anchor="inspector-arranged">
+					<Icon name="layout" size={15} /><span class="truncate">Arranged on {sel.arrangedOn ? (desk.machines.find((x) => x.id === sel.arrangedOn)?.name ?? sel.name) : ''}</span>
+				</p>
 			</div>
 			<div class="flex items-center gap-2">
-				<button type="button" aria-label="Remove from layout" class="group relative cmd cmd-line ml-auto size-11 px-0 cut-br-9" disabled={sel.status === 'this'} onclick={() => removeAsk(sel)} data-anchor="inspector-remove">
-					<Icon name="trash" size={20} /><Tip text="Remove" at="top" />
+				<button type="button" aria-label={sel.arrangedOn ? 'End pairing' : 'Remove from layout'} class="group relative cmd cmd-line ml-auto size-11 px-0 cut-br-9" disabled={sel.status === 'this'} onclick={() => removeAsk(sel)} data-anchor="inspector-remove">
+					<Icon name="trash" size={20} /><Tip text={sel.arrangedOn ? 'End pairing' : 'Remove'} at="top" />
 				</button>
 			</div>
 		{/if}

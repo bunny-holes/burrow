@@ -19,6 +19,9 @@ pub(crate) struct InspectorState {
     pub(crate) address: Option<SharedString>,
     /// How the link to it is protected; none when there is no secured link.
     pub(crate) encryption: Option<SharedString>,
+    /// The computer that arranges the two, when that is the other one: the card does not move here, and Remove ends
+    /// the pairing instead.
+    pub(crate) arranged_on: Option<SharedString>,
     /// Whether it can be taken off the desk. The draft dims Remove for this computer.
     pub(crate) removable: bool,
 }
@@ -53,8 +56,10 @@ impl RenderOnce for InspectorView {
             os,
             address,
             encryption,
+            arranged_on,
             removable,
         } = self.state;
+        let ends_pairing = arranged_on.is_some();
         div()
             .debug_selector(|| "inspector".into())
             .relative()
@@ -80,15 +85,14 @@ impl RenderOnce for InspectorView {
                     .flex_col()
                     .child(heading(name, theme))
                     .child(address_line(os, address, theme))
-                    .child(encryption_line(encryption, theme)),
+                    .child(encryption_line(encryption, theme))
+                    .child(arranged_line(arranged_on, theme)),
             )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .child(remove_button(removable, theme)),
-            )
+            .child(div().flex().items_center().gap(px(8.)).child(remove_button(
+                removable,
+                ends_pairing,
+                theme,
+            )))
     }
 }
 
@@ -151,14 +155,41 @@ fn encryption_line(encryption: Option<SharedString>, theme: Theme) -> impl IntoE
         .aria_label(SharedString::from(format!("Encryption: {how}")))
 }
 
-/// Taking the computer off the desk. Drawn only: no press, no focus, no hover, no tip, and reported disabled.
-fn remove_button(removable: bool, theme: Theme) -> impl IntoElement {
+/// Why the card does not move here: the other computer arranges the two. The line is kept for every computer, hidden
+/// when none arranges it elsewhere, so choosing another moves nothing.
+fn arranged_line(arranged_on: Option<SharedString>, theme: Theme) -> impl IntoElement {
+    let shown = arranged_on.is_some();
+    let on = arranged_on.unwrap_or_default();
+    line(
+        Icon::Layout,
+        SharedString::from(format!("Arranged on {on}")),
+        theme.muted,
+    )
+    .id("inspector-arranged")
+    .debug_selector(|| "inspector-arranged".into())
+    .map(|line| {
+        if shown {
+            line.role(Role::Label)
+                .aria_label(SharedString::from(format!("Arranged on {on}")))
+        } else {
+            line.invisible()
+        }
+    })
+}
+
+/// Taking the computer off the desk, or for one arranged on the other computer, ending the pairing. Drawn only: no
+/// press, no focus, no hover, no tip, and reported disabled.
+fn remove_button(removable: bool, ends_pairing: bool, theme: Theme) -> impl IntoElement {
     disabled(
         div()
             .id("inspector-remove")
             .debug_selector(|| "inspector-remove".into())
             .role(Role::Button)
-            .aria_label("Remove from layout")
+            .aria_label(if ends_pairing {
+                "End pairing"
+            } else {
+                "Remove from layout"
+            })
             .relative()
             .ml_auto()
             .flex_none()
@@ -193,11 +224,22 @@ mod tests {
     fn remove_is_drawn_only() {
         let mut node = accesskit::Node::new(Role::Button);
 
-        remove_button(true, Theme::new(&Scheme::SASEON, Look::Light))
+        remove_button(true, false, Theme::new(&Scheme::SASEON, Look::Light))
             .into_element()
             .write_a11y_info(&mut node);
 
         assert!(node.is_disabled());
         assert_eq!(node.label(), Some("Remove from layout"));
+    }
+
+    #[test]
+    fn remove_ends_the_pairing_of_a_computer_arranged_on_the_other() {
+        let mut node = accesskit::Node::new(Role::Button);
+
+        remove_button(true, true, Theme::new(&Scheme::SASEON, Look::Light))
+            .into_element()
+            .write_a11y_info(&mut node);
+
+        assert_eq!(node.label(), Some("End pairing"));
     }
 }

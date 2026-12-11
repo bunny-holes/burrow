@@ -3,9 +3,11 @@
 use std::net::{Ipv4Addr, SocketAddr};
 use std::time::Duration;
 
+use burrow_app::Msg;
+use burrow_app::port::transport::{ConnectionId, Message};
 use burrow_domain::{
-    Computer, ComputerId, ComputerName, Fingerprint, Nearby, OnShelf, Os, PortNumber, Standing,
-    Timestamp,
+    Computer, ComputerId, ComputerName, Fingerprint, Nearby, OnShelf, Os, PairingCode, PortNumber,
+    Standing, Timestamp,
 };
 
 pub fn id(text: &str) -> ComputerId {
@@ -71,6 +73,22 @@ pub fn computer_with_fingerprint(n: u8, name: &str) -> Computer {
 /// A fingerprint whose order follows `n`.
 pub fn fingerprint(n: u8) -> Fingerprint {
     Fingerprint::from_sha256([n; 32])
+}
+
+/// The code `number` stands for, below a million: what both ends of a test connection read.
+pub fn pairing_code(number: u32) -> PairingCode {
+    let mut digest = [0; 32];
+    digest[..4].copy_from_slice(&number.to_be_bytes());
+    PairingCode::from_digest(&digest)
+}
+
+/// What a computer this one placed answers on `connection` once it holds this computer on its desk too: from then on
+/// the two are paired there.
+pub fn accepted_on(connection: ConnectionId) -> Msg {
+    Msg::Received {
+        connection,
+        message: Message::Accepted,
+    }
 }
 
 /// The moment `secs` seconds after the clock started.

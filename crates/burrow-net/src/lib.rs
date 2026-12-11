@@ -7,6 +7,7 @@
 
 mod fingerprint;
 mod identity;
+mod pairing;
 mod peer;
 mod quic;
 mod socket;

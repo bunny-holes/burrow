@@ -23,6 +23,18 @@ fn a_dialed_computer_and_the_dialer_learn_each_others_fingerprint() {
 }
 
 #[test]
+fn both_ends_of_a_connection_read_the_same_pairing_code() {
+    let wire = Wire::new();
+    transport::both_ends_of_a_connection_read_the_same_pairing_code(|| join(&wire));
+}
+
+#[test]
+fn another_connection_between_the_same_computers_has_another_code() {
+    let wire = Wire::new();
+    transport::another_connection_between_the_same_computers_has_another_code(|| join(&wire));
+}
+
+#[test]
 fn the_keys_are_agreed_post_quantum() {
     let wire = Wire::new();
     transport::the_keys_are_agreed_post_quantum(|| join(&wire));

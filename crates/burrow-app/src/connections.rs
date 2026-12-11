@@ -2,7 +2,7 @@ use std::collections::VecDeque;
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use burrow_domain::{ComputerId, Fingerprint, Timestamp};
+use burrow_domain::{ComputerId, Fingerprint, PairingCode, Timestamp};
 
 use crate::port::transport::{ConnectionId, Direction, KeyExchange, Peer};
 use crate::snapshot::Connection;
@@ -25,12 +25,18 @@ pub(crate) struct Standing {
     pub(crate) since: Timestamp,
     /// What was measured on it, the oldest first, at most `ROUND_TRIPS_KEPT`.
     pub(crate) round_trips: VecDeque<Duration>,
+    /// The other computer said, on this connection or the one it replaced, that it has this one on its desk: with
+    /// `Message::Pair` when it arranges the two, with `Message::Accepted` when this one does. From then on the two are
+    /// paired.
+    pub(crate) paired: bool,
 }
 
 /// A kept connection that closed: who was at the other end, and when it stood.
 pub(crate) struct Ended {
     pub(crate) fingerprint: Fingerprint,
     pub(crate) since: Timestamp,
+    /// The two were paired on it.
+    pub(crate) paired: bool,
 }
 
 /// What a connection that stood came to.
@@ -53,7 +59,7 @@ impl Connections {
 
     /// Of two connections to one computer, both computers keep the one the smaller fingerprint dialed, so they agree
     /// without asking each other. Two that are alike in that keep the first to stand.
-    pub(crate) fn arrive(&mut self, this: Fingerprint, standing: Standing) -> Arrival {
+    pub(crate) fn arrive(&mut self, this: Fingerprint, mut standing: Standing) -> Arrival {
         let other = standing.peer.fingerprint;
         if other == this {
             return Arrival::Surplus;
@@ -68,9 +74,11 @@ impl Connections {
         };
         let kept = &self.standing[at];
         if is_preferred(this, &standing) && !is_preferred(this, kept) {
-            let replaced = self.standing.remove(at).id;
+            let replaced = self.standing.remove(at);
+            // Both computers let go of the same one, while neither forgot the other: what was said on it still holds.
+            standing.paired = replaced.paired;
             self.standing.push(standing);
-            Arrival::Replaces(replaced)
+            Arrival::Replaces(replaced.id)
         } else {
             Arrival::Surplus
         }
@@ -107,10 +115,56 @@ impl Connections {
 
     /// The fingerprint of `computer` when a connection stands to it.
     pub(crate) fn fingerprint_of(&self, computer: &ComputerId) -> Option<Fingerprint> {
+        self.standing_to(computer).map(|kept| kept.peer.fingerprint)
+    }
+
+    /// The connection that stands to `computer`.
+    pub(crate) fn standing_to(&self, computer: &ComputerId) -> Option<&Standing> {
         self.standing
             .iter()
+            .find(|kept| computer.is_fingerprint(kept.peer.fingerprint))
+    }
+
+    /// The fingerprint of `computer` when a connection stands to it and the two are paired on it.
+    pub(crate) fn fingerprint_of_paired(&self, computer: &ComputerId) -> Option<Fingerprint> {
+        self.standing_to(computer)
+            .filter(|kept| kept.paired)
             .map(|kept| kept.peer.fingerprint)
-            .find(|fingerprint| computer.is_fingerprint(*fingerprint))
+    }
+
+    /// The code proved on the connection to the computer with this fingerprint.
+    pub(crate) fn code_with(&self, fingerprint: Fingerprint) -> Option<PairingCode> {
+        self.standing
+            .iter()
+            .find(|kept| kept.peer.fingerprint == fingerprint)
+            .map(|kept| kept.peer.code)
+    }
+
+    /// Whether the two are paired on the connection that stands to the computer with this fingerprint.
+    pub(crate) fn is_paired(&self, fingerprint: Fingerprint) -> bool {
+        self.standing
+            .iter()
+            .any(|kept| kept.peer.fingerprint == fingerprint && kept.paired)
+    }
+
+    /// Notes that the two are paired on the connection to the computer with this fingerprint. Whether they were not
+    /// before.
+    pub(crate) fn pair(&mut self, fingerprint: Fingerprint) -> bool {
+        self.standing
+            .iter_mut()
+            .find(|kept| kept.peer.fingerprint == fingerprint)
+            .is_some_and(|kept| !std::mem::replace(&mut kept.paired, true))
+    }
+
+    /// Notes that the two are no longer paired on the connection to the computer with this fingerprint.
+    pub(crate) fn unpair(&mut self, fingerprint: Fingerprint) {
+        if let Some(kept) = self
+            .standing
+            .iter_mut()
+            .find(|kept| kept.peer.fingerprint == fingerprint)
+        {
+            kept.paired = false;
+        }
     }
 
     /// Keeps a round trip measured on a connection, dropping the oldest past `ROUND_TRIPS_KEPT`. Returns who is at its
@@ -146,6 +200,7 @@ impl Connections {
         Some(Ended {
             fingerprint: closed.peer.fingerprint,
             since: closed.since,
+            paired: closed.paired,
         })
     }
 

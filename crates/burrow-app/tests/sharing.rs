@@ -13,7 +13,8 @@ use burrow_domain::{
     Cell, Copied, Nearby, Notice, NoticeKind, PortRange, STARTUP_QUIET, WindowFocus,
 };
 use burrow_testkit::build::{
-    at, computer, computer_with_fingerprint, fingerprint, id, ignored, nearby, port,
+    accepted_on, at, computer, computer_with_fingerprint, fingerprint, id, ignored, nearby,
+    pairing_code, port,
 };
 
 fn new_state() -> State {
@@ -70,6 +71,7 @@ fn connected_to_air(connection: u64) -> Msg {
         peer: Peer {
             fingerprint: fingerprint(8),
             key_exchange: KeyExchange::PostQuantum,
+            code: pairing_code(0),
         },
         direction: Direction::Dialed,
         address: air_address(),
@@ -118,6 +120,7 @@ fn stopping_lets_go_of_every_connection_without_a_notice() {
     let _ = apply_at(&mut state, 10, heard_air());
     let _ = apply_at(&mut state, 10, place_air());
     let _ = apply_at(&mut state, 20, connected_to_air(0));
+    let _ = apply_at(&mut state, 20, accepted_on(ConnectionId::new(0)));
     let _ = apply_at(
         &mut state,
         21,

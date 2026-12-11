@@ -61,6 +61,7 @@ fn selectors() -> Vec<String> {
     add(&[
         "window-panel",
         "window-footer",
+        "window-veil",
         "app-version",
         "debug-window",
         "title-bar-logo",
@@ -97,6 +98,8 @@ fn selectors() -> Vec<String> {
         "board-card-studio",
         "board-card-desk",
         "board-card-thinkpad",
+        "board-card-air",
+        "board-card-code",
     ]);
     let cells: Vec<String> = (0..DESK_ROWS)
         .flat_map(|row| (0..DESK_COLUMNS).map(move |column| (column, row)))
@@ -111,7 +114,17 @@ fn selectors() -> Vec<String> {
     for cell in &cells {
         all.extend(["right", "down"].map(|toward| format!("board-latency-{cell}-{toward}")));
     }
-    all.extend(["inspector", "inspector-remove", "shelf"].map(str::to_owned));
+    all.extend(
+        [
+            "inspector",
+            "inspector-arranged",
+            "inspector-remove",
+            "desk-hint",
+            "pairing-hint",
+            "shelf",
+        ]
+        .map(str::to_owned),
+    );
     for (id, ..) in THREE.iter().chain(&PLACED).chain(&SEVEN) {
         all.push(format!("shelf-card-{id}"));
         all.extend(["place", "ignore", "restore", "undo"].map(|kind| format!("shelf-{kind}-{id}")));
@@ -153,6 +166,13 @@ fn selectors() -> Vec<String> {
             "ask-detail",
             "ask-cancel",
             "ask-yes",
+            "pairing",
+            "pairing-icon",
+            "pairing-title",
+            "pairing-line",
+            "pairing-code",
+            "pairing-status",
+            "pairing-decline",
         ]
         .map(str::to_owned),
     );

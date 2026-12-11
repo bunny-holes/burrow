@@ -7,8 +7,12 @@ mod desk_screen;
 mod inspector_view;
 mod notice_card_view;
 mod notice_screen;
+mod pairing_dialog_view;
+mod pairing_hint_view;
+mod pairing_screen;
 mod shelf_card_view;
 mod shelf_view;
+mod toast_screen;
 
 pub(crate) use board_card_view::{BoardCardState, CardLook};
 #[cfg(debug_assertions)]
@@ -24,7 +28,16 @@ pub(crate) use notice_card_view::NoticeCardState;
 #[cfg(debug_assertions)]
 pub(crate) use notice_card_view::{NoticeCardActions, NoticeCardView, NoticeMotion};
 pub(crate) use notice_screen::{NoticeScreen, ShowDesk, ShowShelf};
+#[cfg(debug_assertions)]
+pub(crate) use pairing_dialog_view::{PairingDialogActions, PairingDialogState, PairingDialogView};
+pub(crate) use pairing_hint_view::PairingHintState;
+#[cfg(debug_assertions)]
+pub(crate) use pairing_hint_view::PairingHintView;
+pub(crate) use pairing_screen::{PairingAskState, PairingScreen};
 pub(crate) use shelf_card_view::{ShelfCardLook, ShelfCardState};
 pub(crate) use shelf_view::ShelfState;
 #[cfg(debug_assertions)]
 pub(crate) use shelf_view::{ShelfActions, ShelfView};
+#[cfg(debug_assertions)]
+pub(crate) use toast_screen::toast;
+pub(crate) use toast_screen::{ToastNews, ToastState};

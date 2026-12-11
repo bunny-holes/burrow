@@ -789,6 +789,8 @@ mod tests {
                         look: CardLook::ThisComputer,
                         in_control: false,
                         selected: false,
+                        arranged_on: None,
+                        movable: false,
                     }],
                     joins: self.joins.clone(),
                 }))
