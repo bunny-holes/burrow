@@ -42,6 +42,10 @@ Burrow 2.0, the new Rust app on the `next` branch, has not been released yet.
 
 ### Fixed
 
+- The log no longer has GPUI's "RefCell already borrowed" error each time Burrow starts, nor when the debug window
+  opens. On macOS the desk window and the debug window now open hidden, their system frame comes off once GPUI has
+  finished opening them, and then they show, so the resize that taking the frame off makes reaches GPUI. Nothing is
+  drawn differently. (#38)
 - A screen reader reads the plain lines it used to skip: the name in the title bar, the version in the footer, the
   debug window's title, and on the Settings page the name over the port choice, the range box's dash while there is no
   port, and the names over the two number fields. GPUI 0.3.0 puts no plain text in the accessibility tree, so each of

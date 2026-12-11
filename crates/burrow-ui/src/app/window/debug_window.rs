@@ -62,6 +62,7 @@ fn debug_window_options(
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         titlebar: None,
         focus: false,
+        show: chrome::SHOWN_AS_IT_OPENS,
         kind: WindowKind::Floating,
         is_resizable: false,
         is_minimizable: false,
@@ -93,7 +94,7 @@ pub(crate) fn open_debug(
 ) -> Task<gpui::Result<WindowHandle<DebugWindow>>> {
     let options = debug_window_options(display, screen.read(cx).window_size(), cx);
     cx.open_window(options, |window, cx| {
-        chrome::floating(window);
+        chrome::floating(window, cx);
         cx.new(|cx| DebugWindow::new(screen, window, cx))
     })
 }

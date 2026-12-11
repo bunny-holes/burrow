@@ -104,7 +104,7 @@ burrow (bin): 조립, 시스템 시계
   - `gpui_platform`은 `font-kit`, `wayland`, `x11` 기능이 있어야 한다. 없으면 macOS는 글자를 못 그리고 Linux는 백엔드가 없다.
   - macOS가 늘 Titled 창을 만든다 → objc2로 style mask를 고친다(`design/gpui/src/chrome.rs`).
   - style mask를 바꾸면 AppKit이 새 틀 뷰를 만들고 창 자신을 first responder로 둔다. 키 누름은 key equivalent로만 GPUI에 닿고 뗌은 사라져 키보드 클릭(Enter·Space)이 안 된다 → 바꾼 뒤 GPUI 뷰에 `makeFirstResponder:`.
-  - `open_window` 안에서 style mask를 바꾸면 AppKit이 그 자리에서 크기 바뀜을 보내고, App을 빌리고 있던 GPUI가 "RefCell already borrowed"를 남긴다. 그 크기 바뀜 하나만 버려진다.
+  - style mask를 바꾸면 AppKit이 `setStyleMask:` 안에서 GPUI 뷰의 크기를 바꾸고, GPUI 뷰는 그 자리에서 App을 빌려 창에 알린다. `open_window`는 창을 다 만들 때까지(build 클로저까지) `AsyncApp::update`로 App을 빌리고 있어서, 그 안에서 바꾸면 빌리기가 실패해 "RefCell already borrowed"가 로그에 남고 그 크기 바뀜이 버려졌다(#38). GPUI도 되불리는 AppKit 호출(`resize`, `activate`)은 foreground 태스크로 미룬다 → macOS에서는 창을 숨긴 채 열고(`show: false`), build 클로저에서 띄운 태스크가 open이 끝난 뒤 틀을 떼고 나서 GPUI가 열 때 했을 대로 보인다(데스크 창은 `makeKeyAndOrderFront:`, 디버그 창은 포커스를 두고 `orderFront:`). 숨긴 채 여니 시스템 틀이 비칠 틈이 없다. 다른 OS는 뗄 틀이 없어 그대로 보이며 연다. 테스트 플랫폼은 플랫폼 호출 안에서 되부르지 않고 AppKit 창도 없어 재현하지 못한다: 디버그 빌드를 켜고 로그를 본다.
   - 글자 간격 없음 → saseon의 `text`가 글리프를 하나씩 밀어 그리는 엘리먼트(`SpacedLine`)를 둔다. 고정폭 글꼴이라 시안과 정확히 같다. 비례 글꼴이나 여러 줄에는 아직 쓰지 않는다.
   - div 변형 없음 → 필요하면 직접 엘리먼트.
   - div에 접근성의 비활성(disabled)이 없다 → saseon의 `a11y::Disabled`가 감싼 요소의 accesskit 노드에 직접 적는다. GPUI의 접근성 JSON 덤프(`debug_a11y_tree_json`)에는 disabled가 나오지 않고 테스트 플랫폼은 받은 트리를 버리니, 테스트는 요소가 쓰는 노드를 직접 읽는다.
