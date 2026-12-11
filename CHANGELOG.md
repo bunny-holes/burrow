@@ -11,6 +11,8 @@ Burrow 2.0, the new Rust app on the `next` branch, has not been released yet.
 
 ### Changed
 
+- Burrow takes saseon 0.4.0 (`bd1145e`), in the app and in the draft. 0.4.0 releases the changes Burrow already took
+  from saseon's `main` below (#26, #27, #30), so nothing Burrow draws changes with it. (#32)
 - The look of the window is checked by text the tests keep instead of pictures beside the draft: the contrast of the
   colours Burrow picks on saseon's tokens, and every Library story's accessibility tree, boxes and scene in light and
   dark, drawn with no GPU and no window. Pictures beside the draft are made only for the last comparison before a
