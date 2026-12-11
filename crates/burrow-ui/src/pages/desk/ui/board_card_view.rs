@@ -12,6 +12,7 @@ use saseon::theme::Theme;
 
 use super::board_view::{BoardInput, OnBoardInput};
 use super::card_face::{PLATE_CUT, brackets, glyph, icon_row, name_label};
+use crate::shared::theme::accent_on_panel2;
 
 /// What the plate says, as in the draft: orange is this computer, white is connected, hatched is offline.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -94,7 +95,10 @@ impl RenderOnce for BoardCardView {
         let pressed_id = id.clone();
         face.track_focus(&focus)
             .when(focus_visible(&focus, window), |face| {
-                face.child(focus_ring(Cut::top_right(PLATE_CUT), theme.accent))
+                face.child(focus_ring(
+                    Cut::top_right(PLATE_CUT),
+                    accent_on_panel2(&theme),
+                ))
             })
             .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                 pressing(&BoardInput::Pressed(pressed_id.clone()), window, cx);
@@ -170,7 +174,9 @@ fn card(state: BoardCardState, theme: Theme) -> Stateful<Div> {
                 .when(in_control, |row| row.child(glyph(Icon::Cursor, foreground))),
         )
         .child(name_label(name))
-        .when(selected, |card| card.child(brackets(theme)))
+        .when(selected, |card| {
+            card.child(brackets(accent_on_panel2(&theme)))
+        })
 }
 
 /// The stand under the screen: a stem down from the middle, and a foot across its end.

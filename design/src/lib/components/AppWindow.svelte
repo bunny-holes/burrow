@@ -164,7 +164,7 @@
 					onclick={() => (desk.tab = id)}
 					data-anchor="nav-{id}"
 				>
-					<span class="absolute bottom-0 left-2 right-2 h-[3px] bg-accent md:top-2 md:bottom-2 md:left-0 md:right-auto md:h-auto md:w-[3px] {desk.tab === id ? '' : 'invisible'}"></span>
+					<span class="absolute bottom-0 left-2 right-2 h-[3px] bg-accent-on-panel2 md:top-2 md:bottom-2 md:left-0 md:right-auto md:h-auto md:w-[3px] {desk.tab === id ? '' : 'invisible'}"></span>
 					<Icon name={t.icon} size={22} />
 					{#if id === 'layout'}<span class="absolute top-2 right-2 size-2 bg-accent {badge ? '' : 'invisible'}"></span>{/if}
 					<Tip text={t.name} at="right" />

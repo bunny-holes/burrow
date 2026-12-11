@@ -70,7 +70,7 @@ impl Face {
             ShelfCardLook::Ignored => Self {
                 fill: None,
                 border: Border::Dashed(theme.hair),
-                name: theme.hair,
+                name: theme.muted,
                 icon: theme.hair,
             },
             ShelfCardLook::Placed => Self {
@@ -152,7 +152,7 @@ impl RenderOnce for ShelfCardView {
             .size_full()
             .child(plate)
             .when(self.picked || self.dragging, |card| {
-                card.child(brackets(theme))
+                card.child(brackets(theme.accent))
             })
             .child(
                 // Centred under the card, 5px below it.

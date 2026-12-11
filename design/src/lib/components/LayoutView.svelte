@@ -91,7 +91,7 @@
 	const slots = $derived([...desk.found, ...Array<null>(Math.max(0, COLS - desk.found.length)).fill(null)]);
 	const shelf = {
 		new: { plate: 'border-accent bg-panel', ring: 'new' },
-		ignored: { plate: 'border-dashed border-hair text-hair', ring: 'empty' },
+		ignored: { plate: 'border-dashed border-hair text-muted', ring: 'empty' },
 		placed: { plate: 'border-dashed border-hair text-muted', ring: 'live' },
 	} as const;
 	function key(e: KeyboardEvent, m: Machine) {
@@ -139,9 +139,9 @@
 								{@const cx = (p.x1 + p.x2) / 2}
 								{@const cy = (p.y1 + p.y2) / 2}
 								{@const lat = k.live ? desk.latency((k.from.status === 'this' ? k.to : k.from).id) : null}
-								<line x1={p.x1} y1={p.y1} x2={p.x2} y2={p.y2} class={k.live ? 'stroke-accent' : 'stroke-hair'} stroke-dasharray={k.live ? undefined : '3 3'} />
-								<circle {cx} {cy} r="7.5" class="fill-panel2 {k.live ? 'stroke-accent' : 'stroke-hair'}" stroke-dasharray={k.live ? undefined : '2 2'} />
-								{#if k.live}<circle {cx} {cy} r="2.5" class="fill-accent" />{/if}
+								<line x1={p.x1} y1={p.y1} x2={p.x2} y2={p.y2} class={k.live ? 'stroke-accent-on-panel2' : 'stroke-muted/75'} stroke-dasharray={k.live ? undefined : '3 3'} />
+								<circle {cx} {cy} r="7.5" class="fill-panel2 {k.live ? 'stroke-accent-on-panel2' : 'stroke-muted/75'}" stroke-dasharray={k.live ? undefined : '2 2'} />
+								{#if k.live}<circle {cx} {cy} r="2.5" class="fill-accent-on-panel2" />{/if}
 								{#if lat !== null}<text x={cx} y={k.dir === 'h' ? cy - 14 : cy} dx={k.dir === 'h' ? 0 : 14} dy={k.dir === 'h' ? 0 : 4} text-anchor={k.dir === 'h' ? 'middle' : 'start'} class="fill-muted font-mono text-[11px] tabular-nums">{lat} ms</text>{/if}
 							{/each}
 						</svg>
@@ -157,7 +157,7 @@
 								tabindex="0"
 								aria-label="{m.name}, column {String.fromCharCode(65 + m.col)}, row {m.row + 1}, {l.state}{lead ? ', in control' : ''}"
 								aria-pressed={desk.selectedId === m.id}
-								class="relative touch-none select-none {cell} {colAt[col]} {rowAt[row]} {dragging ? 'z-30 cursor-grabbing opacity-80' : 'z-10 cursor-grab'}"
+								class="relative touch-none select-none focus-visible:outline-accent-on-panel2 {cell} {colAt[col]} {rowAt[row]} {dragging ? 'z-30 cursor-grabbing opacity-80' : 'z-10 cursor-grab'}"
 								onpointerdown={(e) => down(e, m)}
 								onpointermove={move}
 								onpointerup={up}
@@ -178,7 +178,7 @@
 								<!-- The stand under the screen. -->
 								<span class="absolute top-full left-1/2 h-[9px] w-px bg-ink {dragging ? 'invisible' : ''}" aria-hidden="true"></span>
 								<span class="absolute top-[calc(100%+9px)] left-1/2 h-px w-[30px] -translate-x-1/2 bg-ink {dragging ? 'invisible' : ''}" aria-hidden="true"></span>
-								{#if desk.selectedId === m.id}<span class="brackets pointer-events-none absolute -inset-[6px]" aria-hidden="true"></span>{/if}
+								{#if desk.selectedId === m.id}<span class="brackets pointer-events-none absolute -inset-[6px] [--c:var(--color-accent-on-panel2)]" aria-hidden="true"></span>{/if}
 							</div>
 						{/each}
 
@@ -199,7 +199,7 @@
 										onclick={() => refuse(c, r)}
 										data-blocked
 									>
-										<span class="absolute inset-0 bg-[repeating-linear-gradient(135deg,var(--color-muted)_0_1px,transparent_1px_6px)] opacity-55 {over ? 'invisible' : 'group-hover:invisible'}"></span>
+										<span class="absolute inset-0 bg-[repeating-linear-gradient(135deg,var(--color-muted)_0_1px,transparent_1px_6px)] opacity-80 {over ? 'invisible' : 'group-hover:invisible'}"></span>
 										<!-- Over a filled cell: the screen goes dark and one cross runs corner to corner. -->
 										<span class="absolute inset-0 overflow-hidden bg-black/60 cut-tr-11 {over ? '' : 'invisible group-hover:visible'}">
 											<svg class="absolute inset-0 size-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
@@ -211,7 +211,7 @@
 									<button
 										type="button"
 										aria-label="Put {targetName} here"
-										class="relative z-20 grid cursor-pointer place-items-center border border-accent text-accent hover:bg-accent/15 {over ? 'bg-accent/20 font-display text-[16px] font-semibold text-ink' : 'border-dashed'} {cell} {colAt[c]} {rowAt[r]}"
+										class="relative z-20 grid cursor-pointer place-items-center border border-accent-on-panel2 text-accent-on-panel2 hover:bg-accent/15 focus-visible:outline-accent-on-panel2 {over ? 'bg-accent/20 font-display text-[16px] font-semibold text-ink' : 'border-dashed'} {cell} {colAt[c]} {rowAt[r]}"
 										onclick={() => { if (target) desk.place(target, { col: c, row: r }); picking = null; }}
 									>
 										{#if over}{targetName}{:else}<Icon name="crosshair" size={22} />{/if}
@@ -239,7 +239,7 @@
 										onpointerup={up}
 										onpointercancel={() => (drag = null)}
 									>
-										<div class="flex items-center justify-between px-2 pt-1.5 {f.state === 'new' ? 'text-muted' : ''}">
+										<div class="flex items-center justify-between px-2 pt-1.5 {f.state === 'new' ? 'text-muted' : f.state === 'ignored' ? 'text-hair' : ''}">
 											<Icon name={osIcon(m.os)} size={14} />
 											<Ring kind={s.ring} size={14} class={f.state === 'ignored' ? 'text-muted' : ''} />
 										</div>

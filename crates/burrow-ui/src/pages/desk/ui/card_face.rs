@@ -3,7 +3,7 @@
 use burrow_domain::Os;
 use gpui::{Div, FontWeight, Hsla, IntoElement, ParentElement, SharedString, Styled, div, px, svg};
 use saseon::assets::Icon;
-use saseon::theme::{DISPLAY, Theme};
+use saseon::theme::DISPLAY;
 
 use crate::pages::desk::lib::os_icon;
 
@@ -66,11 +66,10 @@ pub(super) fn name_label(name: SharedString) -> Div {
         )
 }
 
-/// Four accent corners 6px outside the card, whose box must be `relative`: the draft's `brackets`. A chosen card on the
-/// board has them, and so has a card on the shelf while its computer is being placed.
-pub(super) fn brackets(theme: Theme) -> impl IntoElement {
-    let bar =
-        |width: f32, height: f32| div().absolute().w(px(width)).h(px(height)).bg(theme.accent);
+/// Four corners in an accent 6px outside the card, whose box must be `relative`: the draft's `brackets`. A chosen card
+/// on the board has them, and so has a card on the shelf while its computer is being placed.
+pub(super) fn brackets(color: Hsla) -> impl IntoElement {
+    let bar = |width: f32, height: f32| div().absolute().w(px(width)).h(px(height)).bg(color);
     let across = || bar(BRACKET_LENGTH, BRACKET_WIDTH);
     let down = || bar(BRACKET_WIDTH, BRACKET_LENGTH);
     div()

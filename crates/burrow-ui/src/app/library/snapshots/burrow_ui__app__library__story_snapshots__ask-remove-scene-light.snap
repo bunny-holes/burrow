@@ -10,8 +10,8 @@ path    #0d0d0f    0,0 400x178      edges 21
 path    #ed5f1e    278,129 109x36   corners 278,129 387,129 387,156 378,165 278,165
 path    #ed5f1e    278,129 109x36   edges 21
 text    #0d0d0f    85,34.5 180x14   glyphs 15
-text    #65656b    85,63.5 277x10   glyphs 33
-text    #65656b    85,84.5 193x10   glyphs 23
+text    #5a5a5f    85,63.5 277x10   glyphs 33
+text    #5a5a5f    85,84.5 193x10   glyphs 23
 icon    #0d0d0f    178,139 16x16
 icon    #1a0b06    295,139 16x16
 text    #0d0d0f    202,146 50.5x10  glyphs 6

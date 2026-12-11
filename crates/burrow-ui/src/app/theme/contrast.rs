@@ -10,15 +10,15 @@ use saseon::testing::{self, Need, Pair};
 use saseon::theme::{Look, Theme};
 
 use super::SCHEME;
+use crate::shared::theme::{accent_on_panel2, accent_text};
 
 const LOOKS: [(Look, &str); 2] = [(Look::Light, "light"), (Look::Dark, "dark")];
 
 const INK_TEXT: &str = "ink on panel: names, titles, values, the log's lines";
 const INK_HEAD: &str = "ink on panel2: the debug window's head";
-const MUTED_TEXT: &str =
-    "muted on panel: details, micro lines, a log line's time, an offline or placed computer's name";
+const MUTED_TEXT: &str = "muted on panel: details, micro lines, a log line's time, a computer's name offline, placed or ignored";
 const MUTED_ON_PANEL2: &str = "muted on panel2: a number field's unit, a join's latency";
-const HAIR_TEXT: &str = "hair on panel: an ignored computer's name";
+const ACCENT_TEXT: &str = "accent text on panel, 700 in light: the log's count of warnings";
 const ONACCENT_TEXT: &str =
     "onaccent on accent: this computer's card, the Place button pressed, a notice's icon";
 const ONPLATE_TEXT: &str = "onplate on plate: a notice's name, the chosen port";
@@ -30,20 +30,18 @@ const FAINT_INK: &str = "ink at 75% on panel: the debug window's offline ring";
 const FAINT_ONACCENT: &str = "onaccent at 75% on accent: a notice's disconnected ring";
 const MUTED_MARK: &str =
     "muted on panel: a closed tab's icon, an OS icon, a quiet button, the placed ring";
-const ACCENT_MARK: &str =
-    "accent on panel: a new computer's line and ring, the tab dot, a warn mark, the sparkline";
-const ACCENT_ON_PANEL2: &str =
-    "accent on panel2: the open tab's bar, a free cell's line and mark, a live join";
+const ACCENT_MARK: &str = "accent on panel: a new computer's line and ring, a shelf card's brackets, the tab dot, a warn mark, the sparkline";
+const ACCENT_ON_PANEL2: &str = "accent on panel2, 600 in light: the open tab's bar, a free cell, a live join, a board card's ring and brackets";
 const INK_ON_PANEL2: &str = "ink on panel2: the open tab's icon";
 const HAIR_MARK: &str = "hair on panel: an ignored computer's line and icon, the log's info mark";
 const IGNORED_RING: &str = "muted at 75% on panel: an ignored computer's ring";
-const HAIR_ON_PANEL2: &str = "hair on panel2: a join that is down";
-const TAKEN_HATCH: &str = "muted at 55% on panel2: a taken cell's hatching";
+const DOWN_JOIN: &str = "muted at 75% on panel2: a join that is down";
+const TAKEN_HATCH: &str = "muted at 80% on panel2: a taken cell's hatching";
 const TAKEN_CROSS: &str =
     "on_veil on veil over panel2: the cross on a taken cell under the pointer";
 
 /// How much of its colour saseon's faint rings keep (`draw::empty_ring`, `draw::offline_ring` take the colour and
-/// fade it themselves); saseon does not export it.
+/// fade it themselves); saseon does not export it. The board draws a join that is down at the same share.
 const FAINT_RING: f32 = 0.75;
 
 /// The pairs Burrow's views draw, in the colours and shares the draft gives them.
@@ -61,7 +59,7 @@ fn pairs_drawn(theme: &Theme) -> [Pair; 21] {
         pair(INK_HEAD, theme.ink, theme.panel2, Need::Text),
         pair(MUTED_TEXT, theme.muted, theme.panel, Need::Text),
         pair(MUTED_ON_PANEL2, theme.muted, theme.panel2, Need::Text),
-        pair(HAIR_TEXT, theme.hair, theme.panel, Need::Text),
+        pair(ACCENT_TEXT, accent_text(theme), theme.panel, Need::Text),
         pair(ONACCENT_TEXT, theme.onaccent, theme.accent, Need::Text),
         pair(ONPLATE_TEXT, theme.onplate, theme.plate, Need::Text),
         pair(
@@ -91,7 +89,12 @@ fn pairs_drawn(theme: &Theme) -> [Pair; 21] {
         ),
         pair(MUTED_MARK, theme.muted, theme.panel, Need::Graphic),
         pair(ACCENT_MARK, theme.accent, theme.panel, Need::Graphic),
-        pair(ACCENT_ON_PANEL2, theme.accent, theme.panel2, Need::Graphic),
+        pair(
+            ACCENT_ON_PANEL2,
+            accent_on_panel2(theme),
+            theme.panel2,
+            Need::Graphic,
+        ),
         pair(INK_ON_PANEL2, theme.ink, theme.panel2, Need::Graphic),
         pair(HAIR_MARK, theme.hair, theme.panel, Need::Graphic),
         pair(
@@ -100,10 +103,15 @@ fn pairs_drawn(theme: &Theme) -> [Pair; 21] {
             theme.panel,
             Need::Graphic,
         ),
-        pair(HAIR_ON_PANEL2, theme.hair, theme.panel2, Need::Graphic),
+        pair(
+            DOWN_JOIN,
+            theme.muted.opacity(FAINT_RING),
+            theme.panel2,
+            Need::Graphic,
+        ),
         pair(
             TAKEN_HATCH,
-            theme.muted.opacity(0.55),
+            theme.muted.opacity(0.8),
             theme.panel2,
             Need::Graphic,
         ),
@@ -116,19 +124,9 @@ fn pairs_drawn(theme: &Theme) -> [Pair; 21] {
     ]
 }
 
-/// Why a pair is under its need: the draft picks these colours and shares for Burrow's own marks, and saseon checks only
-/// the pairs its parts draw.
-const DRAFT_PICKS: &str = "the draft's picks, #27";
-
 /// The pairs under what they need today, by look, with why and where they are to be fixed. A pair that falls under its
-/// need fails the test, and so does one of these once it passes.
-const UNDER: [(Look, &str, &str); 5] = [
-    (Look::Light, HAIR_TEXT, DRAFT_PICKS),
-    (Look::Light, ACCENT_ON_PANEL2, DRAFT_PICKS),
-    (Look::Light, HAIR_ON_PANEL2, DRAFT_PICKS),
-    (Look::Light, TAKEN_HATCH, DRAFT_PICKS),
-    (Look::Dark, TAKEN_HATCH, DRAFT_PICKS),
-];
+/// need fails the test, and so does one of these once it passes. None is: #27 fixed the last five.
+const UNDER: [(Look, &str, &str); 0] = [];
 
 fn look_named(look: Look) -> &'static str {
     LOOKS

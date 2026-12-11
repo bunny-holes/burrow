@@ -3,6 +3,20 @@
 @import "tailwindcss";
 @import "@skeletonlabs/skeleton";
 /* The line language (palettes, tokens, base, commands, cut corners, hatching, marks) is saseon's; this file loads the
-   fonts the draft draws with. */
+   fonts the draft draws with and adds Burrow's own shades of the accent. */
 @import "saseon/theme.css";
 @import "saseon/line.css";
+
+/* Where saseon's accent stands under what WCAG 2.2 asks in light, Burrow takes it deeper: one shade for a mark on panel2
+   (3:1), two for text on the panel (4.5:1). Dark keeps the accent. The app picks the same shades
+   (crates/burrow-ui/src/shared/theme.rs). */
+:root,
+[data-theme] {
+  --accent-on-panel2: light-dark(var(--color-primary-600), var(--color-primary-400));
+  --accent-text: light-dark(var(--color-primary-700), var(--color-primary-400));
+}
+
+@theme inline {
+  --color-accent-on-panel2: var(--accent-on-panel2);
+  --color-accent-text: var(--accent-text);
+}

@@ -18,21 +18,21 @@ path  #2a1a12    98.75,23.38 12.5x4.25    edges 8 curved
 path  #2a1a12    98.75,25.5 12.5x2.13     edges 5 curved
 text  #0d0d0f    123,20 49.5x8            glyphs 6
 icon  #0d0d0f    21,67 28x28
-icon  #65656b    822,73 16x16
-icon  #65656b    884,73 16x16
-icon  #65656b    1007,73 16x16
-icon  #65656b    1077,73 16x16
-icon  #65656b    1154,73 16x16
+icon  #5a5a5f    822,73 16x16
+icon  #5a5a5f    884,73 16x16
+icon  #5a5a5f    1007,73 16x16
+icon  #5a5a5f    1077,73 16x16
+icon  #5a5a5f    1154,73 16x16
 text  #0d0d0f    61,80 62x18              glyphs 4
 text  #0d0d0f    844,80 23.5x9            glyphs 3
 text  #0d0d0f    906,80 78x9              glyphs 10
 text  #0d0d0f    1029,80 31x9             glyphs 4
 text  #0d0d0f    1099,80 39x9             glyphs 5
 text  #0d0d0f    1176,80 47x9             glyphs 6
-icon  #65656b    21.5,203 22x22
-icon  #65656b    21.5,255 22x22
-icon  #65656b    47,814.5 16x16
-text  #65656b    1188.5,822 100.5x8       glyphs 12
+icon  #5a5a5f    21.5,203 22x22
+icon  #5a5a5f    21.5,255 22x22
+icon  #5a5a5f    47,814.5 16x16
+text  #5a5a5f    1188.5,822 100.5x8       glyphs 12
 quad  #88888e    11,7 1x9
 quad  #88888e    7,11 9x1
 quad  #0d0d0f00  21,13.5 14x3.26          border 1 #0d0d0f corners 7
@@ -61,7 +61,7 @@ quad  #ed5f1e    1243,104 48x1
 quad  #88888e    1,121 1310x1
 quad  #88888e    64,122 1x682
 quad  #ebebe9    8.5,138 48x48
-quad  #ed5f1e    8.5,146 3x32
+quad  #d54e19    8.5,146 3x32
 quad  #88888e    1,804 1310x1
 quad  #88888e    1300,825 1x9
 quad  #88888e    1296,829 9x1
