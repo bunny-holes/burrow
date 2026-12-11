@@ -232,13 +232,13 @@ fn arrow(kind: NoticeKind, theme: &Theme) -> AnyElement {
     }
 }
 
-/// The small line under the computer's name.
+/// The small line under the computer's name, in the capitals the draft draws it in.
 fn line(kind: NoticeKind) -> &'static str {
     match kind {
-        NoticeKind::FoundNearby => "found nearby · on the shelf",
-        NoticeKind::Connected => "connected",
-        NoticeKind::Disconnected => "disconnected",
-        NoticeKind::ClipboardTooBig => "clipboard too big to share",
+        NoticeKind::FoundNearby => "FOUND NEARBY · ON THE SHELF",
+        NoticeKind::Connected => "CONNECTED",
+        NoticeKind::Disconnected => "DISCONNECTED",
+        NoticeKind::ClipboardTooBig => "CLIPBOARD TOO BIG TO SHARE",
     }
 }
 

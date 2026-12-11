@@ -498,6 +498,7 @@ fn controls(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use saseon::theme::{Look, Scheme};
 
     fn nothing_happens() -> Rc<ShelfActions> {
         Rc::new(ShelfActions {
@@ -543,7 +544,7 @@ mod tests {
                 picked,
                 &id,
                 "pi-zero",
-                Theme::light(),
+                Theme::new(&Scheme::SASEON, Look::Light),
                 &nothing_happens(),
             );
 

@@ -162,7 +162,8 @@ pub(super) fn number_field(
     )
 }
 
-/// A number field with the draft's small name over it.
+/// A number field with the draft's small name over it. The name is also the field's accessible name, written as a
+/// sentence; the line over the field draws it in capitals, as the draft does.
 pub(super) fn labelled_number(
     id: &'static str,
     name: &'static str,
@@ -174,6 +175,6 @@ pub(super) fn labelled_number(
         .flex()
         .flex_col()
         .gap(px(6.))
-        .child(micro(name).text_color(theme.muted))
+        .child(micro(&name.to_uppercase()).text_color(theme.muted))
         .child(number_field(id, name, value, unit, theme))
 }

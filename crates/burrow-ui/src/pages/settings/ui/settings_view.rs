@@ -182,7 +182,7 @@ fn network(port: PortLook, theme: Theme) -> impl IntoElement {
                 .items_center()
                 .gap(px(12.))
                 .h(px(30.))
-                .child(micro("Port").text_color(theme.muted))
+                .child(micro("PORT").text_color(theme.muted))
                 .child(port_choice(port, theme)),
         )
         .child(place)
@@ -202,14 +202,14 @@ fn switching(state: &SettingsState, theme: Theme) -> impl IntoElement {
                     "settings-wait",
                     "Wait at the edge",
                     state.wait_at_edge_ms,
-                    "ms",
+                    "MS",
                     theme,
                 ))
                 .child(labelled_number(
                     "settings-tap",
                     "Double tap within",
                     state.double_tap_ms,
-                    "ms",
+                    "MS",
                     theme,
                 )),
         )
@@ -246,6 +246,7 @@ mod tests {
 
     use super::super::controls::{field, radio};
     use super::*;
+    use saseon::theme::{Look, Scheme};
 
     struct Page(SettingsState);
 
@@ -273,7 +274,7 @@ mod tests {
 
     /// The tree of the page in a window, as GPUI dumps it for a screen reader's first look.
     fn nodes_of(cx: &mut TestAppContext, state: SettingsState) -> Vec<Value> {
-        cx.update(|cx| cx.set_global(Theme::light()));
+        cx.update(|cx| cx.set_global(Theme::new(&Scheme::SASEON, Look::Light)));
         let (_page, window) = cx.add_window_view(|_, _| Page(state));
         let mut window: VisualTestContext = window.clone();
         window.simulate_accessibility_activation();
@@ -429,7 +430,7 @@ mod tests {
 
     #[test]
     fn the_controls_are_drawn_only() {
-        let theme = Theme::light();
+        let theme = Theme::new(&Scheme::SASEON, Look::Light);
         let mut radio_node = accesskit::Node::new(Role::RadioButton);
         radio("Auto", true, theme)
             .into_element()

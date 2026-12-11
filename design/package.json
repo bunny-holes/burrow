@@ -24,7 +24,7 @@
     "@tailwindcss/vite": "^4.3.5",
     "@vitest/browser-playwright": "catalog:",
     "playwright": "^1.65.1",
-    "saseon": "github:bunny-holes/saseon#v0.2.0&path:/web",
+    "saseon": "github:bunny-holes/saseon#v0.3.0&path:/web",
     "svelte": "^5.57.3",
     "svelte-check": "^4.7.8",
     "tailwindcss": "^4.3.5",

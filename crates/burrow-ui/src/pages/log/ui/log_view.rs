@@ -263,6 +263,7 @@ mod tests {
     use serde_json::Value;
 
     use super::*;
+    use saseon::theme::{Look, Scheme};
 
     struct Page(LogState);
 
@@ -335,7 +336,7 @@ mod tests {
 
     /// The tree of the page in a window, as GPUI dumps it for a screen reader's first look.
     fn nodes_of(cx: &mut TestAppContext, state: LogState) -> Vec<Value> {
-        cx.update(|cx| cx.set_global(Theme::light()));
+        cx.update(|cx| cx.set_global(Theme::new(&Scheme::SASEON, Look::Light)));
         let (_page, window) = cx.add_window_view(|_, _| Page(state));
         let mut window: VisualTestContext = window.clone();
         window.simulate_accessibility_activation();
@@ -368,7 +369,7 @@ mod tests {
         state: LogState,
         selector: &'static str,
     ) -> Option<gpui::Bounds<gpui::Pixels>> {
-        cx.update(|cx| cx.set_global(Theme::light()));
+        cx.update(|cx| cx.set_global(Theme::new(&Scheme::SASEON, Look::Light)));
         let (_page, window) = cx.add_window_view(|_, _| Page(state));
         let mut window: VisualTestContext = window.clone();
         window.run_until_parked();
@@ -410,7 +411,7 @@ mod tests {
     #[test]
     fn copy_is_drawn_only() {
         let mut node = accesskit::Node::new(Role::Button);
-        copy_button(Theme::light())
+        copy_button(Theme::new(&Scheme::SASEON, Look::Light))
             .into_element()
             .write_a11y_info(&mut node);
 

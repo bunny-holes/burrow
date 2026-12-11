@@ -18,7 +18,7 @@ use saseon::assets::{self, Assets};
 use saseon::theme::Theme;
 
 use super::{STORIES, Story, framed};
-use crate::app::theme::theme_for;
+use crate::app::theme::SCHEME;
 
 /// The test platform's window scale. The draft's pictures are taken at the same scale.
 const SCALE: u32 = 2;
@@ -70,7 +70,7 @@ fn context_for(appearance: WindowAppearance) -> HeadlessAppContext {
     );
     cx.update(|cx| {
         assets::load_fonts(cx);
-        cx.set_global(theme_for(appearance));
+        cx.set_global(Theme::new(SCHEME, appearance.into()));
         // The draft's pictures are taken with `reducedMotion: 'reduce'`, so the stories are drawn the same way; that is
         // also why a new ring's outer circle stands whole, as it does in the draft's pictures.
         cx.set_reduce_motion(true);

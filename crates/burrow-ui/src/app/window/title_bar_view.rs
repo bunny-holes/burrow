@@ -77,7 +77,7 @@ impl RenderOnce for TitleBarView {
                             .debug_selector(|| "title-bar-logo".to_owned())
                             .child(logo(LOGO_SIZE, &theme)),
                     )
-                    .child(micro("Burrow").text_color(theme.ink)),
+                    .child(micro("BURROW").text_color(theme.ink)),
             )
     }
 }

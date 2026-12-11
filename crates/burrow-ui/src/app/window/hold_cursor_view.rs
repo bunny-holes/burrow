@@ -119,6 +119,7 @@ mod tests {
     use gpui::{Context, Render, TestAppContext, VisualTestContext};
 
     use super::*;
+    use saseon::theme::{Look, Scheme};
 
     struct Probe;
 
@@ -134,7 +135,7 @@ mod tests {
 
     #[gpui::test]
     fn the_hold_cursor_is_the_drafts_size(cx: &mut TestAppContext) {
-        cx.update(|cx| cx.set_global(Theme::light()));
+        cx.update(|cx| cx.set_global(Theme::new(&Scheme::SASEON, Look::Light)));
         let (_probe, window) = cx.add_window_view(|_, _| Probe);
         let mut window: VisualTestContext = window.clone();
         window.run_until_parked();

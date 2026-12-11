@@ -9,7 +9,7 @@ use gpui::{
 };
 use saseon::assets;
 use saseon::assets::Icon;
-use saseon::theme::Theme;
+use saseon::theme::{Theme, follow_look};
 use saseon::ui::ask_dialog::{AskDialog, Question};
 use saseon::ui::option_row::OptionRow;
 use saseon::ui::tip::TipLabel;
@@ -422,7 +422,7 @@ pub fn open_library(cx: &mut App) {
         ..WindowOptions::default()
     };
     cx.open_window(options, |window, cx| {
-        theme::follow_appearance(window, cx);
+        follow_look(theme::SCHEME, None, window, cx);
         cx.new(|cx| {
             motion::follow_reduced_motion(window, cx);
             Library

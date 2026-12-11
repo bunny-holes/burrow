@@ -401,6 +401,7 @@ mod tests {
     use gpui::Element as _;
 
     use super::*;
+    use saseon::theme::{Look, Scheme};
 
     fn is_near(actual: f32, expected: f32) -> bool {
         (actual - expected).abs() < 0.001
@@ -466,7 +467,7 @@ mod tests {
         ] {
             let mut node = accesskit::Node::new(Role::Button);
 
-            face(&running, Theme::light()).write_a11y_info(&mut node);
+            face(&running, Theme::new(&Scheme::SASEON, Look::Light)).write_a11y_info(&mut node);
 
             assert!(!node.is_disabled(), "{name} is enabled");
             assert_eq!(node.label(), Some(name));

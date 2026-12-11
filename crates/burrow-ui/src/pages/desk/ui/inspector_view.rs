@@ -187,12 +187,13 @@ mod tests {
     use gpui::Element;
 
     use super::*;
+    use saseon::theme::{Look, Scheme};
 
     #[test]
     fn remove_is_drawn_only() {
         let mut node = accesskit::Node::new(Role::Button);
 
-        remove_button(true, Theme::light())
+        remove_button(true, Theme::new(&Scheme::SASEON, Look::Light))
             .into_element()
             .write_a11y_info(&mut node);
 

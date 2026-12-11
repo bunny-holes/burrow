@@ -205,7 +205,7 @@ fn head(actions: DebugActions, theme: Theme) -> impl IntoElement {
                         .flex_none()
                         .text_color(theme.ink),
                 )
-                .child(micro("Debug").text_color(theme.ink)),
+                .child(micro("DEBUG").text_color(theme.ink)),
         )
         .child(CloseButton { on_close, theme })
 }
@@ -481,6 +481,7 @@ mod tests {
     use serde_json::Value;
 
     use super::*;
+    use saseon::theme::{Look, Scheme};
 
     /// The window's owner: it keeps how many times the close button told it.
     struct Page {
@@ -546,7 +547,7 @@ mod tests {
         state: DebugState,
         closed: Rc<Cell<usize>>,
     ) -> VisualTestContext {
-        cx.update(|cx| cx.set_global(Theme::light()));
+        cx.update(|cx| cx.set_global(Theme::new(&Scheme::SASEON, Look::Light)));
         let (_page, window) = cx.add_window_view(|_, _| Page { state, closed });
         let window: VisualTestContext = window.clone();
         window.run_until_parked();
@@ -712,9 +713,9 @@ mod tests {
     #[test]
     fn copy_is_drawn_only_and_close_is_not() {
         let mut close = accesskit::Node::new(Role::Button);
-        close_frame(Theme::light()).write_a11y_info(&mut close);
+        close_frame(Theme::new(&Scheme::SASEON, Look::Light)).write_a11y_info(&mut close);
         let mut copy = accesskit::Node::new(Role::Button);
-        copy_button(Theme::light())
+        copy_button(Theme::new(&Scheme::SASEON, Look::Light))
             .into_element()
             .write_a11y_info(&mut copy);
 

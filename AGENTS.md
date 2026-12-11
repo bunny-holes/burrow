@@ -90,6 +90,7 @@ The rules are in `design/UI.md`. The short version:
 - The architecture test in `burrow-testkit` grows with the code. It reports `✗ RULE path:line — message`, every rule has one fixture that breaks it, and a rule that read no file fails. With the workspace: `CRATE_DEPENDENCY_FORBIDDEN`, `EXTERNAL_CRATE_UNLISTED` (domain and app), `LINTS_NOT_INHERITED`, read from `cargo metadata`. With `burrow-ui`: the rules in `design/UI.md`.
 - A violation is fixed, not silenced. If one has to stay, ask the user; a dated exception file comes then.
 - Passing checks don't prove the roles are right. Before committing, read the diff once more: every decision in `burrow-app`, every piece of I/O in an adapter, every bit of state where `design/UI.md` puts it.
+- A change starts from an issue and reaches `next` through a pull request. A change of look carries pictures of before and after in it (a video when it moves), and says what stayed the same and how that was checked. They are uploaded to the pull request itself (`gh pr edit --attach`), never kept in the repository or in a branch of it.
 
 ## Tests
 

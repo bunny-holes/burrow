@@ -18,6 +18,7 @@ use gpui::{
     WindowOptions, px, size,
 };
 use saseon::assets;
+use saseon::theme::follow_look;
 
 use crate::app::keymap;
 use crate::app::motion;
@@ -73,7 +74,7 @@ pub fn open_desk(cx: &mut App, to_core: Outbox) -> UiAdapters {
     let (adapters, from_core) = notifier::channel();
     cx.open_window(desk_window_options(cx), move |window, cx| {
         chrome::frameless(window);
-        theme::follow_appearance(window, cx);
+        follow_look(theme::SCHEME, None, window, cx);
         let desk_outbox = to_core.clone();
         let desk = cx.new(|cx| DeskScreen::new(move |msg| desk_outbox.send(msg), window, cx));
         let notice = cx.new(|cx| NoticeScreen::new(window, cx));

@@ -203,6 +203,7 @@ mod tests {
     use gpui::Element;
 
     use super::*;
+    use saseon::theme::{Look, Scheme};
 
     fn this_computer() -> BoardCardState {
         BoardCardState {
@@ -220,7 +221,7 @@ mod tests {
     fn the_board_card_is_enabled_and_names_its_cell() {
         let mut node = accesskit::Node::new(Role::Button);
 
-        card(this_computer(), Theme::light())
+        card(this_computer(), Theme::new(&Scheme::SASEON, Look::Light))
             .into_element()
             .write_a11y_info(&mut node);
 
@@ -243,7 +244,7 @@ mod tests {
         };
         let mut node = accesskit::Node::new(Role::Button);
 
-        card(state, Theme::light())
+        card(state, Theme::new(&Scheme::SASEON, Look::Light))
             .into_element()
             .write_a11y_info(&mut node);
 
