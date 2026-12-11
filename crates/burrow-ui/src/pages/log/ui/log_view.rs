@@ -10,6 +10,8 @@ use saseon::assets::Icon;
 use saseon::draw::{Cut, plate};
 use saseon::theme::{MONO, Theme};
 
+use crate::shared::theme::accent_text;
+
 /// How much a line of the log matters: the draft's two levels.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[cfg_attr(
@@ -96,7 +98,7 @@ impl RenderOnce for LogView {
 
 fn head(lines: usize, warnings: usize, theme: Theme) -> impl IntoElement {
     let warning_color = if warnings > 0 {
-        theme.accent
+        accent_text(&theme)
     } else {
         theme.muted
     };

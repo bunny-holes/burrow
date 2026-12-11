@@ -12,11 +12,11 @@ quad  #ed5f1e  1242,63 48x1
 quad  #88888e  0,80 1310x1
 icon  #0d0d0f  20,26 28x28
 icon  #1a0b06  1255,29 22x22
-icon  #65656b  821,32 16x16
-icon  #65656b  883,32 16x16
-icon  #65656b  1006,32 16x16
-icon  #65656b  1076,32 16x16
-icon  #65656b  1153,32 16x16
+icon  #5a5a5f  821,32 16x16
+icon  #5a5a5f  883,32 16x16
+icon  #5a5a5f  1006,32 16x16
+icon  #5a5a5f  1076,32 16x16
+icon  #5a5a5f  1153,32 16x16
 text  #0d0d0f  60,39 62x18    glyphs 4
 text  #0d0d0f  843,39 23.5x9  glyphs 3
 text  #0d0d0f  905,39 78x9    glyphs 10

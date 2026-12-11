@@ -13,6 +13,8 @@ use saseon::draw::{Cut, focus_ring, focus_visible};
 use saseon::theme::Theme;
 use saseon::ui::tip::{Tip, TipAt};
 
+use crate::shared::theme::accent_on_panel2;
+
 const STRIP_WIDTH: f32 = 64.;
 const TAB_SIZE: f32 = 48.;
 const TAB_ICON_SIZE: f32 = 22.;
@@ -267,7 +269,7 @@ impl RenderOnce for Tab {
     }
 }
 
-/// The accent bar down the open tab's left edge, 8px short of its top and bottom.
+/// The accent bar down the open tab's left edge, 8px short of its top and bottom. The open tab is `panel2`.
 fn bar(theme: Theme) -> impl IntoElement {
     div()
         .debug_selector(|| "tab-bar".to_owned())
@@ -276,7 +278,7 @@ fn bar(theme: Theme) -> impl IntoElement {
         .top(px(8.))
         .bottom(px(8.))
         .w(px(BAR_WIDTH))
-        .bg(theme.accent)
+        .bg(accent_on_panel2(&theme))
 }
 
 /// The accent square in a tab's top right corner.

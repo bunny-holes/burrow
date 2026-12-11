@@ -16,6 +16,7 @@ use saseon::theme::{DISPLAY, MONO, Theme};
 
 use super::board_card_view::{BoardCardState, BoardCardView, STEM};
 use super::card_face::{MARGIN_BOTTOM, MARGIN_SIDE, MARGIN_TOP, PLATE_CUT};
+use crate::shared::theme::accent_on_panel2;
 
 /// The board is 80 to 36 across, so a cell is four to three.
 const ASPECT: f32 = 80. / 36.;
@@ -39,10 +40,14 @@ const DOT_RADIUS: f32 = 2.5;
 /// The dashes of a join that is down, and of its ring: drawn and skipped alike.
 const JOIN_DASH: [f32; 2] = [3., 3.];
 const RING_DASH: [f32; 2] = [2., 2.];
+/// A join that is down is drawn in the muted colour at the share saseon keeps for a ring that is off, so it stands 3:1
+/// on `panel2` and stays fainter than a live one.
+const DOWN_JOIN_OPACITY: f32 = 0.75;
 
-/// The hatch of a filled cell while a computer is being placed: lines 1px thick, in the muted colour at 55%.
+/// The hatch of a filled cell while a computer is being placed: lines 1px thick, in the muted colour at 80%, which
+/// stands 3:1 on `panel2` in both looks.
 const TAKEN_HATCH: f32 = 1.;
-const TAKEN_HATCH_OPACITY: f32 = 0.55;
+const TAKEN_HATCH_OPACITY: f32 = 0.8;
 /// The cross over a filled cell under the pointer: two lines 2.5px thick, corner to corner.
 const TAKEN_CROSS: f32 = 2.5;
 /// The icon in a free cell.
@@ -344,7 +349,7 @@ impl RenderOnce for FreeCell {
             .items_center()
             .justify_center()
             .border_1()
-            .border_color(theme.accent)
+            .border_color(accent_on_panel2(&theme))
             .cursor_pointer()
             .when(!over, |free| {
                 free.border_dashed()
@@ -364,7 +369,7 @@ impl RenderOnce for FreeCell {
                         .left(px(-BORDER))
                         .right(px(-BORDER))
                         .bottom(px(-BORDER))
-                        .child(focus_ring(Cut::default(), theme.accent)),
+                        .child(focus_ring(Cut::default(), accent_on_panel2(&theme))),
                 )
             })
             .when(over, |free| {
@@ -383,7 +388,7 @@ impl RenderOnce for FreeCell {
                     svg()
                         .path(Icon::Crosshair.path())
                         .size(px(FREE_ICON))
-                        .text_color(theme.accent),
+                        .text_color(accent_on_panel2(&theme)),
                 )
             })
     }
@@ -528,7 +533,7 @@ fn cells(theme: Theme, joins: Vec<JoinState>) -> impl IntoElement {
 }
 
 /// The line between two screens, the ring in its middle and, when both ends are on, the dot in the ring. A join that
-/// is down is dotted in the hairline colour.
+/// is down is dotted in the faded muted colour.
 fn paint_join(
     window: &mut Window,
     theme: Theme,
@@ -541,12 +546,12 @@ fn paint_join(
     let middle = to_window(middle_of([start, end]));
     let (color, line, ring) = match join.look {
         JoinLook::Live { .. } => (
-            theme.accent,
+            accent_on_panel2(&theme),
             PathBuilder::stroke(px(1.)),
             PathBuilder::stroke(px(1.)),
         ),
         JoinLook::Down => (
-            theme.hair,
+            theme.muted.opacity(DOWN_JOIN_OPACITY),
             PathBuilder::stroke(px(1.)).dash_array(&JOIN_DASH.map(px)),
             PathBuilder::stroke(px(1.)).dash_array(&RING_DASH.map(px)),
         ),

@@ -55,7 +55,7 @@ quad  #0d0d0f38  505,127 1x20
 quad  #0d0d0f38  546,127 1x20
 quad  #1a0b0638  531,131 12x12
 quad  #0d0d0f38  505,147 42x1
-icon  #65656b    0,43 20x20
+icon  #5a5a5f    0,43 20x20
 text  #0d0d0f    32,52 207x10.5   glyphs 23
 icon  #0d0d0f    0,85 20x20
 text  #0d0d0f    32,94 297x10.5   glyphs 33

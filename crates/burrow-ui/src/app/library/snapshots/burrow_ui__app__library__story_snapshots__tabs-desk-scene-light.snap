@@ -6,7 +6,7 @@ window 1600x1200
 quad  #f5f5f3  0,0 64x682
 quad  #88888e  63,0 1x682
 quad  #ebebe9  7.5,16 48x48
-quad  #ed5f1e  7.5,24 3x32
+quad  #d54e19  7.5,24 3x32
 icon  #0d0d0f  20.5,29 22x22
-icon  #65656b  20.5,81 22x22
-icon  #65656b  20.5,133 22x22
+icon  #5a5a5f  20.5,81 22x22
+icon  #5a5a5f  20.5,133 22x22

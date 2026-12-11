@@ -39,7 +39,7 @@
 	<div class="border border-ink bg-panel cut-tr-16" data-anchor="log">
 		<div class="flex items-center gap-5 border-b border-hair py-2 pr-2 pl-4 font-mono text-[13px]">
 			<span class="flex items-center gap-1.5" title="Lines"><Icon name="log" size={16} class="text-muted" />{lines.length}<span class="sr-only">lines</span></span>
-			<span class="flex items-center gap-1.5 {warns ? 'text-accent' : 'text-muted'}" title="Warnings"><Icon name="warn" size={16} />{warns}<span class="sr-only">warnings</span></span>
+			<span class="flex items-center gap-1.5 {warns ? 'text-accent-text' : 'text-muted'}" title="Warnings"><Icon name="warn" size={16} />{warns}<span class="sr-only">warnings</span></span>
 			<button type="button" aria-label={copied ? 'Copied' : 'Copy log'} class="group relative cmd cmd-line ml-auto size-9 px-0 cut-tr-9" onclick={copy} data-anchor="log-copy">
 				<span class="stack place-items-center">
 					<Icon name="copy" size={18} class={copied ? 'invisible' : ''} />

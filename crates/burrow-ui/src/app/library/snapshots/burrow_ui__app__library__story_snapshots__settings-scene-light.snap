@@ -14,13 +14,13 @@ icon  #0d0d0f  21,23.5 22x22
 icon  #0d0d0f  630,23.5 22x22
 text  #0d0d0f  53,33.5 75.5x12.5    glyphs 7
 text  #0d0d0f  662,33.5 183.5x12.5  glyphs 17
-text  #65656b  630,74.5 134.5x8     glyphs 16
-text  #65656b  911.5,74.5 143x8     glyphs 17
-text  #65656b  21,82.5 32.5x8       glyphs 4
-text  #65656b  506,82.5 47.5x8.5    glyphs 6
-icon  #65656b  34,117 16x16
-text  #65656b  58,124 92.5x10       glyphs 11
-icon  #65656b  630,147 20x20
+text  #5a5a5f  630,74.5 134.5x8     glyphs 16
+text  #5a5a5f  911.5,74.5 143x8     glyphs 17
+text  #5a5a5f  21,82.5 32.5x8       glyphs 4
+text  #5a5a5f  506,82.5 47.5x8.5    glyphs 6
+icon  #5a5a5f  34,117 16x16
+text  #5a5a5f  58,124 92.5x10       glyphs 11
+icon  #5a5a5f  630,147 20x20
 text  #0d0d0f  662,156 207x10.5     glyphs 23
 icon  #0d0d0f  630,189 20x20
 text  #0d0d0f  662,198 297x10.5     glyphs 33
@@ -105,5 +105,5 @@ quad  #88888e  573,392 9x1
 text  #f5f5f3  449,82.5 31.5x8.5    glyphs 4
 text  #0d0d0f  641,106 27x10.5      glyphs 3
 text  #0d0d0f  922.5,106 9x10.5     glyphs 1
-text  #65656b  858.5,106.5 15.5x8   glyphs 2
-text  #65656b  1140,106.5 15.5x8    glyphs 2
+text  #5a5a5f  858.5,106.5 15.5x8   glyphs 2
+text  #5a5a5f  1140,106.5 15.5x8    glyphs 2

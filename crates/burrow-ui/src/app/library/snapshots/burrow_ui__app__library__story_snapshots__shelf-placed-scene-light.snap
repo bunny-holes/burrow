@@ -33,17 +33,17 @@ path  #f5f5f3    204.5,20 141.5x81.5       corners 204.5,20 335,20 346,31 346,10
 path  #ed5f1e    204.5,20 141.5x81.5       edges 21
 path  #88888e    387,20 141x81.5           edges 348
 path  #ed5f1e    323.88,27.87 12.25x12.25  edges 21 curved
-path  #65656b    142.54,29.04 9.92x9.91    edges 20 curved
+path  #5a5a5f    142.54,29.04 9.92x9.91    edges 20 curved
 path  #ed5f1e    327.08,31.08 5.83x5.83    edges 21 curved
-path  #65656bbf  509.96,31.96 4.08x4.08    edges 20 curved
-path  #65656b    146.04,32.55 2.92x2.91    edges 8 curved
-icon  #65656b    30,27 14x14
-icon  #65656b    213.5,27 14x14
+path  #5a5a5fbf  509.96,31.96 4.08x4.08    edges 20 curved
+path  #5a5a5f    146.04,32.55 2.92x2.91    edges 8 curved
+icon  #5a5a5f    30,27 14x14
+icon  #5a5a5f    213.5,27 14x14
 icon  #88888e    396,27 14x14
-text  #65656b    61,66 61x11.5             glyphs 6
+text  #5a5a5f    61,66 61x11.5             glyphs 6
 text  #0d0d0f    229,66 91.5x11.5          glyphs 9
-text  #88888e    416.5,66 81x11.5          glyphs 8
-icon  #65656b    251.5,113 15x15
+text  #5a5a5f    416.5,66 81x11.5          glyphs 8
+icon  #5a5a5f    251.5,113 15x15
 icon  #0d0d0f    283.5,113 15x15
-icon  #65656b    450,113 15x15
-icon  #65656b    84.5,113.5 15x15
+icon  #5a5a5f    450,113 15x15
+icon  #5a5a5f    84.5,113.5 15x15
