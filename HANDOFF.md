@@ -23,7 +23,7 @@
 
 ## 끝난 것
 
-- (이 PR, 이슈 #43) 입력을 jeopseon `input`으로. `burrow-input`이 mousehop 0.17.1 대신 jeopseon `main`(`cd54e4f`, jeopseon #18)의 `input` 모듈을 쓴다(사람이 정함: Deskflow·RustDesk를 보고 만든 우리 코드). 와이어 `burrow/5`, TXT `v` 5.
+- (#44, 이 PR, 이슈 #43) 입력을 jeopseon `input`으로. `burrow-input`이 mousehop 0.17.1 대신 jeopseon `main`(`cd54e4f`, jeopseon #18)의 `input` 모듈을 쓴다(사람이 정함: Deskflow·RustDesk를 보고 만든 우리 코드). 와이어 `burrow/5`, TXT `v` 5.
   - 도메인·와이어: 키는 USB HID 사용 코드다(`KeyCode::from_usage`. 키보드 페이지에 없는 값은 `None`이고, 와이어로 오면 그 프레임을 버린다). 버튼은 이름(`Button`: 왼·오른·가운데·뒤·앞), 휠(`Wheel { dx, dy }`, 120분의 1)과 부드러운 스크롤(`Scroll { dx, dy }`, 점)은 두 축을 함께 싣고, 오른쪽과 사용자에게서 먼 쪽이 양이다. 보내는 쪽 OS의 키 반복은 `Input::KeyRepeat`로 나르고 받는 쪽은 스스로 반복하지 않는다. `Input::Modifiers`는 지웠다: 받는 쪽이 쥔 키로 수정키를 계산한다. 어댑터 경계의 변환표가 없다(`convert.rs`는 모양만 옮긴다).
   - 잡기(`capture.rs`): jeopseon `Capture`를 변 없이 시작하고, 그 채널을 듣는 스레드 하나가 포트 이벤트로 옮겨 코어에 넘긴다. 놓기 키(`release_keys.rs`, 왼쪽 Ctrl+Shift+Alt+Meta)가 다 눌리면 그 키를 넘긴 뒤 `Capture::release`를 부른다(`PLAN.md` §0대로 코어를 거치지 않는다). 놓으면 jeopseon이 눌린 키·버튼의 뗌을 먼저 알리고 `Released`를 알린다. 듣는 스레드는 `Capture`를 약한 참조로만 쥐어, 멈출 때 포트가 쥔 것을 버리면 잡기가 끝나고 채널이 닫혀 스레드도 끝난다.
   - 받는 쪽: 넣은 커서가 지키는 변에 닿으면 jeopseon이 `Reached`를 알린다(잡지 않는다). 포트에 `Event::Reached { edge }`, 코어에 `Msg::Reached`와 `control::reached`를 더했다: 받는 중이면 조종 중인 컴퓨터에 `ReachedEdge`, 들어온 변에 300ms 안이면 그대로 있고, 받는 중이 아니면 버린다(조종이 돌아온 직후 넣던 움직임이 변에 닿아도 아무 데도 보내지 않는다). 받는 중에 이 컴퓨터의 커서가 넘으면(`Crossed`) 잡기를 돌려준다. 이 컴퓨터의 하드웨어 입력(`OwnInput`)은 jeopseon이 넣은 입력의 표시로 가려 Windows에서도 된다. 그래서 Burrow의 듣기만 하는 탭(`own_input.rs`)은 지웠다. testkit에 `FakeInputCapture::reach`를 더했다(있던 것은 그대로).
