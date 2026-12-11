@@ -23,7 +23,7 @@
 
 ## 끝난 것
 
-- (이 PR) 짝 맺기와 배치판 맞추기(#34, #35, #36, #37). 와이어 `burrow/4`, TXT `v` 4.
+- (#42, 이 PR) 짝 맺기와 배치판 맞추기(이슈 #34, #35, #36, #37). 와이어 `burrow/4`, TXT `v` 4.
   - 코드: TLS가 끝나면 `burrow-net`이 연결의 양방향 스트림 하나에서 약속-공개를 한다(`pairing.rs`, `quic/exchange.rs`): 건 쪽이 새 난수의 SHA-256을 보내고, 받은 쪽이 제 난수를 보내고, 건 쪽이 난수를 드러낸다. 약속과 다르면 연결을 닫는다. 두 끝이 SHA-256(지문 둘을 작은 것부터, 건 쪽 난수, 받은 쪽 난수)의 앞 4바이트를 백만으로 나눈 나머지를 코드로 읽는다(domain `PairingCode`). 5초 안에 끝나야 하고, 코어는 코드가 실린 `Peer`로 연결을 처음 듣는다. 코드, 난수, 친 숫자는 로그에 없다.
   - 코어(`burrow-app/src/pairing.rs`): 놓은 쪽이 연결이 서면(또는 놓을 때) `Pair{이름, OS, 칸}`을 보내고 카드는 기다림(`CardLook::Waiting(code)`)이다. 받은 쪽이 놓지 않았으면 묻는다(`Snapshot.pairing`, 창이 비활성이면 OS 알림). 맞는 코드면 거울 칸(없으면 가장 가까운 빈 칸)에 `Arranger::Other`로 놓고 `desk.toml`에 쓰고 `Accepted`를 보낸다. 틀린 코드 셋이나 2분(`PAIRING_TRIES`, `PAIRING_PATIENCE`), Decline, Escape, 무시한 컴퓨터는 `Decline`이고, 놓은 쪽은 카드를 선반으로 돌리고 토스트 "<이름> declined."를 띄운다. `Accepted`를 듣기 전에는 입력·클립보드·조종 메시지를 버린다(`update::received`).
   - 배열(#36, #37): 놓은 쪽이 옮기거나 밀면 새 칸을 `Pair`로 다시 보내고 다른 쪽은 거울로 따른다. 다른 쪽의 카드는 끌기·밀기·바꾸기가 안 되고 누르면 토스트 "This card is arranged on <A>, so only <A> moves it.", 상세 패널의 View는 "Arranged on <A>" 줄과 "End pairing" 단추를 그리지만(Library `inspector-arranged`), 앱의 상세 패널은 카드 고르기가 올 때까지 이 컴퓨터만 보이니 아직 닿지 않는다. 어느 쪽이든 선반의 되돌리기 ↶가 `Unpair`를 보내 양쪽 배치판에서 빠지고 믿음이 사라지며, 들은 쪽은 여섯째 알림. 다시 놓으면 코드부터다. 연결이 서면 배열하는 쪽이 `Pair`를 다시 보내 엇갈린 배치판을 바로잡고 로그에 남긴다. 예전 빌드가 둘 다 놓아 둘 다 배열하는 쪽이면 지문이 작은 쪽이 배열하고, 둘 다 따르는 쪽이면 작은 쪽이 배열을 맡는다. `desk.toml`은 따르는 컴퓨터 아래에 `arranged_by = "it"`를 쓴다(없으면 이 컴퓨터가 배열, 예전 파일 그대로 읽힘).
