@@ -1,6 +1,6 @@
 [package]
 name = "burrow-input"
-description = "The InputCapture and InputEmulation ports over lan-mouse's input-capture and input-emulation."
+description = "The InputCapture and InputEmulation ports over mousehop's input crates, a fork of lan-mouse."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,7 +13,7 @@ burrow-app.workspace = true
 burrow-domain.workspace = true
 tracing.workspace = true
 
-# lan-mouse is used on macOS and Windows only; Linux has none yet (the other OSes answer "not on this OS yet").
+# mousehop's crates are used on macOS and Windows only; Linux has none yet (the other OSes answer "not on this OS yet").
 [target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
 futures-core.workspace = true
 input-capture.workspace = true
@@ -21,6 +21,11 @@ input-emulation.workspace = true
 input-event.workspace = true
 # Each of the two runs on a thread of its own, in a current-thread runtime: lan-mouse's capture is not `Send`.
 tokio = { workspace = true, features = ["rt", "sync", "macros", "time"] }
+
+# This computer's own input told apart from what is put in, and the permission windows.
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation.workspace = true
+core-graphics.workspace = true
 
 [lints]
 workspace = true

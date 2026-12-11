@@ -16,6 +16,15 @@ impl Timestamp {
     }
 }
 
+impl std::ops::Add<Duration> for Timestamp {
+    type Output = Self;
+
+    /// The moment `later` after this one.
+    fn add(self, later: Duration) -> Self {
+        Self(self.0.saturating_add(later))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -26,5 +35,12 @@ mod tests {
         let three = Timestamp::from_start(Duration::from_secs(3));
         assert_eq!(three.since(one), Duration::from_secs(2));
         assert_eq!(one.since(three), Duration::ZERO);
+    }
+
+    #[test]
+    fn a_moment_later_is_that_much_after() {
+        let one = Timestamp::from_start(Duration::from_secs(1));
+        let later = one + Duration::from_millis(400);
+        assert_eq!(later.since(one), Duration::from_millis(400));
     }
 }

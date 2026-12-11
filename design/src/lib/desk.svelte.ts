@@ -150,6 +150,11 @@ export class Desk {
   meId = $state("studio");
   /** The computer whose own mouse and keyboard are being used: it is in control, and its pointer is wherever it went. */
   leadId = $state("studio");
+  /**
+   * Whether the OS lets Burrow use this computer's mouse and keyboard. macOS asks once, for Accessibility and Input
+   * Monitoring; until both are allowed nobody can be in control here, and the toolbar says so where control is shown.
+   */
+  inputAllowed = $state(true);
   tab = $state<Tab>("layout");
   running = $state(true);
   machines = $state<Machine[]>(sampleMachines());

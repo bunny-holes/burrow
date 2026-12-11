@@ -1,0 +1,432 @@
+//! What keeps the mouse and keyboard safe: what the computer in control holds down here is let go when it leaves, goes
+//! away, goes quiet or floods; this computer's own hand takes control back; the pointer does not bounce at the edge it
+//! just came in over; and the OS's permission is shown and tried again. `update` only.
+
+use std::net::SocketAddr;
+use std::time::Duration;
+
+use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Message, Peer};
+use burrow_app::port::{input_capture, input_emulation};
+use burrow_app::{Changed, Effect, InputStatus, Msg, State, update};
+use burrow_domain::{ButtonCode, Cell, Edge, Input, KeyCode, Placed, Press, Timestamp};
+use burrow_testkit::build::{computer_with_fingerprint, fingerprint, port};
+
+const STUDIO: u8 = 5;
+const AIR: u8 = 8;
+
+/// The moment `millis` milliseconds after the clock started.
+fn at(millis: u64) -> Timestamp {
+    Timestamp::from_start(Duration::from_millis(millis))
+}
+
+fn apply(state: &mut State, millis: u64, msg: Msg) -> Vec<Effect> {
+    apply_changing(state, millis, msg).1
+}
+
+fn apply_changing(state: &mut State, millis: u64, msg: Msg) -> (Changed, Vec<Effect>) {
+    let mut effects = Vec::new();
+    let changed = update(state, at(millis), msg, &mut effects);
+    (changed, effects)
+}
+
+fn key(code: u32, press: Press) -> Input {
+    Input::Key {
+        key: KeyCode::new(code),
+        press,
+    }
+}
+
+/// evdev `KEY_T`: the key that typed on and on.
+fn t_down() -> Input {
+    key(20, Press::Down)
+}
+
+fn t_up() -> Input {
+    key(20, Press::Up)
+}
+
+fn motion() -> Input {
+    Input::Motion { dx: 2.0, dy: 0.0 }
+}
+
+fn connection() -> ConnectionId {
+    ConnectionId::new(1)
+}
+
+fn received(message: Message) -> Msg {
+    Msg::Received {
+        connection: connection(),
+        message,
+    }
+}
+
+fn from_air(input: Input) -> Msg {
+    received(Message::Input(input))
+}
+
+fn send(message: Message) -> Effect {
+    Effect::Send {
+        connection: connection(),
+        message,
+    }
+}
+
+/// Studio (this computer, fingerprint 5) sharing from 0 s with air placed to its right and connected on connection 1.
+fn with_air() -> State {
+    let mut state = State::new(
+        computer_with_fingerprint(STUDIO, "studio"),
+        fingerprint(STUDIO),
+    );
+    let _ = apply(&mut state, 0, Msg::Started);
+    let _ = apply(&mut state, 0, Msg::Listening(port(24800)));
+    let desk = vec![
+        Placed {
+            computer: computer_with_fingerprint(STUDIO, "studio"),
+            cell: Cell::MIDDLE,
+        },
+        Placed {
+            computer: computer_with_fingerprint(AIR, "air"),
+            cell: Cell::new(3, 1).expect("a test cell is on the board"),
+        },
+    ];
+    let _ = apply(&mut state, 0, Msg::DeskRecalled(Ok(desk)));
+    let _ = apply(
+        &mut state,
+        0,
+        Msg::Connected {
+            connection: connection(),
+            peer: Peer {
+                fingerprint: fingerprint(AIR),
+                key_exchange: KeyExchange::PostQuantum,
+            },
+            direction: Direction::Accepted,
+            address: "192.168.0.40:24801"
+                .parse::<SocketAddr>()
+                .expect("a test address is an IP and a port"),
+        },
+    );
+    state
+}
+
+/// Air took control of studio at 1 s, its pointer coming in over studio's right edge.
+fn receiving_from_air() -> State {
+    let mut state = with_air();
+    let _ = apply(
+        &mut state,
+        1000,
+        received(Message::Enter { edge: Edge::Right }),
+    );
+    state
+}
+
+/// The pointer crossed studio's right edge toward air at 1 s.
+fn sending_to_air() -> State {
+    let mut state = with_air();
+    let _ = apply(&mut state, 1000, Msg::Crossed(Edge::Right));
+    state
+}
+
+#[test]
+fn a_closed_connection_lets_go_of_a_key_held_here() {
+    let mut state = receiving_from_air();
+    let _ = apply(&mut state, 1000, from_air(t_down()));
+
+    let effects = apply(&mut state, 1100, Msg::ConnectionClosed(connection()));
+
+    assert!(effects.contains(&Effect::ReleaseEmulated), "{effects:?}");
+    assert_eq!(state.wake_at(), None, "nothing is held any more");
+}
+
+#[test]
+fn a_key_held_by_a_computer_gone_quiet_is_let_go() {
+    let mut state = receiving_from_air();
+    let _ = apply(&mut state, 1000, from_air(t_down()));
+
+    assert_eq!(state.wake_at(), Some(at(1400)));
+    let early = apply(&mut state, 1399, Msg::Woke);
+    let quiet = apply(&mut state, 1400, Msg::Woke);
+    let after = apply(&mut state, 1500, from_air(motion()));
+
+    assert_eq!(early, []);
+    assert_eq!(quiet, [Effect::ReleaseEmulated]);
+    assert_eq!(state.wake_at(), None);
+    assert_eq!(after, [Effect::Emulate(motion())], "control stays with air");
+}
+
+#[test]
+fn a_keep_alive_or_a_repeat_keeps_a_held_key_down() {
+    let mut state = receiving_from_air();
+    let _ = apply(&mut state, 1000, from_air(t_down()));
+
+    let kept = apply(&mut state, 1300, received(Message::KeepAlive));
+    let not_quiet = apply(&mut state, 1500, Msg::Woke);
+    let repeat = apply(&mut state, 1600, from_air(t_down()));
+
+    assert_eq!(kept, []);
+    assert_eq!(not_quiet, []);
+    assert_eq!(
+        repeat,
+        [Effect::Emulate(t_down())],
+        "a repeat is put in as it came"
+    );
+    assert_eq!(state.wake_at(), Some(at(2000)));
+}
+
+#[test]
+fn nothing_held_waits_for_nothing() {
+    let mut state = receiving_from_air();
+    let _ = apply(&mut state, 1000, from_air(motion()));
+    let _ = apply(&mut state, 1100, from_air(t_down()));
+    let _ = apply(&mut state, 1150, from_air(t_up()));
+
+    assert_eq!(state.wake_at(), None);
+    assert_eq!(apply(&mut state, 5000, Msg::Woke), []);
+}
+
+#[test]
+fn a_button_held_counts_as_held_too() {
+    let mut state = receiving_from_air();
+    let click = Input::Button {
+        button: ButtonCode::LEFT,
+        press: Press::Down,
+    };
+    let _ = apply(&mut state, 1000, from_air(click));
+
+    assert_eq!(
+        apply(&mut state, 1400, Msg::Woke),
+        [Effect::ReleaseEmulated]
+    );
+}
+
+#[test]
+fn the_computer_in_control_says_it_is_there_while_a_key_is_held() {
+    let mut state = sending_to_air();
+    let _ = apply(&mut state, 1000, Msg::Captured(t_down()));
+
+    assert_eq!(state.wake_at(), Some(at(1100)));
+    let early = apply(&mut state, 1050, Msg::Woke);
+    let kept = apply(&mut state, 1100, Msg::Woke);
+    assert_eq!(state.wake_at(), Some(at(1200)));
+    let _ = apply(&mut state, 1150, Msg::Captured(t_up()));
+
+    assert_eq!(early, []);
+    assert_eq!(kept, [send(Message::KeepAlive)]);
+    assert_eq!(
+        state.wake_at(),
+        None,
+        "nothing is held: nothing to keep alive"
+    );
+}
+
+#[test]
+fn this_computers_own_input_takes_control_back() {
+    let mut state = with_air();
+    let entered = apply(
+        &mut state,
+        1000,
+        received(Message::Enter { edge: Edge::Right }),
+    );
+    let _ = apply(&mut state, 1000, from_air(t_down()));
+
+    let taken = apply(&mut state, 1100, Msg::OwnInput);
+    let after = apply(&mut state, 1200, from_air(t_down()));
+
+    assert_eq!(entered, [Effect::WatchOwnInput(true)]);
+    assert_eq!(
+        taken,
+        [
+            Effect::ReleaseEmulated,
+            send(Message::Leave),
+            Effect::WatchOwnInput(false)
+        ]
+    );
+    assert_eq!(after, [], "air is no longer in control");
+}
+
+#[test]
+fn own_input_while_nobody_else_is_in_control_changes_nothing() {
+    let mut state = sending_to_air();
+
+    assert_eq!(apply(&mut state, 1100, Msg::OwnInput), []);
+}
+
+#[test]
+fn leave_from_the_computer_the_pointer_is_on_gives_the_pointer_back() {
+    let mut state = sending_to_air();
+    let _ = apply(&mut state, 1000, Msg::Captured(t_down()));
+
+    let left = apply(&mut state, 1100, received(Message::Leave));
+    let after = apply(&mut state, 1200, Msg::Captured(t_up()));
+
+    assert_eq!(left, [Effect::ReleaseCapture]);
+    assert_eq!(after, []);
+    assert_eq!(state.wake_at(), None, "no keep-alive once back here");
+}
+
+#[test]
+fn a_flood_of_input_is_let_go_and_control_comes_back() {
+    let mut state = receiving_from_air();
+
+    for _ in 0..4000 {
+        assert_eq!(
+            apply(&mut state, 1500, from_air(motion())),
+            [Effect::Emulate(motion())]
+        );
+    }
+    let flooded = apply(&mut state, 1500, from_air(motion()));
+    let after = apply(&mut state, 1600, from_air(motion()));
+
+    assert_eq!(
+        flooded,
+        [
+            Effect::ReleaseEmulated,
+            send(Message::Leave),
+            Effect::WatchOwnInput(false)
+        ]
+    );
+    assert_eq!(after, []);
+}
+
+#[test]
+fn the_count_of_a_flood_starts_over_every_second() {
+    let mut state = receiving_from_air();
+    for _ in 0..4000 {
+        let _ = apply(&mut state, 1000, from_air(motion()));
+    }
+
+    let next_second = apply(&mut state, 2000, from_air(motion()));
+
+    assert_eq!(next_second, [Effect::Emulate(motion())]);
+}
+
+#[test]
+fn crossing_back_right_after_coming_in_is_given_back_quietly() {
+    let mut state = receiving_from_air();
+
+    let wobble = apply(&mut state, 1100, Msg::Crossed(Edge::Right));
+    let other_edge = apply(&mut state, 1100, Msg::Crossed(Edge::Top));
+    let later = apply(&mut state, 1300, Msg::Crossed(Edge::Right));
+
+    assert_eq!(wobble, [Effect::ReleaseCapture]);
+    assert_eq!(
+        other_edge,
+        [
+            Effect::ReleaseCapture,
+            send(Message::ReachedEdge { edge: Edge::Top })
+        ]
+    );
+    assert_eq!(
+        later,
+        [
+            Effect::ReleaseCapture,
+            send(Message::ReachedEdge { edge: Edge::Right })
+        ]
+    );
+}
+
+#[test]
+fn the_pointer_that_came_back_does_not_cross_again_at_once() {
+    let mut state = sending_to_air();
+    let _ = apply(
+        &mut state,
+        2000,
+        received(Message::ReachedEdge { edge: Edge::Left }),
+    );
+
+    let wobble = apply(&mut state, 2100, Msg::Crossed(Edge::Right));
+    let later = apply(&mut state, 2300, Msg::Crossed(Edge::Right));
+
+    assert_eq!(wobble, [Effect::ReleaseCapture]);
+    assert_eq!(later, [send(Message::Enter { edge: Edge::Left })]);
+}
+
+#[test]
+fn stopping_sharing_lets_go_of_what_is_put_in_before_the_ports_stop() {
+    let mut state = receiving_from_air();
+    let _ = apply(&mut state, 1000, from_air(t_down()));
+
+    let effects = apply(&mut state, 1100, Msg::StopSharing);
+
+    let let_go = effects
+        .iter()
+        .position(|effect| *effect == Effect::ReleaseEmulated)
+        .expect("what was put in is let go");
+    let left = effects
+        .iter()
+        .position(|effect| *effect == send(Message::Leave))
+        .expect("air hears that control ended");
+    let stopped = effects
+        .iter()
+        .position(|effect| *effect == Effect::StopListening)
+        .expect("the connections close");
+    assert!(let_go < stopped && left < stopped, "{effects:?}");
+    assert_eq!(state.wake_at(), None);
+}
+
+#[test]
+fn quitting_while_sending_gives_the_pointer_back_and_says_leave_first() {
+    let mut state = sending_to_air();
+
+    let effects = apply(&mut state, 1100, Msg::Quit);
+
+    assert_eq!(effects[..2], [Effect::ReleaseCapture, send(Message::Leave)]);
+    assert!(effects.contains(&Effect::StopInput), "{effects:?}");
+}
+
+#[test]
+fn a_refused_permission_is_shown_and_tried_again_until_allowed() {
+    let mut state = with_air();
+
+    let (shown, _) = apply_changing(
+        &mut state,
+        0,
+        Msg::CaptureFailed(input_capture::Error::PermissionNeeded(
+            "Accessibility".to_owned(),
+        )),
+    );
+    let (again, _) = apply_changing(
+        &mut state,
+        0,
+        Msg::EmulationFailed(input_emulation::Error::PermissionNeeded(
+            "Accessibility".to_owned(),
+        )),
+    );
+    assert_eq!(shown, Changed::Yes);
+    assert_eq!(again, Changed::No, "said once");
+    assert_eq!(
+        state.snapshot().input,
+        InputStatus::PermissionNeeded("Accessibility".to_owned())
+    );
+    assert_eq!(state.wake_at(), Some(at(2000)));
+
+    let early = apply(&mut state, 1999, Msg::Woke);
+    let retried = apply(&mut state, 2000, Msg::Woke);
+    let (allowed, _) = apply_changing(&mut state, 2000, Msg::InputReady);
+
+    assert_eq!(early, []);
+    assert_eq!(
+        retried,
+        [Effect::StartInput, Effect::WatchEdges(vec![Edge::Right])],
+        "the edges are watched again on the capture started again"
+    );
+    assert_eq!(allowed, Changed::Yes);
+    assert_eq!(state.snapshot().input, InputStatus::Allowed);
+    assert_eq!(state.wake_at(), None);
+}
+
+#[test]
+fn a_permission_is_not_tried_again_while_sharing_is_stopped() {
+    let mut state = with_air();
+    let _ = apply(
+        &mut state,
+        0,
+        Msg::CaptureFailed(input_capture::Error::PermissionNeeded(
+            "Input Monitoring".to_owned(),
+        )),
+    );
+
+    let _ = apply(&mut state, 500, Msg::StopSharing);
+
+    assert_eq!(state.wake_at(), None);
+    assert_eq!(apply(&mut state, 3000, Msg::Woke), []);
+}

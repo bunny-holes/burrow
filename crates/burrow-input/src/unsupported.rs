@@ -30,6 +30,8 @@ impl InputCapture for LanMouseCapture {
 
     fn release(&mut self) {}
 
+    fn watch_own_input(&mut self, _watch: bool) {}
+
     fn stop(&mut self) {}
 }
 
@@ -39,6 +41,18 @@ impl LanMouseEmulation {
     pub fn new() -> Self {
         Self
     }
+
+    pub fn letting_go(&self) -> LetGo {
+        LetGo
+    }
+}
+
+/// Nothing is put in on this OS, so there is nothing to let go of.
+#[derive(Clone)]
+pub struct LetGo;
+
+impl LetGo {
+    pub fn now(&self, _patience: std::time::Duration) {}
 }
 
 impl Default for LanMouseEmulation {
@@ -78,6 +92,7 @@ mod tests {
         ));
         capture.watch(&[Edge::Left]);
         capture.release();
+        capture.watch_own_input(true);
         capture.stop();
         emulation.release_all();
         emulation.stop();

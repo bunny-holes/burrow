@@ -55,8 +55,12 @@ pub enum Msg {
     Captured(Input),
     /// The user took the pointer and keyboard back with the release keys.
     CaptureReleased,
+    /// This computer's own mouse or keyboard was used while it was watched for.
+    OwnInput,
     /// The mouse and keyboard could not be captured.
     CaptureFailed(input_capture::Error),
+    /// Capturing the mouse and keyboard and putting another's in both started.
+    InputReady,
     /// Something was copied on this computer, its size already held against the limit.
     Copied(Copied),
     /// Watching the clipboard could not start.
@@ -94,6 +98,8 @@ pub enum Msg {
     StartSharing,
     /// The user held the run button to stop sharing.
     StopSharing,
+    /// The moment the core asked to be woken at (`State::wake_at`) came with nothing else to do. `run` sends it itself.
+    Woke,
     Quit,
 }
 
@@ -157,6 +163,7 @@ impl From<input_capture::Event> for Msg {
             input_capture::Event::Crossed { edge } => Self::Crossed(edge),
             input_capture::Event::Input(input) => Self::Captured(input),
             input_capture::Event::Released => Self::CaptureReleased,
+            input_capture::Event::OwnInput => Self::OwnInput,
         }
     }
 }

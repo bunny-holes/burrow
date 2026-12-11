@@ -12,9 +12,13 @@ pub enum Event {
     Crossed { edge: Edge },
     /// What the user did while captured.
     Input(Input),
-    /// The user took the pointer and keyboard back with the release keys (left Control, Shift, Alt and Meta together).
-    /// Keys still down then were let go with `Input` just before, and capture has ended already.
+    /// The user took the pointer and keyboard back with the release keys (left Control, Shift, Alt and Meta together),
+    /// or the OS ended the capture. Keys still down then were let go with `Input` just before, and capture has ended
+    /// already.
     Released,
+    /// This computer's own mouse or keyboard was used while `watch_own_input` asked for it: a person here, not input
+    /// another computer had put in. Told once for each asking.
+    OwnInput,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug, thiserror::Error)]
@@ -35,6 +39,9 @@ pub trait InputCapture: Send {
 
     /// Gives the pointer and keyboard back to this computer, the cursor where it crossed. Returns at once.
     fn release(&mut self);
+
+    /// Whether to tell the next use of this computer's own mouse or keyboard (`Event::OwnInput`). Returns at once.
+    fn watch_own_input(&mut self, watch: bool);
 
     /// Releases what it holds and stops. Nothing reaches the sink after it returns. Calling it when nothing was
     /// started does nothing.

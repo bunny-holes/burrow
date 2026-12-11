@@ -15,8 +15,8 @@ const VERTICAL: u8 = 0;
 const HORIZONTAL: u8 = 1;
 
 /// What the user did, as the domain has it. `None` for what the domain has no word for.
-pub(super) fn input_of(event: Event) -> Option<Input> {
-    match event {
+pub(super) fn input_of(event: &Event) -> Option<Input> {
+    match *event {
         Event::Pointer(PointerEvent::Motion { dx, dy, .. }) => Some(Input::Motion { dx, dy }),
         Event::Pointer(PointerEvent::Button { button, state, .. }) => Some(Input::Button {
             button: ButtonCode::new(button),
@@ -45,6 +45,8 @@ pub(super) fn input_of(event: Event) -> Option<Input> {
             locked,
             group,
         }),
+        // Burrow carries the clipboard itself (`burrow-clipboard`), and capture never sends it.
+        Event::Clipboard(_) => None,
     }
 }
 
@@ -61,6 +63,8 @@ pub(super) fn event_of(input: Input) -> Event {
             time: 0,
             axis: axis_number(axis),
             value: points,
+            // Burrow carries no momentum: the coast after a trackpad flick comes as plain scrolling.
+            momentum: false,
         }),
         Input::Wheel { axis, value120 } => Event::Pointer(PointerEvent::AxisDiscrete120 {
             axis: axis_number(axis),
@@ -216,7 +220,7 @@ mod tests {
     #[test]
     fn every_input_goes_to_lan_mouse_and_comes_back_as_it_was() {
         for input in every_input() {
-            assert_eq!(input_of(event_of(input)), Some(input), "{input:?}");
+            assert_eq!(input_of(&event_of(input)), Some(input), "{input:?}");
         }
     }
 
@@ -284,7 +288,8 @@ mod tests {
             Event::Pointer(PointerEvent::Axis {
                 time: 0,
                 axis: 0,
-                value: 1.0
+                value: 1.0,
+                momentum: false,
             })
         );
         assert_eq!(
@@ -292,7 +297,8 @@ mod tests {
             Event::Pointer(PointerEvent::Axis {
                 time: 0,
                 axis: 1,
-                value: 1.0
+                value: 1.0,
+                momentum: false,
             })
         );
         assert_eq!(
@@ -311,6 +317,7 @@ mod tests {
                 time: 0,
                 axis: 2,
                 value: 1.0,
+                momentum: false,
             }),
             Event::Pointer(PointerEvent::AxisDiscrete120 {
                 axis: 9,
@@ -335,7 +342,7 @@ mod tests {
         ];
 
         for event in odd {
-            assert_eq!(input_of(event), None, "{event:?}");
+            assert_eq!(input_of(&event), None, "{event:?}");
         }
     }
 
@@ -347,7 +354,7 @@ mod tests {
             dy: 2.0,
         });
 
-        assert_eq!(input_of(stamped), Some(Input::Motion { dx: 1.0, dy: 2.0 }));
+        assert_eq!(input_of(&stamped), Some(Input::Motion { dx: 1.0, dy: 2.0 }));
     }
 
     #[test]

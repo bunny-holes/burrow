@@ -60,6 +60,11 @@ impl<Command: Send + 'static> Worker<Command> {
         let _ = self.commands.send(command);
     }
 
+    /// A way to tell the part from elsewhere.
+    pub(super) fn commands(&self) -> UnboundedSender<Command> {
+        self.commands.clone()
+    }
+
     /// Ends the thread: it serves no more commands once the channel closes, and this waits until it is gone.
     pub(super) fn stop(self) {
         drop(self.commands);

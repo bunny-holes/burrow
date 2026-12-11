@@ -18,9 +18,11 @@ struct CaptureRecord {
     stops: usize,
     watched: Vec<Edge>,
     releases: usize,
+    watching_own_input: bool,
 }
 
-/// An `InputCapture` the test drives: `cross`, `input` and `release_keys_pressed` are what the OS would tell.
+/// An `InputCapture` the test drives: `cross`, `input`, `release_keys_pressed` and `use_own_input` are what the OS
+/// would tell.
 #[derive(Clone)]
 pub struct FakeInputCapture {
     kept: Arc<Observed<CaptureRecord>>,
@@ -53,6 +55,28 @@ impl FakeInputCapture {
     /// The user takes the pointer and keyboard back with the release keys.
     pub fn release_keys_pressed(&self) {
         self.tell(input_capture::Event::Released);
+    }
+
+    /// Someone uses this computer's own mouse or keyboard. Told only while watched for, and once, as by the real one.
+    pub fn use_own_input(&self) {
+        let watched = self
+            .kept
+            .change(|record| std::mem::replace(&mut record.watching_own_input, false));
+        if watched {
+            self.tell(input_capture::Event::OwnInput);
+        }
+    }
+
+    /// Whether this computer's own mouse and keyboard are watched for now.
+    pub fn watching_own_input(&self) -> bool {
+        self.kept.lock().watching_own_input
+    }
+
+    pub fn wait_for_watching_own_input(&self, watching: bool) {
+        self.kept
+            .wait_until("this computer's own input being watched for", |record| {
+                record.watching_own_input == watching
+            });
     }
 
     /// How many times it was started.
@@ -133,11 +157,16 @@ impl InputCapture for FakeInputCapture {
         self.kept.change(|record| record.releases += 1);
     }
 
+    fn watch_own_input(&mut self, watch: bool) {
+        self.kept.change(|record| record.watching_own_input = watch);
+    }
+
     fn stop(&mut self) {
         self.kept.change(|record| {
             if record.sink.take().is_some() {
                 record.stops += 1;
                 record.watched.clear();
+                record.watching_own_input = false;
             }
         });
     }

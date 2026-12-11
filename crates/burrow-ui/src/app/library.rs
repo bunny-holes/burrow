@@ -78,7 +78,7 @@ struct Story {
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 40] = [
+const STORIES: [Story; 41] = [
     Story {
         key: "window",
         title: "Window: the frame and its rows, with the toolbar sharing and an empty panel",
@@ -100,6 +100,13 @@ const STORIES: [Story; 40] = [
         frame: StoryFrame::Draft(DRAFT_TOOLBAR_WIDTH),
         pointer: None,
         view: toolbar_sharing,
+    },
+    Story {
+        key: "toolbar-no-access",
+        title: "Toolbar: sharing before the OS lets Burrow use the mouse and keyboard",
+        frame: StoryFrame::Draft(DRAFT_TOOLBAR_WIDTH),
+        pointer: None,
+        view: toolbar_no_access,
     },
     Story {
         key: "toolbar-stopped",
@@ -503,6 +510,10 @@ fn toolbar_sharing(_: Theme) -> AnyElement {
     ToolbarView::new(sharing_toolbar(), RunActions::idle()).into_any_element()
 }
 
+fn toolbar_no_access(_: Theme) -> AnyElement {
+    ToolbarView::new(no_access_toolbar(), RunActions::idle()).into_any_element()
+}
+
 fn toolbar_stopped(_: Theme) -> AnyElement {
     ToolbarView::new(stopped_toolbar(), RunActions::idle()).into_any_element()
 }
@@ -552,6 +563,14 @@ fn sharing_toolbar() -> ToolbarState {
         run: RunLook::default(),
         run_focus: None,
     }
+}
+
+/// The draft's toolbar while sharing on a computer whose OS has not let Burrow use the mouse and keyboard yet (macOS
+/// asks for Accessibility and Input Monitoring): nobody can be in control here.
+fn no_access_toolbar() -> ToolbarState {
+    let mut toolbar = sharing_toolbar();
+    toolbar.sharing.facts.in_control = Some("No access".into());
+    toolbar
 }
 
 /// The toolbar as the draft shows it once the run button is held: nobody connected, no one in control and no latency.

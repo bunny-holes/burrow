@@ -32,6 +32,19 @@ pub struct Snapshot {
     /// How the connections that stand agreed their keys. One that fell back to classic makes it `Classic`, so the
     /// fall is seen (`PLAN.md` §1). `None` while no connection stands.
     pub key_exchange: Option<KeyExchange>,
+    /// Whether the OS lets Burrow use the mouse and keyboard.
+    pub input: InputStatus,
+}
+
+/// Whether the OS lets Burrow capture this computer's mouse and keyboard and put another's in.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub enum InputStatus {
+    /// Allowed, or not asked yet: nothing to show.
+    #[default]
+    Allowed,
+    /// The OS asks the user first, and this says where to allow it. The core tries again every few seconds, so the
+    /// app need not be started again once it is allowed.
+    PermissionNeeded(String),
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]

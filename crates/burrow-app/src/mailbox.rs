@@ -1,4 +1,5 @@
-use std::sync::mpsc;
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::time::Duration;
 
 use crate::msg::Msg;
 
@@ -31,8 +32,20 @@ pub struct Inbox {
 
 impl Inbox {
     pub(crate) fn receive(&self) -> Msg {
-        self.receiver
-            .recv()
-            .expect("the inbox holds a sender of its own, so the channel never closes")
+        self.receiver.recv().expect(NEVER_CLOSES)
+    }
+
+    /// The next message, or `None` once `wait` went by without one. With no `wait`, waits until one comes.
+    pub(crate) fn receive_within(&self, wait: Option<Duration>) -> Option<Msg> {
+        let Some(wait) = wait else {
+            return Some(self.receive());
+        };
+        match self.receiver.recv_timeout(wait) {
+            Ok(msg) => Some(msg),
+            Err(RecvTimeoutError::Timeout) => None,
+            Err(RecvTimeoutError::Disconnected) => panic!("{NEVER_CLOSES}"),
+        }
     }
 }
+
+const NEVER_CLOSES: &str = "the inbox holds a sender of its own, so the channel never closes";

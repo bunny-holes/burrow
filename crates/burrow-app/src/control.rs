@@ -1,20 +1,87 @@
 //! Who is in control of the mouse and keyboard: where the pointer goes when it crosses an edge, whose input is put in,
-//! and which edges are worth watching. A decision about input is made here and nowhere else.
+//! which edges are worth watching, and when what is held down is let go. A decision about input is made here and
+//! nowhere else.
 //!
 //! These run for every pointer event, so none of them allocates: computers are told apart by fingerprint, and an id is
 //! compared with one in place (`ComputerId::is_fingerprint`).
 
-use burrow_domain::{ComputerId, Edge, Fingerprint, Input};
+use std::time::Duration;
+
+use burrow_domain::{ComputerId, Edge, Fingerprint, Input, Timestamp};
 
 use crate::effect::Effect;
 use crate::logged::{Beyond, Short, name_of, side};
 use crate::port::transport::{ConnectionId, Message};
 use crate::state::{Control, Phase, State};
 
+/// How long the computer in control may say nothing while keys or buttons it pressed are held down here, before they
+/// are let go: a key whose up was lost, or a computer that went away without a word, must not type on for ever.
+/// Longer than a hiccup of a LAN, short enough that a stuck key types little.
+const QUIET: Duration = Duration::from_millis(400);
+
+/// How often the computer in control says it is still there while keys or buttons are held and nothing else is sent.
+/// Several fit in `QUIET`, so one late keep-alive does not let go of a key the user is holding.
+const KEEP_ALIVE: Duration = Duration::from_millis(100);
+
+/// How long after the pointer came onto this computer over an edge crossing that edge again is not believed. Both
+/// cursors sit at the edge they met at, so a hand that wobbles there would send the pointer to and fro.
+const ARRIVAL_GRACE: Duration = Duration::from_millis(300);
+
+/// More inputs than this from the computer in control within one second is no person: a mouse that reports a thousand
+/// times a second, typing and scrolling at once stay well below it.
+const FLOOD: u32 = 4000;
+
+const FLOOD_WINDOW: Duration = Duration::from_secs(1);
+
+/// The inputs put in during the current second, counted to tell a person from a flood.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub(crate) struct Flood {
+    since: Timestamp,
+    count: u32,
+}
+
+impl Flood {
+    /// Counts one more input at `now` and says whether the second it falls in has had too many.
+    fn overflows(&mut self, now: Timestamp) -> bool {
+        if now.since(self.since) >= FLOOD_WINDOW {
+            *self = Self {
+                since: now,
+                count: 0,
+            };
+        }
+        self.count += 1;
+        self.count > FLOOD
+    }
+}
+
+/// The edge the pointer last came onto this computer over, and when.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Arrival {
+    over: Edge,
+    at: Timestamp,
+}
+
+impl Arrival {
+    fn holds_back(self, edge: Edge, now: Timestamp) -> bool {
+        self.over == edge && now.since(self.at) < ARRIVAL_GRACE
+    }
+}
+
 /// The pointer crossed `edge` of this computer's screen and is captured.
-pub(crate) fn crossed(state: &mut State, edge: Edge, effects: &mut Vec<Effect>) {
+pub(crate) fn crossed(state: &mut State, now: Timestamp, edge: Edge, effects: &mut Vec<Effect>) {
+    if state
+        .arrived
+        .is_some_and(|arrival| arrival.holds_back(edge, now))
+    {
+        tracing::debug!(
+            edge = side(edge),
+            "crossed back over the edge the pointer just came in over: given back"
+        );
+        effects.push(Effect::ReleaseCapture);
+        return;
+    }
     match state.control {
-        Control::Here => cross_toward_neighbour(state, edge, effects),
+        Control::Here => cross_toward_neighbour(state, now, edge, effects),
         Control::Receiving { from } => {
             tracing::info!(
                 fingerprint = %Short(from),
@@ -32,7 +99,12 @@ pub(crate) fn crossed(state: &mut State, edge: Edge, effects: &mut Vec<Effect>) 
 }
 
 /// An edge is captured only when the computer beyond it is watched for, so a capture that comes anyway is given back.
-fn cross_toward_neighbour(state: &mut State, edge: Edge, effects: &mut Vec<Effect>) {
+fn cross_toward_neighbour(
+    state: &mut State,
+    now: Timestamp,
+    edge: Edge,
+    effects: &mut Vec<Effect>,
+) {
     let Some(to) = connected_neighbour(state, &state.this_computer.id, edge) else {
         tracing::info!(
             "the pointer crossed the {} edge, but no connected computer is beyond it: given back",
@@ -55,11 +127,11 @@ fn cross_toward_neighbour(state: &mut State, edge: Edge, effects: &mut Vec<Effec
         },
         effects,
     );
-    set_control(state, Control::Sending { to });
+    set_control(state, now, Control::Sending { to });
 }
 
 /// What the user did while the pointer and keyboard are captured. Only a computer the pointer was sent to hears it.
-pub(crate) fn captured(state: &mut State, input: Input, effects: &mut Vec<Effect>) {
+pub(crate) fn captured(state: &mut State, now: Timestamp, input: Input, effects: &mut Vec<Effect>) {
     let Control::Sending { to } = state.control else {
         tracing::debug!("captured input while not sending: dropped");
         return;
@@ -72,11 +144,13 @@ pub(crate) fn captured(state: &mut State, input: Input, effects: &mut Vec<Effect
             name_of(state, to)
         );
     }
+    state.held.note(input);
+    state.last_input = now;
     tell(state, to, Message::Input(input), effects);
 }
 
 /// The user took the pointer and keyboard back with the release keys: capture has ended already.
-pub(crate) fn capture_released(state: &mut State, effects: &mut Vec<Effect>) {
+pub(crate) fn capture_released(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>) {
     let Control::Sending { to } = state.control else {
         tracing::debug!("the capture was released while not sending");
         return;
@@ -88,12 +162,72 @@ pub(crate) fn capture_released(state: &mut State, effects: &mut Vec<Effect>) {
         state.inputs
     );
     tell(state, to, Message::Leave, effects);
-    set_control(state, Control::Here);
+    set_control(state, now, Control::Here);
+}
+
+/// This computer's own mouse or keyboard was used: a person here takes it back from the computer in control, and what
+/// that computer held down here is let go (`PLAN.md` §0).
+pub(crate) fn own_input(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>) {
+    let Control::Receiving { from } = state.control else {
+        tracing::debug!(
+            "this computer's own input while nobody else is in control: nothing to take back"
+        );
+        return;
+    };
+    tracing::info!(
+        fingerprint = %Short(from),
+        "this computer's own mouse or keyboard was used: taking control back from {} after {} inputs put in",
+        name_of(state, from),
+        state.inputs
+    );
+    effects.push(Effect::ReleaseEmulated);
+    tell(state, from, Message::Leave, effects);
+    set_control(state, now, Control::Here);
+}
+
+/// The time asked for came: the computer in control says it is still there, and the computer the pointer is on lets
+/// go of what it holds once the computer in control has gone quiet.
+pub(crate) fn woke(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>) {
+    if state.held.is_empty() {
+        return;
+    }
+    let quiet = now.since(state.last_input);
+    match state.control {
+        Control::Sending { to } if quiet >= KEEP_ALIVE => {
+            tell(state, to, Message::KeepAlive, effects);
+            state.last_input = now;
+        }
+        Control::Receiving { from } if quiet >= QUIET => {
+            tracing::info!(
+                fingerprint = %Short(from),
+                milliseconds = quiet.as_millis(),
+                "{} went quiet while keys or buttons it pressed were down: every key and button here was let go",
+                name_of(state, from)
+            );
+            effects.push(Effect::ReleaseEmulated);
+            state.held.clear();
+        }
+        Control::Here | Control::Sending { .. } | Control::Receiving { .. } => {}
+    }
+}
+
+/// When the core wants `Msg::Woke`: the next keep-alive while sending, or the end of the quiet while receiving, as long
+/// as something is held down.
+pub(crate) fn wake_at(state: &State) -> Option<Timestamp> {
+    if state.held.is_empty() {
+        return None;
+    }
+    match state.control {
+        Control::Sending { .. } => Some(state.last_input + KEEP_ALIVE),
+        Control::Receiving { .. } => Some(state.last_input + QUIET),
+        Control::Here => None,
+    }
 }
 
 /// What a computer said on a connection. It is believed only as far as the desk trusts it.
 pub(crate) fn received(
     state: &mut State,
+    now: Timestamp,
     connection: ConnectionId,
     message: Message,
     effects: &mut Vec<Effect>,
@@ -106,21 +240,40 @@ pub(crate) fn received(
         return;
     };
     match message {
-        Message::Enter { .. } => entered(state, sender, effects),
-        Message::Input(input) => put_in(state, sender, input, effects),
-        Message::Leave => left(state, sender, effects),
-        Message::ReachedEdge { edge } => reached_edge(state, sender, edge, effects),
+        Message::Enter { edge } => entered(state, now, sender, edge, effects),
+        Message::Input(input) => put_in(state, now, sender, input, effects),
+        Message::Leave => left(state, now, sender, effects),
+        Message::ReachedEdge { edge } => reached_edge(state, now, sender, edge, effects),
+        Message::KeepAlive => kept_alive(state, now, sender),
     }
 }
 
 /// What the computer in control does is put in; from any other computer it is left out. Only the count and the first one
-/// are logged, never what it was.
-fn put_in(state: &mut State, sender: Fingerprint, input: Input, effects: &mut Vec<Effect>) {
+/// are logged, never what it was. A flood is no person: everything is let go and control comes back here.
+fn put_in(
+    state: &mut State,
+    now: Timestamp,
+    sender: Fingerprint,
+    input: Input,
+    effects: &mut Vec<Effect>,
+) {
     if state.control != (Control::Receiving { from: sender }) {
         tracing::debug!(
             name = %name_of(state, sender),
             "input from a computer not in control: left out"
         );
+        return;
+    }
+    if state.flood.overflows(now) {
+        tracing::warn!(
+            fingerprint = %Short(sender),
+            limit = FLOOD,
+            "{} sent more input in a second than a person makes: every key and button here was let go and control came back",
+            name_of(state, sender)
+        );
+        effects.push(Effect::ReleaseEmulated);
+        tell(state, sender, Message::Leave, effects);
+        set_control(state, now, Control::Here);
         return;
     }
     state.inputs += 1;
@@ -131,30 +284,58 @@ fn put_in(state: &mut State, sender: Fingerprint, input: Input, effects: &mut Ve
             name_of(state, sender)
         );
     }
+    state.held.note(input);
+    state.last_input = now;
     effects.push(Effect::Emulate(input));
 }
 
-fn left(state: &mut State, sender: Fingerprint, effects: &mut Vec<Effect>) {
-    if state.control != (Control::Receiving { from: sender }) {
-        tracing::debug!(
-            name = %name_of(state, sender),
-            "a computer not in control gave control back: ignored"
-        );
-        return;
+fn kept_alive(state: &mut State, now: Timestamp, sender: Fingerprint) {
+    if state.control == (Control::Receiving { from: sender }) {
+        state.last_input = now;
     }
-    tracing::info!(
-        fingerprint = %Short(sender),
-        "{} gave control back after {} inputs put in",
-        name_of(state, sender),
-        state.inputs
-    );
-    effects.push(Effect::ReleaseEmulated);
-    set_control(state, Control::Here);
+}
+
+/// From the computer in control: it gives control back. From the computer the pointer is on: someone there took it.
+fn left(state: &mut State, now: Timestamp, sender: Fingerprint, effects: &mut Vec<Effect>) {
+    match state.control {
+        Control::Receiving { from } if from == sender => {
+            tracing::info!(
+                fingerprint = %Short(sender),
+                "{} gave control back after {} inputs put in",
+                name_of(state, sender),
+                state.inputs
+            );
+            effects.push(Effect::ReleaseEmulated);
+        }
+        Control::Sending { to } if to == sender => {
+            tracing::info!(
+                fingerprint = %Short(sender),
+                "{} was used where it stands and took control back: the mouse and keyboard came back after {} inputs",
+                name_of(state, sender),
+                state.inputs
+            );
+            effects.push(Effect::ReleaseCapture);
+        }
+        Control::Here | Control::Sending { .. } | Control::Receiving { .. } => {
+            tracing::debug!(
+                name = %name_of(state, sender),
+                "a computer control is not with said leave: ignored"
+            );
+            return;
+        }
+    }
+    set_control(state, now, Control::Here);
 }
 
 /// Only a computer the user placed on the desk may take control: a connection alone is not trusted (`PLAN.md` §0). Where
 /// along the edge it came in does not matter: the pointer goes on from this computer's own cursor.
-fn entered(state: &mut State, sender: Fingerprint, effects: &mut Vec<Effect>) {
+fn entered(
+    state: &mut State,
+    now: Timestamp,
+    sender: Fingerprint,
+    edge: Edge,
+    effects: &mut Vec<Effect>,
+) {
     if state.computer_on_desk(sender).is_none() {
         tracing::warn!(
             name = %name_of(state, sender),
@@ -183,7 +364,11 @@ fn entered(state: &mut State, sender: Fingerprint, effects: &mut Vec<Effect>) {
         "{} took control: its input is put in here",
         name_of(state, sender)
     );
-    set_control(state, Control::Receiving { from: sender });
+    set_control(state, now, Control::Receiving { from: sender });
+    state.arrived = Some(Arrival {
+        over: edge,
+        at: now,
+    });
 }
 
 /// Where the pointer goes on from, once it reached an edge of the computer it was sent to.
@@ -193,7 +378,13 @@ enum Past {
 }
 
 /// The computer in control decides where the pointer goes next: back here, on to a third computer, or nowhere.
-fn reached_edge(state: &mut State, sender: Fingerprint, edge: Edge, effects: &mut Vec<Effect>) {
+fn reached_edge(
+    state: &mut State,
+    now: Timestamp,
+    sender: Fingerprint,
+    edge: Edge,
+    effects: &mut Vec<Effect>,
+) {
     let Control::Sending { to } = state.control else {
         tracing::debug!(
             edge = side(edge),
@@ -218,7 +409,11 @@ fn reached_edge(state: &mut State, sender: Fingerprint, edge: Edge, effects: &mu
             );
             effects.push(Effect::ReleaseCapture);
             tell(state, to, Message::Leave, effects);
-            set_control(state, Control::Here);
+            set_control(state, now, Control::Here);
+            state.arrived = Some(Arrival {
+                over: edge.opposite(),
+                at: now,
+            });
         }
         Some(Past::Computer(next)) => {
             tracing::info!(
@@ -237,7 +432,7 @@ fn reached_edge(state: &mut State, sender: Fingerprint, edge: Edge, effects: &mu
                 },
                 effects,
             );
-            set_control(state, Control::Sending { to: next });
+            set_control(state, now, Control::Sending { to: next });
         }
         None => {
             tracing::info!(
@@ -268,7 +463,12 @@ fn beyond(state: &State, of: Fingerprint, edge: Edge) -> Option<Past> {
 
 /// The computer in control, or the one the pointer is on, is gone: its connection closed or it left the desk. What was
 /// captured or put in for it is let go.
-pub(crate) fn control_lost(state: &mut State, gone: Fingerprint, effects: &mut Vec<Effect>) {
+pub(crate) fn control_lost(
+    state: &mut State,
+    now: Timestamp,
+    gone: Fingerprint,
+    effects: &mut Vec<Effect>,
+) {
     match state.control {
         Control::Sending { to } if to == gone => {
             tracing::info!(
@@ -280,7 +480,7 @@ pub(crate) fn control_lost(state: &mut State, gone: Fingerprint, effects: &mut V
             effects.push(Effect::ReleaseCapture);
             // Said only while its connection still stands, as when it was taken off the desk.
             tell(state, to, Message::Leave, effects);
-            set_control(state, Control::Here);
+            set_control(state, now, Control::Here);
         }
         Control::Receiving { from } if from == gone => {
             tracing::info!(
@@ -289,10 +489,28 @@ pub(crate) fn control_lost(state: &mut State, gone: Fingerprint, effects: &mut V
                 name_of(state, from)
             );
             effects.push(Effect::ReleaseEmulated);
-            set_control(state, Control::Here);
+            set_control(state, now, Control::Here);
         }
         Control::Here | Control::Sending { .. } | Control::Receiving { .. } => {}
     }
+}
+
+/// Sharing stops or the app quits: whatever control there is ends before the ports stop, so the other computer hears
+/// `Leave` while its connection still stands and nothing stays held down here.
+pub(crate) fn let_go(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>) {
+    match state.control {
+        Control::Here => return,
+        Control::Sending { to } => {
+            effects.push(Effect::ReleaseCapture);
+            tell(state, to, Message::Leave, effects);
+        }
+        Control::Receiving { from } => {
+            effects.push(Effect::ReleaseEmulated);
+            tell(state, from, Message::Leave, effects);
+        }
+    }
+    tracing::info!("control ended with sharing: the mouse and keyboard are this computer's again");
+    set_control(state, now, Control::Here);
 }
 
 /// Which edges to watch: those with a connected computer of the desk beside them, while sharing. Told only when they
@@ -324,6 +542,16 @@ pub(crate) fn watch_edges(state: &mut State, effects: &mut Vec<Effect>) {
     }
 }
 
+/// This computer's own mouse and keyboard are watched while another computer's input is put in here, and only then:
+/// using them takes control back. Told only when it changes.
+pub(crate) fn watch_own_input(state: &mut State, effects: &mut Vec<Effect>) {
+    let wanted = matches!(state.control, Control::Receiving { .. });
+    if wanted != state.watching_own_input {
+        state.watching_own_input = wanted;
+        effects.push(Effect::WatchOwnInput(wanted));
+    }
+}
+
 /// The computer on the desk beside `of` on `edge`, when a connection stands to it.
 fn connected_neighbour(state: &State, of: &ComputerId, edge: Edge) -> Option<Fingerprint> {
     let neighbour = state.desk.neighbour(of, edge)?;
@@ -340,7 +568,12 @@ fn tell(state: &State, to: Fingerprint, message: Message, effects: &mut Vec<Effe
     }
 }
 
-fn set_control(state: &mut State, control: Control) {
+/// Control changes: nothing is held in the new one yet, and nothing has been said in it.
+pub(crate) fn set_control(state: &mut State, now: Timestamp, control: Control) {
     state.control = control;
     state.inputs = 0;
+    state.held.clear();
+    state.last_input = now;
+    state.flood = Flood::default();
+    state.arrived = None;
 }

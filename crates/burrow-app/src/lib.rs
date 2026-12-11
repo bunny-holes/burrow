@@ -10,6 +10,7 @@ mod connections;
 mod control;
 mod dialing;
 mod effect;
+mod held;
 mod identity;
 mod logged;
 mod mailbox;
@@ -25,8 +26,8 @@ pub use mailbox::{Inbox, Outbox, mailbox};
 pub use msg::Msg;
 pub use run::{Ports, run};
 pub use snapshot::{
-    ClipboardSize, ComputerStatus, Connection, DeskJoin, DiscoveryStatus, LastClipboard,
-    ListeningStatus, OnDesk, Sharing, Snapshot, WindowNotice,
+    ClipboardSize, ComputerStatus, Connection, DeskJoin, DiscoveryStatus, InputStatus,
+    LastClipboard, ListeningStatus, OnDesk, Sharing, Snapshot, WindowNotice,
 };
 pub use state::State;
 pub use update::{Changed, update};

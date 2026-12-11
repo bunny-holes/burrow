@@ -254,6 +254,7 @@ mod tests {
             listening: ListeningStatus::Off,
             connections: Vec::new(),
             key_exchange: None,
+            input: burrow_app::InputStatus::Allowed,
         }
     }
 

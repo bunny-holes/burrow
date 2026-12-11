@@ -53,8 +53,13 @@ pub enum Message {
     /// The pointer, moved by the computer in control, reached the sender's `edge`. The computer in control decides where
     /// it goes next.
     ReachedEdge { edge: Edge },
-    /// The computer in control sends no more input here: the receiver lets go of every key and button it holds.
+    /// Control between the two ends. From the computer in control: it sends no more input, and the receiver lets go of
+    /// every key and button it holds. From the computer the pointer is on: its own mouse or keyboard was used, so it took
+    /// control back, and the computer in control gives its pointer and keyboard back to itself.
     Leave,
+    /// The computer in control is still there: it says so while keys or buttons are held and nothing else is sent, so the
+    /// computer the pointer is on lets go of them when it goes quiet.
+    KeepAlive,
 }
 
 #[derive(Clone, PartialEq, Debug)]

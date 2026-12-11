@@ -14,13 +14,18 @@ use crate::logged::{NOT_HEARD, Short, name_of, name_of_id, short_id, side};
 use crate::msg::Msg;
 use crate::port::store;
 use crate::port::transport::{self, ConnectionId, Direction, KeyExchange, Peer};
-use crate::snapshot::{DiscoveryStatus, ListeningStatus, WindowNotice};
+use crate::port::{input_capture, input_emulation};
+use crate::snapshot::{DiscoveryStatus, InputStatus, ListeningStatus, WindowNotice};
 use crate::state::{Control, Phase, State};
 use crate::{clipboard, control};
 
 /// A connection is steady once it has stood this long. Only a steady one is dialed again when it closes: a computer that
 /// closes every connection at once would otherwise make this one dial it in a loop.
 const STEADY: Duration = Duration::from_secs(5);
+
+/// How often the mouse and keyboard are started again while the OS has not allowed them, so allowing them in System
+/// Settings is enough: the app need not be started again.
+const INPUT_RETRY: Duration = Duration::from_secs(2);
 
 /// Whether the screen has something new to show.
 #[must_use]
@@ -34,6 +39,7 @@ pub enum Changed {
 pub fn update(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>) -> Changed {
     let changed = decide(state, now, msg, effects);
     control::watch_edges(state, effects);
+    control::watch_own_input(state, effects);
     changed
 }
 
@@ -54,7 +60,7 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
         Msg::Place { computer, cell } => place(state, &computer, cell, effects),
         Msg::Move { computer, cell } => move_to(state, &computer, cell, effects),
         Msg::Nudge { computer, toward } => nudge(state, &computer, toward, effects),
-        Msg::UndoPlace(id) => take_off(state, &id, effects),
+        Msg::UndoPlace(id) => take_off(state, now, &id, effects),
         Msg::DeskRecalled(kept) => desk_recalled(state, kept),
         Msg::DeskNotKept(error) => {
             tracing::warn!(%error, "the desk was not kept, so the next start will not have it");
@@ -100,25 +106,38 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
             connection,
             message,
         } => {
-            control::received(state, connection, message, effects);
+            control::received(state, now, connection, message, effects);
             Changed::No
         }
         Msg::Crossed(edge) => {
-            control::crossed(state, edge, effects);
+            control::crossed(state, now, edge, effects);
             Changed::No
         }
         Msg::Captured(input) => {
-            control::captured(state, input, effects);
+            control::captured(state, now, input, effects);
             Changed::No
         }
         Msg::CaptureReleased => {
-            control::capture_released(state, effects);
+            control::capture_released(state, now, effects);
+            Changed::No
+        }
+        Msg::OwnInput => {
+            control::own_input(state, now, effects);
+            Changed::No
+        }
+        Msg::Woke => {
+            control::woke(state, now, effects);
+            retry_input(state, now, effects);
             Changed::No
         }
         Msg::Copied(copied) => clipboard::copied(state, &copied, effects),
         Msg::ClipboardFailed(error) => {
             tracing::warn!(%error, "clipboard watching could not start");
             Changed::No
+        }
+        Msg::CaptureFailed(input_capture::Error::PermissionNeeded(needed))
+        | Msg::EmulationFailed(input_emulation::Error::PermissionNeeded(needed)) => {
+            input_permission_needed(state, now, needed)
         }
         Msg::CaptureFailed(error) => {
             tracing::warn!(%error, "the mouse and keyboard cannot be captured, so the pointer stays on this computer");
@@ -128,14 +147,16 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
             tracing::warn!(%error, "the mouse and keyboard of another computer cannot be put in");
             Changed::No
         }
+        Msg::InputReady => input_ready(state),
         Msg::WindowFocus(focus) => {
             state.window = focus;
             Changed::No
         }
         Msg::StartSharing => start_sharing(state, now, effects),
-        Msg::StopSharing => stop_sharing(state, effects),
+        Msg::StopSharing => stop_sharing(state, now, effects),
         Msg::Quit => {
             tracing::info!("quitting: stopping every port");
+            control::let_go(state, now, effects);
             state.phase = Phase::Quit;
             effects.push(Effect::StopDiscovery);
             effects.push(Effect::StopListening);
@@ -165,6 +186,7 @@ fn is_told_by_a_port(msg: &Msg) -> bool {
             | Msg::Copied(_)
             | Msg::Captured(_)
             | Msg::CaptureReleased
+            | Msg::OwnInput
     )
 }
 
@@ -190,7 +212,7 @@ fn start_sharing(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>) -
 
 fn begin_sharing(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>) {
     state.phase = Phase::Sharing { since: now };
-    state.control = Control::Here;
+    control::set_control(state, now, Control::Here);
     // Computers nearby dial the port mDNS tells, so this computer is told only once it listens.
     effects.push(Effect::Listen(PortRange::AUTO));
     tracing::info!("readying the mouse and keyboard");
@@ -201,24 +223,64 @@ fn begin_sharing(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>) {
 
 /// Stopping the ports sends no more events (no `Closed`, no `Gone`), so the core lets go of what stood on them itself.
 /// The desk stays: it is what the user placed, not what the network showed.
-fn stop_sharing(state: &mut State, effects: &mut Vec<Effect>) -> Changed {
+fn stop_sharing(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>) -> Changed {
     if !matches!(state.phase, Phase::Sharing { .. }) {
         return Changed::No;
     }
     tracing::info!("sharing stopped");
+    control::let_go(state, now, effects);
     // The last clipboard is a past transfer, so it stays visible when sharing stops.
     state.phase = Phase::Stopped;
     effects.push(Effect::StopDiscovery);
     effects.push(Effect::StopListening);
     effects.push(Effect::StopInput);
     effects.push(Effect::StopClipboard);
-    state.control = Control::Here;
+    state.input_retry_at = None;
     state.connections = Connections::new();
     state.dialing = Dialing::new();
     state.shelf.forget_heard();
     state.listening = ListeningStatus::Off;
     state.discovery = DiscoveryStatus::Off;
     Changed::Yes
+}
+
+/// The OS has not allowed the mouse and keyboard yet. It is said once, shown, and tried again every `INPUT_RETRY` while
+/// sharing.
+fn input_permission_needed(state: &mut State, now: Timestamp, needed: String) -> Changed {
+    if matches!(state.phase, Phase::Sharing { .. }) {
+        state.input_retry_at = Some(now + INPUT_RETRY);
+    }
+    if matches!(state.input, InputStatus::PermissionNeeded(_)) {
+        tracing::debug!(%needed, "the mouse and keyboard are still not allowed");
+        return Changed::No;
+    }
+    tracing::warn!(%needed, "the mouse and keyboard need a permission: trying again every {} seconds", INPUT_RETRY.as_secs());
+    state.input = InputStatus::PermissionNeeded(needed);
+    Changed::Yes
+}
+
+fn input_ready(state: &mut State) -> Changed {
+    state.input_retry_at = None;
+    if state.input == InputStatus::Allowed {
+        return Changed::No;
+    }
+    tracing::info!("the mouse and keyboard are allowed now");
+    state.input = InputStatus::Allowed;
+    Changed::Yes
+}
+
+/// Starting again stops what started before, so the edges and this computer's own input are told again after it.
+fn retry_input(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>) {
+    if state.input_retry_at.is_none_or(|at| now < at)
+        || !matches!(state.phase, Phase::Sharing { .. })
+    {
+        return;
+    }
+    tracing::debug!("starting the mouse and keyboard again");
+    state.input_retry_at = None;
+    state.watched = [false; Edge::ALL.len()];
+    state.watching_own_input = false;
+    effects.push(Effect::StartInput);
 }
 
 fn desk_recalled(state: &mut State, kept: Result<Vec<Placed>, store::Error>) -> Changed {
@@ -351,7 +413,7 @@ fn connection_closed(
         seconds = stood.as_secs(),
         "the connection closed"
     );
-    control::control_lost(state, fingerprint, effects);
+    control::control_lost(state, now, fingerprint, effects);
     announce_on_desk(state, now, NoticeKind::Disconnected, fingerprint, effects);
     if stood < STEADY {
         tracing::info!(
@@ -505,7 +567,12 @@ fn nudge(state: &mut State, id: &ComputerId, toward: Edge, effects: &mut Vec<Eff
     Changed::Yes
 }
 
-fn take_off(state: &mut State, id: &ComputerId, effects: &mut Vec<Effect>) -> Changed {
+fn take_off(
+    state: &mut State,
+    now: Timestamp,
+    id: &ComputerId,
+    effects: &mut Vec<Effect>,
+) -> Changed {
     let name = name_of_id(state, id).to_owned();
     if !state.desk.remove(id) {
         return Changed::No;
@@ -514,7 +581,7 @@ fn take_off(state: &mut State, id: &ComputerId, effects: &mut Vec<Effect>) -> Ch
     if let Some(peer) = state.control.peer()
         && id.is_fingerprint(peer)
     {
-        control::control_lost(state, peer, effects);
+        control::control_lost(state, now, peer, effects);
     }
     keep_desk(state, effects);
     Changed::Yes
