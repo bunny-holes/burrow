@@ -116,6 +116,7 @@ enum Wire {
     Input(WireInput),
     ReachedEdge { edge: WireEdge },
     Leave,
+    KeepAlive,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -175,6 +176,7 @@ impl From<Message> for Wire {
             Message::Input(input) => Self::Input(input.into()),
             Message::ReachedEdge { edge } => Self::ReachedEdge { edge: edge.into() },
             Message::Leave => Self::Leave,
+            Message::KeepAlive => Self::KeepAlive,
         }
     }
 }
@@ -279,6 +281,7 @@ impl Wire {
             Self::Input(input) => Message::Input(input.checked()?),
             Self::ReachedEdge { edge } => Message::ReachedEdge { edge: edge.into() },
             Self::Leave => Message::Leave,
+            Self::KeepAlive => Message::KeepAlive,
         })
     }
 }
@@ -385,6 +388,7 @@ mod tests {
             ),
             ("reached_edge", Message::ReachedEdge { edge: Edge::Bottom }),
             ("leave", Message::Leave),
+            ("keep_alive", Message::KeepAlive),
         ]
     }
 
@@ -465,8 +469,8 @@ mod tests {
 
     #[test]
     fn a_kind_of_message_nobody_knows_is_refused() {
-        // Variant 4 is one past the last of `Wire`.
-        assert!(matches!(message(&[4]), Err(WireError::Unreadable(_))));
+        // Variant 5 is one past the last of `Wire`.
+        assert!(matches!(message(&[5]), Err(WireError::Unreadable(_))));
         assert!(matches!(
             message(&[0xff, 0x01]),
             Err(WireError::Unreadable(_))

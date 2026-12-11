@@ -28,7 +28,8 @@
 	const meta = $derived([
 		{ key: 'who', icon: 'link' as IconName, label: 'Connected', value: `${desk.running ? desk.live : 0}/${desk.peers}` },
 		// Whose own mouse and keyboard are in use. Every computer can take control; nobody is the server.
-		{ key: 'lead', icon: 'cursor' as IconName, label: 'In control', value: desk.running ? (desk.lead?.name ?? '—') : '—' },
+		// Until the OS lets Burrow use the mouse and keyboard, nobody can be in control here, and this is where it says so.
+		{ key: 'lead', icon: 'cursor' as IconName, label: 'In control', value: !desk.running ? '—' : !desk.inputAllowed ? 'No access' : (desk.lead?.name ?? '—') },
 		{ key: 'ping', icon: 'pulse' as IconName, label: 'Latency', value: desk.worst === null ? '—' : `${desk.worst} ms` },
 		{ key: 'port', icon: 'port' as IconName, label: 'Port', value: String(desk.port) },
 		{ key: 'tls', icon: 'lock' as IconName, label: 'Key exchange', value: 'ML-KEM' },

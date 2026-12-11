@@ -85,20 +85,16 @@ fn quitting_stops_them() {
 }
 
 #[test]
-fn a_refused_permission_changes_nothing_on_the_screen() {
+fn a_failure_that_needs_no_permission_changes_nothing_on_the_screen() {
+    // A permission refused is shown and tried again: `input_safety.rs`.
     let mut state = started();
     let before = state.snapshot();
-    let refused = [
-        Msg::CaptureFailed(input_capture::Error::PermissionNeeded(
-            "Accessibility".to_owned(),
-        )),
-        Msg::EmulationFailed(input_emulation::Error::PermissionNeeded(
-            "Accessibility".to_owned(),
-        )),
+    let failed = [
         Msg::CaptureFailed(input_capture::Error::Failed("no tap".to_owned())),
+        Msg::EmulationFailed(input_emulation::Error::Failed("no source".to_owned())),
     ];
 
-    for msg in refused {
+    for msg in failed {
         let (changed, effects) = apply_at(&mut state, 2, msg.clone());
 
         assert_eq!(changed, Changed::No, "{msg:?}");

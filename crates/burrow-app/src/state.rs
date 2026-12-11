@@ -5,10 +5,12 @@ use burrow_domain::{
 };
 
 use crate::connections::Connections;
+use crate::control::{self, Arrival, Flood};
 use crate::dialing::Dialing;
+use crate::held::Held;
 use crate::snapshot::{
-    ComputerStatus, DeskJoin, DiscoveryStatus, LastClipboard, ListeningStatus, OnDesk, Sharing,
-    Snapshot, WindowNotice,
+    ComputerStatus, DeskJoin, DiscoveryStatus, InputStatus, LastClipboard, ListeningStatus, OnDesk,
+    Sharing, Snapshot, WindowNotice,
 };
 
 /// Everything the core knows. Only `update` changes it.
@@ -31,6 +33,20 @@ pub struct State {
     pub(crate) inputs: u64,
     /// Which edges are watched now, in the order of `Edge::ALL`.
     pub(crate) watched: [bool; Edge::ALL.len()],
+    /// The keys and buttons held down in the input sent, or put in, since `control` last changed.
+    pub(crate) held: Held,
+    /// When input, or a keep-alive, last went to or came from the other computer of `control`.
+    pub(crate) last_input: Timestamp,
+    /// The inputs put in during the current second, to tell a person from a flood.
+    pub(crate) flood: Flood,
+    /// Where and when the pointer last came onto this computer, so a wobble at that edge does not send it straight back.
+    pub(crate) arrived: Option<Arrival>,
+    /// Whether this computer's own mouse and keyboard are watched now.
+    pub(crate) watching_own_input: bool,
+    /// Whether the OS lets Burrow use the mouse and keyboard.
+    pub(crate) input: InputStatus,
+    /// When to start the mouse and keyboard again, while the OS has not allowed them yet.
+    pub(crate) input_retry_at: Option<Timestamp>,
 }
 
 /// Who holds the mouse and keyboard the user is touching, and where the pointer is.
@@ -85,6 +101,21 @@ impl State {
             control: Control::Here,
             inputs: 0,
             watched: [false; Edge::ALL.len()],
+            held: Held::default(),
+            last_input: Timestamp::default(),
+            flood: Flood::default(),
+            arrived: None,
+            watching_own_input: false,
+            input: InputStatus::Allowed,
+            input_retry_at: None,
+        }
+    }
+
+    /// When the core wants to be woken if nothing else comes first (`Msg::Woke`); `None` when it waits for news only.
+    pub fn wake_at(&self) -> Option<Timestamp> {
+        match (control::wake_at(self), self.input_retry_at) {
+            (Some(control), Some(retry)) => Some(control.min(retry)),
+            (control, retry) => control.or(retry),
         }
     }
 
@@ -108,6 +139,7 @@ impl State {
             listening: self.listening.clone(),
             connections: self.connections.snapshot(),
             key_exchange: self.connections.weakest_key_exchange(),
+            input: self.input.clone(),
         }
     }
 

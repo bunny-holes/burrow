@@ -258,7 +258,7 @@ fn enter_from_a_computer_on_the_desk_lets_its_input_in() {
     let entered = apply(&mut state, received(1, Message::Enter { edge: Edge::Left }));
     let input = apply(&mut state, received(1, Message::Input(click())));
 
-    assert_eq!(entered, []);
+    assert_eq!(entered, [Effect::WatchOwnInput(true)]);
     assert_eq!(input, [Effect::Emulate(click())]);
 }
 
@@ -300,7 +300,10 @@ fn leave_lets_go_of_every_key_and_button() {
     let left = apply(&mut state, received(1, Message::Leave));
     let after = apply(&mut state, received(1, Message::Input(click())));
 
-    assert_eq!(left, [Effect::ReleaseEmulated]);
+    assert_eq!(
+        left,
+        [Effect::ReleaseEmulated, Effect::WatchOwnInput(false)]
+    );
     assert_eq!(after, []);
 }
 
@@ -312,7 +315,8 @@ fn crossing_while_receiving_tells_the_computer_in_control() {
         received(1, Message::Enter { edge: Edge::Right }),
     );
 
-    let effects = apply(&mut state, Msg::Crossed(Edge::Right));
+    // Past the grace after coming in over that edge.
+    let (_, effects) = apply_changing_at(&mut state, 2, Msg::Crossed(Edge::Right));
 
     assert_eq!(
         effects,
@@ -440,7 +444,14 @@ fn enter_while_sending_gives_way() {
     let entered = apply(&mut state, received(1, Message::Enter { edge: Edge::Left }));
     let input = apply(&mut state, received(1, Message::Input(click())));
 
-    assert_eq!(entered, [Effect::ReleaseCapture, send(1, Message::Leave)]);
+    assert_eq!(
+        entered,
+        [
+            Effect::ReleaseCapture,
+            send(1, Message::Leave),
+            Effect::WatchOwnInput(true)
+        ]
+    );
     assert_eq!(input, [Effect::Emulate(click())]);
 }
 

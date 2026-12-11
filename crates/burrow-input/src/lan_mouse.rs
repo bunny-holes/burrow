@@ -6,4 +6,4 @@ mod emulation;
 mod worker;
 
 pub use capture::LanMouseCapture;
-pub use emulation::LanMouseEmulation;
+pub use emulation::{LanMouseEmulation, LetGo};

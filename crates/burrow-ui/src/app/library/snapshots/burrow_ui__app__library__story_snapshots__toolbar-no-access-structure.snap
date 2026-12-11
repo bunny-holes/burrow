@@ -1,0 +1,25 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Heading "Desk"  level=1
+  Status "Sharing with 1 of 2"
+  Label "Connected"  value="1/2"
+  Label "In control"  value="No access"
+  Label "Latency"  value="2 ms"
+  Label "Port"  value=24801
+  Label "Key exchange"  value=ML-KEM
+  Button "Stop"  description="Hold to stop" on_action=Focus
+
+story               0,0 1310x81
+window-toolbar      0,0 1310x81
+toolbar-title-icon  20,26 28x28
+toolbar-title-name  60,27 63x26
+toolbar-run         1242,16 48x48
+toolbar-run-icon    1255,29 22x22
+toolbar-fact-0      806,30 61x19.5
+toolbar-fact-1      883,30 100x19.5
+toolbar-fact-2      999,30 61x19.5
+toolbar-fact-3      1076,30 61x19.5
+toolbar-fact-4      1153,30 69x19.5

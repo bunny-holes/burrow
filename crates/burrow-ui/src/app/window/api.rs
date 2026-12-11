@@ -1,7 +1,7 @@
 //! Presentation transforms of the window: what the core presented, as what the toolbar draws.
 
 use burrow_app::port::transport::KeyExchange;
-use burrow_app::{ComputerStatus, ListeningStatus, Sharing, Snapshot};
+use burrow_app::{ComputerStatus, InputStatus, ListeningStatus, Sharing, Snapshot};
 use gpui::SharedString;
 
 use super::toolbar_view::{Running, SharingState, ToolbarFacts};
@@ -32,12 +32,20 @@ pub(crate) fn sharing_state(snapshot: &Snapshot) -> SharingState {
         },
         facts: ToolbarFacts {
             connected: Some(format!("{connected}/{on_desk}").into()),
-            // Who is in control comes with sharing.
-            in_control: None,
+            in_control: in_control(snapshot),
             latency: latency(snapshot),
             port: port.map(|port| port.get().to_string().into()),
             key_exchange: snapshot.key_exchange.map(key_exchange_text),
         },
+    }
+}
+
+/// Who is in control comes with sharing. Until then the fact says only that the OS has not let Burrow use the mouse and
+/// keyboard yet: nobody can be in control here without it.
+fn in_control(snapshot: &Snapshot) -> Option<SharedString> {
+    match (&snapshot.sharing, &snapshot.input) {
+        (Sharing::On, InputStatus::PermissionNeeded(_)) => Some("No access".into()),
+        (Sharing::On | Sharing::Stopped, _) => None,
     }
 }
 
@@ -118,6 +126,7 @@ mod tests {
                 .into_iter()
                 .collect(),
             key_exchange,
+            input: burrow_app::InputStatus::Allowed,
         }
     }
 
@@ -232,5 +241,27 @@ mod tests {
         let sharing = sharing_state(&snapshot);
 
         assert_eq!(text(sharing.facts.latency.as_ref()), None);
+    }
+
+    #[test]
+    fn sharing_without_the_os_letting_burrow_use_the_mouse_and_keyboard_says_so_where_control_is_shown()
+     {
+        let mut snapshot = snapshot(Sharing::On, on(24801), None);
+        assert_eq!(
+            text(sharing_state(&snapshot).facts.in_control.as_ref()),
+            None
+        );
+
+        snapshot.input = InputStatus::PermissionNeeded("allow Burrow in Accessibility".to_owned());
+        assert_eq!(
+            text(sharing_state(&snapshot).facts.in_control.as_ref()),
+            Some("No access")
+        );
+
+        snapshot.sharing = Sharing::Stopped;
+        assert_eq!(
+            text(sharing_state(&snapshot).facts.in_control.as_ref()),
+            None
+        );
     }
 }

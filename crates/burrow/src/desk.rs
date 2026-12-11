@@ -1,12 +1,13 @@
 //! The desk window with the real core behind it.
 
-use std::thread;
+use std::time::Duration;
+use std::{panic, thread};
 
 use async_channel::Receiver;
 use burrow_app::{Msg, Outbox, Ports, State, mailbox, run};
 use burrow_discovery::MdnsDiscovery;
 use burrow_domain::{Computer, Fingerprint};
-use burrow_input::{LanMouseCapture, LanMouseEmulation};
+use burrow_input::{LanMouseCapture, LanMouseEmulation, LetGo};
 use burrow_net::QuicTransport;
 use burrow_store::FileStore;
 use gpui::{App, AsyncApp};
@@ -27,6 +28,9 @@ pub(crate) const APP_NAME: &str = if cfg!(debug_assertions) {
     "Burrow"
 };
 
+/// How long a panic waits for what was put in to be let go before the process ends.
+const LET_GO_ON_PANIC: Duration = Duration::from_millis(300);
+
 /// Opens the desk window and starts the core on its own thread. When the core ends, this ends GPUI.
 pub(crate) fn open(
     cx: &mut App,
@@ -38,6 +42,8 @@ pub(crate) fn open(
     cx.set_app_identity(APP_ID, APP_NAME);
     let (to_core, inbox) = mailbox();
     let ui = burrow_ui::open_desk(cx, to_core.clone());
+    let input_emulation = LanMouseEmulation::new();
+    let_go_on_panic(input_emulation.letting_go());
     let ports = Ports {
         discovery: Box::new(MdnsDiscovery::new()),
         transport: Box::new(transport),
@@ -46,7 +52,7 @@ pub(crate) fn open(
         store: Box::new(store),
         clipboard: Box::new(burrow_clipboard::SystemClipboard::default()),
         input_capture: Box::new(LanMouseCapture::new()),
-        input_emulation: Box::new(LanMouseEmulation::new()),
+        input_emulation: Box::new(input_emulation),
         clock: Box::new(SystemClock::start()),
     };
 
@@ -68,6 +74,16 @@ pub(crate) fn open(
 
     quit_gpui_when_the_core_ends(cx, core, core_ended.clone());
     end_the_core_when_gpui_quits(cx, to_core, core_ended);
+}
+
+/// A panic ends the process, and macOS keeps a key or button down that a process put in and never let go of: so what
+/// was put in is let go first, then the hook that logs the panic runs.
+fn let_go_on_panic(let_go: LetGo) {
+    let previous = panic::take_hook();
+    panic::set_hook(Box::new(move |info| {
+        let_go.now(LET_GO_ON_PANIC);
+        previous(info);
+    }));
 }
 
 /// The only place GPUI is ended by the app itself: Close and Cmd-Q reach it as `Msg::Quit`, which stops the core.

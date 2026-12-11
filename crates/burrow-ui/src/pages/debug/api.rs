@@ -154,6 +154,7 @@ mod tests {
                 .into_iter()
                 .collect(),
             key_exchange,
+            input: burrow_app::InputStatus::Allowed,
         }
     }
 

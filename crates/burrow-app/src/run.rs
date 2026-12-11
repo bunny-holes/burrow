@@ -30,15 +30,17 @@ pub struct Ports {
 }
 
 /// The core loop, on the thread that calls it. For each message it reads the clock once, calls `update`, hands each
-/// effect to its port and, when something changed, a snapshot to the screen. It returns after `Msg::Quit`, once
-/// every port is stopped.
+/// effect to its port and, when something changed, a snapshot to the screen. When the state asks to be woken at a
+/// moment and nothing comes by then, the message is `Msg::Woke`. It returns after `Msg::Quit`, once every port is
+/// stopped.
 pub fn run(mut state: State, mut ports: Ports, inbox: &Inbox) {
     let mut effects = Vec::new();
     // What a port answers at once is handled before anything else in the mailbox.
     let mut replies = VecDeque::new();
     let mut msg = Msg::Started;
     loop {
-        let changed = update(&mut state, ports.clock.now(), msg, &mut effects);
+        let now = ports.clock.now();
+        let changed = update(&mut state, now, msg, &mut effects);
         for effect in effects.drain(..) {
             perform(effect, &mut ports, &inbox.outbox, &mut replies);
         }
@@ -48,7 +50,10 @@ pub fn run(mut state: State, mut ports: Ports, inbox: &Inbox) {
         if state.has_quit() {
             return;
         }
-        msg = replies.pop_front().unwrap_or_else(|| inbox.receive());
+        msg = replies.pop_front().unwrap_or_else(|| {
+            let wait = state.wake_at().map(|at| at.since(now));
+            inbox.receive_within(wait).unwrap_or(Msg::Woke)
+        });
     }
 }
 
@@ -89,20 +94,13 @@ fn perform(effect: Effect, ports: &mut Ports, outbox: &Outbox, replies: &mut Vec
         }
         Effect::WriteClipboard(text) => ports.clipboard.write(&text),
         Effect::StartInput => {
-            replies.extend(
-                ports
-                    .input_capture
-                    .start(sink_to_core(outbox))
-                    .err()
-                    .map(Msg::CaptureFailed),
-            );
-            replies.extend(
-                ports
-                    .input_emulation
-                    .start()
-                    .err()
-                    .map(Msg::EmulationFailed),
-            );
+            let capture = ports.input_capture.start(sink_to_core(outbox));
+            let emulation = ports.input_emulation.start();
+            if capture.is_ok() && emulation.is_ok() {
+                replies.push_back(Msg::InputReady);
+            }
+            replies.extend(capture.err().map(Msg::CaptureFailed));
+            replies.extend(emulation.err().map(Msg::EmulationFailed));
         }
         Effect::StopInput => {
             ports.input_capture.stop();
@@ -114,6 +112,7 @@ fn perform(effect: Effect, ports: &mut Ports, outbox: &Outbox, replies: &mut Vec
             message,
         } => ports.transport.send(connection, message),
         Effect::ReleaseCapture => ports.input_capture.release(),
+        Effect::WatchOwnInput(watch) => ports.input_capture.watch_own_input(watch),
         Effect::Emulate(input) => ports.input_emulation.emulate(input),
         Effect::ReleaseEmulated => ports.input_emulation.release_all(),
         Effect::Notify(notice) => ports.notifier.notify(&notice),

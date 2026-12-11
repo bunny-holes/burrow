@@ -50,6 +50,8 @@ pub enum Effect {
     },
     /// Give the captured pointer and keyboard back to this computer.
     ReleaseCapture,
+    /// Whether to be told when this computer's own mouse or keyboard is used: while another computer's input is put in.
+    WatchOwnInput(bool),
     /// Put the input of the computer in control into this computer.
     Emulate(Input),
     /// Let go of every key and button the input put in still holds down.

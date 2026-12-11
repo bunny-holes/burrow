@@ -645,11 +645,15 @@ fn the_pointer_crosses_to_the_computer_beside_and_comes_back() {
     studio.fakes.input_capture.input(click());
     air.fakes.input_emulation.wait_for_emulated(&[click()]);
 
+    // Past the moment after coming in when crossing back is taken for the pointer resting on the edge.
+    air.fakes.clock.set(at(1));
     air.fakes.input_capture.cross(Edge::Left);
     air.fakes.input_capture.wait_for_releases(1);
     studio.fakes.input_capture.wait_for_releases(1);
     air.fakes.input_emulation.wait_for_releases(1);
 
+    // The same on studio, which the pointer came back to.
+    studio.fakes.clock.set(at(1));
     studio.fakes.input_capture.cross(Edge::Right);
     studio.fakes.input_capture.input(key());
     air.fakes
@@ -670,6 +674,37 @@ fn the_release_keys_bring_the_pointer_back_and_let_go_of_the_keys_there() {
     studio.fakes.input_capture.release_keys_pressed();
 
     air.fakes.input_emulation.wait_for_releases(1);
+    studio.quit();
+    air.quit();
+}
+
+#[test]
+fn a_key_held_here_is_let_go_once_the_computer_in_control_goes_quiet() {
+    let (studio, air) = studio_and_air_side_by_side();
+    studio.fakes.input_capture.cross(Edge::Right);
+    studio.fakes.input_capture.input(key());
+    air.fakes.input_emulation.wait_for_emulated(&[key()]);
+
+    // Studio's clock stands still, so it says nothing more; on air the quiet runs out.
+    air.fakes.clock.set(at(1));
+
+    air.fakes.input_emulation.wait_for_releases(1);
+    studio.quit();
+    air.quit();
+}
+
+#[test]
+fn this_computers_own_mouse_takes_control_back_from_the_computer_in_control() {
+    let (studio, air) = studio_and_air_side_by_side();
+    studio.fakes.input_capture.cross(Edge::Right);
+    studio.fakes.input_capture.input(click());
+    air.fakes.input_emulation.wait_for_emulated(&[click()]);
+    air.fakes.input_capture.wait_for_watching_own_input(true);
+
+    air.fakes.input_capture.use_own_input();
+
+    air.fakes.input_emulation.wait_for_releases(1);
+    studio.fakes.input_capture.wait_for_releases(1);
     studio.quit();
     air.quit();
 }

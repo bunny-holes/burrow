@@ -30,16 +30,25 @@ enum Command {
 /// The `InputCapture` port over lan-mouse. Each start makes a capture on a thread of its own and stop ends it.
 pub struct LanMouseCapture {
     running: Option<Running>,
+    /// Whether the OS was asked for its permissions in this run: its windows are opened once, and later starts check
+    /// quietly.
+    asked: bool,
 }
 
 struct Running {
     worker: Worker<Command>,
     sink: SharedSink,
+    /// This computer's own mouse and keyboard, told apart from what is put in. macOS only for now.
+    #[cfg(target_os = "macos")]
+    own_input: Option<crate::macos::OwnInputWatch>,
 }
 
 impl LanMouseCapture {
     pub fn new() -> Self {
-        Self { running: None }
+        Self {
+            running: None,
+            asked: false,
+        }
     }
 }
 
@@ -52,6 +61,10 @@ impl Default for LanMouseCapture {
 impl port::InputCapture for LanMouseCapture {
     fn start(&mut self, sink: Sink<port::Event>) -> Result<(), port::Error> {
         self.stop();
+        if !std::mem::replace(&mut self.asked, true) {
+            #[cfg(target_os = "macos")]
+            crate::macos::on_first_start();
+        }
         let sink: SharedSink = Arc::new(Mutex::new(Some(sink)));
         let serving = Arc::clone(&sink);
         let worker = Worker::start(
@@ -59,7 +72,17 @@ impl port::InputCapture for LanMouseCapture {
             port::Error::Failed("the capture thread ended before it began".to_owned()),
             move |ready, commands| serve(serving, ready, commands),
         )?;
-        self.running = Some(Running { worker, sink });
+        #[cfg(target_os = "macos")]
+        let own_input = {
+            let told = Arc::clone(&sink);
+            crate::macos::OwnInputWatch::start(move || tell(&told, port::Event::OwnInput))
+        };
+        self.running = Some(Running {
+            worker,
+            sink,
+            #[cfg(target_os = "macos")]
+            own_input,
+        });
         Ok(())
     }
 
@@ -75,11 +98,28 @@ impl port::InputCapture for LanMouseCapture {
         }
     }
 
+    /// Windows could tell its own input by the injected flag of a low-level hook; that is not written yet, so there
+    /// nothing is told.
+    fn watch_own_input(&mut self, watch: bool) {
+        #[cfg(target_os = "macos")]
+        if let Some(own_input) = self
+            .running
+            .as_ref()
+            .and_then(|running| running.own_input.as_ref())
+        {
+            own_input.arm(watch);
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = watch;
+    }
+
     fn stop(&mut self) {
         let Some(running) = self.running.take() else {
             return;
         };
         *lock(&running.sink) = None;
+        #[cfg(target_os = "macos")]
+        drop(running.own_input);
         running.worker.stop();
     }
 }
@@ -114,10 +154,19 @@ async fn serve(
                 None => break,
             },
             event = next(&mut capture) => match event {
+                Some(Ok((_, CaptureEvent::AutoRelease))) => {
+                    give_back(&mut capture, &sink).await;
+                    tracing::info!("the OS ended the capture, and the pointer and keyboard came back");
+                }
+                Some(Ok((_, CaptureEvent::HostInputState(state)))) => {
+                    tracing::debug!(?state, "this computer was locked or unlocked");
+                }
                 Some(Ok((handle, event))) => {
+                    let key = is_key(&event);
                     forward(&sink, handle, event);
-                    if is_key(&event) && capture.keys_pressed(&convert::RELEASE_KEYS) {
-                        release_by_keys(&mut capture, &sink).await;
+                    if key && capture.keys_pressed(&convert::RELEASE_KEYS) {
+                        give_back(&mut capture, &sink).await;
+                        tracing::info!("the release keys took the pointer and keyboard back");
                     }
                 }
                 Some(Err(error)) => tracing::warn!(%error, "the capture reported an error"),
@@ -185,9 +234,10 @@ fn is_key(event: &CaptureEvent) -> bool {
     )
 }
 
-/// The release keys were pressed: this computer takes the pointer and keyboard back without asking the core. Keys
-/// still down are let go on the other computer first, while the core is still sending there.
-async fn release_by_keys(capture: &mut input_capture::InputCapture, sink: &SharedSink) {
+/// The release keys were pressed, or the OS ended the capture: this computer takes the pointer and keyboard back
+/// without asking the core. Keys still down are let go on the other computer first, while the core is still sending
+/// there.
+async fn give_back(capture: &mut input_capture::InputCapture, sink: &SharedSink) {
     // Before `release`, which empties the list.
     let held = capture.take_pressed_keys();
     for input in convert::key_ups(held) {
@@ -195,7 +245,6 @@ async fn release_by_keys(capture: &mut input_capture::InputCapture, sink: &Share
     }
     release(capture).await;
     tell(sink, port::Event::Released);
-    tracing::info!("the release keys took the pointer and keyboard back");
 }
 
 fn tell(sink: &SharedSink, event: port::Event) {
@@ -209,18 +258,20 @@ fn forward(sink: &SharedSink, handle: CaptureHandle, event: CaptureEvent) {
         return;
     };
     let told = match event {
-        CaptureEvent::Begin => {
+        CaptureEvent::Begin { .. } => {
             tracing::info!(?edge, "the capture began at an edge");
             port::Event::Crossed { edge }
         }
         CaptureEvent::Input(event) => {
-            let Some(input) = convert::input_of(event) else {
+            let Some(input) = convert::input_of(&event) else {
                 tracing::trace!(%event, "captured, and left out");
                 return;
             };
             tracing::trace!(?input, "captured");
             port::Event::Input(input)
         }
+        // `serve` answers these itself.
+        CaptureEvent::AutoRelease | CaptureEvent::HostInputState(_) => return,
     };
     tell(sink, told);
 }
