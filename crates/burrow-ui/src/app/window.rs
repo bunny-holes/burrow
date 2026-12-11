@@ -59,6 +59,7 @@ fn desk_window_options(cx: &App) -> WindowOptions {
         app_owns_titlebar_drag: true,
         // On X11 and Wayland, the app draws the frame.
         window_decorations: Some(WindowDecorations::Client),
+        show: chrome::SHOWN_AS_IT_OPENS,
         ..WindowOptions::default()
     }
 }
@@ -73,7 +74,7 @@ pub fn open_desk(cx: &mut App, to_core: Outbox) -> UiAdapters {
     keymap::bind(cx, to_core.clone());
     let (adapters, from_core) = notifier::channel();
     cx.open_window(desk_window_options(cx), move |window, cx| {
-        chrome::frameless(window);
+        chrome::frameless(window, cx);
         follow_look(theme::SCHEME, None, window, cx);
         let desk_outbox = to_core.clone();
         let desk = cx.new(|cx| DeskScreen::new(move |msg| desk_outbox.send(msg), window, cx));
