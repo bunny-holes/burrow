@@ -25,8 +25,8 @@ pub use mailbox::{Inbox, Outbox, mailbox};
 pub use msg::Msg;
 pub use run::{Ports, run};
 pub use snapshot::{
-    ComputerStatus, Connection, DeskJoin, DiscoveryStatus, ListeningStatus, OnDesk, Sharing,
-    Snapshot, WindowNotice,
+    ClipboardSize, ComputerStatus, Connection, DeskJoin, DiscoveryStatus, LastClipboard,
+    ListeningStatus, OnDesk, Sharing, Snapshot, WindowNotice,
 };
 pub use state::State;
 pub use update::{Changed, update};

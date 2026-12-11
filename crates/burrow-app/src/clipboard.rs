@@ -1,13 +1,25 @@
 //! Sharing a clipboard with the connected computers the user placed on the desk.
 
-use burrow_domain::{Copied, Notice, NoticeKind};
+use burrow_domain::{Computer, Copied, Notice, NoticeKind};
 
 use crate::logged::Short;
 use crate::port::transport::ConnectionId;
 use crate::update::announce;
-use crate::{Changed, Effect, State};
+use crate::{Changed, ClipboardSize, Effect, LastClipboard, State};
 
-pub(crate) fn copied(state: &State, copied: &Copied, effects: &mut Vec<Effect>) {
+fn last_clipboard(from: &Computer, copied: &Copied) -> LastClipboard {
+    let bytes = copied.bytes();
+    let size = match copied {
+        Copied::Text(_) => ClipboardSize::Text { bytes },
+        Copied::TooBig { .. } => ClipboardSize::TooBig { bytes },
+    };
+    LastClipboard {
+        from: from.clone(),
+        size,
+    }
+}
+
+pub(crate) fn copied(state: &mut State, copied: &Copied, effects: &mut Vec<Effect>) -> Changed {
     let before = effects.len();
     for (connection, fingerprint) in state.connections.peers() {
         if state.computer_on_desk(fingerprint).is_some() {
@@ -24,6 +36,15 @@ pub(crate) fn copied(state: &State, copied: &Copied, effects: &mut Vec<Effect>) 
         computers,
         "copied on this computer: sending to {computers} computers on the desk"
     );
+    if computers == 0 {
+        return Changed::No;
+    }
+    let last = last_clipboard(&state.this_computer, copied);
+    if state.last_clipboard.as_ref() == Some(&last) {
+        return Changed::No;
+    }
+    state.last_clipboard = Some(last);
+    Changed::Yes
 }
 
 pub(crate) fn received(
@@ -43,11 +64,11 @@ pub(crate) fn received(
         );
         return Changed::No;
     };
+    let last = last_clipboard(computer, &copied);
     match copied {
         Copied::Text(text) => {
             tracing::info!(name = %computer.name, %fingerprint, bytes = text.len(), "a clipboard came");
             effects.push(Effect::WriteClipboard(text));
-            Changed::No
         }
         Copied::TooBig { bytes } => {
             tracing::info!(name = %computer.name, %fingerprint, bytes, "a clipboard too big to share came");
@@ -56,7 +77,9 @@ pub(crate) fn received(
                 kind: NoticeKind::ClipboardTooBig,
                 computer: computer.clone(),
             };
-            announce(state, notice, effects)
+            announce(state, notice, effects);
         }
     }
+    state.last_clipboard = Some(last);
+    Changed::Yes
 }

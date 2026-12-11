@@ -7,8 +7,8 @@ use burrow_domain::{
 use crate::connections::Connections;
 use crate::dialing::Dialing;
 use crate::snapshot::{
-    ComputerStatus, DeskJoin, DiscoveryStatus, ListeningStatus, OnDesk, Sharing, Snapshot,
-    WindowNotice,
+    ComputerStatus, DeskJoin, DiscoveryStatus, LastClipboard, ListeningStatus, OnDesk, Sharing,
+    Snapshot, WindowNotice,
 };
 
 /// Everything the core knows. Only `update` changes it.
@@ -20,6 +20,7 @@ pub struct State {
     pub(crate) shelf: Shelf,
     pub(crate) window: WindowFocus,
     pub(crate) notice: Option<WindowNotice>,
+    pub(crate) last_clipboard: Option<LastClipboard>,
     pub(crate) notices_shown: u64,
     pub(crate) discovery: DiscoveryStatus,
     pub(crate) listening: ListeningStatus,
@@ -75,6 +76,7 @@ impl State {
             phase: Phase::NotStarted,
             window: WindowFocus::default(),
             notice: None,
+            last_clipboard: None,
             notices_shown: 0,
             discovery: DiscoveryStatus::Off,
             listening: ListeningStatus::Off,
@@ -101,6 +103,7 @@ impl State {
             desk,
             shelf: self.shelf.computers(&self.desk),
             notice: self.notice.clone(),
+            last_clipboard: self.last_clipboard.clone(),
             discovery: self.discovery.clone(),
             listening: self.listening.clone(),
             connections: self.connections.snapshot(),

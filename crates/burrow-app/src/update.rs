@@ -115,10 +115,7 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
             control::capture_released(state, effects);
             Changed::No
         }
-        Msg::Copied(copied) => {
-            clipboard::copied(state, &copied, effects);
-            Changed::No
-        }
+        Msg::Copied(copied) => clipboard::copied(state, &copied, effects),
         Msg::ClipboardFailed(error) => {
             tracing::warn!(%error, "clipboard watching could not start");
             Changed::No
@@ -209,6 +206,7 @@ fn stop_sharing(state: &mut State, effects: &mut Vec<Effect>) -> Changed {
         return Changed::No;
     }
     tracing::info!("sharing stopped");
+    // The last clipboard is a past transfer, so it stays visible when sharing stops.
     state.phase = Phase::Stopped;
     effects.push(Effect::StopDiscovery);
     effects.push(Effect::StopListening);
@@ -573,7 +571,7 @@ fn hear(state: &mut State, now: Timestamp, nearby: Nearby, effects: &mut Vec<Eff
                     kind: NoticeKind::FoundNearby,
                     computer,
                 };
-                let _ = announce(state, notice, effects);
+                announce(state, notice, effects);
             }
             dial(state, &id, effects);
             Changed::Yes
@@ -622,10 +620,10 @@ fn announce_on_desk(
         kind,
         computer: computer.clone(),
     };
-    let _ = announce(state, notice, effects);
+    announce(state, notice, effects);
 }
 
-pub(crate) fn announce(state: &mut State, notice: Notice, effects: &mut Vec<Effect>) -> Changed {
+pub(crate) fn announce(state: &mut State, notice: Notice, effects: &mut Vec<Effect>) {
     match state.window.delivery() {
         Delivery::InWindow => {
             state.notices_shown += 1;
@@ -633,12 +631,8 @@ pub(crate) fn announce(state: &mut State, notice: Notice, effects: &mut Vec<Effe
                 number: state.notices_shown,
                 notice,
             });
-            Changed::Yes
         }
-        Delivery::Os => {
-            effects.push(Effect::Notify(notice));
-            Changed::No
-        }
+        Delivery::Os => effects.push(Effect::Notify(notice)),
     }
 }
 

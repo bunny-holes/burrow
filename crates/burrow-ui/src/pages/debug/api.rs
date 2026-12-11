@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use burrow_app::port::transport::KeyExchange;
-use burrow_app::{ComputerStatus, ListeningStatus, OnDesk, Snapshot};
+use burrow_app::{ClipboardSize, ComputerStatus, LastClipboard, ListeningStatus, OnDesk, Snapshot};
 use burrow_domain::Fingerprint;
 use gpui::SharedString;
 
@@ -57,9 +57,31 @@ fn facts(snapshot: &Snapshot) -> DebugFacts {
         mdns_service: None,
         layout_rev: None,
         in_control: None,
-        last_clipboard: None,
+        last_clipboard: snapshot.last_clipboard.as_ref().map(clipboard_text),
         fingerprint: Some(fingerprint_text(snapshot.this_fingerprint)),
     }
+}
+
+fn clipboard_text(last: &LastClipboard) -> SharedString {
+    let (bytes, suffix) = match last.size {
+        ClipboardSize::Text { bytes } => (bytes, ""),
+        ClipboardSize::TooBig { bytes } => (bytes, " too big"),
+    };
+    format!("{} · {}{suffix}", last.from.name, size_text(bytes)).into()
+}
+
+fn size_text(bytes: u64) -> String {
+    const KIB: u64 = 1024;
+    const MIB: u64 = KIB * KIB;
+    if bytes < KIB {
+        return format!("{bytes} B");
+    }
+    // Promote to MB when rounding to whole KB would produce 1024 KB.
+    if bytes < MIB - KIB / 2 {
+        return format!("{} KB", (bytes + KIB / 2) / KIB);
+    }
+    let tenths = (u128::from(bytes) * 10 + u128::from(MIB / 2)) / u128::from(MIB);
+    format!("{}.{} MB", tenths / 10, tenths % 10)
 }
 
 fn tls_text(key_exchange: KeyExchange) -> SharedString {
@@ -116,6 +138,7 @@ mod tests {
             joins: Vec::new(),
             shelf: Vec::new(),
             notice: None,
+            last_clipboard: None,
             discovery: DiscoveryStatus::Looking,
             listening,
             connections: key_exchange
@@ -195,6 +218,52 @@ mod tests {
 
         let classic = debug_state(&snapshot(on(24801), Some(KeyExchange::Classic))).facts;
         assert_eq!(text(classic.tls.as_ref()), Some("1.3 \u{b7} X25519"));
+    }
+
+    #[test]
+    fn the_last_clipboard_says_where_it_came_from_and_how_big_it_was() {
+        let mut snapshot = snapshot(on(24801), None);
+        snapshot.last_clipboard = Some(LastClipboard {
+            from: computer("studio", "studio-mac"),
+            size: ClipboardSize::Text { bytes: 12 * 1024 },
+        });
+        assert_eq!(
+            text(debug_state(&snapshot).facts.last_clipboard.as_ref()),
+            Some("studio-mac · 12 KB")
+        );
+    }
+
+    #[test]
+    fn a_clipboard_too_big_says_so() {
+        let mut snapshot = snapshot(on(24801), None);
+        snapshot.last_clipboard = Some(LastClipboard {
+            from: computer("desk", "desk-pc"),
+            size: ClipboardSize::TooBig { bytes: 3_500_000 },
+        });
+        assert_eq!(
+            text(debug_state(&snapshot).facts.last_clipboard.as_ref()),
+            Some("desk-pc · 3.3 MB too big")
+        );
+    }
+
+    #[test]
+    fn sizes_read_as_bytes_kilobytes_and_megabytes() {
+        for (bytes, expected) in [
+            (0, "0 B"),
+            (1, "1 B"),
+            (1023, "1023 B"),
+            (1024, "1 KB"),
+            (1536, "2 KB"),
+            (12 * 1024, "12 KB"),
+            (1_048_063, "1023 KB"),
+            (1_048_064, "1.0 MB"),
+            (1_048_575, "1.0 MB"),
+            (1_048_576, "1.0 MB"),
+            (3_500_000, "3.3 MB"),
+            (u64::MAX, "17592186044416.0 MB"),
+        ] {
+            assert_eq!(size_text(bytes), expected, "{bytes} bytes");
+        }
     }
 
     #[test]

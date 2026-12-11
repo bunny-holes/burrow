@@ -22,6 +22,8 @@ pub struct Snapshot {
     pub shelf: Vec<OnShelf>,
     /// The last notice for the window, if any. The window decides how long it stays.
     pub notice: Option<WindowNotice>,
+    /// The last clipboard that crossed between computers, shown in the debug window without its contents.
+    pub last_clipboard: Option<LastClipboard>,
     pub discovery: DiscoveryStatus,
     /// Where this computer listens for connections.
     pub listening: ListeningStatus,
@@ -30,6 +32,19 @@ pub struct Snapshot {
     /// How the connections that stand agreed their keys. One that fell back to classic makes it `Classic`, so the
     /// fall is seen (`PLAN.md` §1). `None` while no connection stands.
     pub key_exchange: Option<KeyExchange>,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct LastClipboard {
+    pub from: Computer,
+    pub size: ClipboardSize,
+}
+
+/// Whether text crossed the connection or only its byte count did.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ClipboardSize {
+    Text { bytes: u64 },
+    TooBig { bytes: u64 },
 }
 
 /// Whether this computer shares with the desk. The user turns it on and off; it is on from the start.

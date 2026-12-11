@@ -110,6 +110,7 @@ mod tests {
             joins: Vec::new(),
             shelf: Vec::new(),
             notice: None,
+            last_clipboard: None,
             discovery: DiscoveryStatus::Looking,
             listening,
             connections: key_exchange

@@ -1,6 +1,6 @@
 use burrow_app::port::clipboard;
 use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Peer};
-use burrow_app::{Changed, Effect, Msg, State, update};
+use burrow_app::{Changed, ClipboardSize, Effect, LastClipboard, Msg, State, update};
 use burrow_domain::{Cell, ClipboardText, Copied, Notice, NoticeKind, Placed, WindowFocus};
 use burrow_testkit::build::{at, computer, computer_with_fingerprint, fingerprint};
 
@@ -95,7 +95,7 @@ fn a_copy_goes_to_every_connected_computer_on_the_desk() {
     let copy = Copied::from_text("hello");
     assert_eq!(
         apply(&mut state, clipboard::Event::Copied(copy.clone()).into()),
-        (Changed::No, vec![send(8, copy.clone()), send(9, copy)])
+        (Changed::Yes, vec![send(8, copy.clone()), send(9, copy)])
     );
 }
 
@@ -105,7 +105,7 @@ fn a_copy_does_not_go_to_a_connected_computer_off_the_desk() {
     let copy = Copied::from_text("hello");
     assert_eq!(
         apply(&mut state, Msg::Copied(copy.clone())),
-        (Changed::No, vec![send(8, copy)])
+        (Changed::Yes, vec![send(8, copy)])
     );
 }
 
@@ -113,7 +113,7 @@ fn a_copy_does_not_go_to_a_connected_computer_off_the_desk() {
 fn a_copy_too_big_goes_as_its_size() {
     assert_eq!(
         apply(&mut desk(&[8], &[8]), Msg::Copied(too_big())),
-        (Changed::No, vec![send(8, too_big())])
+        (Changed::Yes, vec![send(8, too_big())])
     );
 }
 
@@ -143,7 +143,7 @@ fn text_from_a_computer_on_the_desk_is_written_here() {
     let text = ClipboardText::new("hello").expect("short text");
     assert_eq!(
         apply(&mut desk(&[8], &[8]), received(Copied::Text(text.clone()))),
-        (Changed::No, vec![Effect::WriteClipboard(text)])
+        (Changed::Yes, vec![Effect::WriteClipboard(text)])
     );
 }
 
@@ -179,7 +179,7 @@ fn a_clipboard_too_big_is_an_os_notification_while_the_window_is_inactive() {
     let mut effects = Vec::new();
     assert_eq!(
         update(&mut state, at(10), received(too_big()), &mut effects),
-        Changed::No
+        Changed::Yes
     );
     assert_eq!(effects, [Effect::Notify(notice())]);
     assert!(state.snapshot().notice.is_none());
@@ -189,6 +189,102 @@ fn a_clipboard_too_big_is_an_os_notification_while_the_window_is_inactive() {
 fn a_clipboard_too_big_right_after_starting_is_still_announced() {
     assert_eq!(
         apply(&mut desk(&[8], &[8]), received(too_big())),
-        (Changed::No, vec![Effect::Notify(notice())])
+        (Changed::Yes, vec![Effect::Notify(notice())])
     );
+}
+
+#[test]
+fn a_copy_sent_to_the_desk_is_the_last_clipboard() {
+    let mut state = desk(&[8], &[8]);
+    let msg = Msg::Copied(Copied::from_text("한"));
+    assert_eq!(apply(&mut state, msg.clone()).0, Changed::Yes);
+    assert_eq!(
+        state.snapshot().last_clipboard,
+        Some(LastClipboard {
+            from: computer_with_fingerprint(5, "studio"),
+            size: ClipboardSize::Text { bytes: 3 },
+        })
+    );
+    // The next copy still travels, even when its visible facts are identical.
+    assert_eq!(
+        apply(&mut state, msg),
+        (Changed::No, vec![send(8, Copied::from_text("한"))])
+    );
+    assert_eq!(apply(&mut state, Msg::Copied(too_big())).0, Changed::Yes);
+    assert_eq!(
+        state.snapshot().last_clipboard,
+        Some(LastClipboard {
+            from: computer_with_fingerprint(5, "studio"),
+            size: ClipboardSize::TooBig { bytes: 1_048_577 },
+        })
+    );
+}
+
+#[test]
+fn a_copy_sent_nowhere_is_not_the_last_clipboard() {
+    let mut state = desk(&[8], &[8]);
+    let _ = apply(&mut state, received(Copied::from_text("last")));
+    let previous = state
+        .snapshot()
+        .last_clipboard
+        .expect("a trusted copy crossed");
+    let _ = apply(&mut state, Msg::ConnectionClosed(connection(8)));
+    assert_eq!(apply(&mut state, Msg::Copied(too_big())).0, Changed::No);
+    assert_eq!(state.snapshot().last_clipboard, Some(previous));
+}
+
+#[test]
+fn text_from_the_desk_is_the_last_clipboard() {
+    let mut state = desk(&[8], &[8]);
+    let _ = apply(&mut state, Msg::Copied(Copied::from_text("old")));
+    assert_eq!(
+        apply(&mut state, received(Copied::from_text("new"))).0,
+        Changed::Yes
+    );
+    assert_eq!(
+        state.snapshot().last_clipboard,
+        Some(LastClipboard {
+            from: computer_with_fingerprint(8, "other"),
+            size: ClipboardSize::Text { bytes: 3 },
+        })
+    );
+}
+
+#[test]
+fn a_clipboard_too_big_from_the_desk_is_the_last_clipboard_by_its_size() {
+    let mut state = desk(&[8], &[8]);
+    assert_eq!(apply(&mut state, received(too_big())).0, Changed::Yes);
+    assert_eq!(
+        state.snapshot().last_clipboard,
+        Some(LastClipboard {
+            from: computer_with_fingerprint(8, "other"),
+            size: ClipboardSize::TooBig { bytes: 1_048_577 },
+        })
+    );
+}
+
+#[test]
+fn a_clipboard_from_off_the_desk_is_not_the_last_clipboard() {
+    let mut state = desk(&[9], &[8, 9]);
+    let _ = apply(&mut state, Msg::Copied(Copied::from_text("last")));
+    let previous = state
+        .snapshot()
+        .last_clipboard
+        .expect("a local copy crossed");
+    for copy in [Copied::from_text("ignored"), too_big()] {
+        assert_eq!(apply(&mut state, received(copy)).0, Changed::No);
+        assert_eq!(state.snapshot().last_clipboard.as_ref(), Some(&previous));
+    }
+}
+
+#[test]
+fn stopping_sharing_keeps_the_last_clipboard() {
+    let mut state = desk(&[8], &[8]);
+    let _ = apply(&mut state, received(Copied::from_text("last")));
+    let previous = state
+        .snapshot()
+        .last_clipboard
+        .expect("a trusted copy crossed");
+    let _ = apply(&mut state, Msg::StopSharing);
+    assert_eq!(state.snapshot().last_clipboard, Some(previous));
 }

@@ -247,6 +247,7 @@ mod tests {
             joins: Vec::new(),
             shelf,
             notice: None,
+            last_clipboard: None,
             discovery: DiscoveryStatus::Looking,
             listening: ListeningStatus::Off,
             connections: Vec::new(),
