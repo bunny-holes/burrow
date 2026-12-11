@@ -37,5 +37,9 @@ allow-wildcard-paths = true
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
-# saseon, the line language taken out of burrow-ui (design/ARCHITECTURE.md §5).
-allow-git = ["https://github.com/bunny-holes/saseon"]
+# Our own crates (design/ARCHITECTURE.md §5): saseon, the line language taken out of burrow-ui, and jeopseon, the
+# mechanisms the adapters share with other apps.
+allow-git = [
+  "https://github.com/bunny-holes/saseon",
+  "https://github.com/bunny-holes/jeopseon",
+]

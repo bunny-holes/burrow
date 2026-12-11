@@ -9,7 +9,8 @@ use tracing_subscriber::EnvFilter;
 const LAN_MOUSE_QUIET: &str = "input_capture=error,input_emulation=error";
 
 /// Starts the log. The level is `BURROW_LOG` (`debug`, `burrow_net=trace,info`, ...); `info` when it is not set or
-/// not understood. `init` also takes the lines GPUI, mdns-sd and lan-mouse write through `log`.
+/// not understood. `init` also takes the lines GPUI, lan-mouse and mdns-sd (under jeopseon's discovery) write through
+/// `log`; jeopseon itself writes through tracing.
 pub(crate) fn start() {
     tracing_subscriber::fmt()
         .with_env_filter(filter(env::var("BURROW_LOG").ok().as_deref()))

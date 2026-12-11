@@ -91,6 +91,7 @@ The rules are in `design/UI.md`. The short version:
 - A violation is fixed, not silenced. If one has to stay, ask the user; a dated exception file comes then.
 - Passing checks don't prove the roles are right. Before committing, read the diff once more: every decision in `burrow-app`, every piece of I/O in an adapter, every bit of state where `design/UI.md` puts it.
 - A change starts from an issue and reaches `next` through a pull request. A change of look carries pictures of before and after in it (a video when it moves), and says what stayed the same and how that was checked. They are uploaded to the pull request itself (`gh pr edit --attach`), never kept in the repository or in a branch of it.
+- A change that people or other apps see is written under Unreleased in `CHANGELOG.md` in the same pull request.
 
 ## Tests
 

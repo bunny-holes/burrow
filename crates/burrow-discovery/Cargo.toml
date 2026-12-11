@@ -11,7 +11,7 @@ publish.workspace = true
 [dependencies]
 burrow-app.workspace = true
 burrow-domain.workspace = true
-mdns-sd.workspace = true
+jeopseon.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
