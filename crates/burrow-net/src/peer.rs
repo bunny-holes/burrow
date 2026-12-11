@@ -1,16 +1,35 @@
 use burrow_app::port::transport::{KeyExchange, Peer};
+use burrow_domain::{Fingerprint, PairingCode};
 use rustls::NamedGroup;
 use rustls::pki_types::CertificateDer;
 
 use crate::fingerprint::fingerprint_of;
 use crate::tls::ALPN;
 
+/// Who is on the other end of a finished handshake, and how the keys were agreed. A `Peer` once the connection has its
+/// pairing code.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Proved {
+    pub(crate) fingerprint: Fingerprint,
+    pub(crate) key_exchange: KeyExchange,
+}
+
+impl Proved {
+    pub(crate) fn with_code(self, code: PairingCode) -> Peer {
+        Peer {
+            fingerprint: self.fingerprint,
+            key_exchange: self.key_exchange,
+            code,
+        }
+    }
+}
+
 /// Who is on the other end of a finished handshake, and how its keys were agreed, from what the handshake left behind.
 pub(crate) fn peer_from(
     certificates: Option<&[CertificateDer<'_>]>,
     group: Option<NamedGroup>,
     protocol: Option<&[u8]>,
-) -> Result<Peer, PeerError> {
+) -> Result<Proved, PeerError> {
     let group = group.ok_or(PeerError::Unfinished)?;
     let certificate = certificates
         .and_then(<[_]>::first)
@@ -24,7 +43,7 @@ pub(crate) fn peer_from(
     } else {
         KeyExchange::Classic
     };
-    Ok(Peer {
+    Ok(Proved {
         fingerprint,
         key_exchange,
     })

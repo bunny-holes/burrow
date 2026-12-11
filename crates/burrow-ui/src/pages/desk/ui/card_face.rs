@@ -54,16 +54,19 @@ pub(super) fn name_label(name: SharedString) -> Div {
         .justify_center()
         .px(px(4.))
         .pb(px(8.))
-        .child(
-            div()
-                .max_w_full()
-                .truncate()
-                .font_family(DISPLAY)
-                .text_size(px(NAME_SIZE))
-                .font_weight(FontWeight::SEMIBOLD)
-                .line_height(px(NAME_SIZE * 1.25))
-                .child(name),
-        )
+        .child(name_text(name))
+}
+
+/// The name itself, in the display font: what `name_label` centres, and what stands over a waiting card's code.
+pub(super) fn name_text(name: SharedString) -> Div {
+    div()
+        .max_w_full()
+        .truncate()
+        .font_family(DISPLAY)
+        .text_size(px(NAME_SIZE))
+        .font_weight(FontWeight::SEMIBOLD)
+        .line_height(px(NAME_SIZE * 1.25))
+        .child(name)
 }
 
 /// Four corners in an accent 6px outside the card, whose box must be `relative`: the draft's `brackets`. A chosen card

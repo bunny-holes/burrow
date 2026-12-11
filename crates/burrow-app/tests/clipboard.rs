@@ -1,8 +1,12 @@
 use burrow_app::port::clipboard;
 use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Peer};
 use burrow_app::{Changed, ClipboardSize, Effect, LastClipboard, Msg, State, update};
-use burrow_domain::{Cell, ClipboardText, Copied, Notice, NoticeKind, Placed, WindowFocus};
-use burrow_testkit::build::{at, computer, computer_with_fingerprint, fingerprint};
+use burrow_domain::{
+    Arranger, Cell, ClipboardText, Copied, Notice, NoticeKind, Placed, WindowFocus,
+};
+use burrow_testkit::build::{
+    accepted_on, at, computer, computer_with_fingerprint, fingerprint, pairing_code,
+};
 
 fn apply(state: &mut State, msg: Msg) -> (Changed, Vec<Effect>) {
     let mut effects = Vec::new();
@@ -40,6 +44,7 @@ fn desk(placed: &[u8], connected: &[u8]) -> State {
         .map(|(&peer, column)| Placed {
             computer: computer_with_fingerprint(peer, "other"),
             cell: Cell::new(column, 1).expect("on the board"),
+            arranger: Arranger::ThisComputer,
         })
         .collect();
     let _ = apply(&mut state, Msg::DeskRecalled(Ok(kept)));
@@ -51,11 +56,15 @@ fn desk(placed: &[u8], connected: &[u8]) -> State {
                 peer: Peer {
                     fingerprint: fingerprint(peer),
                     key_exchange: KeyExchange::PostQuantum,
+                    code: pairing_code(0),
                 },
                 address: ([192, 168, 0, peer], 24800).into(),
                 direction: Direction::Dialed,
             },
         );
+        if placed.contains(&peer) {
+            let _ = apply(&mut state, accepted_on(connection(peer)));
+        }
     }
     state
 }

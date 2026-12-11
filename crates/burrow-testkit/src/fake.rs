@@ -237,6 +237,11 @@ impl RecordingPresenter {
         self.wait_for_after(0, what, ready)
     }
 
+    /// Whether any snapshot given so far shows what `shown` accepts: what a refused step must never have brought.
+    pub fn ever(&self, shown: impl Fn(&Snapshot) -> bool) -> bool {
+        lock(&self.record.snapshots).iter().any(shown)
+    }
+
     /// Like `wait_for`, among the snapshots given after the first `seen` only: take `count()` before a step to wait
     /// for what the step brought.
     pub fn wait_for_after(

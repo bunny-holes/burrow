@@ -1,0 +1,10 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Status "Enter 482 913 on air-13 to pair."
+
+story         0,0 914x28
+desk-hint     0,0 914x28
+pairing-hint  0,3.5 219x21

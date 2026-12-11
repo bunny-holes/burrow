@@ -25,7 +25,7 @@ use crate::app::motion;
 use crate::app::notifier::{self, UiAdapters};
 use crate::app::root::Root;
 use crate::app::theme;
-use crate::pages::desk::{DeskScreen, NoticeScreen};
+use crate::pages::desk::{DeskScreen, NoticeScreen, PairingScreen};
 
 pub(crate) use api::sharing_state;
 pub(crate) use debug_window::{DebugWindow, open_debug};
@@ -79,10 +79,12 @@ pub fn open_desk(cx: &mut App, to_core: Outbox) -> UiAdapters {
         let desk_outbox = to_core.clone();
         let desk = cx.new(|cx| DeskScreen::new(move |msg| desk_outbox.send(msg), window, cx));
         let notice = cx.new(|cx| NoticeScreen::new(window, cx));
+        let pairing_outbox = to_core.clone();
+        let pairing = cx.new(|cx| PairingScreen::new(move |msg| pairing_outbox.send(msg), cx));
         let root = cx.new(|cx| {
             report_focus(window, &to_core, cx);
             motion::follow_reduced_motion(window, cx);
-            Root::new(desk, notice, to_core, window, cx)
+            Root::new(desk, notice, pairing, to_core, window, cx)
         });
         notifier::deliver(from_core, root.downgrade(), cx);
         notifier::answer_presses(window.window_handle(), root.downgrade(), cx);
@@ -123,13 +125,16 @@ mod tests {
 
     use burrow_app::port::notifier::Notifier;
     use burrow_app::port::presenter::Presenter;
-    use burrow_app::port::transport::{KeyExchange, Peer};
+    use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Message, Peer};
     use burrow_app::{
         ComputerStatus, Connection, DiscoveryStatus, Inbox, ListeningStatus, OnDesk, Ports,
         Sharing, Snapshot, State, WindowNotice, mailbox, run,
     };
-    use burrow_domain::{Cell, Notice, NoticeKind, OnShelf, PortNumber};
-    use burrow_testkit::build::{at, computer, fingerprint, id, ignored, nearby, placed, waiting};
+    use burrow_domain::{Arranger, Cell, Notice, NoticeKind, OnShelf, PortNumber};
+    use burrow_testkit::build::{
+        at, computer, computer_with_fingerprint, fingerprint, id, ignored, nearby, pairing_code,
+        placed, waiting,
+    };
     use burrow_testkit::{
         FakeInputCapture, FakeInputEmulation, ManualClock, MemoryFolder, NearbyNetwork,
         RecordingNotifier, RecordingPresenter, Wire, fake_discovery,
@@ -245,10 +250,13 @@ mod tests {
                 cell: Cell::MIDDLE,
                 status: ComputerStatus::ThisComputer,
                 round_trips: Vec::new(),
+                arranger: Arranger::ThisComputer,
             }],
             joins: Vec::new(),
             shelf,
             notice: None,
+            toast: None,
+            pairing: None,
             last_clipboard: None,
             discovery: DiscoveryStatus::Looking,
             listening: ListeningStatus::Off,
@@ -525,6 +533,7 @@ mod tests {
             cell: Cell::MIDDLE,
             status: ComputerStatus::ThisComputer,
             round_trips: Vec::new(),
+            arranger: Arranger::ThisComputer,
         }];
         let mut connections = Vec::new();
         for (n, ((name, status), column)) in (2..).zip(others.iter().zip(COLUMNS)) {
@@ -533,12 +542,14 @@ mod tests {
                 cell: Cell::new(column, 1).expect("a test cell is on the desk"),
                 status: *status,
                 round_trips: Vec::new(),
+                arranger: Arranger::ThisComputer,
             });
             if *status == ComputerStatus::Connected {
                 connections.push(Connection {
                     peer: Peer {
                         fingerprint: fingerprint(n),
                         key_exchange: KeyExchange::PostQuantum,
+                        code: pairing_code(482_913),
                     },
                     address: "192.168.0.40:24800"
                         .parse()
@@ -1383,7 +1394,8 @@ mod tests {
         let inspector = within(&mut window, "inspector", "window-panel");
 
         assert_near(board, "board", [24., 24., 914., 411.3]);
-        assert_near(inspector, "inspector", [962., 24., 260., 182.5]);
+        // The draft keeps the line that says where a computer is arranged for every computer, hidden when there is none.
+        assert_near(inspector, "inspector", [962., 24., 260., 204.5]);
     }
 
     #[gpui::test]
@@ -3153,5 +3165,155 @@ mod tests {
         )]));
         cx.run_until_parked();
         assert_eq!(debug_window_size_now(cx), size(px(320.), px(263.)));
+    }
+
+    /// air-13, which placed this computer on its own desk and asks to be placed too.
+    fn air() -> burrow_domain::Computer {
+        computer_with_fingerprint(8, "air-13")
+    }
+
+    /// The desk over a core that air asks to pair with: a connection from air stands and air said where it put this
+    /// computer. The test shows the screen the core's ask, as the presenter would.
+    fn the_desk_asked_by_air(
+        cx: &mut TestAppContext,
+    ) -> (Outbox, RunningCore, UiPresenter, VisualTestContext) {
+        let (to_core, inbox) = mailbox();
+        let core = start_core(inbox);
+        let mut ui = cx.update(|cx| open_desk(cx, to_core.clone()));
+        cx.run_until_parked();
+        let window = VisualTestContext::from_window(the_desk_window(cx).into(), cx);
+        // The keys go to the window the user is in.
+        activate(cx);
+        let connection = ConnectionId::new(1);
+        to_core.send(Msg::Connected {
+            connection,
+            peer: Peer {
+                fingerprint: fingerprint(8),
+                key_exchange: KeyExchange::PostQuantum,
+                code: pairing_code(482_913),
+            },
+            direction: Direction::Accepted,
+            address: "192.168.0.41:24800"
+                .parse()
+                .expect("a test address is an IP and a port"),
+        });
+        to_core.send(Msg::Received {
+            connection,
+            message: Message::Pair {
+                name: air().name,
+                os: air().os,
+                cell: Cell::new(3, 1).expect("a test cell is on the desk"),
+            },
+        });
+        let asked = core
+            .presenter
+            .wait_for("air asking to pair", |snapshot| snapshot.pairing.is_some());
+        ui.presenter.present(asked);
+        cx.run_until_parked();
+        (to_core, core, ui.presenter, window)
+    }
+
+    fn code_typed(window: &mut VisualTestContext) -> Option<String> {
+        let nodes = accessibility_nodes(window);
+        let code = node_named(&nodes, "TextInput", "Pairing code")?;
+        Some(
+            code["aria"]["value"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned(),
+        )
+    }
+
+    #[gpui::test]
+    fn a_computer_that_asks_to_pair_brings_the_dialog_over_the_window(cx: &mut TestAppContext) {
+        let (to_core, core, _presenter, mut window) = the_desk_asked_by_air(cx);
+
+        let dialog = window.debug_bounds("pairing").expect("the dialog is drawn");
+        let veil = window
+            .debug_bounds("window-veil")
+            .expect("the veil is drawn");
+        let nodes = accessibility_nodes(&mut window);
+
+        assert!(
+            (dialog.center().x - veil.center().x).abs() <= px(1.)
+                && (dialog.center().y - veil.center().y).abs() <= px(1.),
+            "the dialog stands in the middle of the window"
+        );
+        assert!(
+            node_named(
+                &nodes,
+                "Dialog",
+                "air-13 wants to share this keyboard and mouse"
+            )
+            .is_some()
+        );
+        assert!(node_named(&nodes, "Button", "Decline").is_some());
+        let _ = core.quit(&to_core);
+    }
+
+    #[gpui::test]
+    fn typing_the_code_pairs_and_the_dialog_goes(cx: &mut TestAppContext) {
+        let (to_core, core, mut presenter, mut window) = the_desk_asked_by_air(cx);
+        let seen = core.presenter.count();
+
+        press_keys(cx, &mut window, "4 8 2");
+        assert_eq!(code_typed(&mut window).as_deref(), Some("482"));
+        press_keys(cx, &mut window, "9 1 3");
+
+        let paired = core
+            .presenter
+            .wait_for_after(seen, "air on the desk", |snapshot| {
+                snapshot.pairing.is_none()
+            });
+        assert!(
+            paired
+                .desk
+                .iter()
+                .any(|on_desk| on_desk.computer.id == air().id),
+            "air stands on this desk"
+        );
+        presenter.present(paired);
+        cx.run_until_parked();
+        assert_eq!(window.debug_bounds("pairing"), None);
+        assert_eq!(window.debug_bounds("window-veil"), None);
+        let _ = core.quit(&to_core);
+    }
+
+    #[gpui::test]
+    fn escape_declines_the_computer_that_asks(cx: &mut TestAppContext) {
+        let (to_core, core, _presenter, mut window) = the_desk_asked_by_air(cx);
+        let seen = core.presenter.count();
+
+        press_keys(cx, &mut window, "escape");
+
+        let declined = core
+            .presenter
+            .wait_for_after(seen, "the ask gone", |snapshot| snapshot.pairing.is_none());
+        assert!(
+            declined
+                .desk
+                .iter()
+                .all(|on_desk| on_desk.computer.id != air().id),
+            "air is not placed"
+        );
+        let _ = core.quit(&to_core);
+    }
+
+    #[gpui::test]
+    fn tab_stays_inside_the_pairing_dialog(cx: &mut TestAppContext) {
+        let (to_core, core, _presenter, mut window) = the_desk_asked_by_air(cx);
+
+        press_keys(cx, &mut window, "tab");
+        press_keys(cx, &mut window, "1");
+        assert_eq!(
+            code_typed(&mut window).as_deref(),
+            Some(""),
+            "Decline has the focus"
+        );
+        press_keys(cx, &mut window, "tab");
+        press_keys(cx, &mut window, "1");
+
+        assert_eq!(code_typed(&mut window).as_deref(), Some("1"));
+        let _ = core.quit(&to_core);
     }
 }

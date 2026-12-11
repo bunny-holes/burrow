@@ -5,8 +5,10 @@ use std::net::SocketAddr;
 
 use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Message, Peer};
 use burrow_app::{Changed, Effect, Msg, State, update};
-use burrow_domain::{ButtonCode, Cell, ComputerId, Edge, Input, KeyCode, Placed, Press};
-use burrow_testkit::build::{at, computer_with_fingerprint, fingerprint, port};
+use burrow_domain::{Arranger, ButtonCode, Cell, ComputerId, Edge, Input, KeyCode, Placed, Press};
+use burrow_testkit::build::{
+    accepted_on, at, computer_with_fingerprint, fingerprint, pairing_code, port,
+};
 
 const STUDIO: u8 = 5;
 const AIR: u8 = 8;
@@ -21,6 +23,7 @@ fn placed(number: u8, name: &str, cell: Cell) -> Placed {
     Placed {
         computer: computer_with_fingerprint(number, name),
         cell,
+        arranger: Arranger::ThisComputer,
     }
 }
 
@@ -92,6 +95,7 @@ fn stood(number: u64, other: u8) -> Msg {
         peer: Peer {
             fingerprint: fingerprint(other),
             key_exchange: KeyExchange::PostQuantum,
+            code: pairing_code(0),
         },
         direction: Direction::Accepted,
         address: "192.168.0.40:24801"
@@ -100,8 +104,11 @@ fn stood(number: u64, other: u8) -> Msg {
     }
 }
 
+/// Connected on `number` and paired: `other` holds studio on its desk too.
 fn connect(state: &mut State, number: u64, other: u8) -> Vec<Effect> {
-    apply(state, stood(number, other))
+    let mut effects = apply(state, stood(number, other));
+    effects.extend(apply(state, accepted_on(connection(number))));
+    effects
 }
 
 /// Air on the desk to the right of studio, connected on connection 1.
@@ -148,12 +155,31 @@ fn receiving_from_air() -> State {
 }
 
 #[test]
-fn a_connected_computer_beside_this_one_has_its_edge_watched() {
+fn a_connected_computer_beside_this_one_has_its_edge_watched_once_it_is_paired() {
     let mut state = with_desk(&[air_placed()]);
 
-    let effects = connect(&mut state, 1, AIR);
+    let effects = apply(&mut state, stood(1, AIR));
+    assert!(
+        !effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::WatchEdges(_))),
+        "{effects:?}"
+    );
 
+    let effects = apply(&mut state, accepted_on(connection(1)));
     assert_eq!(effects, [Effect::WatchEdges(vec![Edge::Right])]);
+}
+
+#[test]
+fn control_from_a_computer_on_the_desk_but_not_paired_is_left_out() {
+    let mut state = with_desk(&[air_placed()]);
+    let _ = apply(&mut state, stood(1, AIR));
+
+    let effects = apply(&mut state, received(1, Message::Enter { edge: Edge::Left }));
+    let input = apply(&mut state, received(1, Message::Input(key())));
+
+    assert_eq!(effects, []);
+    assert_eq!(input, []);
 }
 
 #[test]
@@ -169,7 +195,7 @@ fn an_edge_is_no_longer_watched_once_its_connection_closes() {
 fn a_computer_off_the_desk_has_no_edge_watched() {
     let mut state = with_desk(&[air_placed()]);
 
-    let effects = connect(&mut state, 3, STRANGER);
+    let effects = apply(&mut state, stood(3, STRANGER));
 
     assert!(
         !effects
@@ -432,6 +458,7 @@ fn taking_the_computer_off_the_desk_while_sending_tells_it_to_leave() {
         [
             Effect::ReleaseCapture,
             send(1, Message::Leave),
+            send(1, Message::Unpair),
             Effect::WatchEdges(vec![])
         ]
     );

@@ -1,16 +1,17 @@
 use std::time::Duration;
 
 use burrow_domain::{
-    Cell, Computer, Desk, Edge, Fingerprint, Join, Placed, Shelf, Timestamp, WindowFocus,
+    Arranger, Cell, Computer, Desk, Edge, Fingerprint, Join, Placed, Shelf, Timestamp, WindowFocus,
 };
 
 use crate::connections::Connections;
 use crate::control::{self, Arrival, Flood};
 use crate::dialing::Dialing;
 use crate::held::Held;
+use crate::pairing::Ask;
 use crate::snapshot::{
     ComputerStatus, DeskJoin, DiscoveryStatus, InputStatus, LastClipboard, ListeningStatus, OnDesk,
-    Sharing, Snapshot, WindowNotice,
+    PairingAsk, Sharing, Snapshot, WindowNotice, WindowToast,
 };
 
 /// Everything the core knows. Only `update` changes it.
@@ -22,8 +23,12 @@ pub struct State {
     pub(crate) shelf: Shelf,
     pub(crate) window: WindowFocus,
     pub(crate) notice: Option<WindowNotice>,
+    pub(crate) toast: Option<WindowToast>,
+    /// Computers that placed this one and ask the user to place them too, the oldest first.
+    pub(crate) asks: Vec<Ask>,
     pub(crate) last_clipboard: Option<LastClipboard>,
     pub(crate) notices_shown: u64,
+    pub(crate) toasts_shown: u64,
     pub(crate) discovery: DiscoveryStatus,
     pub(crate) listening: ListeningStatus,
     pub(crate) connections: Connections,
@@ -92,8 +97,11 @@ impl State {
             phase: Phase::NotStarted,
             window: WindowFocus::default(),
             notice: None,
+            toast: None,
+            asks: Vec::new(),
             last_clipboard: None,
             notices_shown: 0,
+            toasts_shown: 0,
             discovery: DiscoveryStatus::Off,
             listening: ListeningStatus::Off,
             connections: Connections::new(),
@@ -134,6 +142,11 @@ impl State {
             desk,
             shelf: self.shelf.computers(&self.desk),
             notice: self.notice.clone(),
+            toast: self.toast.clone(),
+            pairing: self.asks.first().map(|ask| PairingAsk {
+                computer: ask.computer.clone(),
+                wrong: ask.wrong,
+            }),
             last_clipboard: self.last_clipboard.clone(),
             discovery: self.discovery.clone(),
             listening: self.listening.clone(),
@@ -154,7 +167,13 @@ impl State {
         let reachable = |cell| {
             desk.iter()
                 .find(|on_desk| on_desk.cell == cell)
-                .is_some_and(|on_desk| on_desk.status != ComputerStatus::Offline)
+                // The pointer crosses only between paired computers: one waiting for its code is not trusted yet.
+                .is_some_and(|on_desk| {
+                    matches!(
+                        on_desk.status,
+                        ComputerStatus::ThisComputer | ComputerStatus::Connected
+                    )
+                })
         };
         self.desk
             .joins()
@@ -178,14 +197,20 @@ impl State {
         let id = &placed.computer.id;
         let status = if *id == self.this_computer.id {
             ComputerStatus::ThisComputer
-        } else if self.connections.is_connected_to(id) {
-            ComputerStatus::Connected
         } else {
-            ComputerStatus::Offline
+            match (self.connections.standing_to(id), placed.arranger) {
+                (Some(standing), _) if standing.paired => ComputerStatus::Connected,
+                (Some(standing), Arranger::ThisComputer) => {
+                    ComputerStatus::Waiting(standing.peer.code)
+                }
+                // It arranges the two and has not said so on this connection yet.
+                (Some(_), Arranger::Other) | (None, _) => ComputerStatus::Offline,
+            }
         };
         OnDesk {
             computer: placed.computer.clone(),
             cell: placed.cell,
+            arranger: placed.arranger,
             status,
             round_trips: self.connections.round_trips_to(id),
         }

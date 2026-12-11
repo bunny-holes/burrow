@@ -6,15 +6,15 @@ use std::time::Duration;
 
 use burrow_app::port::Sink;
 use burrow_app::port::store::Store;
-use burrow_app::port::transport::{ConnectionId, Direction, Event, Transport};
+use burrow_app::port::transport::{ConnectionId, Direction, Event, Message, Transport};
 use burrow_app::port::{discovery, input_capture, input_emulation};
 use burrow_app::{
     ComputerStatus, DiscoveryStatus, ListeningStatus, Msg, Outbox, Ports, Sharing, Snapshot, State,
     mailbox, run,
 };
 use burrow_domain::{
-    ButtonCode, Cell, ComputerId, Edge, Input, KeyCode, Notice, NoticeKind, Placed, PortNumber,
-    PortRange, Press,
+    Arranger, ButtonCode, Cell, ComputerId, Edge, Input, KeyCode, Notice, NoticeKind, Placed,
+    PortNumber, PortRange, Press,
 };
 use burrow_testkit::build::{
     at, computer, computer_with_fingerprint, fingerprint, id, nearby, port, waiting,
@@ -357,10 +357,12 @@ fn a_desk_kept_by_an_earlier_start_is_on_the_screen() {
             Placed {
                 computer: computer("studio", "studio-mac"),
                 cell: Cell::MIDDLE,
+                arranger: Arranger::ThisComputer,
             },
             Placed {
                 computer: air.clone(),
                 cell: Cell::new(3, 1).expect("a test cell is on the board"),
+                arranger: Arranger::ThisComputer,
             },
         ])
         .expect("the folder takes a desk");
@@ -398,10 +400,12 @@ fn a_measured_round_trip_reaches_the_screen() {
             Placed {
                 computer: computer("studio", "studio-mac"),
                 cell: Cell::MIDDLE,
+                arranger: Arranger::ThisComputer,
             },
             Placed {
                 computer: air.clone(),
                 cell: Cell::new(3, 1).expect("a test cell is on the board"),
+                arranger: Arranger::ThisComputer,
             },
         ])
         .expect("the folder takes a desk");
@@ -428,15 +432,32 @@ fn a_measured_round_trip_reaches_the_screen() {
     };
 
     // Air is played by the test, so that exactly one connection stands and the round trip cannot meet a connection that
-    // is let go.
+    // is let go. It answers studio's `Pair` as a core that kept the same desk would.
     let mut stranger = wire.join(fingerprint(8));
+    let (events, heard) = mpsc::channel();
+    let sink = Sink::new(move |event| {
+        // The test may be over by the time the last one comes.
+        let _ = events.send(event);
+    });
     stranger
-        .start(PortRange::AUTO, Sink::new(|_| {}))
+        .start(PortRange::AUTO, sink)
         .expect("a port is free for the stranger too");
     stranger.connect(std::net::SocketAddr::new(
         [192, 168, 0, 40].into(),
         studio_port.get(),
     ));
+    let told = loop {
+        if let Event::Received {
+            connection,
+            message: Message::Pair { .. },
+        } = heard
+            .recv_timeout(PATIENCE)
+            .expect("studio tells air where it is")
+        {
+            break connection;
+        }
+    };
+    stranger.send(told, Message::Accepted);
     let _ = fakes
         .presenter
         .wait_for("air connected on the desk", |snapshot| {
@@ -588,6 +609,7 @@ fn placed_at(number: u8, name: &str, column: u8, row: u8) -> Placed {
     Placed {
         computer: computer_with_fingerprint(number, name),
         cell: Cell::new(column, row).expect("a test cell is on the board"),
+        arranger: Arranger::ThisComputer,
     }
 }
 
@@ -744,4 +766,142 @@ fn what_one_computer_writes_is_not_sent_back() {
     let clipboard = studio.fakes.clipboard.clone();
     studio.quit();
     assert_eq!(clipboard.written(), []);
+}
+
+/// What `number`'s card shows on a desk: its cell, how it stands and who arranges it.
+fn card_of(snapshot: &Snapshot, number: u8) -> Option<(Cell, ComputerStatus, Arranger)> {
+    snapshot
+        .desk
+        .iter()
+        .find(|on_desk| on_desk.computer.id == ComputerId::from_fingerprint(fingerprint(number)))
+        .map(|on_desk| (on_desk.cell, on_desk.status, on_desk.arranger))
+}
+
+fn at_cell(column: u8, row: u8) -> Cell {
+    Cell::new(column, row).expect("a test cell is on the board")
+}
+
+fn connected_at(number: u8, cell: Cell, arranger: Arranger) -> impl Fn(&Snapshot) -> bool {
+    move |snapshot| card_of(snapshot, number) == Some((cell, ComputerStatus::Connected, arranger))
+}
+
+#[test]
+fn placing_a_computer_asks_its_user_for_the_code_and_the_right_one_pairs_the_two() {
+    let wire = Wire::new();
+    let network = NearbyNetwork::new();
+    let studio = run_on_network(&wire, &network, "studio", 5);
+    let air = run_on_network(&wire, &network, "air", 8);
+    let _ = studio
+        .fakes
+        .presenter
+        .wait_for("one connection, to air", one_connection_to(8));
+
+    studio.outbox.send(Msg::Place {
+        computer: computer_with_fingerprint(8, "air").id,
+        cell: at_cell(3, 1),
+    });
+    let waiting = studio
+        .fakes
+        .presenter
+        .wait_for("the code on air's card", |snapshot| {
+            matches!(
+                card_of(snapshot, 8),
+                Some((_, ComputerStatus::Waiting(_), _))
+            )
+        });
+    let Some((_, ComputerStatus::Waiting(code), _)) = card_of(&waiting, 8) else {
+        unreachable!("the snapshot was waited for with this card");
+    };
+    let asked = air
+        .fakes
+        .presenter
+        .wait_for("studio asking", |snapshot| snapshot.pairing.is_some());
+    assert_eq!(
+        asked.pairing.map(|ask| ask.computer.name),
+        Some(computer_with_fingerprint(5, "studio").name)
+    );
+    air.outbox.send(Msg::EnterPairingCode {
+        computer: computer_with_fingerprint(5, "studio").id,
+        code,
+    });
+
+    let _ = studio.fakes.presenter.wait_for(
+        "air paired where studio's user put it",
+        connected_at(8, at_cell(3, 1), Arranger::ThisComputer),
+    );
+    let paired = air.fakes.presenter.wait_for(
+        "studio paired in the mirrored cell, arranged by studio",
+        connected_at(5, at_cell(1, 1), Arranger::Other),
+    );
+    assert_eq!(paired.pairing, None);
+
+    studio.quit();
+    air.quit();
+}
+
+#[test]
+fn two_desks_kept_against_each_other_end_up_mirrored() {
+    // Each kept the other on its right, as two desks arranged apart by an earlier build may.
+    let wire = Wire::new();
+    let network = NearbyNetwork::new();
+    let studio = run_with_desk(
+        &wire,
+        &network,
+        "studio",
+        5,
+        &[placed_at(5, "studio", 2, 1), placed_at(8, "air", 3, 1)],
+    );
+    let air = run_with_desk(
+        &wire,
+        &network,
+        "air",
+        8,
+        &[placed_at(8, "air", 2, 1), placed_at(5, "studio", 3, 1)],
+    );
+
+    // The smaller fingerprint arranges the two, and the other mirrors it.
+    let _ = studio.fakes.presenter.wait_for(
+        "air paired where studio has it",
+        connected_at(8, at_cell(3, 1), Arranger::ThisComputer),
+    );
+    let _ = air.fakes.presenter.wait_for(
+        "studio paired on air's left, arranged by studio",
+        connected_at(5, at_cell(1, 1), Arranger::Other),
+    );
+
+    studio.quit();
+    air.quit();
+}
+
+#[test]
+fn a_move_where_the_two_are_arranged_is_mirrored_and_one_on_the_other_side_is_refused() {
+    let (studio, air) = studio_and_air_side_by_side();
+    let _ = air.fakes.presenter.wait_for(
+        "studio paired on air's left",
+        connected_at(5, at_cell(1, 1), Arranger::Other),
+    );
+
+    air.outbox.send(Msg::Move {
+        computer: computer_with_fingerprint(5, "studio").id,
+        cell: at_cell(0, 0),
+    });
+    studio.outbox.send(Msg::Move {
+        computer: computer_with_fingerprint(8, "air").id,
+        cell: at_cell(2, 0),
+    });
+
+    let _ = air.fakes.presenter.wait_for(
+        "studio below air, mirroring studio's desk",
+        connected_at(5, at_cell(2, 2), Arranger::Other),
+    );
+    assert!(
+        !air.fakes
+            .presenter
+            .ever(|snapshot| card_of(snapshot, 5).is_some_and(|(cell, ..)| cell == at_cell(0, 0))),
+        "air's own move of studio was refused"
+    );
+    air.fakes.input_capture.wait_for_watched(&[Edge::Bottom]);
+
+    studio.quit();
+    air.quit();
 }

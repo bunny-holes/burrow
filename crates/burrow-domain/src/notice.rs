@@ -13,6 +13,10 @@ pub enum NoticeKind {
     Disconnected,
     /// A computer on the desk copied more than the limit, so its clipboard did not come over.
     ClipboardTooBig,
+    /// A computer that placed this one on its desk asks this one's user to place it too, with the code it shows.
+    PairingAsked,
+    /// A computer on the desk ended the pairing, so it is off the desk here too.
+    PairingEnded,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]

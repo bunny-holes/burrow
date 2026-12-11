@@ -1,19 +1,23 @@
 use std::sync::mpsc::{self, Receiver};
+use std::time::Duration;
 
 use burrow_app::{ComputerStatus, Msg, OnDesk, State};
-use burrow_domain::{Cell, DESK_COLUMNS, DESK_ROWS, Edge};
+use burrow_domain::{Arranger, Cell, DESK_COLUMNS, DESK_ROWS, Edge};
 use burrow_testkit::build::{computer, fingerprint, id, ignored, placed, waiting};
 use gpui::{
     Bounds, Modifiers, MouseButton, Pixels, Point, TestAppContext, VisualTestContext, point,
 };
 use saseon::theme::{Look, Scheme, Theme};
 
+use super::super::toast_screen::ToastNews;
 use super::DeskScreen;
 
 fn cell(column: u8, row: u8) -> Cell {
     Cell::new(column, row).expect("the test cell is on the board")
 }
 
+/// Studio in the middle, desk-pc placed here and offline, and thinkpad, which placed studio on its own desk and so
+/// arranges the two.
 fn desk(cx: &mut TestAppContext) -> (&mut VisualTestContext, Receiver<Msg>) {
     let mut snapshot = State::new(computer("studio", "studio-mac"), fingerprint(1)).snapshot();
     snapshot.desk.push(OnDesk {
@@ -21,6 +25,14 @@ fn desk(cx: &mut TestAppContext) -> (&mut VisualTestContext, Receiver<Msg>) {
         cell: cell(3, 1),
         status: ComputerStatus::Offline,
         round_trips: Vec::new(),
+        arranger: Arranger::ThisComputer,
+    });
+    snapshot.desk.push(OnDesk {
+        computer: computer("tp", "thinkpad"),
+        cell: cell(1, 1),
+        status: ComputerStatus::Connected,
+        round_trips: Vec::new(),
+        arranger: Arranger::Other,
     });
     snapshot.shelf = vec![
         waiting("air", "air-13"),
@@ -73,7 +85,7 @@ fn dragging_a_board_card_to_an_empty_cell_moves_it(cx: &mut TestAppContext) {
     let target = cell(0, 2);
     let at = center(window, target);
 
-    press_card(window, "board-card-studio");
+    press_card(window, "board-card-pc");
     drag_to(window, at);
     assert!(messages.try_iter().next().is_none());
     release(window, at);
@@ -81,27 +93,28 @@ fn dragging_a_board_card_to_an_empty_cell_moves_it(cx: &mut TestAppContext) {
     assert_eq!(
         messages.try_iter().collect::<Vec<_>>(),
         [Msg::Move {
-            computer: id("studio"),
+            computer: id("pc"),
             cell: target
         }]
     );
 }
 
 #[gpui::test]
-fn dragging_a_board_card_onto_another_swaps_them(cx: &mut TestAppContext) {
+fn dropping_a_board_card_on_another_asks_the_core_for_that_cell(cx: &mut TestAppContext) {
     let (window, messages) = desk(cx);
-    let occupied = bounds(window, "board-card-pc");
+    let occupied = bounds(window, "board-card-studio");
 
-    press_card(window, "board-card-studio");
+    press_card(window, "board-card-pc");
     drag_to(window, occupied.center());
-    assert_eq!(bounds(window, "board-card-pc"), occupied);
+    assert_eq!(bounds(window, "board-card-studio"), occupied);
     release(window, occupied.center());
 
+    // Whether the two swap is the core's to say: this computer stays in the middle.
     assert_eq!(
         messages.try_iter().collect::<Vec<_>>(),
         [Msg::Move {
-            computer: id("studio"),
-            cell: cell(3, 1)
+            computer: id("pc"),
+            cell: Cell::MIDDLE
         }]
     );
 }
@@ -109,22 +122,22 @@ fn dragging_a_board_card_onto_another_swaps_them(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_card_follows_the_pointer_from_cell_to_cell_while_dragged(cx: &mut TestAppContext) {
     let (window, messages) = desk(cx);
-    let fixed = ["board", "shelf", "inspector", "board-card-pc"];
+    let fixed = ["board", "shelf", "inspector", "board-card-studio"];
     let before = fixed.map(|key| bounds(window, key));
-    let origin = bounds(window, "board-card-studio");
-    press_card(window, "board-card-studio");
+    let origin = bounds(window, "board-card-pc");
+    press_card(window, "board-card-pc");
 
-    for target in [cell(0, 0), cell(3, 1), cell(4, 2)] {
+    for target in [cell(0, 0), cell(2, 1), cell(4, 2)] {
         let at = center(window, target);
         drag_to(window, at);
-        let card = bounds(window, "board-card-studio");
+        let card = bounds(window, "board-card-pc");
         assert!(card.contains(&at), "the card is drawn in {target:?}");
         assert!((card.size.width - origin.size.width).abs() <= gpui::px(1.));
         assert_eq!(fixed.map(|key| bounds(window, key)), before);
         let nearer_edge = point(at.x + origin.size.width * 0.52, at.y);
         drag_to(window, nearer_edge);
         assert_eq!(
-            bounds(window, "board-card-studio"),
+            bounds(window, "board-card-pc"),
             card,
             "the same cell keeps the same box"
         );
@@ -209,11 +222,11 @@ fn a_board_card_dropped_outside_the_board_goes_to_its_last_cell(cx: &mut TestApp
     let outside = bounds(window, "inspector").center();
     let inside = center(window, cell(1, 0));
 
-    press_card(window, "board-card-studio");
+    press_card(window, "board-card-pc");
     drag_to(window, inside);
     drag_to(window, outside);
     assert!(
-        bounds(window, "board-card-studio").contains(&inside),
+        bounds(window, "board-card-pc").contains(&inside),
         "the card waits in its last cell"
     );
     release(window, outside);
@@ -221,7 +234,7 @@ fn a_board_card_dropped_outside_the_board_goes_to_its_last_cell(cx: &mut TestApp
     assert_eq!(
         messages.try_iter().collect::<Vec<_>>(),
         [Msg::Move {
-            computer: id("studio"),
+            computer: id("pc"),
             cell: cell(1, 0)
         }]
     );
@@ -230,14 +243,14 @@ fn a_board_card_dropped_outside_the_board_goes_to_its_last_cell(cx: &mut TestApp
 #[gpui::test]
 fn a_click_or_a_lost_drag_leaves_the_layout_alone(cx: &mut TestAppContext) {
     let (window, messages) = desk(cx);
-    let origin = bounds(window, "board-card-studio");
+    let origin = bounds(window, "board-card-pc");
     let at = center(window, cell(0, 1));
 
     window.simulate_click(origin.center(), Modifiers::none());
-    press_card(window, "board-card-studio");
+    press_card(window, "board-card-pc");
     drag_to(window, at);
     window.simulate_mouse_move(at, None, Modifiers::none());
-    assert_eq!(bounds(window, "board-card-studio"), origin);
+    assert_eq!(bounds(window, "board-card-pc"), origin);
     release(window, at);
     assert!(messages.try_iter().next().is_none());
 }
@@ -258,4 +271,68 @@ fn only_a_new_shelf_card_starts_a_drag_with_the_left_button(cx: &mut TestAppCont
         window.simulate_mouse_up(at, button, Modifiers::none());
     }
     assert!(messages.try_iter().next().is_none());
+}
+
+/// What the screen's toast says now, if anything.
+fn toast_shown(window: &mut VisualTestContext) -> Option<ToastNews> {
+    window.update(|window, cx| {
+        let screen = window
+            .root::<DeskScreen>()
+            .flatten()
+            .expect("the window shows the desk");
+        screen.read(cx).toast_shown(cx)
+    })
+}
+
+#[gpui::test]
+fn this_computer_stays_in_the_middle_without_a_word(cx: &mut TestAppContext) {
+    let (window, messages) = desk(cx);
+    let origin = bounds(window, "board-card-studio");
+    let at = center(window, cell(0, 2));
+
+    press_card(window, "board-card-studio");
+    drag_to(window, at);
+    assert_eq!(bounds(window, "board-card-studio"), origin);
+    release(window, at);
+    window.simulate_click(origin.center(), Modifiers::none());
+    window.simulate_keystrokes("left up");
+
+    assert!(messages.try_iter().next().is_none());
+    assert_eq!(toast_shown(window), None);
+}
+
+#[gpui::test]
+fn a_card_arranged_on_the_other_computer_stays_and_says_where_it_moves(cx: &mut TestAppContext) {
+    let (window, messages) = desk(cx);
+    let origin = bounds(window, "board-card-tp");
+    let at = center(window, cell(0, 2));
+
+    press_card(window, "board-card-tp");
+    drag_to(window, at);
+    assert_eq!(bounds(window, "board-card-tp"), origin);
+    release(window, at);
+    window.simulate_click(origin.center(), Modifiers::none());
+    window.simulate_keystrokes("left");
+
+    assert!(messages.try_iter().next().is_none());
+    assert_eq!(
+        toast_shown(window),
+        Some(ToastNews::Arranged {
+            on: "thinkpad".into(),
+        })
+    );
+}
+
+#[gpui::test]
+fn the_toast_goes_after_a_moment(cx: &mut TestAppContext) {
+    let (window, _) = desk(cx);
+    let card = bounds(window, "board-card-tp").center();
+    press_card(window, "board-card-tp");
+    release(window, card);
+    assert!(toast_shown(window).is_some());
+
+    window.executor().advance_clock(Duration::from_millis(2600));
+    window.run_until_parked();
+
+    assert_eq!(toast_shown(window), None);
 }

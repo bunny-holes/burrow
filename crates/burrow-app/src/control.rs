@@ -229,7 +229,7 @@ pub(crate) fn received(
     state: &mut State,
     now: Timestamp,
     connection: ConnectionId,
-    message: Message,
+    message: &Message,
     effects: &mut Vec<Effect>,
 ) {
     let Some(sender) = state.connections.fingerprint_on(connection) else {
@@ -239,12 +239,14 @@ pub(crate) fn received(
         );
         return;
     };
-    match message {
+    match *message {
         Message::Enter { edge } => entered(state, now, sender, edge, effects),
         Message::Input(input) => put_in(state, now, sender, input, effects),
         Message::Leave => left(state, now, sender, effects),
         Message::ReachedEdge { edge } => reached_edge(state, now, sender, edge, effects),
         Message::KeepAlive => kept_alive(state, now, sender),
+        // Pairing is `pairing`'s, which `update` hands them to.
+        Message::Pair { .. } | Message::Accepted | Message::Decline | Message::Unpair => {}
     }
 }
 
@@ -457,7 +459,7 @@ fn beyond(state: &State, of: Fingerprint, edge: Edge) -> Option<Past> {
     }
     state
         .connections
-        .fingerprint_of(&neighbour.computer.id)
+        .fingerprint_of_paired(&neighbour.computer.id)
         .map(Past::Computer)
 }
 
@@ -552,10 +554,13 @@ pub(crate) fn watch_own_input(state: &mut State, effects: &mut Vec<Effect>) {
     }
 }
 
-/// The computer on the desk beside `of` on `edge`, when a connection stands to it.
+/// The computer on the desk beside `of` on `edge`, when a connection stands to it and it placed this computer too: the
+/// pointer goes only to a computer that takes it.
 fn connected_neighbour(state: &State, of: &ComputerId, edge: Edge) -> Option<Fingerprint> {
     let neighbour = state.desk.neighbour(of, edge)?;
-    state.connections.fingerprint_of(&neighbour.computer.id)
+    state
+        .connections
+        .fingerprint_of_paired(&neighbour.computer.id)
 }
 
 /// Says `message` to `to` when a connection stands to it.

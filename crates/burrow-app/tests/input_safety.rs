@@ -8,8 +8,10 @@ use std::time::Duration;
 use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Message, Peer};
 use burrow_app::port::{input_capture, input_emulation};
 use burrow_app::{Changed, Effect, InputStatus, Msg, State, update};
-use burrow_domain::{ButtonCode, Cell, Edge, Input, KeyCode, Placed, Press, Timestamp};
-use burrow_testkit::build::{computer_with_fingerprint, fingerprint, port};
+use burrow_domain::{Arranger, ButtonCode, Cell, Edge, Input, KeyCode, Placed, Press, Timestamp};
+use burrow_testkit::build::{
+    accepted_on, computer_with_fingerprint, fingerprint, pairing_code, port,
+};
 
 const STUDIO: u8 = 5;
 const AIR: u8 = 8;
@@ -71,7 +73,7 @@ fn send(message: Message) -> Effect {
     }
 }
 
-/// Studio (this computer, fingerprint 5) sharing from 0 s with air placed to its right and connected on connection 1.
+/// Studio (this computer, fingerprint 5) sharing from 0 s with air placed to its right, connected and paired on connection 1.
 fn with_air() -> State {
     let mut state = State::new(
         computer_with_fingerprint(STUDIO, "studio"),
@@ -83,10 +85,12 @@ fn with_air() -> State {
         Placed {
             computer: computer_with_fingerprint(STUDIO, "studio"),
             cell: Cell::MIDDLE,
+            arranger: Arranger::ThisComputer,
         },
         Placed {
             computer: computer_with_fingerprint(AIR, "air"),
             cell: Cell::new(3, 1).expect("a test cell is on the board"),
+            arranger: Arranger::ThisComputer,
         },
     ];
     let _ = apply(&mut state, 0, Msg::DeskRecalled(Ok(desk)));
@@ -98,6 +102,7 @@ fn with_air() -> State {
             peer: Peer {
                 fingerprint: fingerprint(AIR),
                 key_exchange: KeyExchange::PostQuantum,
+                code: pairing_code(0),
             },
             direction: Direction::Accepted,
             address: "192.168.0.40:24801"
@@ -105,6 +110,8 @@ fn with_air() -> State {
                 .expect("a test address is an IP and a port"),
         },
     );
+    // Air holds studio on its desk too: the two are paired.
+    let _ = apply(&mut state, 0, accepted_on(connection()));
     state
 }
 

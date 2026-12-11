@@ -2,7 +2,7 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use burrow_domain::{
-    Cell, ComputerId, Copied, Edge, Input, Nearby, Placed, PortNumber, WindowFocus,
+    Cell, ComputerId, Copied, Edge, Input, Nearby, PairingCode, Placed, PortNumber, WindowFocus,
 };
 
 use crate::port::transport::{self, ConnectionId, Direction, Message, Peer};
@@ -90,6 +90,13 @@ pub enum Msg {
     },
     /// The user took a computer they placed off the desk; it waits on the shelf again.
     UndoPlace(ComputerId),
+    /// The user typed the code a computer that asks to pair shows.
+    EnterPairingCode {
+        computer: ComputerId,
+        code: PairingCode,
+    },
+    /// The user will not pair with a computer that asks.
+    DeclinePairing(ComputerId),
     /// What the store answered when asked for the kept desk.
     DeskRecalled(Result<Vec<Placed>, store::Error>),
     /// The desk could not be kept.

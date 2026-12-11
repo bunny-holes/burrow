@@ -6,7 +6,9 @@ use std::net::SocketAddr;
 use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Peer};
 use burrow_app::{Effect, Msg, State, update};
 use burrow_domain::{Computer, Nearby};
-use burrow_testkit::build::{at, computer, computer_with_fingerprint, fingerprint, id, port};
+use burrow_testkit::build::{
+    at, computer, computer_with_fingerprint, fingerprint, id, pairing_code, port,
+};
 
 /// Started and listening at 1 s, so what is heard right after is in the quiet start and brings no notice.
 fn started() -> State {
@@ -55,6 +57,7 @@ fn dialed_and_stood(connection: u64, other: u8, address: SocketAddr) -> Msg {
         peer: Peer {
             fingerprint: fingerprint(other),
             key_exchange: KeyExchange::PostQuantum,
+            code: pairing_code(0),
         },
         direction: Direction::Dialed,
         address,
@@ -133,6 +136,7 @@ fn a_connection_let_go_for_another_brings_no_dial() {
             peer: Peer {
                 fingerprint: fingerprint(8),
                 key_exchange: KeyExchange::PostQuantum,
+                code: pairing_code(0),
             },
             direction: Direction::Accepted,
             address: socket("192.168.0.40:50000"),
@@ -216,6 +220,7 @@ fn a_computer_already_connected_is_not_dialed() {
             peer: Peer {
                 fingerprint: fingerprint(8),
                 key_exchange: KeyExchange::PostQuantum,
+                code: pairing_code(0),
             },
             direction: Direction::Accepted,
             address: socket("192.168.0.40:24801"),

@@ -1,7 +1,9 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use burrow_domain::{Cell, Computer, Fingerprint, Join, Notice, OnShelf, PortNumber};
+use burrow_domain::{
+    Arranger, Cell, Computer, Fingerprint, Join, Notice, OnShelf, PairingCode, PortNumber,
+};
 
 use crate::port::discovery;
 use crate::port::transport::{self, KeyExchange, Peer};
@@ -22,6 +24,10 @@ pub struct Snapshot {
     pub shelf: Vec<OnShelf>,
     /// The last notice for the window, if any. The window decides how long it stays.
     pub notice: Option<WindowNotice>,
+    /// The last toast, which answers what the user did. The window decides how long it stays.
+    pub toast: Option<WindowToast>,
+    /// A computer that placed this one asks the user to place it too, the first of any that ask.
+    pub pairing: Option<PairingAsk>,
     /// The last clipboard that crossed between computers, shown in the debug window without its contents.
     pub last_clipboard: Option<LastClipboard>,
     pub discovery: DiscoveryStatus,
@@ -73,6 +79,9 @@ pub enum Sharing {
 pub struct OnDesk {
     pub computer: Computer,
     pub cell: Cell,
+    /// Which of the two arranges where they stand: one that arranges itself cannot be moved here, only its pairing
+    /// ended.
+    pub arranger: Arranger,
     pub status: ComputerStatus,
     /// The round trips measured on its connection, oldest first, at most 40. Empty unless it is connected and measured.
     pub round_trips: Vec<Duration>,
@@ -88,13 +97,39 @@ pub struct DeskJoin {
     pub round_trip: Option<Duration>,
 }
 
-/// Whether a computer on the desk is this one, connected, or out of reach.
+/// Whether a computer on the desk is this one, connected, waiting to be paired, or out of reach.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ComputerStatus {
     ThisComputer,
-    /// A connection to it stands. Being on the desk is what makes this computer trust it (`PLAN.md` §1).
+    /// A connection to it stands and it placed this computer too, so the two are paired. Being on the desk is what makes
+    /// this computer trust it (`PLAN.md` §1).
     Connected,
+    /// A connection to it stands, but it has not placed this computer yet: its user is asked to type this code there.
+    Waiting(PairingCode),
     Offline,
+}
+
+/// A computer that placed this one on its desk asks the user to place it too, with the code it shows.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct PairingAsk {
+    /// Named as it named itself.
+    pub computer: Computer,
+    /// How many wrong codes were typed for it so far.
+    pub wrong: u8,
+}
+
+/// A toast for the window, numbered so that the same news again starts it over.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct WindowToast {
+    pub number: u64,
+    pub toast: Toast,
+}
+
+/// What a toast says: the answer to something the user did.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Toast {
+    /// The computer the user placed will not place this one, so it went back to the shelf.
+    Declined(Computer),
 }
 
 /// A notice for the window, numbered so that the same news again starts it over.

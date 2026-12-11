@@ -13,7 +13,7 @@ use crate::app::window::{
     SharingState, ToolbarState, WindowActions, WindowView, held_share, open_debug, sharing_state,
 };
 use crate::pages::debug::DebugScreen;
-use crate::pages::desk::{DeskScreen, NoticeScreen, ShowDesk, ShowShelf};
+use crate::pages::desk::{DeskScreen, NoticeScreen, PairingScreen, ShowDesk, ShowShelf};
 use crate::pages::log::{LogState, LogView};
 use crate::pages::settings::{SettingsState, SettingsView};
 
@@ -72,6 +72,8 @@ pub(crate) struct Root {
     desk: Entity<DeskScreen>,
     /// The notice floats over the panel whichever page is open, so no page owns it.
     notice: Entity<NoticeScreen>,
+    /// The pairing dialog stands over the whole window whichever page is open, so no page owns it either.
+    pairing: Entity<PairingScreen>,
     page: Page,
     /// What the toolbar says of sharing, as the core last presented it.
     sharing: SharingState,
@@ -91,6 +93,7 @@ impl Root {
     pub(crate) fn new(
         desk: Entity<DeskScreen>,
         notice: Entity<NoticeScreen>,
+        pairing: Entity<PairingScreen>,
         to_core: Outbox,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -110,6 +113,7 @@ impl Root {
         Self {
             desk,
             notice,
+            pairing,
             page: Page::Desk,
             sharing: SharingState::default(),
             debug_screen: cx.new(|_| DebugScreen::new()),
@@ -122,12 +126,14 @@ impl Root {
         }
     }
 
-    /// Hands the latest snapshot to the pages, the notice, the toolbar and the debug window. The Desk tab's dot follows
-    /// the shelf, so the root draws again too.
+    /// Hands the latest snapshot to the pages, the notice, the pairing dialog, the toolbar and the debug window. The Desk
+    /// tab's dot follows the shelf, so the root draws again too.
     pub(crate) fn show(&mut self, snapshot: &Snapshot, cx: &mut Context<Self>) {
         self.desk.update(cx, |desk, cx| desk.show(snapshot, cx));
         self.notice
             .update(cx, |notice, cx| notice.show(snapshot, cx));
+        self.pairing
+            .update(cx, |pairing, cx| pairing.show(snapshot, cx));
         self.sharing = sharing_state(snapshot);
         self.debug_screen
             .update(cx, |screen, cx| screen.show(snapshot, cx));
@@ -143,9 +149,31 @@ impl Root {
         cx.notify();
     }
 
-    /// Escape ends a drag or choosing a cell with the Place button.
+    /// Escape declines a computer that asks to pair, as the dialog's Decline does; with no dialog it ends a drag or
+    /// choosing a cell with the Place button.
     pub(crate) fn cancel(&mut self, cx: &mut Context<Self>) {
+        if self.pairing.read(cx).is_open() {
+            self.pairing.update(cx, PairingScreen::decline);
+            return;
+        }
         self.desk.update(cx, DeskScreen::stop_picking);
+    }
+
+    /// Tab and Shift-Tab: the focus goes to the next stop, or while the pairing dialog is open, stays inside it.
+    pub(crate) fn move_focus(
+        &mut self,
+        forward: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.pairing.read(cx).is_open() {
+            self.pairing
+                .update(cx, |pairing, cx| pairing.move_focus(window, cx));
+        } else if forward {
+            window.focus_next(cx);
+        } else {
+            window.focus_prev(cx);
+        }
     }
 
     /// The footer's debug button: opens the debug window where this window's screen is, or closes it.
@@ -342,10 +370,17 @@ impl Render for Root {
                 ),
             },
         };
-        WindowView::new(actions, toolbar, self.panel())
+        let desk = self.desk.read(cx);
+        let view = WindowView::new(actions, toolbar, self.panel())
             .notice(self.notice.clone())
-            .shelf_waiting(self.desk.read(cx).shelf_waiting())
-            .debug_open(self.debug.is_pressed())
+            .toast(desk.toast())
+            .shelf_waiting(desk.shelf_waiting())
+            .debug_open(self.debug.is_pressed());
+        if self.pairing.read(cx).is_open() {
+            view.dialog(self.pairing.clone())
+        } else {
+            view
+        }
     }
 }
 

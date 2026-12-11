@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use burrow_app::port::store::Error;
-use burrow_domain::{Cell, Computer, ComputerId, ComputerName, Os, Placed};
+use burrow_domain::{Arranger, Cell, Computer, ComputerId, ComputerName, Os, Placed};
 use serde::{Deserialize, Serialize};
 
 const HEADER: &str = "# The computers on this desk and their cells, kept by Burrow. A computer here is trusted: it is known by its id, the
@@ -24,6 +24,10 @@ struct KeptComputer {
     os: String,
     column: u8,
     row: u8,
+    /// `"it"` when the computer arranges the two itself (`Arranger::Other`). Left out when this computer does, as in a
+    /// file an earlier build kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    arranged_by: Option<String>,
 }
 
 /// The text of the file that keeps `desk`.
@@ -51,6 +55,10 @@ fn kept(placed: &Placed) -> KeptComputer {
         os: os_name(placed.computer.os).to_owned(),
         column: placed.cell.column(),
         row: placed.cell.row(),
+        arranged_by: match placed.arranger {
+            Arranger::ThisComputer => None,
+            Arranger::Other => Some(ARRANGED_BY_IT.to_owned()),
+        },
     }
 }
 
@@ -70,7 +78,19 @@ fn placed(kept: &KeptComputer) -> Option<Placed> {
             os: os_from_name(&kept.os),
         },
         cell,
+        arranger: arranger_from(kept.arranged_by.as_deref()),
     })
+}
+
+const ARRANGED_BY_IT: &str = "it";
+
+/// Anything but the word for the other computer leaves this one arranging: it can be moved here, and the other is told.
+fn arranger_from(word: Option<&str>) -> Arranger {
+    if word == Some(ARRANGED_BY_IT) {
+        Arranger::Other
+    } else {
+        Arranger::ThisComputer
+    }
 }
 
 fn os_name(os: Os) -> &'static str {

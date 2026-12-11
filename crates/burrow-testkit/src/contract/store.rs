@@ -3,7 +3,7 @@
 //! Each check takes `open`, which opens the store on the same data folder. Calling it again is the next start.
 
 use burrow_app::port::store::{IdentityKey, Store};
-use burrow_domain::{Cell, Computer, ComputerId, ComputerName, Os, Placed};
+use burrow_domain::{Arranger, Cell, Computer, ComputerId, ComputerName, Os, Placed};
 
 pub fn a_new_store_holds_no_identity_key(open: impl Fn() -> Box<dyn Store>) {
     let mut store = open();
@@ -55,6 +55,7 @@ fn kept(id: &str, name: &str, os: Os, column: u8, row: u8) -> Placed {
             os,
         },
         cell: Cell::new(column, row).expect("a test cell is on the board"),
+        arranger: Arranger::ThisComputer,
     }
 }
 

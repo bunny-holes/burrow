@@ -2,10 +2,12 @@
 
 use std::net::SocketAddr;
 
-use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Peer};
+use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Message, Peer};
 use burrow_app::{Effect, Msg, State, update};
-use burrow_domain::{Cell, ComputerId, Nearby, Notice, NoticeKind, Placed, WindowFocus};
-use burrow_testkit::build::{at, computer, computer_with_fingerprint, fingerprint, port};
+use burrow_domain::{Arranger, Cell, ComputerId, Nearby, Notice, NoticeKind, Placed, WindowFocus};
+use burrow_testkit::build::{
+    accepted_on, at, computer, computer_with_fingerprint, fingerprint, pairing_code, port,
+};
 
 /// Started and listening at 1 s, so what happens right after is in the quiet start and brings no notice.
 fn started() -> State {
@@ -15,12 +17,28 @@ fn started() -> State {
     state
 }
 
-/// What `update` wants done, leaving out which edges are watched: that is not what these tests are about (`control.rs`).
+/// What `update` wants done, leaving out which edges are watched (`control.rs`) and what is said to pair
+/// (`pairing.rs`): that is not what these tests are about.
 fn apply_at(state: &mut State, secs: u64, msg: Msg) -> Vec<Effect> {
     let mut effects = Vec::new();
     let _ = update(state, at(secs), msg, &mut effects);
-    effects.retain(|effect| !matches!(effect, Effect::WatchEdges(_)));
+    effects.retain(|effect| !matches!(effect, Effect::WatchEdges(_)) && !is_pairing(effect));
     effects
+}
+
+fn is_pairing(effect: &Effect) -> bool {
+    matches!(
+        effect,
+        Effect::Send {
+            message: Message::Pair { .. } | Message::Accepted | Message::Decline | Message::Unpair,
+            ..
+        }
+    )
+}
+
+/// Air says it has studio on its desk too, so the two are paired on `connection`.
+fn accepted(connection: u64) -> Msg {
+    accepted_on(ConnectionId::new(connection))
 }
 
 fn cell(column: u8, row: u8) -> Cell {
@@ -58,6 +76,7 @@ fn this_placed() -> Placed {
     Placed {
         computer: computer("studio", "studio-mac"),
         cell: Cell::MIDDLE,
+        arranger: Arranger::ThisComputer,
     }
 }
 
@@ -65,6 +84,7 @@ fn air_placed() -> Placed {
     Placed {
         computer: computer_with_fingerprint(8, "air"),
         cell: cell(3, 1),
+        arranger: Arranger::ThisComputer,
     }
 }
 
@@ -74,6 +94,7 @@ fn stood(connection: u64, other: u8, direction: Direction, address: SocketAddr) 
         peer: Peer {
             fingerprint: fingerprint(other),
             key_exchange: KeyExchange::PostQuantum,
+            code: pairing_code(0),
         },
         direction,
         address,
@@ -109,23 +130,26 @@ fn notice_number(state: &State) -> u64 {
 }
 
 #[test]
-fn a_computer_on_the_desk_that_connects_is_told_by_the_os_while_the_window_is_inactive() {
+fn a_computer_on_the_desk_is_told_by_the_os_once_it_is_paired_while_the_window_is_inactive() {
     let mut state = with_air_on_the_desk();
 
-    let effects = apply_at(&mut state, 11, dialed_and_stood(0, 8, air_address()));
+    let standing = apply_at(&mut state, 11, dialed_and_stood(0, 8, air_address()));
+    let pairing = apply_at(&mut state, 11, accepted(0));
 
-    assert_eq!(effects, [Effect::Notify(news(NoticeKind::Connected))]);
+    assert_eq!(standing, []);
+    assert_eq!(pairing, [Effect::Notify(news(NoticeKind::Connected))]);
 }
 
 #[test]
-fn a_computer_on_the_desk_that_connects_is_told_in_the_window_while_it_is_active() {
+fn a_computer_on_the_desk_is_told_in_the_window_once_it_is_paired_while_the_window_is_active() {
     let mut state = started();
     let _ = apply_at(&mut state, 1, Msg::WindowFocus(WindowFocus::Active));
     let _ = apply_at(&mut state, 10, heard_with_fingerprint());
     let found = notice_number(&state);
     let _ = apply_at(&mut state, 10, place_air());
+    let _ = apply_at(&mut state, 11, dialed_and_stood(0, 8, air_address()));
 
-    let effects = apply_at(&mut state, 11, dialed_and_stood(0, 8, air_address()));
+    let effects = apply_at(&mut state, 11, accepted(0));
 
     assert_eq!(effects, []);
     let shown = state.snapshot().notice.expect("a notice is shown");
@@ -137,6 +161,7 @@ fn a_computer_on_the_desk_that_connects_is_told_in_the_window_while_it_is_active
 fn a_connected_computer_on_the_desk_that_drops_off_is_told_before_it_is_dialed_again() {
     let mut state = with_air_on_the_desk();
     let _ = apply_at(&mut state, 11, dialed_and_stood(0, 8, air_address()));
+    let _ = apply_at(&mut state, 11, accepted(0));
 
     let effects = apply_at(&mut state, 20, closed(0));
 
@@ -153,10 +178,21 @@ fn a_connected_computer_on_the_desk_that_drops_off_is_told_before_it_is_dialed_a
 fn a_drop_right_after_connecting_is_told_but_not_dialed_again() {
     let mut state = with_air_on_the_desk();
     let _ = apply_at(&mut state, 11, dialed_and_stood(0, 8, air_address()));
+    let _ = apply_at(&mut state, 11, accepted(0));
 
     let effects = apply_at(&mut state, 12, closed(0));
 
     assert_eq!(effects, [Effect::Notify(news(NoticeKind::Disconnected))]);
+}
+
+#[test]
+fn a_computer_on_the_desk_that_drops_off_before_it_is_paired_is_not_told() {
+    let mut state = with_air_on_the_desk();
+    let _ = apply_at(&mut state, 11, dialed_and_stood(0, 8, air_address()));
+
+    let dropping = apply_at(&mut state, 20, closed(0));
+
+    assert_eq!(dropping, [Effect::Connect(air_address())]);
 }
 
 #[test]
@@ -199,7 +235,8 @@ fn nothing_about_the_desk_is_told_in_the_quiet_start() {
 
     let connecting = apply_at(&mut state, 3, dialed_and_stood(0, 8, air_address()));
     let dropping = apply_at(&mut state, 4, closed(0));
-    let later = apply_at(&mut state, 10, dialed_and_stood(1, 8, air_address()));
+    let _ = apply_at(&mut state, 10, dialed_and_stood(1, 8, air_address()));
+    let later = apply_at(&mut state, 10, accepted(1));
 
     assert_eq!(connecting, []);
     assert_eq!(dropping, []);
@@ -211,15 +248,18 @@ fn a_connection_let_go_for_another_is_not_news() {
     // This computer is 5 and the other 8, so of two connections the one this computer dialed is kept.
     let mut state = with_air_on_the_desk();
 
-    let first = apply_at(
+    let _ = apply_at(
         &mut state,
         11,
         stood(0, 8, Direction::Accepted, air_address()),
     );
+    let first = apply_at(&mut state, 11, accepted(0));
     let replacing = apply_at(&mut state, 12, dialed_and_stood(1, 8, air_address()));
+    let said_again = apply_at(&mut state, 12, accepted(1));
     let letting_go = apply_at(&mut state, 13, closed(0));
 
     assert_eq!(first, [Effect::Notify(news(NoticeKind::Connected))]);
     assert_eq!(replacing, [Effect::CloseConnection(ConnectionId::new(0))]);
+    assert_eq!(said_again, []);
     assert_eq!(letting_go, []);
 }

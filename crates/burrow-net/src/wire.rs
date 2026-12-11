@@ -6,13 +6,14 @@
 
 use burrow_app::port::transport::Message;
 use burrow_domain::{
-    ButtonCode, CLIPBOARD_LIMIT, ClipboardText, Copied, Edge, Input, KeyCode, Press, ScrollAxis,
+    ButtonCode, CLIPBOARD_LIMIT, Cell, ClipboardText, ComputerName, Copied, Edge, Input, KeyCode,
+    Os, Press, ScrollAxis,
 };
 use serde::{Deserialize, Serialize};
 
-/// The longest body a frame may have. The longest message is far shorter; this keeps a bad length from making the
-/// reader wait for, or hold, more than a message ever needs.
-pub(crate) const MAX_FRAME: usize = 256;
+/// The longest body a frame may have. The longest message, a pairing with a name of 63 four-byte characters, is
+/// shorter; this keeps a bad length from making the reader wait for, or hold, more than a message ever needs.
+pub(crate) const MAX_FRAME: usize = 512;
 
 pub(crate) const MESSAGES: u8 = 0;
 pub(crate) const CLIPBOARDS: u8 = 1;
@@ -37,7 +38,7 @@ pub(crate) enum WireError {
 
 /// `message` as a frame: its length, then its body.
 pub(crate) fn frame(message: &Message) -> Vec<u8> {
-    let body = postcard::to_stdvec(&Wire::from(*message)).expect("a message is always written");
+    let body = postcard::to_stdvec(&Wire::from(message)).expect("a message is always written");
     debug_assert!(body.len() <= MAX_FRAME, "a message is longer than a frame");
     let length = u16::try_from(body.len()).expect("a body is shorter than a frame");
     let mut frame = Vec::with_capacity(HEADER + body.len());
@@ -110,13 +111,40 @@ pub(crate) fn clipboard(body: &[u8]) -> Result<Copied, WireError> {
     }
 }
 
+/// New kinds go at the end, so the ones before keep their bytes.
 #[derive(Serialize, Deserialize)]
-enum Wire {
-    Enter { edge: WireEdge },
+enum Wire<'a> {
+    Enter {
+        edge: WireEdge,
+    },
     Input(WireInput),
-    ReachedEdge { edge: WireEdge },
+    ReachedEdge {
+        edge: WireEdge,
+    },
     Leave,
     KeepAlive,
+    Pair {
+        name: &'a str,
+        os: WireOs,
+        cell: WireCell,
+    },
+    Accepted,
+    Decline,
+    Unpair,
+}
+
+#[derive(Serialize, Deserialize)]
+struct WireCell {
+    column: u8,
+    row: u8,
+}
+
+#[derive(Serialize, Deserialize)]
+enum WireOs {
+    Mac,
+    Windows,
+    Linux,
+    Other,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -169,14 +197,51 @@ enum WireAxis {
     Horizontal,
 }
 
-impl From<Message> for Wire {
-    fn from(message: Message) -> Self {
+impl<'a> From<&'a Message> for Wire<'a> {
+    fn from(message: &'a Message) -> Self {
         match message {
-            Message::Enter { edge } => Self::Enter { edge: edge.into() },
-            Message::Input(input) => Self::Input(input.into()),
-            Message::ReachedEdge { edge } => Self::ReachedEdge { edge: edge.into() },
+            Message::Enter { edge } => Self::Enter {
+                edge: (*edge).into(),
+            },
+            Message::Input(input) => Self::Input((*input).into()),
+            Message::ReachedEdge { edge } => Self::ReachedEdge {
+                edge: (*edge).into(),
+            },
             Message::Leave => Self::Leave,
             Message::KeepAlive => Self::KeepAlive,
+            Message::Pair { name, os, cell } => Self::Pair {
+                name: name.as_str(),
+                os: (*os).into(),
+                cell: WireCell {
+                    column: cell.column(),
+                    row: cell.row(),
+                },
+            },
+            Message::Accepted => Self::Accepted,
+            Message::Decline => Self::Decline,
+            Message::Unpair => Self::Unpair,
+        }
+    }
+}
+
+impl From<Os> for WireOs {
+    fn from(os: Os) -> Self {
+        match os {
+            Os::Mac => Self::Mac,
+            Os::Windows => Self::Windows,
+            Os::Linux => Self::Linux,
+            Os::Other => Self::Other,
+        }
+    }
+}
+
+impl From<WireOs> for Os {
+    fn from(os: WireOs) -> Self {
+        match os {
+            WireOs::Mac => Self::Mac,
+            WireOs::Windows => Self::Windows,
+            WireOs::Linux => Self::Linux,
+            WireOs::Other => Self::Other,
         }
     }
 }
@@ -274,7 +339,7 @@ impl From<Input> for WireInput {
     }
 }
 
-impl Wire {
+impl Wire<'_> {
     fn checked(self) -> Result<Message, WireError> {
         Ok(match self {
             Self::Enter { edge } => Message::Enter { edge: edge.into() },
@@ -282,6 +347,15 @@ impl Wire {
             Self::ReachedEdge { edge } => Message::ReachedEdge { edge: edge.into() },
             Self::Leave => Message::Leave,
             Self::KeepAlive => Message::KeepAlive,
+            // The name is what the other computer says it is called, cleaned like one heard nearby.
+            Self::Pair { name, os, cell } => Message::Pair {
+                name: ComputerName::from_claim(name).ok_or(WireError::Value("a computer name"))?,
+                os: os.into(),
+                cell: Cell::new(cell.column, cell.row).ok_or(WireError::Value("a cell"))?,
+            },
+            Self::Accepted => Message::Accepted,
+            Self::Decline => Message::Decline,
+            Self::Unpair => Message::Unpair,
         })
     }
 }
@@ -389,7 +463,27 @@ mod tests {
             ("reached_edge", Message::ReachedEdge { edge: Edge::Bottom }),
             ("leave", Message::Leave),
             ("keep_alive", Message::KeepAlive),
+            (
+                "pair",
+                Message::Pair {
+                    name: ComputerName::from_claim("Studio Mac").expect("a name"),
+                    os: Os::Mac,
+                    cell: Cell::new(3, 1).expect("on the board"),
+                },
+            ),
+            ("accepted", Message::Accepted),
+            ("decline", Message::Decline),
+            ("unpair", Message::Unpair),
         ]
+    }
+
+    /// The longest name there is, in characters of four bytes each.
+    fn longest_pair() -> Message {
+        Message::Pair {
+            name: ComputerName::from_claim(&"🐇".repeat(ComputerName::MAX_CHARS)).expect("a name"),
+            os: Os::Other,
+            cell: Cell::new(4, 2).expect("on the board"),
+        }
     }
 
     fn hex(bytes: &[u8]) -> String {
@@ -433,14 +527,14 @@ mod tests {
     fn a_length_no_message_has_is_refused_before_the_body() {
         assert!(matches!(body_length([0, 0]), Err(WireError::Length(0))));
         assert!(matches!(
-            body_length([0x01, 0x01]),
-            Err(WireError::Length(257))
+            body_length([0x02, 0x01]),
+            Err(WireError::Length(513))
         ));
         assert!(matches!(
             body_length([0xff, 0xff]),
             Err(WireError::Length(65535))
         ));
-        assert_eq!(body_length([0x01, 0x00]).expect("256 is the most"), 256);
+        assert_eq!(body_length([0x02, 0x00]).expect("512 is the most"), 512);
         assert_eq!(body_length([0x00, 0x01]).expect("1 is the least"), 1);
     }
 
@@ -469,8 +563,8 @@ mod tests {
 
     #[test]
     fn a_kind_of_message_nobody_knows_is_refused() {
-        // Variant 5 is one past the last of `Wire`.
-        assert!(matches!(message(&[5]), Err(WireError::Unreadable(_))));
+        // Variant 9 is one past the last of `Wire`.
+        assert!(matches!(message(&[9]), Err(WireError::Unreadable(_))));
         assert!(matches!(
             message(&[0xff, 0x01]),
             Err(WireError::Unreadable(_))
@@ -497,8 +591,52 @@ mod tests {
 
     #[test]
     fn no_message_is_longer_than_a_frame() {
-        for (name, sent) in every_message() {
+        for (name, sent) in every_message()
+            .into_iter()
+            .chain([("longest pair", longest_pair())])
+        {
             assert!(frame(&sent).len() - HEADER <= MAX_FRAME, "{name}");
+        }
+    }
+
+    #[test]
+    fn the_longest_pairing_comes_back_as_it_was_framed() {
+        let sent = longest_pair();
+
+        assert_eq!(read(&frame(&sent)).expect("read"), sent);
+    }
+
+    #[test]
+    fn a_pairing_without_a_name_is_refused() {
+        for name in ["", " ", "\u{7}"] {
+            let body = postcard::to_stdvec(&Wire::Pair {
+                name,
+                os: WireOs::Linux,
+                cell: WireCell { column: 3, row: 1 },
+            })
+            .expect("written");
+
+            assert!(
+                matches!(message(&body), Err(WireError::Value(_))),
+                "{name:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_pairing_with_a_cell_off_the_board_is_refused() {
+        for (column, row) in [(5, 0), (0, 3), (255, 255)] {
+            let body = postcard::to_stdvec(&Wire::Pair {
+                name: "Studio Mac",
+                os: WireOs::Mac,
+                cell: WireCell { column, row },
+            })
+            .expect("written");
+
+            assert!(
+                matches!(message(&body), Err(WireError::Value(_))),
+                "{column} {row}"
+            );
         }
     }
 

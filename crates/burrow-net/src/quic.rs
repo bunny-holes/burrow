@@ -1,3 +1,4 @@
+mod exchange;
 mod streams;
 
 use std::collections::HashMap;
@@ -7,10 +8,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use burrow_app::port::Sink;
-use burrow_app::port::transport::{
-    ConnectionId, Direction, Error, Event, Message, Peer, Transport,
-};
-use burrow_domain::{Copied, PortNumber, PortRange};
+use burrow_app::port::transport::{ConnectionId, Direction, Error, Event, Message, Transport};
+use burrow_domain::{Copied, Fingerprint, PortNumber, PortRange};
 use quinn::crypto::rustls::{HandshakeData, QuicClientConfig, QuicServerConfig};
 use quinn::{
     ClientConfig, Connection, Endpoint, EndpointConfig, IdleTimeout, ServerConfig, TokioRuntime,
@@ -21,7 +20,7 @@ use tokio::runtime::Handle;
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 
 use crate::identity::Identity;
-use crate::peer::{PeerError, peer_from};
+use crate::peer::{PeerError, Proved, peer_from};
 use crate::socket;
 use crate::tls::{TlsError, client_config, server_config};
 use crate::wire;
@@ -45,6 +44,10 @@ const CLOSE_UNREADABLE: VarInt = VarInt::from_u32(1);
 const CLOSE_LET_GO: VarInt = VarInt::from_u32(2);
 /// The code for a connection whose other end sent a frame that is no message.
 const CLOSE_UNSPOKEN: VarInt = VarInt::from_u32(3);
+/// The code for a connection whose dialer showed a number that does not keep the promise it made (`crate::pairing`).
+const CLOSE_BROKEN_PROMISE: VarInt = VarInt::from_u32(4);
+/// The one stream both ways a connection has is the dialer's, for its pairing code; the rest go one way each.
+const BOTH_WAY_STREAMS: u32 = 1;
 /// QUIC wants a server name; ours is never looked at (the certificate's name is not trusted either).
 const SERVER_NAME: &str = "burrow";
 
@@ -121,7 +124,11 @@ impl Transport for QuicTransport {
         )
         .map_err(|error| Error::Failed(error.to_string()))?;
         endpoint.set_default_client_config(client);
-        let shared = Arc::new(Shared::new(sink, Arc::clone(&self.next_connection)));
+        let shared = Arc::new(Shared::new(
+            sink,
+            Arc::clone(&self.next_connection),
+            self.identity.fingerprint(),
+        ));
         self.runtime
             .spawn(accept(endpoint.clone(), Arc::clone(&shared)));
         self.running = Some(Running { endpoint, shared });
@@ -204,7 +211,8 @@ fn transport_config() -> TransportConfig {
     let mut config = TransportConfig::default();
     config
         .keep_alive_interval(Some(KEEP_ALIVE))
-        .max_idle_timeout(Some(IdleTimeout::from(VarInt::from_u32(QUIET_LIMIT_MS))));
+        .max_idle_timeout(Some(IdleTimeout::from(VarInt::from_u32(QUIET_LIMIT_MS))))
+        .max_concurrent_bidi_streams(VarInt::from_u32(BOTH_WAY_STREAMS));
     config
 }
 
@@ -212,11 +220,13 @@ fn failed<T>(result: Result<T, TlsError>) -> Result<T, Error> {
     result.map_err(|error| Error::Failed(error.to_string()))
 }
 
-/// What the tasks of one start share: where events go, the numbers of the connections, and the connections that stand.
+/// What the tasks of one start share: where events go, the numbers of the connections, the connections that stand, and
+/// this computer's fingerprint, which each pairing code is made from.
 struct Shared {
     outlet: Outlet,
     next_connection: Arc<AtomicU64>,
     standing: Mutex<HashMap<ConnectionId, Standing>>,
+    this: Fingerprint,
 }
 
 /// Each queue has one writer, keeping send order within its stream.
@@ -227,11 +237,12 @@ struct Standing {
 }
 
 impl Shared {
-    fn new(sink: Sink<Event>, next_connection: Arc<AtomicU64>) -> Self {
+    fn new(sink: Sink<Event>, next_connection: Arc<AtomicU64>, this: Fingerprint) -> Self {
         Self {
             outlet: Outlet::new(sink),
             next_connection,
             standing: Mutex::new(HashMap::new()),
+            this,
         }
     }
 
@@ -330,22 +341,36 @@ fn unreachable(shared: &Shared, address: SocketAddr, error: &dyn std::fmt::Displ
     });
 }
 
-/// Tells the core about a connection that stood, keeps its handle until it ends (quinn closes a connection whose
-/// handles are all dropped) and in `Shared::standing` for `close`, tells the core how long it takes there and back
-/// every `ROUND_TRIP_EVERY`, and tells the core when it ended. Each direction has its own message and clipboard streams.
+/// Works out the connection's pairing code, tells the core about a connection that stood, keeps its handle until it
+/// ends (quinn closes a connection whose handles are all dropped) and in `Shared::standing` for `close`, tells the core
+/// how long it takes there and back every `ROUND_TRIP_EVERY`, and tells the core when it ended. Each direction has its
+/// own message and clipboard streams.
 async fn hold(connection: Connection, side: Side, shared: &Arc<Shared>) {
-    let peer = match peer_of(&connection) {
-        Ok(peer) => peer,
+    let proved = match peer_of(&connection) {
+        Ok(proved) => proved,
         Err(error) => {
             tracing::info!(
                 "a connection from {} was dropped: {error}",
                 connection.remote_address()
             );
-            connection.close(CLOSE_UNREADABLE, b"unreadable");
-            if let Side::Dialed(address) = side {
-                unreachable(shared, address, &error);
-            }
-            return;
+            return drop_connection(&connection, &side, shared, CLOSE_UNREADABLE, &error);
+        }
+    };
+    let peer = match exchange::exchange(&connection, &side, shared.this, proved.fingerprint).await {
+        Ok(code) => proved.with_code(code),
+        Err(error @ exchange::ExchangeError::BrokenPromise) => {
+            tracing::warn!(
+                "a connection from {} was dropped: {error}",
+                connection.remote_address()
+            );
+            return drop_connection(&connection, &side, shared, CLOSE_BROKEN_PROMISE, &error);
+        }
+        Err(error) => {
+            tracing::info!(
+                "a connection from {} was dropped: {error}",
+                connection.remote_address()
+            );
+            return drop_connection(&connection, &side, shared, CLOSE_UNREADABLE, &error);
         }
     };
     let id = shared.next_connection();
@@ -403,8 +428,22 @@ async fn hold(connection: Connection, side: Side, shared: &Arc<Shared>) {
     shared.outlet.send(Event::Closed { connection: id });
 }
 
+/// A connection that never stood: closed, and a dial to it ends as unreachable, so the core stops waiting for it.
+fn drop_connection(
+    connection: &Connection,
+    side: &Side,
+    shared: &Shared,
+    code: VarInt,
+    error: &dyn std::fmt::Display,
+) {
+    connection.close(code, b"dropped");
+    if let Side::Dialed(address) = side {
+        unreachable(shared, *address, error);
+    }
+}
+
 /// Only called on a connection whose handshake ended, when quinn has the key exchange to give.
-fn peer_of(connection: &Connection) -> Result<Peer, PeerError> {
+fn peer_of(connection: &Connection) -> Result<Proved, PeerError> {
     let certificates = connection
         .peer_identity()
         .and_then(|identity| identity.downcast::<Vec<CertificateDer<'static>>>().ok());
@@ -446,6 +485,7 @@ mod tests {
     use std::net::{Ipv4Addr, Ipv6Addr};
 
     use super::*;
+    use crate::pairing::{self, Nonce};
 
     #[test]
     fn an_ipv4_address_seen_through_ipv6_is_written_as_ipv4() {
@@ -490,14 +530,17 @@ mod tests {
             let listener = Endpoint::server(server, local).expect("listen on loopback");
             let mut sender = Endpoint::client(local).expect("bind on loopback");
             sender.set_default_client_config(client);
+            let this = transport.identity.fingerprint();
             for tags in [&[2][..], &[0, 0], &[1, 1], &[1, 0, 1]] {
-                let connecting = sender.connect(listener.local_addr().expect("bound"), SERVER_NAME).expect("dial");
-                let shared = Arc::new(Shared::new(Sink::new(|_| {}), Arc::new(AtomicU64::new(0))));
+                let address = listener.local_addr().expect("bound");
+                let connecting = sender.connect(address, SERVER_NAME).expect("dial");
+                let shared = Arc::new(Shared::new(Sink::new(|_| {}), Arc::new(AtomicU64::new(0)), this));
                 let incoming = listener.accept().await.expect("incoming");
                 let holding = tokio::spawn(async move {
                     hold(incoming.await.expect("handshake"), Side::Accepted, &shared).await;
                 });
                 let connection = connecting.await.expect("handshake");
+                exchange::exchange(&connection, &Side::Dialed(address), this, this).await.expect("a pairing code");
                 for tag in tags {
                     let mut stream = connection.open_uni().await.expect("open");
                     stream.write_all(&[*tag]).await.expect("write tag");
@@ -507,6 +550,45 @@ mod tests {
                 assert!(matches!(closed, quinn::ConnectionError::ApplicationClosed(ref close) if close.error_code == CLOSE_UNSPOKEN), "tags {tags:?}: {closed}");
                 holding.await.expect("reader ended");
             }
+        });
+    }
+
+    #[test]
+    #[ignore = "needs UDP sockets on loopback"]
+    fn a_dialer_whose_number_breaks_its_promise_is_closed_and_never_stands() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("runtime");
+        runtime.block_on(async {
+            let transport = QuicTransport::new(Identity::generate().expect("identity"), Handle::current());
+            let (server, client) = transport.configs().expect("QUIC settings");
+            let local = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
+            let listener = Endpoint::server(server, local).expect("listen on loopback");
+            let mut sender = Endpoint::client(local).expect("bind on loopback");
+            sender.set_default_client_config(client);
+            let connecting = sender.connect(listener.local_addr().expect("bound"), SERVER_NAME).expect("dial");
+            let (heard, ears) = std::sync::mpsc::channel();
+            let sink = Sink::new(move |event| heard.send(event).expect("the test listens"));
+            let shared = Arc::new(Shared::new(sink, Arc::new(AtomicU64::new(0)), transport.identity.fingerprint()));
+            let incoming = listener.accept().await.expect("incoming");
+            let holding = tokio::spawn(async move {
+                hold(incoming.await.expect("handshake"), Side::Accepted, &shared).await;
+            });
+            let connection = connecting.await.expect("handshake");
+
+            let (mut send, mut receive) = connection.open_bi().await.expect("open");
+            let promised = Nonce::fresh().expect("random");
+            send.write_all(promised.promise().as_bytes()).await.expect("promise");
+            let mut theirs = [0; pairing::LENGTH];
+            receive.read_exact(&mut theirs).await.expect("their number");
+            send.write_all(Nonce::fresh().expect("random").as_bytes()).await.expect("another number");
+            send.finish().expect("finish stream");
+
+            let closed = tokio::time::timeout(Duration::from_secs(5), connection.closed()).await.expect("a broken promise closes the connection");
+            assert!(matches!(closed, quinn::ConnectionError::ApplicationClosed(ref close) if close.error_code == CLOSE_BROKEN_PROMISE), "{closed}");
+            holding.await.expect("holding ended");
+            assert!(ears.try_iter().all(|event| !matches!(event, Event::Connected { .. })), "the core never hears of it");
         });
     }
 }

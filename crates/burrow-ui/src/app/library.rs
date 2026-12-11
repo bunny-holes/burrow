@@ -1,7 +1,7 @@
 //! The stories of this app, in one window. Debug builds only; the bin reads `--library` and opens it. A `shared` View
 //! shows in every state it has, a slice View in the states it can be placed in.
 
-use burrow_domain::{Cell, ComputerId, NoticeKind, Os, Toward};
+use burrow_domain::{Cell, ComputerId, NoticeKind, Os, PairingCode, Toward};
 use gpui::{
     AnyElement, App, AppContext, Bounds, Context, InteractiveElement, IntoElement, ParentElement,
     Pixels, Render, Size, StatefulInteractiveElement, Styled, Window, WindowBounds, WindowOptions,
@@ -28,7 +28,8 @@ use crate::pages::debug::{
 use crate::pages::desk::{
     BoardCardState, BoardPicking, BoardState, BoardView, CardLook, InspectorState, InspectorView,
     JoinLook, JoinState, NoticeCardActions, NoticeCardState, NoticeCardView, NoticeMotion,
-    ShelfActions, ShelfCardLook, ShelfCardState, ShelfState, ShelfView,
+    PairingDialogActions, PairingDialogState, PairingDialogView, PairingHintState, PairingHintView,
+    ShelfActions, ShelfCardLook, ShelfCardState, ShelfState, ShelfView, ToastNews, toast as answer,
 };
 use crate::pages::log::{LogLevel, LogLine, LogState, LogView};
 use crate::pages::settings::{PortLook, SettingsState, SettingsView};
@@ -78,7 +79,7 @@ struct Story {
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 41] = [
+const STORIES: [Story; 53] = [
     Story {
         key: "window",
         title: "Window: the frame and its rows, with the toolbar sharing and an empty panel",
@@ -93,6 +94,20 @@ const STORIES: [Story; 41] = [
         frame: StoryFrame::Window,
         pointer: None,
         view: window_debug_open,
+    },
+    Story {
+        key: "window-pairing",
+        title: "Window: a computer asks to pair, its dialog over the veil",
+        frame: StoryFrame::Window,
+        pointer: None,
+        view: window_pairing,
+    },
+    Story {
+        key: "window-toast",
+        title: "Window: a toast over the bottom of the window",
+        frame: StoryFrame::Window,
+        pointer: None,
+        view: window_toast,
     },
     Story {
         key: "toolbar-sharing",
@@ -167,6 +182,20 @@ const STORIES: [Story; 41] = [
         view: board_down,
     },
     Story {
+        key: "board-pairing",
+        title: "Board: a computer waiting for its code, and one arranged on the other computer",
+        frame: StoryFrame::Draft(DRAFT_DESK_WIDTH),
+        pointer: None,
+        view: board_pairing,
+    },
+    Story {
+        key: "desk-hint-pairing",
+        title: "Hint: the code to type on the computer that waits",
+        frame: StoryFrame::Draft(DRAFT_DESK_WIDTH),
+        pointer: None,
+        view: desk_hint_pairing,
+    },
+    Story {
         key: "board-picking",
         title: "Board: placing air-13, free cells take it, filled ones are hatched",
         frame: StoryFrame::Draft(DRAFT_DESK_WIDTH),
@@ -195,6 +224,13 @@ const STORIES: [Story; 41] = [
         frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
         pointer: None,
         view: inspector_this_computer,
+    },
+    Story {
+        key: "inspector-arranged",
+        title: "Inspector: a computer arranged on the other, whose Remove ends the pairing",
+        frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
+        pointer: None,
+        view: inspector_arranged,
     },
     Story {
         key: "shelf-empty",
@@ -333,6 +369,20 @@ const STORIES: [Story; 41] = [
         view: notice_clipboard,
     },
     Story {
+        key: "notice-pairing-asked",
+        title: "Notice: a computer asks to pair",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: notice_pairing_asked,
+    },
+    Story {
+        key: "notice-pairing-ended",
+        title: "Notice: a computer ended the pairing",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: notice_pairing_ended,
+    },
+    Story {
         key: "hold-cursor",
         title: "Hold cursor: the pointer resting on a hold button",
         frame: StoryFrame::Own,
@@ -354,6 +404,20 @@ const STORIES: [Story; 41] = [
         view: toast,
     },
     Story {
+        key: "toast-declined",
+        title: "Toast: the computer placed here declined",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: toast_declined,
+    },
+    Story {
+        key: "toast-arranged",
+        title: "Toast: a card pressed that the other computer arranges",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: toast_arranged,
+    },
+    Story {
         key: "ask",
         title: "Ask: changing the port",
         frame: StoryFrame::Own,
@@ -366,6 +430,27 @@ const STORIES: [Story; 41] = [
         frame: StoryFrame::Own,
         pointer: None,
         view: ask_remove,
+    },
+    Story {
+        key: "pairing",
+        title: "Pairing: a computer asks, nothing typed yet",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: pairing,
+    },
+    Story {
+        key: "pairing-typed",
+        title: "Pairing: four digits typed",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: pairing_typed,
+    },
+    Story {
+        key: "pairing-wrong",
+        title: "Pairing: after a wrong code",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: pairing_wrong,
     },
     Story {
         key: "logo",
@@ -610,6 +695,8 @@ fn sample_card(
         look,
         in_control,
         selected,
+        arranged_on: None,
+        movable: look != CardLook::ThisComputer,
     }
 }
 
@@ -733,6 +820,7 @@ fn inspector(_: Theme) -> AnyElement {
         os: Os::Windows,
         address: Some("192.168.0.21".into()),
         encryption: Some("TLS 1.3 \u{b7} ML-KEM".into()),
+        arranged_on: None,
         removable: true,
     })
     .into_any_element()
@@ -745,6 +833,7 @@ fn inspector_this_computer(_: Theme) -> AnyElement {
         os: Os::Mac,
         address: Some("192.168.0.12".into()),
         encryption: None,
+        arranged_on: None,
         removable: false,
     })
     .into_any_element()
@@ -1058,6 +1147,144 @@ fn logos(theme: Theme) -> AnyElement {
         .gap(px(16.))
         .child(logo(20., &theme))
         .child(logo(64., &theme))
+        .into_any_element()
+}
+
+/// The sample code of the pairing stories: what a computer placed here shows, and what its user types there.
+fn sample_code() -> PairingCode {
+    let mut digest = [0; 32];
+    digest[..4].copy_from_slice(&482_913_u32.to_be_bytes());
+    PairingCode::from_digest(&digest)
+}
+
+/// This computer in the middle, air-13 placed here and waiting for its code, and thinkpad, which placed this computer
+/// on its own desk and so arranges the two.
+fn board_pairing(_: Theme) -> AnyElement {
+    let mut thinkpad = sample_card(
+        "thinkpad",
+        "thinkpad",
+        Os::Linux,
+        (1, 1),
+        CardLook::Connected,
+        false,
+        false,
+    );
+    thinkpad.arranged_on = Some("thinkpad".into());
+    thinkpad.movable = false;
+    BoardView::new(BoardState {
+        cards: vec![
+            sample_card(
+                "studio",
+                "studio-mac",
+                Os::Mac,
+                (2, 1),
+                CardLook::ThisComputer,
+                false,
+                true,
+            ),
+            sample_card(
+                "air",
+                "air-13",
+                Os::Mac,
+                (3, 1),
+                CardLook::Waiting(sample_code()),
+                false,
+                false,
+            ),
+            thinkpad,
+        ],
+        joins: vec![sample_join(
+            (1, 1),
+            Toward::Right,
+            JoinLook::Live {
+                latency_ms: Some(2),
+            },
+        )],
+    })
+    .into_any_element()
+}
+
+fn desk_hint_pairing(_: Theme) -> AnyElement {
+    PairingHintView::new(Some(PairingHintState {
+        name: "air-13".into(),
+        code: sample_code(),
+    }))
+    .into_any_element()
+}
+
+/// thinkpad placed this computer on its desk, so it arranges the two: its line says so and Remove ends the pairing.
+fn inspector_arranged(_: Theme) -> AnyElement {
+    InspectorView::new(InspectorState {
+        name: "thinkpad".into(),
+        os: Os::Linux,
+        address: Some("192.168.0.33".into()),
+        encryption: Some("TLS 1.3 \u{b7} ML-KEM".into()),
+        arranged_on: Some("thinkpad".into()),
+        removable: true,
+    })
+    .into_any_element()
+}
+
+fn notice_pairing_asked(_: Theme) -> AnyElement {
+    notice("thinkpad", NoticeKind::PairingAsked)
+}
+
+fn notice_pairing_ended(_: Theme) -> AnyElement {
+    notice("thinkpad", NoticeKind::PairingEnded)
+}
+
+fn toast_declined(_: Theme) -> AnyElement {
+    answer(ToastNews::Declined {
+        name: "air-13".into(),
+    })
+    .into_any_element()
+}
+
+fn toast_arranged(_: Theme) -> AnyElement {
+    answer(ToastNews::Arranged {
+        on: "thinkpad".into(),
+    })
+    .into_any_element()
+}
+
+/// The dialog of thinkpad's ask, with `typed` in the code and `wrong` under it.
+fn pairing_dialog(typed: &'static str, wrong: Option<&'static str>) -> PairingDialogView {
+    PairingDialogView::new(
+        PairingDialogState {
+            name: "thinkpad".into(),
+            typed: typed.into(),
+            wrong: wrong.map(Into::into),
+        },
+        PairingDialogActions {
+            on_key: Box::new(|_, _, _| {}),
+            on_decline: Box::new(|_, _, _| {}),
+        },
+    )
+}
+
+fn pairing(_: Theme) -> AnyElement {
+    pairing_dialog("", None).into_any_element()
+}
+
+fn pairing_typed(_: Theme) -> AnyElement {
+    pairing_dialog("4829", None).into_any_element()
+}
+
+fn pairing_wrong(_: Theme) -> AnyElement {
+    pairing_dialog("", Some("Wrong code. 2 tries left.")).into_any_element()
+}
+
+fn window_pairing(_: Theme) -> AnyElement {
+    WindowView::new(window_actions(), sharing_toolbar(), div())
+        .dialog(pairing_dialog("", None))
+        .into_any_element()
+}
+
+fn window_toast(_: Theme) -> AnyElement {
+    WindowView::new(window_actions(), sharing_toolbar(), div())
+        .toast(answer(ToastNews::Declined {
+            name: "air-13".into(),
+        }))
         .into_any_element()
 }
 

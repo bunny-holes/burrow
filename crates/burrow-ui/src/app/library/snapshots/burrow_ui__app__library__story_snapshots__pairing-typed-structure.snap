@@ -1,0 +1,18 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Dialog "thinkpad wants to share this keyboard and mouse"
+    Heading "thinkpad wants to share this keyboard and mouse"  level=2
+    Label  value="Type the code thinkpad shows."
+    TextInput "Pairing code"  placeholder="000 000" value=4829
+    Button "Decline"  on_action=Click
+
+story            0,0 400x274
+pairing          0,0 400x274
+pairing-icon     21,21 48x48
+pairing-title    85,23 294x50
+pairing-line     85,79 294x21
+pairing-code     85,116 294x48
+pairing-decline  270,225 117x36

@@ -1,6 +1,7 @@
 //! The desk window as the draft's `AppWindow` frames it: the plate, the title bar, the toolbar, the tabs beside the panel
 //! and the footer. The tabs choose the page the panel shows.
 
+use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, ClickEvent, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
     StatefulInteractiveElement, Styled, Window, div, px,
@@ -18,6 +19,10 @@ use crate::app::window::{Page, TabsActions, TabsView, TitleBarView, ToolbarState
 /// How much the window's top right and bottom left corners are cut.
 const WINDOW_CUT: f32 = 30.;
 const FOOTER_HEIGHT: f32 = 36.;
+/// How high the toast floats over the window's bottom: the draft's `bottom-14`.
+const TOAST_LIFT: f32 = 56.;
+/// The draft's backdrop under a dialog is black at 55%: saseon's veil, a little lighter.
+const DIALOG_VEIL_SHARE: f32 = 0.55 / 0.6;
 
 /// The version the footer shows. It is the workspace's, and every crate takes it from there (`version.workspace`).
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -41,6 +46,10 @@ pub(crate) struct WindowView {
     panel: AnyElement,
     /// What floats over the panel's top right whichever page is open; nothing by default.
     notice: Option<AnyElement>,
+    /// What answers the user for a moment, over the middle of the window's bottom; nothing by default.
+    toast: Option<AnyElement>,
+    /// What stands over the whole window, on a veil that takes the pointer; nothing by default.
+    dialog: Option<AnyElement>,
     /// Whether a computer waits on the Desk page's shelf, for the Desk tab's dot.
     shelf_waiting: bool,
     /// Whether the debug window is open, which the footer's button shows.
@@ -58,6 +67,8 @@ impl WindowView {
             toolbar,
             panel: panel.into_any_element(),
             notice: None,
+            toast: None,
+            dialog: None,
             shelf_waiting: false,
             debug_open: false,
         }
@@ -67,6 +78,18 @@ impl WindowView {
     /// page's own stops.
     pub(crate) fn notice(mut self, notice: impl IntoElement) -> Self {
         self.notice = Some(notice.into_any_element());
+        self
+    }
+
+    /// Floats `toast` over the middle of the window's bottom, where it covers no control the user is using.
+    pub(crate) fn toast(mut self, toast: impl IntoElement) -> Self {
+        self.toast = Some(toast.into_any_element());
+        self
+    }
+
+    /// Stands `dialog` in the middle of the window, over a veil that keeps the pointer off everything under it.
+    pub(crate) fn dialog(mut self, dialog: impl IntoElement) -> Self {
+        self.dialog = Some(dialog.into_any_element());
         self
     }
 
@@ -168,7 +191,38 @@ impl RenderOnce for WindowView {
                                     .debug_selector(|| "app-version".to_owned())
                                     .ml_auto(),
                             )),
-                    ),
+                    )
+                    .when_some(self.toast, |window, toast| {
+                        window.child(
+                            div()
+                                .absolute()
+                                .left_0()
+                                .right_0()
+                                .bottom(px(TOAST_LIFT))
+                                .flex()
+                                .justify_center()
+                                .child(toast),
+                        )
+                    }),
             )
+            .when_some(self.dialog, |window, dialog| {
+                window.child(
+                    div()
+                        .id("window-veil")
+                        .debug_selector(|| "window-veil".to_owned())
+                        .absolute()
+                        .inset_0()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .occlude()
+                        .child(plate(
+                            Cut::top_right_and_bottom_left(WINDOW_CUT),
+                            Some(Theme::VEIL.opacity(DIALOG_VEIL_SHARE)),
+                            None,
+                        ))
+                        .child(dialog),
+                )
+            })
     }
 }

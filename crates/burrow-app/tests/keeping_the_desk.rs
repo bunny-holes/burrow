@@ -6,9 +6,12 @@ use std::net::SocketAddr;
 use burrow_app::port::store;
 use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Peer};
 use burrow_app::{Changed, ComputerStatus, Effect, Msg, OnDesk, State, update};
-use burrow_domain::{Cell, Computer, Nearby, OnShelf, Placed, PortRange, Standing, WindowFocus};
+use burrow_domain::{
+    Arranger, Cell, Computer, Nearby, OnShelf, Placed, PortRange, Standing, WindowFocus,
+};
 use burrow_testkit::build::{
-    at, computer, computer_with_fingerprint, fingerprint, id, nearby, port,
+    accepted_on, at, computer, computer_with_fingerprint, fingerprint, id, nearby, pairing_code,
+    port,
 };
 
 fn new_state() -> State {
@@ -45,6 +48,7 @@ fn this_placed() -> Placed {
     Placed {
         computer: computer("studio", "studio-mac"),
         cell: Cell::MIDDLE,
+        arranger: Arranger::ThisComputer,
     }
 }
 
@@ -57,6 +61,7 @@ fn air_placed() -> Placed {
     Placed {
         computer: air(),
         cell: cell(3, 1),
+        arranger: Arranger::ThisComputer,
     }
 }
 
@@ -83,6 +88,7 @@ fn dialed_and_stood(connection: u64, other: u8, address: SocketAddr) -> Msg {
         peer: Peer {
             fingerprint: fingerprint(other),
             key_exchange: KeyExchange::PostQuantum,
+            code: pairing_code(0),
         },
         direction: Direction::Dialed,
         address,
@@ -152,12 +158,14 @@ fn a_recalled_desk_is_the_desk_again() {
                 cell: Cell::MIDDLE,
                 status: ComputerStatus::ThisComputer,
                 round_trips: Vec::new(),
+                arranger: Arranger::ThisComputer,
             },
             OnDesk {
                 computer: air(),
                 cell: cell(3, 1),
                 status: ComputerStatus::Offline,
                 round_trips: Vec::new(),
+                arranger: Arranger::ThisComputer,
             },
         ]
     );
@@ -180,6 +188,12 @@ fn a_computer_trusted_at_an_earlier_start_is_trusted_at_once() {
         65,
         dialed_and_stood(0, 8, socket("192.168.0.40:24801")),
     );
+    assert_eq!(
+        state.snapshot().desk[1].status,
+        ComputerStatus::Waiting(pairing_code(0)),
+        "until it says it has this computer too"
+    );
+    let _ = apply_at(&mut state, 65, accepted_on(ConnectionId::new(0)));
     assert_eq!(state.snapshot().desk[1].status, ComputerStatus::Connected);
 }
 
@@ -227,6 +241,7 @@ fn placing_keeps_the_desk() {
             Placed {
                 computer: computer("air", "air-13"),
                 cell: cell(3, 1),
+                arranger: Arranger::ThisComputer,
             },
         ])]
     );

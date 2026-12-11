@@ -1,0 +1,11 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Status "This card is arranged on thinkpad, so only thinkpad moves it."
+
+story         0,0 242x50
+toast         0,0 242x50
+toast-icon    9,9 32x32
+toast-part-0  53,14.5 168x21

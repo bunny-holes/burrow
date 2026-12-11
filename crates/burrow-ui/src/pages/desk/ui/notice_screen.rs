@@ -146,9 +146,12 @@ impl NoticeScreen {
         let kind = self.notice.as_ref().map(|(state, _)| state.kind);
         self.close(cx);
         match kind {
-            Some(NoticeKind::FoundNearby) => cx.emit(ShowShelf),
+            Some(NoticeKind::FoundNearby | NoticeKind::PairingEnded) => cx.emit(ShowShelf),
             Some(
-                NoticeKind::Connected | NoticeKind::Disconnected | NoticeKind::ClipboardTooBig,
+                NoticeKind::Connected
+                | NoticeKind::Disconnected
+                | NoticeKind::ClipboardTooBig
+                | NoticeKind::PairingAsked,
             ) => cx.emit(ShowDesk),
             None => {}
         }

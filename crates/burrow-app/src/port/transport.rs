@@ -3,7 +3,9 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use burrow_domain::{Copied, Edge, Fingerprint, Input, PortNumber, PortRange};
+use burrow_domain::{
+    Cell, ComputerName, Copied, Edge, Fingerprint, Input, Os, PairingCode, PortNumber, PortRange,
+};
 
 use super::Sink;
 
@@ -22,6 +24,10 @@ impl ConnectionId {
 pub struct Peer {
     pub fingerprint: Fingerprint,
     pub key_exchange: KeyExchange,
+    /// The code both ends of this connection read alike, and nobody else's (`PLAN.md` §1). The adapter works it out from
+    /// both fingerprints and a random number from each end, which each end promised before it saw the other's, so a
+    /// computer in the middle, with a connection to each, cannot make the two codes match. It never crosses the network.
+    pub code: PairingCode,
 }
 
 /// How the two computers agreed their session keys. The window shows it, and a fall to classic is warned about
@@ -42,7 +48,7 @@ pub enum Direction {
 
 /// What one computer tells another on a standing connection. Messages on one connection arrive in the order they were
 /// sent.
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 pub enum Message {
     /// The pointer comes onto the receiving computer's screen over its `edge`. The sender is in control from now on, and
     /// its input follows. It says nothing of where along the edge: the pointer goes on from where this computer's own
@@ -60,6 +66,23 @@ pub enum Message {
     /// The computer in control is still there: it says so while keys or buttons are held and nothing else is sent, so the
     /// computer the pointer is on lets go of them when it goes quiet.
     KeepAlive,
+    /// The sender placed the receiver in `cell` of its desk, so it trusts it and arranges the two (`PLAN.md` §1). A
+    /// receiver that has the sender on its desk shows it in the mirrored cell; one that has not asks its user to place
+    /// it, with the code the sender shows, and the name and OS are the sender's own, for that question. Said each time a
+    /// connection to a computer it arranges stands, and each time the user places or moves that computer.
+    Pair {
+        name: ComputerName,
+        os: Os,
+        cell: Cell,
+    },
+    /// The sender has the receiver on its desk too, arranged by the receiver: the answer to `Pair` once the user typed
+    /// the code, and said again each time a connection stands. From then on the two are paired.
+    Accepted,
+    /// The sender will not place the receiver: its user said no, typed a wrong code too often or did not answer in time.
+    Decline,
+    /// The sender took the receiver off its desk and trusts it no more; the receiver takes the sender off too. The next
+    /// pairing starts again with a code.
+    Unpair,
 }
 
 #[derive(Clone, PartialEq, Debug)]

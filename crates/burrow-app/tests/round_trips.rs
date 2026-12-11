@@ -6,7 +6,9 @@ use std::time::Duration;
 use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Peer};
 use burrow_app::{Changed, Effect, Msg, State, update};
 use burrow_domain::{Cell, ComputerId, Nearby};
-use burrow_testkit::build::{at, computer, computer_with_fingerprint, fingerprint, port};
+use burrow_testkit::build::{
+    accepted_on, at, computer, computer_with_fingerprint, fingerprint, pairing_code, port,
+};
 
 /// Started and listening at 1 s.
 fn started() -> State {
@@ -51,10 +53,16 @@ fn stood(connection: u64, other: u8, host: u8) -> Msg {
         peer: Peer {
             fingerprint: fingerprint(other),
             key_exchange: KeyExchange::PostQuantum,
+            code: pairing_code(0),
         },
         direction: Direction::Dialed,
         address: socket(&format!("192.168.0.{host}:24801")),
     }
+}
+
+/// The other end's user typed the code: the two are paired on `connection`.
+fn accepted(connection: u64) -> Msg {
+    accepted_on(ConnectionId::new(connection))
 }
 
 fn closed(connection: u64) -> Msg {
@@ -170,6 +178,7 @@ fn a_connection_that_replaces_another_starts_with_no_round_trips() {
         peer: Peer {
             fingerprint: fingerprint(8),
             key_exchange: KeyExchange::PostQuantum,
+            code: pairing_code(0),
         },
         direction: Direction::Accepted,
         address: socket("192.168.0.40:24801"),
@@ -211,8 +220,10 @@ fn join_round_trips(state: &State) -> Vec<(Cell, Cell, Option<Duration>)> {
 #[test]
 fn a_live_join_shows_the_round_trip_to_the_end_that_is_not_this_computer() {
     let mut state = with_air_and_pi_in_a_row();
-    let _ = apply(&mut state, stood(0, 8, 40));
-    let _ = apply(&mut state, stood(1, 9, 41));
+    for (connection, other, host) in [(0, 8, 40), (1, 9, 41)] {
+        let _ = apply(&mut state, stood(connection, other, host));
+        let _ = apply(&mut state, accepted(connection));
+    }
     let _ = apply(&mut state, measured(0, 3));
     let _ = apply(&mut state, measured(1, 7));
 
@@ -230,6 +241,7 @@ fn a_live_join_shows_the_round_trip_to_the_end_that_is_not_this_computer() {
 fn a_join_that_is_down_has_no_round_trip() {
     let mut state = with_air_and_pi_in_a_row();
     let _ = apply(&mut state, stood(0, 8, 40));
+    let _ = apply(&mut state, accepted(0));
     let _ = apply(&mut state, measured(0, 3));
 
     // Air is measured, but pi is out of reach, so the join between them is down.

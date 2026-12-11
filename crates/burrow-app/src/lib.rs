@@ -15,6 +15,7 @@ mod identity;
 mod logged;
 mod mailbox;
 mod msg;
+mod pairing;
 mod run;
 mod snapshot;
 mod state;
@@ -27,7 +28,8 @@ pub use msg::Msg;
 pub use run::{Ports, run};
 pub use snapshot::{
     ClipboardSize, ComputerStatus, Connection, DeskJoin, DiscoveryStatus, InputStatus,
-    LastClipboard, ListeningStatus, OnDesk, Sharing, Snapshot, WindowNotice,
+    LastClipboard, ListeningStatus, OnDesk, PairingAsk, Sharing, Snapshot, Toast, WindowNotice,
+    WindowToast,
 };
 pub use state::State;
 pub use update::{Changed, update};
