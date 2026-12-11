@@ -5,6 +5,7 @@ expression: light
 Window
   Dialog "Remove desk-pc?"
     Heading "Remove desk-pc?"  level=2
+    Label  value="It goes back to the shelf, where it can be placed again."
     Button "Cancel"
     Button "Remove"
 

@@ -108,6 +108,7 @@ burrow (bin): 조립, 시스템 시계
   - 글자 간격 없음 → saseon의 `text`가 글리프를 하나씩 밀어 그리는 엘리먼트(`SpacedLine`)를 둔다. 고정폭 글꼴이라 시안과 정확히 같다. 비례 글꼴이나 여러 줄에는 아직 쓰지 않는다.
   - div 변형 없음 → 필요하면 직접 엘리먼트.
   - div에 접근성의 비활성(disabled)이 없다 → saseon의 `a11y::Disabled`가 감싼 요소의 accesskit 노드에 직접 적는다. GPUI의 접근성 JSON 덤프(`debug_a11y_tree_json`)에는 disabled가 나오지 않고 테스트 플랫폼은 받은 트리를 버리니, 테스트는 요소가 쓰는 노드를 직접 읽는다.
+  - div에 넣은 글과 saseon의 `micro`·`spaced_line`은 접근성 트리에 들어가지 않아 화면 읽기 프로그램이 건너뛴다 → saseon의 `a11y::static_text(id, text, element)`가 감싼 요소를 그대로 그리고(제 상자 없음) 그 자리에 AccessKit `Label`(값이 글)을 낸다. 대문자로 그린 줄은 문장 대소문자로 적어 읽힌다. 제 역할과 이름이 있는 요소(단추, 탭, 제목, 이름 붙은 `Label`)는 감싸지 않는다.
   - macOS에서 GPUI는 CoreGraphics의 글꼴 다듬기를 따라 글자 색이 밝을수록 획을 굵게 그린다(`gpui_platform_apple`의 `glyph_dilation_for_color`, 사용자의 다듬기 설정을 따름, 밖에서 바꿀 수 없음). 헤드리스 Chrome으로 찍은 시안보다 글자가 조금 굵고 어두운 테마에서 더하다. 맥 앱의 보통 모습이라 그대로 둔다.
   - div의 점선 테두리(`border_dashed()`)는 무늬를 고를 수 없다: 선 굵기의 두 배를 긋고 한 배를 비우며, 변마다 점선으로 시작하고 끝나게 늘린다(`shaders.metal`). Chrome의 1px `dashed`는 더 길게 긋는다(시안 그림에서 약 3.4px 긋고 1.6px 비움). 그래서 앱의 선반 테두리와 칸 사이 점선, 놓을 칸을 고를 때 배치판의 받는 칸 테두리가 조금 촘촘하다. 맞춰야 하는 곳은 canvas 경로에 `dash_array`를 준다(선반 카드의 점선 테두리, `saseon::draw::edged_plate`).
   - 포인터 숨기기 없음(타이핑 중 숨기기만) → `burrow-input`이 OS 수준에서 숨긴다.

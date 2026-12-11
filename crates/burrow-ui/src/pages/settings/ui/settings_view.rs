@@ -3,6 +3,7 @@ use gpui::{
     RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px,
     svg,
 };
+use saseon::a11y::static_text;
 use saseon::assets::Icon;
 use saseon::draw::{Corner, Cut, marks_inside_plate, plate};
 use saseon::text::micro;
@@ -182,7 +183,11 @@ fn network(port: PortLook, theme: Theme) -> impl IntoElement {
                 .items_center()
                 .gap(px(12.))
                 .h(px(30.))
-                .child(micro("PORT").text_color(theme.muted))
+                .child(static_text(
+                    "settings-port-name",
+                    "Port",
+                    micro("PORT").text_color(theme.muted),
+                ))
                 .child(port_choice(port, theme)),
         )
         .child(place)

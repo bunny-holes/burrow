@@ -7,7 +7,7 @@ use gpui::{
     SharedString, StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _,
     px, svg,
 };
-use saseon::a11y::disabled;
+use saseon::a11y::{disabled, static_text};
 use saseon::assets::Icon;
 use saseon::text::{NO_VALUE, micro, spaced_line};
 use saseon::theme::{MONO, Theme};
@@ -99,7 +99,10 @@ pub(super) fn range_box(port: PortLook, theme: Theme) -> AnyElement {
                 "{text}: Burrow takes a free one of these, and the other computer finds it by itself"
             )))
             .into_any_element(),
-        PortLook::Unknown | PortLook::Manual(_) => range_box.into_any_element(),
+        // The dash the box draws while the core has no port, read where it stands.
+        PortLook::Unknown | PortLook::Manual(_) => {
+            static_text("settings-port-range", text, range_box).into_any_element()
+        }
     }
 }
 
@@ -163,7 +166,7 @@ pub(super) fn number_field(
 }
 
 /// A number field with the draft's small name over it. The name is also the field's accessible name, written as a
-/// sentence; the line over the field draws it in capitals, as the draft does.
+/// sentence; the line over the field draws it in capitals, as the draft does, and is read as the sentence.
 pub(super) fn labelled_number(
     id: &'static str,
     name: &'static str,
@@ -175,6 +178,10 @@ pub(super) fn labelled_number(
         .flex()
         .flex_col()
         .gap(px(6.))
-        .child(micro(&name.to_uppercase()).text_color(theme.muted))
+        .child(static_text(
+            format!("{id}-name"),
+            name,
+            micro(&name.to_uppercase()).text_color(theme.muted),
+        ))
         .child(number_field(id, name, value, unit, theme))
 }

@@ -5,6 +5,7 @@ use gpui::{
     AnyElement, App, ClickEvent, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
     StatefulInteractiveElement, Styled, Window, div, px,
 };
+use saseon::a11y::static_text;
 use saseon::callback::Callback;
 use saseon::draw::{Corner, Cut, mark, plate};
 use saseon::text::micro;
@@ -159,11 +160,14 @@ impl RenderOnce for WindowView {
                             .border_color(theme.hair)
                             .text_color(theme.muted)
                             .child(DebugButton::new(self.debug_open, on_toggle_debug, theme))
-                            .child(
+                            // Drawn in capitals, read as the version is written.
+                            .child(static_text(
+                                "app-version",
+                                VERSION,
                                 micro(&VERSION.to_uppercase())
                                     .debug_selector(|| "app-version".to_owned())
                                     .ml_auto(),
-                            ),
+                            )),
                     ),
             )
     }

@@ -4,11 +4,15 @@ expression: light
 ---
 Window
   Heading "Network"  level=3
+  Label  value=Port
   RadioGroup "Port"
     RadioButton "Auto"  toggled=False
     RadioButton "Manual"  toggled=False
+  Label  value="—"
   Heading "Switching screens"  level=3
+  Label  value="Wait at the edge"
   SpinButton "Wait at the edge"
+  Label  value="Double tap within"
   SpinButton "Double tap within"
   Switch "Relative mouse movement"  toggled=False
   Switch "Scroll Lock keeps the cursor here"  toggled=False
