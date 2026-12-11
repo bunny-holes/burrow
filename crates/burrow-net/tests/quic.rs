@@ -101,6 +101,49 @@ fn a_computer_can_be_dialed_over_ipv6() {
     dialer.stop();
 }
 
+/// macOS gives its loopback interface, always the first, the link-local address `fe80::1`.
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "needs UDP sockets on loopback"]
+fn a_computer_dialed_over_ipv6_link_local_stands_on_the_address_dialed() {
+    use std::net::SocketAddrV6;
+
+    let (mut listener, mut dialer) = (transport(), transport());
+    let (listener_sink, listener_ears) = ears();
+    let (dialer_sink, dialer_ears) = ears();
+    let ports = range(47900, 47949);
+    let port = listener
+        .start(ports, listener_sink)
+        .expect("a port in the range is free");
+    dialer
+        .start(ports, dialer_sink)
+        .expect("a port in the range is free");
+    let loopback = 1;
+    let link_local = SocketAddr::from(SocketAddrV6::new(
+        Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0, 1),
+        port.get(),
+        0,
+        loopback,
+    ));
+
+    dialer.connect(link_local);
+
+    let stands_on = loop {
+        match dialer_ears.recv_timeout(PATIENCE) {
+            Ok(Event::Connected { address, .. }) => break address,
+            Ok(_) => {}
+            Err(error) => panic!("waited {PATIENCE:?} for a handshake to end: {error}"),
+        }
+    };
+    assert_eq!(
+        stands_on, link_local,
+        "the interface stays with the address"
+    );
+    wait_to_connect(&listener_ears);
+    listener.stop();
+    dialer.stop();
+}
+
 #[test]
 #[ignore = "needs UDP sockets on loopback"]
 fn a_dropped_transport_tells_the_other_computer_before_its_runtime_ends() {

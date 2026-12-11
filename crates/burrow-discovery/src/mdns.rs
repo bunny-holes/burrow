@@ -1,5 +1,5 @@
-//! The Discovery port over jeopseon's mDNS: an advertiser and a browser, which run threads of their own, and one thread
-//! here that turns what the browser finds into port events.
+//! The Discovery port over jeopseon's mDNS: an advertiser and a browser, which share one mDNS daemon and run threads of
+//! their own, and one thread here that turns what the browser finds into port events.
 
 use std::fmt::Display;
 use std::sync::mpsc::Receiver;
@@ -25,7 +25,8 @@ pub struct MdnsDiscovery {
 }
 
 /// Its fields drop in order: the goodbye goes out, then the browser stops and closes its channel, which ends the
-/// listening thread. Each drop waits for its mDNS thread to end.
+/// listening thread. The advertiser's drop waits until the goodbye is out, and the browser's, when nothing else in the
+/// process uses the daemon the two share, until that daemon has ended.
 struct Running {
     sink: SharedSink,
     _advertiser: Advertiser,

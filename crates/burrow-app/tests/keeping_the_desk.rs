@@ -63,8 +63,7 @@ fn air_placed() -> Placed {
 fn heard_air() -> Msg {
     Msg::NearbyHeard(Nearby {
         computer: air(),
-        addresses: vec!["192.168.0.40".parse().expect("a test address is an IP")],
-        port: port(24801),
+        addresses: vec![socket("192.168.0.40:24801")],
     })
 }
 
@@ -72,8 +71,7 @@ fn air_on_the_shelf_as_placed() -> OnShelf {
     OnShelf {
         nearby: Nearby {
             computer: air(),
-            addresses: vec!["192.168.0.40".parse().expect("a test address is an IP")],
-            port: port(24801),
+            addresses: vec![socket("192.168.0.40:24801")],
         },
         standing: Standing::Placed,
     }

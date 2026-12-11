@@ -98,7 +98,7 @@ impl fmt::Display for Beyond<'_> {
 
 #[cfg(test)]
 mod tests {
-    use burrow_domain::{Cell, Computer, ComputerName, Nearby, Os, PortNumber};
+    use burrow_domain::{Cell, Computer, ComputerName, Nearby, Os};
 
     use super::*;
 
@@ -124,7 +124,6 @@ mod tests {
         let nearby = |computer| Nearby {
             computer,
             addresses: Vec::new(),
-            port: PortNumber::new(24800).expect("a test port is not 0"),
         };
         state.shelf.hear(nearby(computer(on_shelf, "pi")));
 

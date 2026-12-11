@@ -1,6 +1,6 @@
 //! Translation between this computer, the services jeopseon tells and finds, and domain values. No I/O. jeopseon drops
-//! a record that breaks a rule of DNS-SD; what is left is still a claim, and what its TXT means to Burrow is cleaned
-//! here.
+//! a record that breaks a rule of DNS-SD and hands over each address with its port (and an IPv6 link-local one with its
+//! scope); what is left is still a claim, and what its TXT means to Burrow is cleaned here.
 
 use std::num::NonZeroU16;
 
@@ -42,7 +42,6 @@ pub(crate) fn nearby(found: Found) -> Option<Nearby> {
     let os = os_from_tag(txt.get("os"));
     Some(Nearby {
         computer: Computer { id, name, os },
-        port: PortNumber::new(found.service.port.get())?,
         addresses: found.addresses,
     })
 }
@@ -95,7 +94,7 @@ fn cut_to_bytes(text: &str, max: usize) -> &str {
 
 #[cfg(test)]
 mod tests {
-    use std::net::{IpAddr, Ipv4Addr};
+    use std::net::{Ipv4Addr, SocketAddr, SocketAddrV6};
     use std::num::NonZeroU16;
 
     use burrow_domain::{Computer, ComputerId, ComputerName, Nearby, Os, PortNumber};
@@ -116,8 +115,8 @@ mod tests {
         PortNumber::new(24801).expect("a test port is not 0")
     }
 
-    fn address(last: u8) -> IpAddr {
-        IpAddr::V4(Ipv4Addr::new(192, 168, 0, last))
+    fn address(last: u8) -> SocketAddr {
+        SocketAddr::from((Ipv4Addr::new(192, 168, 0, last), 24801))
     }
 
     /// A service found with `pairs` as its TXT, on two addresses.
@@ -184,9 +183,25 @@ mod tests {
             Some(Nearby {
                 computer: computer("air", "air-13", Os::Windows),
                 addresses: vec![address(1), address(2)],
-                port: port(),
             })
         );
+    }
+
+    #[test]
+    fn a_link_local_address_keeps_the_interface_it_was_heard_on() {
+        let link_local = SocketAddrV6::new(
+            "fe80::1".parse().expect("a test address is an IP"),
+            24801,
+            0,
+            4,
+        );
+        let mut on_link = found(&[("id", "air")]);
+        on_link.addresses = vec![link_local.into()];
+
+        let heard = nearby(on_link).expect("the id is valid");
+
+        assert_eq!(heard.addresses, [SocketAddr::V6(link_local)]);
+        assert_eq!(heard.addresses_to_dial(), heard.addresses);
     }
 
     #[test]

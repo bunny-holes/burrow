@@ -1,7 +1,7 @@
 mod streams;
 
 use std::collections::HashMap;
-use std::net::SocketAddr;
+use std::net::{SocketAddr, SocketAddrV6};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -422,9 +422,23 @@ fn peer_of(connection: &Connection) -> Result<Peer, PeerError> {
     )
 }
 
-/// A dual-stack socket sees an IPv4 computer as `::ffff:a.b.c.d`; the core knows it as `a.b.c.d`.
+/// An address as the core knows it, the way discovery hands it over, so a connection this computer dialed stands on
+/// the address it dialed. A dual-stack socket sees an IPv4 computer as `::ffff:a.b.c.d`; the core knows it as
+/// `a.b.c.d`. An IPv6 address carries no flow label, and a scope, the interface it is reached through, only when it is
+/// link-local.
 fn canonical(address: SocketAddr) -> SocketAddr {
-    SocketAddr::new(address.ip().to_canonical(), address.port())
+    let SocketAddr::V6(v6) = address else {
+        return address;
+    };
+    if let Some(v4) = v6.ip().to_ipv4_mapped() {
+        return SocketAddr::from((v4, v6.port()));
+    }
+    let scope = if v6.ip().is_unicast_link_local() {
+        v6.scope_id()
+    } else {
+        0
+    };
+    SocketAddrV6::new(*v6.ip(), v6.port(), 0, scope).into()
 }
 
 #[cfg(test)]
@@ -442,6 +456,15 @@ mod tests {
         );
         let ipv6 = SocketAddr::from((Ipv6Addr::LOCALHOST, 24800));
         assert_eq!(canonical(ipv6), ipv6);
+    }
+
+    #[test]
+    fn an_ipv6_address_keeps_only_the_scope_a_link_local_one_needs() {
+        let at = |ip: &str, flow, scope| -> SocketAddr {
+            SocketAddrV6::new(ip.parse().expect("a test IPv6 address"), 24800, flow, scope).into()
+        };
+        assert_eq!(canonical(at("fe80::1", 7, 4)), at("fe80::1", 0, 4));
+        assert_eq!(canonical(at("fd00::5", 7, 4)), at("fd00::5", 0, 0));
     }
 
     #[test]

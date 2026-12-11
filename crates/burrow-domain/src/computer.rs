@@ -1,8 +1,7 @@
 use std::fmt;
-use std::net::{IpAddr, SocketAddr};
+use std::net::SocketAddr;
 
 use crate::fingerprint::Fingerprint;
-use crate::port_number::PortNumber;
 
 /// Who a computer is, as it tells the network: its fingerprint written in hex (`from_fingerprint`). An id the
 /// network claims is checked only for its shape (`from_claim`): it is shown, never believed.
@@ -112,36 +111,39 @@ pub struct Computer {
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Nearby {
     pub computer: Computer,
-    pub addresses: Vec<IpAddr>,
-    /// The port that computer waits for connections on, as its record says.
-    pub port: PortNumber,
+    /// Where that computer waits for connections, as its record says: the port it told, on each address it was heard
+    /// on. An IPv6 link-local address carries the interface it was heard on as its scope id.
+    pub addresses: Vec<SocketAddr>,
 }
 
 impl Nearby {
-    /// Where to dial this computer, in the order to try: IPv4 first, then IPv6, each sorted and without repeats, all
-    /// on `port`. Link-local IPv6 is left out because mDNS hands it over without its scope (the interface), so it
-    /// cannot be dialed. The rest is what the network claims, so what cannot be dialed at all (unspecified and
-    /// multicast addresses) is left out too.
+    /// Where to dial this computer, in the order to try: IPv4 first, then IPv6, then IPv6 link-local, each sorted and
+    /// without repeats. A link-local address reaches the computer only through the interface it was heard on, so it is
+    /// tried last, and left out when it came without that interface as its scope. The rest is what the network claims,
+    /// so what cannot be dialed at all (unspecified and multicast addresses, port 0) is left out too.
     pub fn addresses_to_dial(&self) -> Vec<SocketAddr> {
-        let mut dialable: Vec<IpAddr> = self
+        let mut dialable: Vec<SocketAddr> = self
             .addresses
             .iter()
             .copied()
             .filter(|address| can_be_dialed(*address))
             .collect();
-        // `false` sorts before `true`, so IPv4 comes first.
-        dialable.sort_by_key(|address| (address.is_ipv6(), *address));
+        // `false` sorts before `true`, so IPv4 comes first and link-local last.
+        dialable.sort_by_key(|address| (address.is_ipv6(), is_link_local(*address), *address));
         dialable.dedup();
         dialable
-            .into_iter()
-            .map(|address| SocketAddr::new(address, self.port.get()))
-            .collect()
     }
 }
 
-fn can_be_dialed(address: IpAddr) -> bool {
-    let link_local = matches!(address, IpAddr::V6(v6) if v6.is_unicast_link_local());
-    !(link_local || address.is_unspecified() || address.is_multicast())
+fn can_be_dialed(address: SocketAddr) -> bool {
+    let ip = address.ip();
+    let unscoped =
+        matches!(address, SocketAddr::V6(v6) if v6.scope_id() == 0) && is_link_local(address);
+    !(unscoped || ip.is_unspecified() || ip.is_multicast() || address.port() == 0)
+}
+
+fn is_link_local(address: SocketAddr) -> bool {
+    matches!(address, SocketAddr::V6(v6) if v6.ip().is_unicast_link_local())
 }
 
 #[cfg(test)]
@@ -205,29 +207,37 @@ mod tests {
     }
 
     #[test]
-    fn addresses_to_dial_put_ipv4_first_and_leave_out_what_cannot_be_dialed() {
-        let addresses = [
-            "2001:db8::1",
-            "fe80::1",
-            "192.168.0.40",
-            "0.0.0.0",
-            "224.0.0.251",
-            "192.168.0.40",
-        ]
-        .map(|text| text.parse::<IpAddr>().expect("a test address is an IP"));
+    fn addresses_to_dial_put_ipv4_first_and_link_local_last_and_leave_out_what_cannot_be_dialed() {
+        let socket = |text: &str| -> SocketAddr {
+            text.parse().expect("a test address is an IP and a port")
+        };
         let nearby = Nearby {
             computer: Computer {
                 id: ComputerId::from_claim("air").expect("a test id is valid"),
                 name: ComputerName::unnamed(),
                 os: Os::Mac,
             },
-            addresses: addresses.to_vec(),
-            port: PortNumber::new(24801).expect("a test port is not 0"),
+            addresses: [
+                "[fe80::1%4]:24801",
+                "[2001:db8::1]:24801",
+                "[fe80::2]:24801",
+                "192.168.0.40:24801",
+                "0.0.0.0:24801",
+                "224.0.0.251:24801",
+                "[ff02::fb]:24801",
+                "192.168.0.41:0",
+                "192.168.0.40:24801",
+            ]
+            .map(socket)
+            .to_vec(),
         };
 
-        let expected: Vec<SocketAddr> = ["192.168.0.40:24801", "[2001:db8::1]:24801"]
-            .map(|text| text.parse().expect("a test address is an IP and a port"))
-            .to_vec();
+        let expected = [
+            "192.168.0.40:24801",
+            "[2001:db8::1]:24801",
+            "[fe80::1%4]:24801",
+        ]
+        .map(socket);
         assert_eq!(nearby.addresses_to_dial(), expected);
     }
 
