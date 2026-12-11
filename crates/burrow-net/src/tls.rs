@@ -15,7 +15,7 @@ use crate::fingerprint::fingerprint_of;
 use crate::identity::Identity;
 
 /// The protocol version. A computer that speaks another one does not connect (`PLAN.md` §0).
-pub(crate) const ALPN: &[u8] = b"burrow/3";
+pub(crate) const ALPN: &[u8] = b"burrow/4";
 
 /// Post-quantum first; a computer that cannot do it falls to X25519, and the connection tells which it was.
 pub(crate) fn kx_groups() -> Vec<&'static dyn SupportedKxGroup> {

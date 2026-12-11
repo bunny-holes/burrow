@@ -132,8 +132,8 @@ fn a_computer_without_post_quantum_is_marked_classic() {
 
 #[test]
 fn an_older_protocol_does_not_connect() {
-    // 1 had no stream tags and 2 no keep-alive.
-    for older in [b"burrow/1", b"burrow/2"] {
+    // 1 had no stream tags, 2 no keep-alive and 3 no pairing code.
+    for older in [b"burrow/1", b"burrow/2", b"burrow/3"] {
         let (ours, theirs) = (identity(), identity());
         let mut client = client_config(&ours).expect("client config");
         client.alpn_protocols = vec![older.to_vec()];
