@@ -155,7 +155,7 @@ fn left(state: &mut State, sender: Fingerprint, effects: &mut Vec<Effect>) {
 /// Only a computer the user placed on the desk may take control: a connection alone is not trusted (`PLAN.md` §0). Where
 /// along the edge it came in does not matter: the pointer goes on from this computer's own cursor.
 fn entered(state: &mut State, sender: Fingerprint, effects: &mut Vec<Effect>) {
-    if !is_on_desk(state, sender) {
+    if state.computer_on_desk(sender).is_none() {
         tracing::warn!(
             name = %name_of(state, sender),
             fingerprint = %Short(sender),
@@ -328,14 +328,6 @@ pub(crate) fn watch_edges(state: &mut State, effects: &mut Vec<Effect>) {
 fn connected_neighbour(state: &State, of: &ComputerId, edge: Edge) -> Option<Fingerprint> {
     let neighbour = state.desk.neighbour(of, edge)?;
     state.connections.fingerprint_of(&neighbour.computer.id)
-}
-
-fn is_on_desk(state: &State, fingerprint: Fingerprint) -> bool {
-    state
-        .desk
-        .placed()
-        .iter()
-        .any(|placed| placed.computer.id.is_fingerprint(fingerprint))
 }
 
 /// Says `message` to `to` when a connection stands to it.

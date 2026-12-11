@@ -147,7 +147,9 @@ impl NoticeScreen {
         self.close(cx);
         match kind {
             Some(NoticeKind::FoundNearby) => cx.emit(ShowShelf),
-            Some(NoticeKind::Connected | NoticeKind::Disconnected) => cx.emit(ShowDesk),
+            Some(
+                NoticeKind::Connected | NoticeKind::Disconnected | NoticeKind::ClipboardTooBig,
+            ) => cx.emit(ShowDesk),
             None => {}
         }
     }

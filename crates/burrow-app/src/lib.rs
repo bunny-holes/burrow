@@ -5,6 +5,7 @@
 
 pub mod port;
 
+mod clipboard;
 mod connections;
 mod control;
 mod dialing;

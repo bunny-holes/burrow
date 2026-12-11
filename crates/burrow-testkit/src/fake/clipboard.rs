@@ -1,8 +1,8 @@
-use super::lock;
+use super::Observed;
 use burrow_app::port::Sink;
 use burrow_app::port::clipboard::{Clipboard, Error, Event};
 use burrow_domain::{ClipboardText, Copied};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 #[derive(Default)]
 struct Record {
@@ -11,37 +11,51 @@ struct Record {
 }
 
 /// A clipboard shared with the test, which can make a copy as another program would.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct FakeClipboard {
-    record: Arc<Mutex<Record>>,
+    record: Arc<Observed<Record>>,
+}
+
+impl Default for FakeClipboard {
+    fn default() -> Self {
+        Self {
+            record: Observed::new(),
+        }
+    }
 }
 
 impl FakeClipboard {
+    pub fn wait_for_write(&self) {
+        self.record
+            .wait_until("a clipboard write", |record| !record.written.is_empty());
+    }
+
     pub fn copy(&self, text: &str) {
-        if let Some(sink) = &lock(&self.record).sink {
+        if let Some(sink) = &self.record.lock().sink {
             sink.send(Event::Copied(Copied::from_text(text)));
         }
     }
 
     pub fn written(&self) -> Vec<ClipboardText> {
-        lock(&self.record).written.clone()
+        self.record.lock().written.clone()
     }
 }
 
 impl Clipboard for FakeClipboard {
     fn start(&mut self, sink: Sink<Event>) -> Result<(), Error> {
-        lock(&self.record).sink = Some(sink);
+        self.record.lock().sink = Some(sink);
         Ok(())
     }
 
     fn write(&mut self, text: &ClipboardText) {
-        let mut record = lock(&self.record);
-        if record.sink.is_some() {
-            record.written.push(text.clone());
-        }
+        self.record.change(|record| {
+            if record.sink.is_some() {
+                record.written.push(text.clone());
+            }
+        });
     }
 
     fn stop(&mut self) {
-        lock(&self.record).sink = None;
+        self.record.lock().sink = None;
     }
 }

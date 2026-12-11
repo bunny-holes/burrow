@@ -24,6 +24,42 @@ pub use input::{FakeInputCapture, FakeInputEmulation};
 pub use store::{FakeStore, MemoryFolder};
 pub use transport::{FakeTransport, Wire};
 
+/// What a fake keeps, and the signal that it changed.
+struct Observed<T> {
+    record: Mutex<T>,
+    changed: Condvar,
+}
+
+impl<T: Default> Observed<T> {
+    fn new() -> Arc<Self> {
+        Arc::new(Self {
+            record: Mutex::new(T::default()),
+            changed: Condvar::new(),
+        })
+    }
+}
+
+impl<T> Observed<T> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, T> {
+        lock(&self.record)
+    }
+
+    fn change<R>(&self, change: impl FnOnce(&mut T) -> R) -> R {
+        let result = change(&mut self.lock());
+        self.changed.notify_all();
+        result
+    }
+
+    /// Waits, at most `PATIENCE`, until `ready` accepts what is kept. Panics saying `what` when it never does.
+    fn wait_until(&self, what: &str, ready: impl Fn(&T) -> bool) {
+        let (_kept, timeout) = self
+            .changed
+            .wait_timeout_while(self.lock(), PATIENCE, |kept| !ready(kept))
+            .unwrap_or_else(PoisonError::into_inner);
+        assert!(!timeout.timed_out(), "{what} never happened");
+    }
+}
+
 /// The air a set of `FakeDiscovery` share: who is on it, and the addresses handed out.
 struct Air {
     on_air: Vec<OnAir>,

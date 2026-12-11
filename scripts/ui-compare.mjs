@@ -70,6 +70,9 @@ const SHOTS = [
     press: 'button[aria-label="Debug window"]',
     after: 'button[aria-label="Close debug window"]',
   },
+  // desk-pc is connected and clipboard sharing is on until the later shots change those settings.
+  { name: 'notice-clipboard', selector: '[data-notice] > button[data-kind=clipboardTooBig]', tab: 'log',
+    press: 'button:has-text("클립보드 너무 큼")', after: '[data-notice] > button' },
   { name: 'toolbar-stopped', anchor: 'toolbar', tab: 'layout', hold: 'run-stop' },
   // The ring floats over the start button that the shot before left stopped; the draft's picture shows the button
   // through the ring's see-through ground.
@@ -142,6 +145,7 @@ const PAIRS = [
   { story: 'ask', shot: 'ask' },
   { story: 'toast', shot: 'toast' },
   { story: 'notice-found', shot: 'notice' },
+  { story: 'notice-clipboard', shot: 'notice-clipboard' },
   { story: 'notice-connected', shot: 'notice-connected' },
   { story: 'notice-disconnected', shot: 'notice-disconnected' },
   { story: 'log', shot: 'log' },

@@ -21,7 +21,8 @@
 
 ## 끝난 것
 
-- (이 커밋) 4b2 burrow-clipboard의 Windows. clipboard-win 5.5.0(BSL-1.0, 기능 없이)으로 바뀜 번호(`seq_num`, `GetClipboardSequenceNumber`)를 250ms마다 보고, 바뀌었으면 클립보드를 연 채로 숨김 표시(`ExcludeClipboardContentFromMonitorProcessing`가 있거나 `CanIncludeInClipboardHistory`가 0이거나 못 읽음, 순수 함수 `formats::windows_concealed`)를 본 뒤 Unicode 글자를 읽는다. 다른 프로그램이 클립보드를 잡고 있으면 번호를 그대로 두고 다음 틱에 다시 본다. `write`는 클립보드를 비우고 쓴 뒤 닫고 나서의 번호를 기억해 알리지 않는다(닫기와 번호 읽기 사이에 다른 프로그램이 복사하면 그 하나는 놓친다, 두 틱 사이의 복사 둘처럼). 쓰기가 잡혀 밀리면 마지막 것만 다시 쓴다. 스레드, 쓰기 줄, 250ms 대기는 macOS와 함께 `worker.rs`로 나눴고 OS마다 `Board`(`open`, `poll`, `write_finished`)만 다르다. 진짜 클립보드 계약 여섯은 Windows에서도 ignore로 돈다(clipboard-win으로 다른 프로그램의 복사를 흉내). 이 Mac에서는 Windows 대상 clippy까지 봤고, 진짜 동작은 Windows PC에서 사람이 본다. 구현은 Codex(gpt-6.2-astra high).
+- (이 커밋) 4c 클립보드 규칙과 넷째 알림. 결정은 `burrow-app/src/clipboard.rs`에 있다. 공유 중 이 컴퓨터에서 복사되면(`Msg::Copied`) 선 연결 가운데 배치판에 놓인 컴퓨터마다 `Effect::SendClipboard`(너무 크면 크기만), 놓인 지문의 연결에서 온 글자는 `Effect::WriteClipboard`, 너무 큼은 넷째 알림(`NoticeKind::ClipboardTooBig`): 창이 활성이면 창 안 카드, 아니면 OS 배너("Clipboard too big to share.", 태그 `clipboard-too-big:<id>`). 이 알림은 시작 5초 안에도 띄운다(연결 소식이 아니라 사용자가 다른 컴퓨터에서 한 일이라서, `PLAN.md` §5). 받아 쓴 것은 포트 계약상 `Copied`로 돌아오지 않아 코어가 따로 거르지 않고, 두 코어 테스트가 되돌아가지 않음을 지킨다. 로그는 바이트 수와 보낸 컴퓨터 수, 이름과 지문 앞 8자뿐이다. "놓였는가"는 `State::computer_on_desk` 하나로 모았다(조종, 연결 알림, 클립보드). 알림 카드: 아이콘 상자에 고리 대신 22px clipboard, 줄 "clipboard too big to share", 화살표 자리만, 누르면 Desk 화면. 시안처럼 버튼 이름(`go`, 누르면 어디로 가는지)과 따로 polite Status(`say`, 소식)를 둔다: 넷 모두 그렇게 바뀌었다. 시안 판의 1px 테두리가 padding 밖이라 카드 안쪽 여백을 11·17로 고쳤다(넷 모두, 그림으로 확인). testkit의 `Observed`가 input과 clipboard 가짜가 함께 쓰도록 `fake.rs`로 내려왔고 `FakeClipboard::wait_for_write`가 생겼다. Library `notice-clipboard`와 ui-compare 짝(밝음·어둠에서 시안과 같다). 테스트: app 10(`tests/clipboard.rs`)과 두 코어 2(`tests/run.rs`), 창 2. 구현은 Codex(gpt-6.2-astra high).
+- `75c02a2a` 4b2 burrow-clipboard의 Windows. clipboard-win 5.5.0(BSL-1.0, 기능 없이)으로 바뀜 번호(`seq_num`, `GetClipboardSequenceNumber`)를 250ms마다 보고, 바뀌었으면 클립보드를 연 채로 숨김 표시(`ExcludeClipboardContentFromMonitorProcessing`가 있거나 `CanIncludeInClipboardHistory`가 0이거나 못 읽음, 순수 함수 `formats::windows_concealed`)를 본 뒤 Unicode 글자를 읽는다. 다른 프로그램이 클립보드를 잡고 있으면 번호를 그대로 두고 다음 틱에 다시 본다. `write`는 클립보드를 비우고 쓴 뒤 닫고 나서의 번호를 기억해 알리지 않는다(닫기와 번호 읽기 사이에 다른 프로그램이 복사하면 그 하나는 놓친다, 두 틱 사이의 복사 둘처럼). 쓰기가 잡혀 밀리면 마지막 것만 다시 쓴다. 스레드, 쓰기 줄, 250ms 대기는 macOS와 함께 `worker.rs`로 나눴고 OS마다 `Board`(`open`, `poll`, `write_finished`)만 다르다. 진짜 클립보드 계약 여섯은 Windows에서도 ignore로 돈다(clipboard-win으로 다른 프로그램의 복사를 흉내). 이 Mac에서는 Windows 대상 clippy까지 봤고, 진짜 동작은 Windows PC에서 사람이 본다. 구현은 Codex(gpt-6.2-astra high).
 - `0001f675` 시안이 saseon의 웹 판을 쓴다. `design/src/lib/theme/burrow.css`를 지웠고, `design/src/routes/layout.css`는 글꼴과 `saseon/theme.css`, `saseon/line.css`만 불러온다. `design/package.json`은 `saseon`을 `github:bunny-holes/saseon#v0.2.0&path:/web`으로 묶는다. 시안 그림 넷(첫 화면과 `/lab`, 밝음·어둠, 1600px)이 옮기기 전과 바이트까지 같다. Cargo의 saseon도 같은 태그 `v0.2.0`으로 올렸다: 크레이트는 `Icon::ALL`이 공개가 된 것만 다르다. saseon 0.2.0에는 갤러리 앱(macOS, iOS, Windows, Linux, 웹에서 그린 그림과 웹에서 도는 판)과 SvelteKit·Tailwind·Skeleton으로 다시 만든 소개 페이지가 들어갔다.
 - `7aac212a` saseon.xiyo.dev 배포를 saseon으로 옮겼다. 첫 화면은 saseon 저장소의 소개 페이지(`site/`)이고, 시안은 https://saseon.xiyo.dev/draft/ 로 옮겼다. 그래서 `design/wrangler.jsonc`와 `deploy` 스크립트를 지웠다.
 - `c07b8520` 시안을 saseon.xiyo.dev에 올렸다(Cloudflare Workers 정적 애셋 `bunny-holes-saseon`, 커스텀 도메인).
@@ -143,7 +144,7 @@
 - Log: 상자, 머리 줄의 아이콘·수·복사 단추, 줄의 시각·아이콘·글·warn 막대가 시안과 같다(`log`, 밝음·어둠). 몇 줄이 기기 픽셀 한 칸(CSS 0.5px) 위아래로 다르다. 26px 줄의 반올림 차이로 보고 그대로 둔다.
 - 디버그 창: 껍데기, 머리 줄, 고리 둘(점선 포함), 이름, 파형, 지연, 사실과 복사 단추의 자리·크기·색이 시안과 같다(`debug`, 밝음·어둠). 시안의 파형은 1초마다 한 칸씩 흐르므로(`AppWindow.svelte`의 `setInterval`) 시안 그림의 모양과 지연은 찍은 때에 따라 Library 표본과 다를 수 있다. 시안 그림의 깎인 모서리 밖은 페이지 바닥이고 앱 그림은 이야기 틀의 바탕이라 그 삼각형만 다르다. 연결됐지만 아직 재지 않은 컴퓨터(`debug-measuring`: live 고리, 흐린 이름과 —, 파형 없이 바닥선)는 시안에 그림이 없어 눈으로 봤다.
 - 토스트와 묻는 창: 판, 깎인 모서리, 아이콘 상자, 글, 단추의 자리·크기·색이 시안과 같다(`toast`, `ask`, 밝음·어둠). 묻는 창 제목 글줄이 0.5px 아래, 설명이 0.5px 위에 앉는다(Chrome과 CoreText의 글줄 배치). 시안 토스트 그림 위 끝의 1px 줄은 시안 토스트가 소수 자리에 있어 생긴 것이다.
-- 알림 카드: 판, 깎인 모서리, 아이콘 상자와 새 고리, 이름, 줄, 화살표의 자리·크기·색이 시안과 같다(`notice`, `notice-connected`, `notice-disconnected`, 밝음·어둠, 시안의 "근처에서 발견", "연결됨", "연결 끊김"을 눌러 찍는다). 연결됨·끊김에서 화살표 자리가 비는 것도 같다. 시안 그림 위 끝의 1px 줄은 시안 알림이 소수 자리에 있어 생긴 것이다. 로고는 창 그림에서 시안과 같다.
+- 알림 카드: 판, 깎인 모서리, 아이콘 상자와 새 고리, 이름, 줄, 화살표의 자리·크기·색이 시안과 같다(`notice`, `notice-connected`, `notice-disconnected`, `notice-clipboard`, 밝음·어둠, 시안의 "근처에서 발견", "연결됨", "연결 끊김", "클립보드 너무 큼"을 눌러 찍는다). 연결됨·끊김에서 화살표 자리가 비는 것도 같다. 시안 그림 위 끝의 1px 줄은 시안 알림이 소수 자리에 있어 생긴 것이다. 로고는 창 그림에서 시안과 같다.
 - 꾹 누르기 커서: 고리, 선, 가운데 점의 크기·색이 시안과 같다(`hold-cursor`, 밝음·어둠). 시안 그림에는 비치는 바탕 아래로 시작 단추의 테두리와 꺼짐 아이콘이 보이고, 앱 이야기는 고리만 그린다. 차는 호(`hold-cursor-held`)는 시안에서 누르는 800ms 동안만 보여 짝이 없어 눈으로 봤다(12시에서 시계방향).
 
 1. 2단계 연결(`PLAN.md` §0, §1, §3). 하위 단계마다 커밋 하나:
@@ -181,9 +182,9 @@
 3. 4단계 클립보드(`PLAN.md` §5, 2026-12-11에 정한 것 포함). 여기까지 되면 첫 미리보기 `v2.0.0-next.1`이다(`PLAN.md` 버전과 브랜치). 태그 전에 CI를 다시 켠다(`gh workflow enable CI -R bunny-holes/burrow`). 켜기 전에 정할 것: CI의 ignore 실행(`ci.yml`의 "Tests that need an OS or a network")이 Windows에서 진짜 클립보드 계약 여섯도 고른다. 그 여섯은 한 클립보드를 나눠 써서 동시에 돌면 서로 깨뜨리니, nextest 설정(`.config/nextest.toml`)에 `package(burrow-clipboard)`를 한 번에 하나만 도는 test-group으로 두거나 CI에서 뺀다. 하위 단계마다 커밋 하나:
    - 4a 끝남(`2d5c15f9`): 도메인의 클립보드 값, `Transport`로 보내고 받기, burrow-net의 클립보드 스트림.
    - 4b1 끝남(`bd8d893f`): `Clipboard` 포트, testkit 가짜·계약, burrow-clipboard의 macOS(objc2-app-kit `NSPasteboard`), bin 잇기. 코어는 공유와 함께 켜고 끄며 복사를 로그로만 남긴다.
-   - 4b2 끝남(이 커밋): burrow-clipboard의 Windows(clipboard-win 5.5.0). 진짜 동작은 Windows PC에서 사람이 본다.
-   - 4c(다음): 코어 규칙. 공유 중 복사되면 배치판에 놓였고 연결된 컴퓨터 모두에 `send_clipboard`, 믿는 연결에서 온 글자는 `write`, 너무 큼은 넷째 알림(`NoticeKind::ClipboardTooBig`). 설정 스위치는 아직 없으니 둘 다 켬으로.
-   - 4d: 화면. 알림 카드의 너무 큼, 디버그 창의 마지막 클립보드(어느 컴퓨터, 크기).
+   - 4b2 끝남(`75c02a2a`): burrow-clipboard의 Windows(clipboard-win 5.5.0). 진짜 동작은 Windows PC에서 사람이 본다.
+   - 4c 끝남(이 커밋): 복사하면 배치판에 놓였고 연결된 컴퓨터 모두에 보내고, 믿는 연결에서 온 글자는 쓰고, 너무 큼은 넷째 알림(창 안 카드, OS 배너). 설정 스위치는 아직 없어 둘 다 켬이다.
+   - 4d(다음): 디버그 창의 마지막 클립보드(시안 `clip` 줄: 어느 컴퓨터에서 왔는지와 크기). 코어가 마지막으로 보내거나 받은 것을 `Snapshot`에 싣는다(내용은 싣지 않는다). 알림 카드의 너무 큼은 4c에서 했다.
 4. 마우스·키보드를 써 볼 수 있게 된 뒤로 미룬 것:
    - 포인터를 QUIC 데이터그램으로, 넘김 번호와 함께(`PLAN.md` §0).
    - 배치판의 나머지 동작(시안 `LayoutView.svelte`, `desk.svelte.ts`):
@@ -208,7 +209,7 @@
 
 - 고르는 중 배치판의 찬 칸(`pages::desk` `BoardView`의 `taken_cell`): 시안은 누르면 토스트 "<칸> is taken by <이름>."를 띄운다. 시안처럼 비활성으로 보고하고 Tab에 닿지 않으며, 포인터가 오면 어두운 막과 X는 보인다. "미룬 것"의 배치판 동작에서 토스트와 함께 잇는다.
 - 상세 패널의 빼기 단추(`pages::desk` `InspectorView`): 시안은 묻고 나서 고른 컴퓨터를 선반으로 돌려보낸다. 3단계에서 잇는다. 시안처럼 이 컴퓨터일 때는 흐리다(0.45). 시안은 흐린 단추에도 포인터가 오면 툴팁 "Remove"를 위에 띄우는데, 그리기만 하는 동안은 띄우지 않는다.
-- 디버그 창의 지문 복사 단추(`pages::debug` `DebugView`): 시안은 이 컴퓨터의 지문을 클립보드에 넣고 체크 아이콘을 1.5초 보인다. 지문은 2h1부터 코어가 준다. `Clipboard` 포트가 4b1에 생겼으니 4c의 쓰기(`Effect` → `Clipboard::write`)가 선 뒤에 `Msg`로 잇는다. 지금 지문은 95글자라 320px 창에서 잘려 보이니, 복사로 맞춰 본다.
+- 디버그 창의 지문 복사 단추(`pages::debug` `DebugView`): 시안은 이 컴퓨터의 지문을 클립보드에 넣고 체크 아이콘을 1.5초 보인다. 지문은 2h1부터 코어가 준다. 4c에서 `Effect::WriteClipboard`가 생겼으니 `Msg` → `WriteClipboard`로 잇는다. 어댑터는 자기가 쓴 것을 알리지 않으므로 복사한 지문은 다른 컴퓨터로 가지 않는다. 그것이 맞는지 이을 때 정한다. 지금 지문은 95글자라 320px 창에서 잘려 보이니, 복사로 맞춰 본다.
 - 토스트와 묻는 창(`saseon::ui::toast`, `saseon::ui::ask_dialog`): 띄우는 동작(포트 바꾸기, 빼기, 칸이 찼음)을 이을 때 창에 자리를 준다. 토스트는 창 안쪽 아래에서 56px 위 가운데에 떠서 200ms에 나타나고 2.6초 뒤 사라지며 누를 수 없다. 묻는 창은 창 가운데에 뜨고 창을 덮는 막(black 55%, 새 토큰, 창의 깎인 모양을 따름)을 깔고, 처음 포커스는 Cancel, Escape는 Cancel이다. 단추에 포인터가 오면 Cancel은 테두리가 글자색, 예 단추는 accent-hover. 그때 `shared::ui`의 `cfg(debug_assertions)`를 지운다.
 - Log의 복사 단추(`pages::log` `LogView`): 시안은 기록을 클립보드에 넣고 체크 아이콘과 "Copied"를 1.5초 보인다. 왼쪽 툴팁(`Tip at="left"`, 아직 `TipAt`에 없다)도 단다. 코어가 기록을 내보낼 때 잇는다(`PLAN.md`의 로그 파일과 함께). 그때 Log 패널의 줄도 코어에서 받고, 줄이 많아질 때 패널을 어떻게 미는지 정하고, 시안 spec "copying the log keeps the log still"을 옮긴다.
 - Settings의 컨트롤(`pages::settings` `SettingsView`, `saseon::ui::toggle::Toggle`):

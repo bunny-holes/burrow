@@ -20,14 +20,15 @@ use burrow_testkit::build::{
     at, computer, computer_with_fingerprint, fingerprint, id, nearby, port, waiting,
 };
 use burrow_testkit::{
-    FakeDiscovery, FakeInputCapture, FakeInputEmulation, FakeTransport, ManualClock, MemoryFolder,
-    NearbyNetwork, RecordingNotifier, RecordingPresenter, Wire, fake_discovery,
+    FakeClipboard, FakeDiscovery, FakeInputCapture, FakeInputEmulation, FakeTransport, ManualClock,
+    MemoryFolder, NearbyNetwork, RecordingNotifier, RecordingPresenter, Wire, fake_discovery,
 };
 
 /// Long enough for any machine; a test that waits longer has hung.
 const PATIENCE: Duration = Duration::from_secs(10);
 
 struct Fakes {
+    clipboard: FakeClipboard,
     presenter: RecordingPresenter,
     notifier: RecordingNotifier,
     input_capture: FakeInputCapture,
@@ -45,6 +46,7 @@ fn ports_kept_in(
     folder: &MemoryFolder,
 ) -> (Ports, Fakes) {
     let fakes = Fakes {
+        clipboard: FakeClipboard::default(),
         presenter: RecordingPresenter::default(),
         notifier: RecordingNotifier::default(),
         input_capture: FakeInputCapture::new(),
@@ -58,7 +60,7 @@ fn ports_kept_in(
         notifier: Box::new(fakes.notifier.clone()),
         store: Box::new(folder.open()),
         input_capture: Box::new(fakes.input_capture.clone()),
-        clipboard: Box::new(burrow_testkit::FakeClipboard::default()),
+        clipboard: Box::new(fakes.clipboard.clone()),
         input_emulation: Box::new(fakes.input_emulation.clone()),
         clock: Box::new(fakes.clock.clone()),
     };
@@ -682,4 +684,28 @@ fn a_computer_that_quits_while_in_control_has_its_keys_let_go() {
 
     air.fakes.input_emulation.wait_for_releases(1);
     air.quit();
+}
+
+#[test]
+fn a_copy_on_one_computer_is_written_on_the_other() {
+    let (studio, air) = studio_and_air_side_by_side();
+    studio.fakes.clipboard.copy("from studio");
+    air.fakes.clipboard.wait_for_write();
+    let written = air.fakes.clipboard.written();
+    assert_eq!(written.len(), 1);
+    assert_eq!(written[0].as_str(), "from studio");
+    studio.quit();
+    air.quit();
+}
+
+#[test]
+fn what_one_computer_writes_is_not_sent_back() {
+    let (studio, air) = studio_and_air_side_by_side();
+    studio.fakes.clipboard.copy("from studio");
+    air.fakes.clipboard.wait_for_write();
+    // Drain air first: an echo of its write would reach studio before studio processes Quit.
+    air.quit();
+    let clipboard = studio.fakes.clipboard.clone();
+    studio.quit();
+    assert_eq!(clipboard.written(), []);
 }

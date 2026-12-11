@@ -3,12 +3,11 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use burrow_domain::{
-    Cell, ComputerId, Copied, Delivery, Desk, Edge, Fingerprint, Heard, Nearby, Notice, NoticeKind,
-    Placed, PortNumber, PortRange, Timestamp, is_startup_burst,
+    Cell, ComputerId, Delivery, Desk, Edge, Fingerprint, Heard, Nearby, Notice, NoticeKind, Placed,
+    PortNumber, PortRange, Timestamp, is_startup_burst,
 };
 
 use crate::connections::{Arrival, Connections, Standing};
-use crate::control;
 use crate::dialing::Dialing;
 use crate::effect::Effect;
 use crate::logged::{NOT_HEARD, Short, name_of, name_of_id, short_id, side};
@@ -17,6 +16,7 @@ use crate::port::store;
 use crate::port::transport::{self, ConnectionId, Direction, KeyExchange, Peer};
 use crate::snapshot::{DiscoveryStatus, ListeningStatus, WindowNotice};
 use crate::state::{Control, Phase, State};
+use crate::{clipboard, control};
 
 /// A connection is steady once it has stood this long. Only a steady one is dialed again when it closes: a computer that
 /// closes every connection at once would otherwise make this one dial it in a loop.
@@ -93,8 +93,7 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
         } => round_trip_measured(state, connection, round_trip),
         Msg::Unreachable { address, reason } => unreachable(state, address, &reason, effects),
         Msg::ClipboardReceived { connection, copied } => {
-            clipboard_received(state, connection, &copied);
-            Changed::No
+            clipboard::received(state, connection, copied, effects)
         }
         // Control changes nothing on the screen.
         Msg::Received {
@@ -117,11 +116,7 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
             Changed::No
         }
         Msg::Copied(copied) => {
-            tracing::info!(
-                bytes = copied.bytes(),
-                too_big = matches!(copied, Copied::TooBig { .. }),
-                "copied on this computer"
-            );
+            clipboard::copied(state, &copied, effects);
             Changed::No
         }
         Msg::ClipboardFailed(error) => {
@@ -284,7 +279,7 @@ fn connected(
     match state.connections.arrive(state.this_fingerprint, standing) {
         Arrival::Kept => {
             record_key_exchange(state, peer, direction, address);
-            if !is_on_desk(state, peer.fingerprint) {
+            if state.computer_on_desk(peer.fingerprint).is_none() {
                 tracing::info!(
                     name = %name_of(state, peer.fingerprint),
                     fingerprint = %Short(peer.fingerprint),
@@ -312,36 +307,6 @@ fn connected(
             Changed::No
         }
     }
-}
-
-fn clipboard_received(state: &State, connection: ConnectionId, copied: &Copied) {
-    let Some(sender) = state
-        .connections
-        .fingerprint_on(connection)
-        .filter(|sender| is_on_desk(state, *sender))
-    else {
-        tracing::info!(
-            ?connection,
-            "a clipboard from an untrusted connection was dropped"
-        );
-        return;
-    };
-    let name = name_of(state, sender);
-    let bytes = copied.bytes();
-    match copied {
-        Copied::Text(_) => {
-            tracing::info!(name, fingerprint = %Short(sender), bytes, "a clipboard came");
-        }
-        Copied::TooBig { .. } => tracing::info!(name, bytes, "a clipboard too big to share came"),
-    }
-}
-
-fn is_on_desk(state: &State, fingerprint: Fingerprint) -> bool {
-    state
-        .desk
-        .placed()
-        .iter()
-        .any(|placed| placed.computer.id.is_fingerprint(fingerprint))
 }
 
 /// How the keys were agreed is kept in the log, and a fall to the classic exchange is warned about (`PLAN.md` §1).
@@ -608,7 +573,7 @@ fn hear(state: &mut State, now: Timestamp, nearby: Nearby, effects: &mut Vec<Eff
                     kind: NoticeKind::FoundNearby,
                     computer,
                 };
-                announce(state, notice, effects);
+                let _ = announce(state, notice, effects);
             }
             dial(state, &id, effects);
             Changed::Yes
@@ -650,17 +615,17 @@ fn announce_on_desk(
     if is_quiet(state.phase, now) {
         return;
     }
-    let Some(placed) = state.desk.find(&ComputerId::from_fingerprint(fingerprint)) else {
+    let Some(computer) = state.computer_on_desk(fingerprint) else {
         return;
     };
     let notice = Notice {
         kind,
-        computer: placed.computer.clone(),
+        computer: computer.clone(),
     };
-    announce(state, notice, effects);
+    let _ = announce(state, notice, effects);
 }
 
-fn announce(state: &mut State, notice: Notice, effects: &mut Vec<Effect>) {
+pub(crate) fn announce(state: &mut State, notice: Notice, effects: &mut Vec<Effect>) -> Changed {
     match state.window.delivery() {
         Delivery::InWindow => {
             state.notices_shown += 1;
@@ -668,8 +633,12 @@ fn announce(state: &mut State, notice: Notice, effects: &mut Vec<Effect>) {
                 number: state.notices_shown,
                 notice,
             });
+            Changed::Yes
         }
-        Delivery::Os => effects.push(Effect::Notify(notice)),
+        Delivery::Os => {
+            effects.push(Effect::Notify(notice));
+            Changed::No
+        }
     }
 }
 

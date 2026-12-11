@@ -156,6 +156,15 @@ impl State {
         }
     }
 
+    /// Only a placed computer with this proved fingerprint is trusted with input or clipboard data.
+    pub(crate) fn computer_on_desk(&self, fingerprint: Fingerprint) -> Option<&Computer> {
+        self.desk
+            .placed()
+            .iter()
+            .map(|placed| &placed.computer)
+            .find(|computer| computer.id.is_fingerprint(fingerprint))
+    }
+
     pub fn has_quit(&self) -> bool {
         self.phase == Phase::Quit
     }

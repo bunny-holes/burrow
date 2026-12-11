@@ -2428,6 +2428,36 @@ mod tests {
     }
 
     #[gpui::test]
+    fn pressing_a_clipboard_too_big_notice_opens_the_desk(cx: &mut TestAppContext) {
+        let (mut presenter, mut window) = the_desk(cx);
+        activate(cx);
+        press_tab(&mut window, "tab-log");
+        presenter.present(snapshot_telling_news(
+            1,
+            news_of(NoticeKind::ClipboardTooBig, "desk", "desk-pc"),
+            vec![],
+        ));
+        cx.run_until_parked();
+        assert!(open_page_is(&mut window, "Log"));
+        let nodes = accessibility_nodes(&mut window);
+        assert!(
+            node_named(
+                &nodes,
+                "Button",
+                "desk-pc copied something too big to share. Show it on the desk"
+            )
+            .is_some()
+        );
+        assert!(node_named(&nodes, "Status", "desk-pc copied something too big to share. Pasting here gives the last thing that came over.").is_some());
+        let center = notice_bounds(&mut window)
+            .expect("the notice is drawn")
+            .center();
+        window.simulate_click(center, Modifiers::none());
+        assert!(open_page_is(&mut window, "Desk"));
+        // Selecting and focusing the computer on the board comes with U5b.
+    }
+
+    #[gpui::test]
     fn a_connected_notice_says_where_pressing_goes(cx: &mut TestAppContext) {
         let (mut presenter, mut window) = the_desk(cx);
         presenter.present(snapshot_telling_news(
@@ -2462,6 +2492,27 @@ mod tests {
                 actions: Vec::new(),
             }]
         );
+    }
+
+    #[gpui::test]
+    fn the_clipboard_too_big_banner_opens_the_desk(cx: &mut TestAppContext) {
+        let mut ui = the_desk_with_an_app_identity(cx);
+        let mut window = VisualTestContext::from_window(the_desk_window(cx).into(), cx);
+        press_tab(&mut window, "tab-log");
+        ui.notifier
+            .notify(&news_of(NoticeKind::ClipboardTooBig, "desk", "desk-pc"));
+        cx.run_until_parked();
+        assert_eq!(
+            cx.shown_system_notifications(),
+            [SystemNotification {
+                tag: "clipboard-too-big:desk".into(),
+                title: "desk-pc".into(),
+                body: "Clipboard too big to share.".into(),
+                actions: Vec::new(),
+            }]
+        );
+        press_banner_tagged(cx, "clipboard-too-big:desk");
+        assert!(open_page_is(&mut window, "Desk"));
     }
 
     #[gpui::test]

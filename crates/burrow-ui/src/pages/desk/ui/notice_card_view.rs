@@ -80,9 +80,10 @@ impl RenderOnce for NoticeCardView {
         let motion = self.motion;
         let live = motion == NoticeMotion::Arriving;
         let NoticeCardActions { on_press, on_hover } = self.actions;
-        let label = SharedString::from(say(kind, &name));
+        let label = SharedString::from(go(kind, &name));
+        let announcement = say(kind, &name);
         let focus = self.focus.filter(|_| live);
-        div()
+        let card = div()
             .id("notice")
             .relative()
             .w(px(340.))
@@ -90,8 +91,9 @@ impl RenderOnce for NoticeCardView {
             .flex()
             .items_center()
             .gap(px(12.))
-            .pl(px(10.))
-            .pr(px(16.))
+            // The draft's 1px plate border sits outside its 10px and 16px padding.
+            .pl(px(11.))
+            .pr(px(17.))
             // The box shadow is a rectangle, so it ignores the cut corner that the draft's shadow follows.
             .shadow(vec![BoxShadow {
                 color: theme.shadow,
@@ -141,7 +143,7 @@ impl RenderOnce for NoticeCardView {
                     .items_center()
                     .justify_center()
                     .bg(theme.accent)
-                    .child(ring(kind, &theme)),
+                    .child(symbol(kind, &theme)),
             )
             .child(
                 div()
@@ -180,15 +182,35 @@ impl RenderOnce for NoticeCardView {
                     };
                     card.opacity(here).left(px(SLIDE * (1. - here)))
                 },
-            )
+            );
+
+        div()
+            .id("notice-group")
+            .role(gpui::Role::Group)
+            .when(live, |group| {
+                group.a11y_synthetic_children(move |tree| {
+                    // The draft's polite status is a sibling of the button and occupies no space.
+                    let mut status = accesskit::Node::new(gpui::Role::Status);
+                    status.set_live(accesskit::Live::Polite);
+                    status.set_label(announcement.as_str());
+                    status.set_value(announcement);
+                    tree.push_child(tree.synthetic_node_id(number), status);
+                })
+            })
+            .child(card)
     }
 }
 
-/// The ring in the icon box: new, live or offline, as the draft's `Ring` draws each.
-fn ring(kind: NoticeKind, theme: &Theme) -> AnyElement {
+/// The draft draws a 22px icon in place of the live ring when the notice has its own symbol.
+fn symbol(kind: NoticeKind, theme: &Theme) -> AnyElement {
     match kind {
         NoticeKind::FoundNearby => NewRing::new(22., theme.onaccent).into_any_element(),
         NoticeKind::Connected => live_ring(22., theme.onaccent).into_any_element(),
+        NoticeKind::ClipboardTooBig => svg()
+            .path(Icon::Clipboard.path())
+            .size(px(22.))
+            .text_color(theme.onaccent)
+            .into_any_element(),
         NoticeKind::Disconnected => offline_ring(22., theme.onaccent).into_any_element(),
     }
 }
@@ -204,7 +226,7 @@ fn arrow(kind: NoticeKind, theme: &Theme) -> AnyElement {
             .flex_none()
             .text_color(theme.onplate)
             .into_any_element(),
-        NoticeKind::Connected | NoticeKind::Disconnected => {
+        NoticeKind::Connected | NoticeKind::Disconnected | NoticeKind::ClipboardTooBig => {
             div().ml_auto().size(px(18.)).flex_none().into_any_element()
         }
     }
@@ -216,14 +238,32 @@ fn line(kind: NoticeKind) -> &'static str {
         NoticeKind::FoundNearby => "found nearby · on the shelf",
         NoticeKind::Connected => "connected",
         NoticeKind::Disconnected => "disconnected",
+        NoticeKind::ClipboardTooBig => "clipboard too big to share",
     }
 }
 
-/// What a screen reader says: the news, and where pressing it goes.
-fn say(kind: NoticeKind, name: &str) -> String {
+/// The accessible name of the button includes where pressing it goes.
+fn go(kind: NoticeKind, name: &str) -> String {
     match kind {
+        NoticeKind::ClipboardTooBig => {
+            format!("{name} copied something too big to share. Show it on the desk")
+        }
         NoticeKind::FoundNearby => format!("{name} found nearby. Show the shelf"),
         NoticeKind::Connected => format!("{name} connected. Show it on the desk"),
         NoticeKind::Disconnected => format!("{name} disconnected. Show it on the desk"),
+    }
+}
+
+/// The status announces the news independently of the button's accessible name.
+fn say(kind: NoticeKind, name: &str) -> String {
+    match kind {
+        NoticeKind::FoundNearby => {
+            format!("{name} found nearby. It waits on the shelf below the board.")
+        }
+        NoticeKind::Connected => format!("{name} connected."),
+        NoticeKind::Disconnected => format!("{name} disconnected."),
+        NoticeKind::ClipboardTooBig => format!(
+            "{name} copied something too big to share. Pasting here gives the last thing that came over."
+        ),
     }
 }

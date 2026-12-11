@@ -1,6 +1,8 @@
 use std::net::SocketAddr;
 
-use burrow_domain::{Computer, Edge, Input, Notice, Placed, PortNumber, PortRange};
+use burrow_domain::{
+    ClipboardText, Computer, Copied, Edge, Input, Notice, Placed, PortNumber, PortRange,
+};
 
 use crate::port::transport::{ConnectionId, Message};
 
@@ -32,6 +34,13 @@ pub enum Effect {
     StartClipboard,
     /// Stop watching the clipboard.
     StopClipboard,
+    /// Send a local copy, or its size if too big, over a standing connection.
+    SendClipboard {
+        connection: ConnectionId,
+        copied: Copied,
+    },
+    /// Put text from a trusted computer onto this computer's clipboard.
+    WriteClipboard(ClipboardText),
     /// Capture the pointer when it crosses one of these edges of this computer's screen. Replaces the ones before.
     WatchEdges(Vec<Edge>),
     /// Say `message` to the computer at the other end of a connection.

@@ -84,6 +84,10 @@ fn perform(effect: Effect, ports: &mut Ports, outbox: &Outbox, replies: &mut Vec
                 .map(Msg::ClipboardFailed),
         ),
         Effect::StopClipboard => ports.clipboard.stop(),
+        Effect::SendClipboard { connection, copied } => {
+            ports.transport.send_clipboard(connection, copied);
+        }
+        Effect::WriteClipboard(text) => ports.clipboard.write(&text),
         Effect::StartInput => {
             replies.extend(
                 ports

@@ -78,7 +78,7 @@ struct Story {
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 39] = [
+const STORIES: [Story; 40] = [
     Story {
         key: "window",
         title: "Window: the frame and its rows, with the toolbar sharing and an empty panel",
@@ -317,6 +317,13 @@ const STORIES: [Story; 39] = [
         frame: StoryFrame::Own,
         pointer: None,
         view: notice_disconnected,
+    },
+    Story {
+        key: "notice-clipboard",
+        title: "Notice: a clipboard too big to share",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: notice_clipboard,
     },
     Story {
         key: "hold-cursor",
@@ -966,6 +973,10 @@ fn notice_connected(_: Theme) -> AnyElement {
 
 fn notice_disconnected(_: Theme) -> AnyElement {
     notice("desk-pc", NoticeKind::Disconnected)
+}
+
+fn notice_clipboard(_: Theme) -> AnyElement {
+    notice("desk-pc", NoticeKind::ClipboardTooBig)
 }
 
 fn notice(name: &'static str, kind: NoticeKind) -> AnyElement {

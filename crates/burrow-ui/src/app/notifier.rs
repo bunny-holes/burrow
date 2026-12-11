@@ -107,6 +107,7 @@ fn kind_tag(kind: NoticeKind) -> &'static str {
         NoticeKind::FoundNearby => "found-nearby",
         NoticeKind::Connected => "connected",
         NoticeKind::Disconnected => "disconnected",
+        NoticeKind::ClipboardTooBig => "clipboard-too-big",
     }
 }
 
@@ -118,6 +119,7 @@ fn kind_of(tag: &str) -> Option<NoticeKind> {
         "found-nearby" => Some(NoticeKind::FoundNearby),
         "connected" => Some(NoticeKind::Connected),
         "disconnected" => Some(NoticeKind::Disconnected),
+        "clipboard-too-big" => Some(NoticeKind::ClipboardTooBig),
         _ => None,
     }
 }
@@ -138,7 +140,9 @@ pub(crate) fn answer_presses(window: AnyWindowHandle, root: WeakEntity<Root>, cx
             // The root is gone only with its window, so there is nothing to tell when it is.
             let _ = root.update(cx, |root, cx| match kind {
                 NoticeKind::FoundNearby => root.show_shelf(window, cx),
-                NoticeKind::Connected | NoticeKind::Disconnected => root.open(Page::Desk, cx),
+                NoticeKind::Connected | NoticeKind::Disconnected | NoticeKind::ClipboardTooBig => {
+                    root.open(Page::Desk, cx);
+                }
             });
         });
     });
@@ -149,6 +153,7 @@ fn line(kind: NoticeKind) -> &'static str {
         NoticeKind::FoundNearby => "Found nearby, waiting on the shelf.",
         NoticeKind::Connected => "Connected.",
         NoticeKind::Disconnected => "Disconnected.",
+        NoticeKind::ClipboardTooBig => "Clipboard too big to share.",
     }
 }
 
@@ -164,6 +169,7 @@ mod tests {
             NoticeKind::FoundNearby,
             NoticeKind::Connected,
             NoticeKind::Disconnected,
+            NoticeKind::ClipboardTooBig,
         ] {
             let notice = Notice {
                 kind,

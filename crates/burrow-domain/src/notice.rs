@@ -3,8 +3,7 @@ use std::time::Duration;
 use crate::computer::Computer;
 use crate::time::Timestamp;
 
-/// News from outside that Burrow announces. Control moving and what the user did are never news. Slice 1 brought the
-/// first of the four in `PLAN.md` §5 and slice 2 the next two; the clipboard's comes with slice 4.
+/// News from outside that Burrow announces. Control moving and what the user did on this computer are never news.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum NoticeKind {
     FoundNearby,
@@ -12,6 +11,8 @@ pub enum NoticeKind {
     Connected,
     /// A computer on the desk that was connected dropped off.
     Disconnected,
+    /// A computer on the desk copied more than the limit, so its clipboard did not come over.
+    ClipboardTooBig,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]

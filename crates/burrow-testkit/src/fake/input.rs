@@ -1,50 +1,14 @@
 //! Fakes for the mouse and keyboard ports. A clone the test keeps sees what the core did to the other, and the test
 //! plays the OS: it crosses edges, types and takes the pointer back.
 
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::Arc;
 
 use burrow_app::port::Sink;
 use burrow_app::port::input_capture::{self, InputCapture};
 use burrow_app::port::input_emulation::{self, InputEmulation};
 use burrow_domain::{Edge, Input};
 
-use crate::PATIENCE;
-
-/// What a fake keeps, and the signal that it changed.
-struct Observed<T> {
-    record: Mutex<T>,
-    changed: Condvar,
-}
-
-impl<T: Default> Observed<T> {
-    fn new() -> Arc<Self> {
-        Arc::new(Self {
-            record: Mutex::new(T::default()),
-            changed: Condvar::new(),
-        })
-    }
-}
-
-impl<T> Observed<T> {
-    fn lock(&self) -> MutexGuard<'_, T> {
-        self.record.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    fn change<R>(&self, change: impl FnOnce(&mut T) -> R) -> R {
-        let result = change(&mut self.lock());
-        self.changed.notify_all();
-        result
-    }
-
-    /// Waits, at most `PATIENCE`, until `ready` accepts what is kept. Panics saying `what` when it never does.
-    fn wait_until(&self, what: &str, ready: impl Fn(&T) -> bool) {
-        let (_kept, timeout) = self
-            .changed
-            .wait_timeout_while(self.lock(), PATIENCE, |kept| !ready(kept))
-            .unwrap_or_else(PoisonError::into_inner);
-        assert!(!timeout.timed_out(), "{what} never happened");
-    }
-}
+use super::Observed;
 
 #[derive(Default)]
 struct CaptureRecord {

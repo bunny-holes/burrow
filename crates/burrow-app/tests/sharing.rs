@@ -366,23 +366,6 @@ fn clipboard(value: Copied) -> Msg {
 }
 
 #[test]
-fn a_clipboard_from_a_placed_computer_has_no_effect() {
-    let mut state = started();
-    for msg in [heard_air(), place_air(), connected_to_air(1)] {
-        let _ = apply_at(&mut state, 1, msg);
-    }
-    for copied in [
-        Copied::from_text("hello"),
-        Copied::TooBig { bytes: 1_048_577 },
-    ] {
-        assert_eq!(
-            apply_at(&mut state, 2, clipboard(copied)),
-            (Changed::No, vec![])
-        );
-    }
-}
-
-#[test]
 fn a_clipboard_from_an_unplaced_computer_has_no_effect() {
     let mut state = started();
     let _ = apply_at(&mut state, 1, connected_to_air(1));

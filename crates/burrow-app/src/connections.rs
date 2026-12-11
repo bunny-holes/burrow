@@ -83,6 +83,12 @@ impl Connections {
             .any(|kept| computer.is_fingerprint(kept.peer.fingerprint))
     }
 
+    pub(crate) fn peers(&self) -> impl Iterator<Item = (ConnectionId, Fingerprint)> + '_ {
+        self.standing
+            .iter()
+            .map(|kept| (kept.id, kept.peer.fingerprint))
+    }
+
     /// The connection that stands to the computer with this fingerprint.
     pub(crate) fn connection_to(&self, fingerprint: Fingerprint) -> Option<ConnectionId> {
         self.standing
