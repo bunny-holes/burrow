@@ -67,10 +67,10 @@ struct Story {
     /// Where the pointer rests, in the story's own coordinates, when its picture is taken: to show the hover look
     /// beside the draft's. `None` keeps it off the story.
     #[cfg_attr(
-        not(all(test, target_os = "macos")),
+        not(test),
         expect(
             dead_code,
-            reason = "only the pictures, which are drawn on a Mac, read it"
+            reason = "only the tests that keep the look, the pictures and the text snapshots, read it"
         )
     )]
     pointer: Option<(f32, f32)>,
@@ -1073,6 +1073,9 @@ fn card(id: &str, name: &str, os: Os, look: ShelfCardLook) -> ShelfCardState {
 
 #[cfg(all(test, target_os = "macos"))]
 mod pictures;
+
+#[cfg(test)]
+mod story_snapshots;
 
 #[cfg(test)]
 mod tests {

@@ -1,0 +1,11 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Group
+    Button "desk-pc disconnected. Show it on the desk"  on_action=Click
+    Status "desk-pc disconnected."  value="desk-pc disconnected."
+
+story   0,0 340x64
+notice  0,0 340x64

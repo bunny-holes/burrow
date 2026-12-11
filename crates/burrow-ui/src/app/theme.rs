@@ -5,3 +5,6 @@ use saseon::theme::Scheme;
 
 /// saseon's own scheme, the colours Burrow's draft is drawn in.
 pub(crate) const SCHEME: &Scheme = &Scheme::SASEON;
+
+#[cfg(test)]
+mod contrast;

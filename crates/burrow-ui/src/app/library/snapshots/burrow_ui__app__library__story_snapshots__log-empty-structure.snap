@@ -1,0 +1,12 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Group "0 lines"
+  Group "0 warnings"
+  Button "Copy log"
+  List
+
+story  0,0 1198x71
+log    0,0 1198x71

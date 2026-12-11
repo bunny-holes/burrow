@@ -11,6 +11,11 @@ Burrow 2.0, the new Rust app on the `next` branch, has not been released yet.
 
 ### Changed
 
+- The look of the window is checked by text the tests keep instead of pictures beside the draft: the contrast of the
+  colours Burrow picks on saseon's tokens, and every Library story's accessibility tree, boxes and scene in light and
+  dark, drawn with no GPU and no window. Pictures beside the draft are made only for the last comparison before a
+  release. This takes saseon's `main` at `acc9914` for its `test-support` feature, in the tests only; nothing Burrow
+  draws changes. (#26)
 - Burrow follows the `main` branch of saseon and jeopseon instead of their tags, in `Cargo.toml` and in the draft's
   `design/package.json`; the locks keep the commit. This takes saseon 0.3.1, which changes nothing Burrow draws. (#22)
 - Computers nearby are told about this one and found through the `discovery` module of

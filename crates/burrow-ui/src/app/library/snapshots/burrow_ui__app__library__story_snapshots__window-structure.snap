@@ -1,0 +1,50 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Button "Close"  on_action=Click
+  Button "Minimize"  on_action=Click
+  Button "Zoom"  on_action=Click
+  Heading "Desk"  level=1
+  Status "Sharing with 1 of 2"
+  Label "Connected"  value="1/2"
+  Label "In control"  value=studio-mac
+  Label "Latency"  value="2 ms"
+  Label "Port"  value=24801
+  Label "Key exchange"  value=ML-KEM
+  Button "Stop"  description="Hold to stop" on_action=Focus
+  TabList "Sections"  orientation=Vertical
+    Tab "Desk"  on_action=Click,Focus position_in_set=1 selected=true size_of_set=3
+    Tab "Settings"  on_action=Click,Focus position_in_set=2 selected=false size_of_set=3
+    Tab "Log"  on_action=Click,Focus position_in_set=3 selected=false size_of_set=3
+  TabPanel "Desk"
+  Button "Debug window"  on_action=Click,Focus toggled=False
+
+story               0,0 1312x841
+window-panel        65,122 1246x682
+window-footer       1,804 1310x36
+app-version         1188.5,815.5 102.5x14
+debug-window        41,808.5 28x28
+title-bar-logo      95,10.5 20x20
+title-bar-close     21,13.5 14x14
+title-bar-minimize  43,13.5 14x14
+title-bar-zoom      65,13.5 14x14
+window-toolbar      1,41 1310x81
+toolbar-title-icon  21,67 28x28
+toolbar-title-name  61,68 63x26
+toolbar-run         1243,57 48x48
+toolbar-run-icon    1256,70 22x22
+toolbar-fact-0      807,71 61x19.5
+toolbar-fact-1      884,71 100x19.5
+toolbar-fact-2      1000,71 61x19.5
+toolbar-fact-3      1077,71 61x19.5
+toolbar-fact-4      1154,71 69x19.5
+window-tabs         1,122 64x682
+tab-desk            8.5,138 48x48
+tab-desk-icon       21.5,151 22x22
+tab-settings        8.5,190 48x48
+tab-settings-icon   21.5,203 22x22
+tab-log             8.5,242 48x48
+tab-log-icon        21.5,255 22x22
+tab-bar             8.5,146 3x32

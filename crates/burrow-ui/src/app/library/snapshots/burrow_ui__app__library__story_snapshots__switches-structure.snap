@@ -1,0 +1,19 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Switch "Off"  toggled=False
+  Switch "On"  toggled=True
+  Switch "Off, dimmed"  toggled=False
+  Switch "On, dimmed"  toggled=True
+  Switch "Relative mouse movement"  toggled=False
+  Switch "Scroll Lock keeps the cursor here"  toggled=True
+  Switch "Tell me when it is too big to share"  toggled=True
+
+story         0,0 547x148
+toggle        505,126 42x22
+toggle-knob   531,131 12x12
+option-row    0,126 547x22
+option-icon   0,127 20x20
+option-title  32,126.5 461x20.5

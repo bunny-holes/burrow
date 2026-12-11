@@ -1,0 +1,45 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Button "studio-mac, column C, row 2, this computer, in control"  toggled=False
+  Button "desk-pc, column D, row 2, connected"  toggled=True
+  Button "thinkpad, column B, row 2, offline"  toggled=False
+  Button "Put air-13 here"  on_action=Click,Focus
+  Button "Put air-13 here"  on_action=Click,Focus
+  Button "Put air-13 here"  on_action=Click,Focus
+  Button "Put air-13 here"  on_action=Click,Focus
+  Button "Put air-13 here"  on_action=Click,Focus
+  Button "Put air-13 here"  on_action=Click,Focus
+  Button "B2 is taken by thinkpad"
+  Button "C2 is taken by studio-mac"
+  Button "D2 is taken by desk-pc"
+  Button "Put air-13 here"  on_action=Click,Focus
+  Button "Put air-13 here"  on_action=Click,Focus
+  Button "Put air-13 here"  on_action=Click,Focus
+  Button "Put air-13 here"  on_action=Click,Focus
+  Button "Put air-13 here"  on_action=Click,Focus
+  Button "Put air-13 here"  on_action=Click,Focus
+
+story                   0,0 914x411.5
+board                   0,0 914x411.5
+board-card-studio       386,156.5 142x82
+board-card-desk         568.5,156.5 142x82
+board-card-thinkpad     203.5,156.5 142x82
+board-put-A1            21,20 142.5x82
+board-put-B1            203.5,20 142x82
+board-put-C1            386,20 142x82
+board-put-D1            568.5,20 142x82
+board-put-E1            750.5,20 142.5x82
+board-put-A2            21,156.5 142.5x82
+board-put-E2            750.5,156.5 142.5x82
+board-put-A3            21,293 142.5x81.5
+board-put-B3            203.5,293 142x81.5
+board-put-C3            386,293 142x81.5
+board-put-D3            568.5,293 142x81.5
+board-put-E3            750.5,293 142.5x81.5
+board-taken-B2          203.5,156.5 142x82
+board-taken-C2          386,156.5 142x82
+board-taken-D2          568.5,156.5 142x82
+board-latency-C2-right  534.5,172.5 27x14

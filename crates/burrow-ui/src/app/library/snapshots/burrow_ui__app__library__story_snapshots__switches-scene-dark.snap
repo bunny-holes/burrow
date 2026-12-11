@@ -1,0 +1,63 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: "scene.draw(size(px(width), px(height)), |_, cx| cx.new(|_| Alone(story)))"
+---
+window 1600x1200
+quad  #1a1a1e    0,0 547x148
+quad  #1a1a1e    0,0 42x22
+quad  #65656b    0,0 42x1
+quad  #fd7f44    58,0 42x22
+quad  #f5f5f3    58,0 42x1
+quad  #1a1a1e66  116,0 42x22
+quad  #65656b66  116,0 42x1
+quad  #fd7f4466  174,0 42x22
+quad  #f5f5f366  174,0 42x1
+quad  #65656b    0,1 1x20
+quad  #65656b    41,1 1x20
+quad  #f5f5f3    58,1 1x20
+quad  #f5f5f3    99,1 1x20
+quad  #65656b66  116,1 1x20
+quad  #65656b66  157,1 1x20
+quad  #f5f5f366  174,1 1x20
+quad  #f5f5f366  215,1 1x20
+quad  #65656b    5,5 12x1
+quad  #1a0b06    84,5 12x12
+quad  #65656b66  121,5 12x1
+quad  #1a0b0666  200,5 12x12
+quad  #65656b    5,6 1x10
+quad  #65656b    16,6 1x10
+quad  #65656b66  121,6 1x10
+quad  #65656b66  132,6 1x10
+quad  #65656b    5,16 12x1
+quad  #65656b66  121,16 12x1
+quad  #65656b    0,21 42x1
+quad  #f5f5f3    58,21 42x1
+quad  #65656b66  116,21 42x1
+quad  #f5f5f366  174,21 42x1
+quad  #1a1a1e    505,42 42x22
+quad  #65656b    505,42 42x1
+quad  #65656b    505,43 1x20
+quad  #65656b    546,43 1x20
+quad  #65656b    510,47 12x1
+quad  #65656b    510,48 1x10
+quad  #65656b    521,48 1x10
+quad  #65656b    510,58 12x1
+quad  #65656b    505,63 42x1
+quad  #fd7f44    505,84 42x22
+quad  #f5f5f3    505,84 42x1
+quad  #f5f5f3    505,85 1x20
+quad  #f5f5f3    546,85 1x20
+quad  #1a0b06    531,89 12x12
+quad  #f5f5f3    505,105 42x1
+quad  #fd7f4438  505,126 42x22
+quad  #f5f5f338  505,126 42x1
+quad  #f5f5f338  505,127 1x20
+quad  #f5f5f338  546,127 1x20
+quad  #1a0b0638  531,131 12x12
+quad  #f5f5f338  505,147 42x1
+icon  #a1a1a1    0,43 20x20
+text  #f5f5f3    32,52 207x10.5   glyphs 23
+icon  #f5f5f3    0,85 20x20
+text  #f5f5f3    32,94 297x10.5   glyphs 33
+icon  #f5f5f38c  0,127 20x20
+text  #f5f5f38c  32,136 315x10.5  glyphs 35

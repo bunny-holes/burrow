@@ -1,0 +1,11 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Group
+    Button "thinkpad connected. Show it on the desk"  on_action=Click
+    Status "thinkpad connected."  value="thinkpad connected."
+
+story   0,0 340x64
+notice  0,0 340x64

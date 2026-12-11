@@ -1,0 +1,89 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: "scene.draw(size(px(width), px(height)), |_, cx| cx.new(|_| Alone(story)))"
+---
+window 1600x1200
+quad  #f5f5f3    0,0 914x151
+quad  #a1a1a100  0,0 914x1.5               border 1 #a1a1a1 dashed
+quad  #a1a1a100  183.5,1 182.5x0.5         border 0,0,0,1 #a1a1a1 dashed
+quad  #a1a1a100  366,1 182x0.5             border 0,0,0,1 #a1a1a1 dashed
+quad  #a1a1a100  548,1 182.5x0.5           border 0,0,0,1 #a1a1a1 dashed
+quad  #a1a1a100  730.5,1 182.5x0.5         border 0,0,0,1 #a1a1a1 dashed
+quad  #a1a1a100  913,1 1x0.5               border 0,0,0,1 #a1a1a1 dashed
+quad  #a1a1a100  0,1.5 1.5x148             border 1 #a1a1a1 dashed
+quad  #a1a1a100  183.5,1.5 1.5x148         border 0,0,0,1 #a1a1a1 dashed
+quad  #a1a1a100  365.5,1.5 0.5x148         border 0,0,0,1 #a1a1a1 dashed
+quad  #a1a1a100  366,1.5 1.5x148           border 0,0,0,1 #a1a1a1 dashed
+quad  #a1a1a100  547.5,1.5 0.5x148         border 0,0,0,1 #a1a1a1 dashed
+quad  #a1a1a100  548,1.5 1.5x148           border 0,0,0,1 #a1a1a1 dashed
+quad  #a1a1a100  730,1.5 0.5x148           border 0,0,0,1 #a1a1a1 dashed
+quad  #a1a1a100  730.5,1.5 1.5x148         border 0,0,0,1 #a1a1a1 dashed
+quad  #a1a1a100  912.5,1.5 0.5x148         border 0,0,0,1 #a1a1a1 dashed
+quad  #a1a1a100  912.5,1.5 1.5x148         border 1 #a1a1a1 dashed
+quad  #a1a1a100  913,1.5 1x148             border 0,0,0,1 #a1a1a1 dashed
+quad  #0d0d0f    277,106.5 28x1
+quad  #0d0d0f    459.5,106.5 28x1
+quad  #0d0d0f    642,106.5 28x1
+quad  #0d0d0f    824.5,106.5 28x1
+quad  #0d0d0f    94,107 28x1
+quad  #0d0d0f    277,107.5 1x26
+quad  #0d0d0f    304,107.5 1x26
+quad  #0d0d0f    459.5,107.5 1x26
+quad  #0d0d0f    486.5,107.5 1x26
+quad  #0d0d0f    642,107.5 1x26
+quad  #0d0d0f    669,107.5 1x26
+quad  #0d0d0f    824.5,107.5 1x26
+quad  #0d0d0f    851.5,107.5 1x26
+quad  #0d0d0f    94,108 1x26
+quad  #0d0d0f    121,108 1x26
+quad  #0d0d0f    277,133.5 28x1
+quad  #0d0d0f    459.5,133.5 28x1
+quad  #0d0d0f    642,133.5 28x1
+quad  #0d0d0f    824.5,133.5 28x1
+quad  #0d0d0f    94,134 28x1
+quad  #a1a1a100  0,149.5 914x1.5           border 1 #a1a1a1 dashed
+quad  #a1a1a100  183.5,149.5 182.5x0.5     border 0,0,0,1 #a1a1a1 dashed
+quad  #a1a1a100  366,149.5 182x0.5         border 0,0,0,1 #a1a1a1 dashed
+quad  #a1a1a100  548,149.5 182.5x0.5       border 0,0,0,1 #a1a1a1 dashed
+quad  #a1a1a100  730.5,149.5 182.5x0.5     border 0,0,0,1 #a1a1a1 dashed
+quad  #a1a1a100  913,149.5 1x0.5           border 0,0,0,1 #a1a1a1 dashed
+path  #f5f5f3    21,20 142.5x82            corners 21,20 152.5,20 163.5,31 163.5,102 21,102
+path  #f16222    21,20 142.5x82            edges 21
+path  #f5f5f3    204.5,20 141.5x81.5       corners 204.5,20 335,20 346,31 346,101.5 204.5,101.5
+path  #f16222    204.5,20 141.5x81.5       edges 21
+path  #f5f5f3    387,20 141x81.5           corners 387,20 517,20 528,31 528,101.5 387,101.5
+path  #f16222    387,20 141x81.5           edges 21
+path  #f5f5f3    569,20 141.5x81.5         corners 569,20 699.5,20 710.5,31 710.5,101.5 569,101.5
+path  #f16222    569,20 141.5x81.5         edges 21
+path  #f5f5f3    751.5,20 141.5x81.5       corners 751.5,20 882,20 893,31 893,101.5 751.5,101.5
+path  #f16222    751.5,20 141.5x81.5       edges 21
+path  #f16222    323.88,27.87 12.25x12.25  edges 21 curved
+path  #f16222    141.38,27.88 12.25x12.24  edges 20 curved
+path  #f16222    505.88,27.88 12.25x12.24  edges 20 curved
+path  #f16222    688.38,27.89 12.25x12.22  edges 20 curved
+path  #f16222    870.88,27.89 12.25x12.22  edges 21 curved
+path  #f16222    144.58,31.08 5.83x5.83    edges 20 curved
+path  #f16222    327.08,31.08 5.83x5.83    edges 21 curved
+path  #f16222    509.08,31.08 5.83x5.83    edges 23 curved
+path  #f16222    691.58,31.08 5.83x5.83    edges 23 curved
+path  #f16222    874.08,31.08 5.83x5.83    edges 22 curved
+icon  #65656b    30,27 14x14
+icon  #65656b    213.5,27 14x14
+icon  #65656b    396,27 14x14
+icon  #65656b    578,27 14x14
+icon  #65656b    760.5,27 14x14
+text  #0d0d0f    41,66 101.5x11.5          glyphs 10
+text  #0d0d0f    244,66 61x11.5            glyphs 6
+text  #0d0d0f    421.5,66 71x11.5          glyphs 7
+text  #0d0d0f    599,66 81x11.5            glyphs 8
+text  #0d0d0f    786.5,66 71x11.5          glyphs 7
+icon  #65656b    251.5,113 15x15
+icon  #0d0d0f    283.5,113 15x15
+icon  #65656b    434,113 15x15
+icon  #0d0d0f    466,113 15x15
+icon  #65656b    616.5,113 15x15
+icon  #0d0d0f    648.5,113 15x15
+icon  #65656b    799,113 15x15
+icon  #0d0d0f    831,113 15x15
+icon  #65656b    68.5,113.5 15x15
+icon  #0d0d0f    100.5,113.5 15x15

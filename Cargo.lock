@@ -894,6 +894,7 @@ dependencies = [
  "gpui",
  "gpui_platform",
  "gpui_platform_apple",
+ "insta",
  "objc2 0.6.5",
  "raw-window-handle",
  "saseon",
@@ -5393,10 +5394,12 @@ dependencies = [
 [[package]]
 name = "saseon"
 version = "0.3.1"
-source = "git+https://github.com/bunny-holes/saseon?branch=main#1d77aadc8673f4f30cb94c9a4b7943fd3554e987"
+source = "git+https://github.com/bunny-holes/saseon?branch=main#acc99149854649d7d157ead78fdb41d032bebb6d"
 dependencies = [
  "accesskit",
  "gpui",
+ "image",
+ "serde_json",
 ]
 
 [[package]]

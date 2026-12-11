@@ -1,0 +1,26 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Region "Found nearby"  description="2 waiting"
+    Group "air-13, macOS, waiting"
+      Button "Ignore air-13"  on_action=Click,Focus
+      Button "Place air-13"  on_action=Click,Focus toggled=False
+    Group "surface-7, Windows, waiting"
+      Button "Ignore surface-7"  on_action=Click,Focus
+      Button "Place surface-7"  on_action=Click,Focus toggled=False
+    Group "kiosk-02, Windows, ignored"
+      Button "Restore kiosk-02"  on_action=Click,Focus
+
+story                 0,0 914x151
+shelf                 0,0 914x151
+shelf-card-air        21,20 142.5x82
+shelf-place-air       94,107 28x28
+shelf-ignore-air      62,107 28x28
+shelf-card-surface    204.5,20 141.5x81.5
+shelf-place-surface   277,106.5 28x28
+shelf-ignore-surface  245,106.5 28x28
+shelf-card-kiosk      387,20 141x81.5
+shelf-restore-kiosk   443.5,106.5 28x28
+tip                   45,81 62x21
