@@ -52,9 +52,9 @@ windows = { version = "0.62", default-features = false }
 thiserror = "2"
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 # Finds computers nearby and tells them about this one over mDNS, on threads of its own, so no `async`: the `discovery`
-# module of our own crate jeopseon (bunny-holes/jeopseon), which wraps mdns-sd. Pinned to a commit of its `main` until its
-# first tag; Cargo.lock holds it too. mdns-sd writes `log` lines, which the bin routes into tracing.
-jeopseon = { git = "https://github.com/bunny-holes/jeopseon", rev = "e7b640f09459cd3cbed2e6315ad503fa800d2b5f", features = ["discovery"] }
+# module of our own crate jeopseon (bunny-holes/jeopseon), which wraps mdns-sd. Pinned to a tag. mdns-sd writes `log`
+# lines, which the bin routes into tracing.
+jeopseon = { git = "https://github.com/bunny-holes/jeopseon", tag = "v0.1.0", features = ["discovery"] }
 
 # What captures this computer's mouse and keyboard and puts another's in, on macOS and Windows. `burrow-input` takes them for
 # those two only. No default features: they are the Linux backends (libei, X11, Wayland), which come later.

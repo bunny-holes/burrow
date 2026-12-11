@@ -3217,7 +3217,7 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 [[package]]
 name = "jeopseon"
 version = "0.1.0"
-source = "git+https://github.com/bunny-holes/jeopseon?rev=e7b640f09459cd3cbed2e6315ad503fa800d2b5f#e7b640f09459cd3cbed2e6315ad503fa800d2b5f"
+source = "git+https://github.com/bunny-holes/jeopseon?tag=v0.1.0#79bf7bb190e08edf31eb7e835e727b87318a1412"
 dependencies = [
  "mdns-sd",
  "thiserror 2.0.21",
