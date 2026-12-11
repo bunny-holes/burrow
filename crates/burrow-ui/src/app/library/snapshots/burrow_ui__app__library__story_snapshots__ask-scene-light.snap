@@ -7,8 +7,8 @@ quad    #f5f5f3    0,0 400x199
 shadow  #00000059  0,24 400x199      blur 48
 path    #f5f5f3    0,0 400x199       corners 0,0 400,0 400,181 382,199 0,199
 path    #0d0d0f    0,0 400x199       edges 21
-path    #f16222    278,150 109x36    corners 278,150 387,150 387,177 378,186 278,186
-path    #f16222    278,150 109x36    edges 21
+path    #ed5f1e    278,150 109x36    corners 278,150 387,150 387,177 378,186 278,186
+path    #ed5f1e    278,150 109x36    edges 21
 text    #0d0d0f    85,34.5 192x14    glyphs 16
 text    #65656b    85,63.5 260.5x10  glyphs 31
 text    #65656b    85,84.5 268.5x10  glyphs 32
@@ -17,6 +17,6 @@ icon    #0d0d0f    178,160 16x16
 icon    #1a0b06    295,160 16x16
 text    #0d0d0f    202,167 50.5x10   glyphs 6
 text    #1a0b06    319,167 50.5x10   glyphs 6
-quad    #f16222    21,21 48x48
-quad    #a1a1a1    1,137 398x1
+quad    #ed5f1e    21,21 48x48
+quad    #88888e    1,137 398x1
 icon    #1a0b06    33,33 24x24

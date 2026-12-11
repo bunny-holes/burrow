@@ -175,7 +175,7 @@ fn ring(look: ShelfCardLook, theme: Theme) -> AnyElement {
     const SIZE: f32 = 14.;
     match look {
         ShelfCardLook::New => NewRing::new(SIZE, theme.accent).into_any_element(),
-        ShelfCardLook::Ignored => empty_ring(SIZE, theme.hair).into_any_element(),
+        ShelfCardLook::Ignored => empty_ring(SIZE, theme.muted).into_any_element(),
         ShelfCardLook::Placed => live_ring(SIZE, theme.muted).into_any_element(),
     }
 }

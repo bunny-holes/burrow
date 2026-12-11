@@ -4,7 +4,7 @@ expression: "scene.draw(size(px(width), px(height)), |_, cx| cx.new(|_| Alone(st
 ---
 window 1600x1200
 quad  #1a1a1e  0,0 64x682
-quad  #65656b  63,0 1x682
+quad  #88888e  63,0 1x682
 quad  #fd7f44  39.5,24 8x8
 quad  #26262a  7.5,68 48x48
 quad  #fd7f44  7.5,76 3x32

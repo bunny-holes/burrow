@@ -241,7 +241,7 @@
 									>
 										<div class="flex items-center justify-between px-2 pt-1.5 {f.state === 'new' ? 'text-muted' : ''}">
 											<Icon name={osIcon(m.os)} size={14} />
-											<Ring kind={s.ring} size={14} />
+											<Ring kind={s.ring} size={14} class={f.state === 'ignored' ? 'text-muted' : ''} />
 										</div>
 										<div class="grid flex-1 place-content-center px-1 pb-2 text-center">
 											<div class="truncate font-display text-[17px] leading-tight font-semibold">{m.name}</div>

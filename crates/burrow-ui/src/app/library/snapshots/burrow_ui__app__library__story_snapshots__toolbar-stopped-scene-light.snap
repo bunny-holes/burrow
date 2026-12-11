@@ -9,7 +9,7 @@ quad  #0d0d0f  1242,16 48x1
 quad  #0d0d0f  1242,17 1x46
 quad  #0d0d0f  1289,17 1x46
 quad  #0d0d0f  1242,63 48x1
-quad  #a1a1a1  0,80 1310x1
+quad  #88888e  0,80 1310x1
 icon  #0d0d0f  20,26 28x28
 icon  #65656b  1255,29 22x22
 icon  #65656b  821,32 16x16

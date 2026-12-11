@@ -14,9 +14,9 @@ text  #a1a1a1    44,66 86x8.5      glyphs 12
 icon  #a1a1a1    21,81 15x15
 text  #a1a1a1    44,88 7x8.5       glyphs 1
 icon  #f5f5f373  207,129.5 20x20
-quad  #65656b    11,7 1x9
-quad  #65656b    248,7 1x9
-quad  #65656b    7,11 9x1
-quad  #65656b    244,11 9x1
-quad  #65656b    11,166.5 1x9
-quad  #65656b    7,170.5 9x1
+quad  #88888e    11,7 1x9
+quad  #88888e    248,7 1x9
+quad  #88888e    7,11 9x1
+quad  #88888e    244,11 9x1
+quad  #88888e    11,166.5 1x9
+quad  #88888e    7,170.5 9x1

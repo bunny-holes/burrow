@@ -10,6 +10,6 @@ path    #404041    0,0 340x64               corners 0,0 340,0 340,55 331,64 0,64
 text    #f5f5f3    63,23 71x11.5            glyphs 7
 icon    #f5f5f3    305,23 18x18
 text    #f5f5f3b3  63,43 228x7.5            glyphs 27
-quad    #f16222    11,12 40x40
+quad    #ed5f1e    11,12 40x40
 path    #1a0b06    21.37,22.37 19.25x19.25  edges 18 curved
 path    #1a0b06    26.42,27.42 9.17x9.17    edges 22 curved

@@ -4,21 +4,21 @@ expression: "scene.draw(size(px(width), px(height)), |_, cx| cx.new(|_| Alone(st
 ---
 window 1600x1200
 quad  #1a1a1e    0,0 914x151
-quad  #65656b00  0,0 914x1.5               border 1 #65656b dashed
-quad  #65656b00  183.5,1 182.5x0.5         border 0,0,0,1 #65656b dashed
-quad  #65656b00  366,1 182x0.5             border 0,0,0,1 #65656b dashed
-quad  #65656b00  548,1 182.5x0.5           border 0,0,0,1 #65656b dashed
-quad  #65656b00  730.5,1 182.5x0.5         border 0,0,0,1 #65656b dashed
-quad  #65656b00  0,1.5 1.5x148             border 1 #65656b dashed
-quad  #65656b00  183.5,1.5 1.5x148         border 0,0,0,1 #65656b dashed
-quad  #65656b00  365.5,1.5 0.5x148         border 0,0,0,1 #65656b dashed
-quad  #65656b00  366,1.5 1.5x148           border 0,0,0,1 #65656b dashed
-quad  #65656b00  547.5,1.5 0.5x148         border 0,0,0,1 #65656b dashed
-quad  #65656b00  548,1.5 1.5x148           border 0,0,0,1 #65656b dashed
-quad  #65656b00  730,1.5 0.5x148           border 0,0,0,1 #65656b dashed
-quad  #65656b00  730.5,1.5 1.5x148         border 0,0,0,1 #65656b dashed
-quad  #65656b00  912.5,1.5 0.5x148         border 0,0,0,1 #65656b dashed
-quad  #65656b00  912.5,1.5 1.5x148         border 1 #65656b dashed
+quad  #88888e00  0,0 914x1.5               border 1 #88888e dashed
+quad  #88888e00  183.5,1 182.5x0.5         border 0,0,0,1 #88888e dashed
+quad  #88888e00  366,1 182x0.5             border 0,0,0,1 #88888e dashed
+quad  #88888e00  548,1 182.5x0.5           border 0,0,0,1 #88888e dashed
+quad  #88888e00  730.5,1 182.5x0.5         border 0,0,0,1 #88888e dashed
+quad  #88888e00  0,1.5 1.5x148             border 1 #88888e dashed
+quad  #88888e00  183.5,1.5 1.5x148         border 0,0,0,1 #88888e dashed
+quad  #88888e00  365.5,1.5 0.5x148         border 0,0,0,1 #88888e dashed
+quad  #88888e00  366,1.5 1.5x148           border 0,0,0,1 #88888e dashed
+quad  #88888e00  547.5,1.5 0.5x148         border 0,0,0,1 #88888e dashed
+quad  #88888e00  548,1.5 1.5x148           border 0,0,0,1 #88888e dashed
+quad  #88888e00  730,1.5 0.5x148           border 0,0,0,1 #88888e dashed
+quad  #88888e00  730.5,1.5 1.5x148         border 0,0,0,1 #88888e dashed
+quad  #88888e00  912.5,1.5 0.5x148         border 0,0,0,1 #88888e dashed
+quad  #88888e00  912.5,1.5 1.5x148         border 1 #88888e dashed
 quad  #fd7f44    15,14 9x1.5
 quad  #fd7f44    15,14 1.5x9
 quad  #fd7f44    160.5,14 9x1.5
@@ -36,27 +36,27 @@ quad  #fd7f44    94,108 1x26
 quad  #fd7f44    121,108 1x26
 quad  #f5f5f3    277,133.5 28x1
 quad  #fd7f44    94,134 28x1
-quad  #65656b00  0,149.5 914x1.5           border 1 #65656b dashed
-quad  #65656b00  183.5,149.5 182.5x0.5     border 0,0,0,1 #65656b dashed
-quad  #65656b00  366,149.5 182x0.5         border 0,0,0,1 #65656b dashed
-quad  #65656b00  548,149.5 182.5x0.5       border 0,0,0,1 #65656b dashed
-quad  #65656b00  730.5,149.5 182.5x0.5     border 0,0,0,1 #65656b dashed
+quad  #88888e00  0,149.5 914x1.5           border 1 #88888e dashed
+quad  #88888e00  183.5,149.5 182.5x0.5     border 0,0,0,1 #88888e dashed
+quad  #88888e00  366,149.5 182x0.5         border 0,0,0,1 #88888e dashed
+quad  #88888e00  548,149.5 182.5x0.5       border 0,0,0,1 #88888e dashed
+quad  #88888e00  730.5,149.5 182.5x0.5     border 0,0,0,1 #88888e dashed
 path  #1a1a1e    21,20 142.5x82            corners 21,20 152.5,20 163.5,31 163.5,102 21,102
 path  #fd7f44    21,20 142.5x82            edges 21
 path  #1a1a1e    204.5,20 141.5x81.5       corners 204.5,20 335,20 346,31 346,101.5 204.5,101.5
 path  #fd7f44    204.5,20 141.5x81.5       edges 21
-path  #65656b    387,20 141x81.5           edges 348
+path  #88888e    387,20 141x81.5           edges 348
 path  #fd7f44    323.88,27.87 12.25x12.25  edges 21 curved
 path  #fd7f44    141.38,27.88 12.25x12.24  edges 20 curved
 path  #fd7f44    144.58,31.08 5.83x5.83    edges 20 curved
 path  #fd7f44    327.08,31.08 5.83x5.83    edges 21 curved
-path  #65656b99  509.96,31.96 4.08x4.08    edges 20 curved
+path  #a1a1a1bf  509.96,31.96 4.08x4.08    edges 20 curved
 icon  #a1a1a1    30,27 14x14
 icon  #a1a1a1    213.5,27 14x14
-icon  #65656b    396,27 14x14
+icon  #88888e    396,27 14x14
 text  #f5f5f3    61,66 61x11.5             glyphs 6
 text  #f5f5f3    229,66 91.5x11.5          glyphs 9
-text  #65656b    416.5,66 81x11.5          glyphs 8
+text  #88888e    416.5,66 81x11.5          glyphs 8
 icon  #a1a1a1    251.5,113 15x15
 icon  #f5f5f3    283.5,113 15x15
 icon  #a1a1a1    450,113 15x15
