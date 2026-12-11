@@ -7,14 +7,17 @@ use super::Sink;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Event {
-    /// The pointer crossed `edge` of this computer's screen. From now on the pointer and keyboard are captured: this
-    /// computer's cursor stays hidden at the edge, and what the user does comes as `Input` until `release`.
+    /// This computer's own pointer crossed `edge` of its screen. From now on the pointer and keyboard are captured:
+    /// this computer's cursor stays at the edge, and what the user does comes as `Input` until `Released`.
     Crossed { edge: Edge },
+    /// The pointer, moved by input put in from another computer, reached `edge` of this computer's screen. Nothing is
+    /// captured. Told once each time it gets there.
+    Reached { edge: Edge },
     /// What the user did while captured.
     Input(Input),
-    /// The user took the pointer and keyboard back with the release keys (left Control, Shift, Alt and Meta together),
-    /// or the OS ended the capture. Keys still down then were let go with `Input` just before, and capture has ended
-    /// already.
+    /// The capture ended: the user took the pointer and keyboard back with the release keys (left Control, Shift, Alt
+    /// and Meta together), `release` was called, or the OS ended it. Keys and buttons still down then were let go with
+    /// `Input` just before. Each `Crossed` is followed by one `Released`.
     Released,
     /// This computer's own mouse or keyboard was used while `watch_own_input` asked for it: a person here, not input
     /// another computer had put in. Told once for each asking.

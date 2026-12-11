@@ -6,8 +6,8 @@
 
 use burrow_app::port::transport::Message;
 use burrow_domain::{
-    ButtonCode, CLIPBOARD_LIMIT, Cell, ClipboardText, ComputerName, Copied, Edge, Input, KeyCode,
-    Os, Press, ScrollAxis,
+    Button, CLIPBOARD_LIMIT, Cell, ClipboardText, ComputerName, Copied, Edge, Input, KeyCode, Os,
+    Press,
 };
 use serde::{Deserialize, Serialize};
 
@@ -155,6 +155,7 @@ enum WireEdge {
     Bottom,
 }
 
+/// A key is its USB HID usage, as the domain has it.
 #[derive(Serialize, Deserialize)]
 enum WireInput {
     Motion {
@@ -162,39 +163,39 @@ enum WireInput {
         dy: f64,
     },
     Button {
-        button: u32,
+        button: WireButton,
         press: WirePress,
-    },
-    Scroll {
-        axis: WireAxis,
-        points: f64,
-    },
-    Wheel {
-        axis: WireAxis,
-        value120: i32,
     },
     Key {
-        key: u32,
+        key: u16,
         press: WirePress,
     },
-    Modifiers {
-        depressed: u32,
-        latched: u32,
-        locked: u32,
-        group: u32,
+    KeyRepeat {
+        key: u16,
     },
+    Wheel {
+        dx: i32,
+        dy: i32,
+    },
+    Scroll {
+        dx: f64,
+        dy: f64,
+    },
+}
+
+#[derive(Serialize, Deserialize)]
+enum WireButton {
+    Left,
+    Right,
+    Middle,
+    Back,
+    Forward,
 }
 
 #[derive(Serialize, Deserialize)]
 enum WirePress {
     Down,
     Up,
-}
-
-#[derive(Serialize, Deserialize)]
-enum WireAxis {
-    Vertical,
-    Horizontal,
 }
 
 impl<'a> From<&'a Message> for Wire<'a> {
@@ -286,20 +287,26 @@ impl From<WirePress> for Press {
     }
 }
 
-impl From<ScrollAxis> for WireAxis {
-    fn from(axis: ScrollAxis) -> Self {
-        match axis {
-            ScrollAxis::Vertical => Self::Vertical,
-            ScrollAxis::Horizontal => Self::Horizontal,
+impl From<Button> for WireButton {
+    fn from(button: Button) -> Self {
+        match button {
+            Button::Left => Self::Left,
+            Button::Right => Self::Right,
+            Button::Middle => Self::Middle,
+            Button::Back => Self::Back,
+            Button::Forward => Self::Forward,
         }
     }
 }
 
-impl From<WireAxis> for ScrollAxis {
-    fn from(axis: WireAxis) -> Self {
-        match axis {
-            WireAxis::Vertical => Self::Vertical,
-            WireAxis::Horizontal => Self::Horizontal,
+impl From<WireButton> for Button {
+    fn from(button: WireButton) -> Self {
+        match button {
+            WireButton::Left => Self::Left,
+            WireButton::Right => Self::Right,
+            WireButton::Middle => Self::Middle,
+            WireButton::Back => Self::Back,
+            WireButton::Forward => Self::Forward,
         }
     }
 }
@@ -309,32 +316,16 @@ impl From<Input> for WireInput {
         match input {
             Input::Motion { dx, dy } => Self::Motion { dx, dy },
             Input::Button { button, press } => Self::Button {
-                button: button.get(),
+                button: button.into(),
                 press: press.into(),
-            },
-            Input::Scroll { axis, points } => Self::Scroll {
-                axis: axis.into(),
-                points,
-            },
-            Input::Wheel { axis, value120 } => Self::Wheel {
-                axis: axis.into(),
-                value120,
             },
             Input::Key { key, press } => Self::Key {
-                key: key.get(),
+                key: key.usage(),
                 press: press.into(),
             },
-            Input::Modifiers {
-                depressed,
-                latched,
-                locked,
-                group,
-            } => Self::Modifiers {
-                depressed,
-                latched,
-                locked,
-                group,
-            },
+            Input::KeyRepeat { key } => Self::KeyRepeat { key: key.usage() },
+            Input::Wheel { dx, dy } => Self::Wheel { dx, dy },
+            Input::Scroll { dx, dy } => Self::Scroll { dx, dy },
         }
     }
 }
@@ -368,34 +359,25 @@ impl WireInput {
                 dy: finite(dy, "a pointer movement")?,
             },
             Self::Button { button, press } => Input::Button {
-                button: ButtonCode::new(button),
+                button: button.into(),
                 press: press.into(),
-            },
-            Self::Scroll { axis, points } => Input::Scroll {
-                axis: axis.into(),
-                points: finite(points, "a scroll")?,
-            },
-            Self::Wheel { axis, value120 } => Input::Wheel {
-                axis: axis.into(),
-                value120,
             },
             Self::Key { key, press } => Input::Key {
-                key: KeyCode::new(key),
+                key: key_of(key)?,
                 press: press.into(),
             },
-            Self::Modifiers {
-                depressed,
-                latched,
-                locked,
-                group,
-            } => Input::Modifiers {
-                depressed,
-                latched,
-                locked,
-                group,
+            Self::KeyRepeat { key } => Input::KeyRepeat { key: key_of(key)? },
+            Self::Wheel { dx, dy } => Input::Wheel { dx, dy },
+            Self::Scroll { dx, dy } => Input::Scroll {
+                dx: finite(dx, "a scroll")?,
+                dy: finite(dy, "a scroll")?,
             },
         })
     }
+}
+
+fn key_of(usage: u16) -> Result<KeyCode, WireError> {
+    KeyCode::from_usage(usage).ok_or(WireError::Value("a key"))
 }
 
 fn finite(number: f64, what: &'static str) -> Result<f64, WireError> {
@@ -414,9 +396,14 @@ mod tests {
 
     use super::*;
 
+    /// The key that types "a" on a US layout.
+    fn a() -> KeyCode {
+        KeyCode::from_usage(0x04).expect("0x04 is a key")
+    }
+
     fn key_down() -> Message {
         Message::Input(Input::Key {
-            key: KeyCode::new(30),
+            key: a(),
             press: Press::Down,
         })
     }
@@ -432,33 +419,16 @@ mod tests {
             (
                 "button",
                 Message::Input(Input::Button {
-                    button: ButtonCode::LEFT,
+                    button: Button::Left,
                     press: Press::Down,
                 }),
             ),
+            ("key", key_down()),
+            ("key_repeat", Message::Input(Input::KeyRepeat { key: a() })),
+            ("wheel", Message::Input(Input::Wheel { dx: 120, dy: -240 })),
             (
                 "scroll",
-                Message::Input(Input::Scroll {
-                    axis: ScrollAxis::Vertical,
-                    points: -12.5,
-                }),
-            ),
-            (
-                "wheel",
-                Message::Input(Input::Wheel {
-                    axis: ScrollAxis::Horizontal,
-                    value120: 120,
-                }),
-            ),
-            ("key", key_down()),
-            (
-                "modifiers",
-                Message::Input(Input::Modifiers {
-                    depressed: 0b100_0001,
-                    latched: 0,
-                    locked: 0b10,
-                    group: 0,
-                }),
+                Message::Input(Input::Scroll { dx: 0.0, dy: -12.5 }),
             ),
             ("reached_edge", Message::ReachedEdge { edge: Edge::Bottom }),
             ("leave", Message::Leave),
@@ -554,11 +524,31 @@ mod tests {
             );
         }
         let scroll = postcard::to_stdvec(&Wire::Input(WireInput::Scroll {
-            axis: WireAxis::Vertical,
-            points: f64::NAN,
+            dx: 0.0,
+            dy: f64::NAN,
         }))
         .expect("written");
         assert!(matches!(message(&scroll), Err(WireError::Value(_))));
+    }
+
+    #[test]
+    fn a_key_the_keyboard_page_does_not_have_is_refused() {
+        for key in [0, 0xA5, 0xE8, 0x104] {
+            for input in [
+                WireInput::Key {
+                    key,
+                    press: WirePress::Down,
+                },
+                WireInput::KeyRepeat { key },
+            ] {
+                let body = postcard::to_stdvec(&Wire::Input(input)).expect("written");
+
+                assert!(
+                    matches!(message(&body), Err(WireError::Value("a key"))),
+                    "{key:#x}"
+                );
+            }
+        }
     }
 
     #[test]

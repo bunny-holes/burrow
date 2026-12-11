@@ -8,7 +8,7 @@ use std::time::Duration;
 use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Message, Peer};
 use burrow_app::port::{input_capture, input_emulation};
 use burrow_app::{Changed, Effect, InputStatus, Msg, State, update};
-use burrow_domain::{Arranger, ButtonCode, Cell, Edge, Input, KeyCode, Placed, Press, Timestamp};
+use burrow_domain::{Arranger, Button, Cell, Edge, Input, KeyCode, Placed, Press, Timestamp};
 use burrow_testkit::build::{
     accepted_on, computer_with_fingerprint, fingerprint, pairing_code, port,
 };
@@ -31,20 +31,20 @@ fn apply_changing(state: &mut State, millis: u64, msg: Msg) -> (Changed, Vec<Eff
     (changed, effects)
 }
 
-fn key(code: u32, press: Press) -> Input {
+fn key(usage: u16, press: Press) -> Input {
     Input::Key {
-        key: KeyCode::new(code),
+        key: KeyCode::from_usage(usage).expect("a test key is on the keyboard page"),
         press,
     }
 }
 
-/// evdev `KEY_T`: the key that typed on and on.
+/// The key that types "t" on a US layout: the key that typed on and on.
 fn t_down() -> Input {
-    key(20, Press::Down)
+    key(0x17, Press::Down)
 }
 
 fn t_up() -> Input {
-    key(20, Press::Up)
+    key(0x17, Press::Up)
 }
 
 fn motion() -> Input {
@@ -194,7 +194,7 @@ fn nothing_held_waits_for_nothing() {
 fn a_button_held_counts_as_held_too() {
     let mut state = receiving_from_air();
     let click = Input::Button {
-        button: ButtonCode::LEFT,
+        button: Button::Left,
         press: Press::Down,
     };
     let _ = apply(&mut state, 1000, from_air(click));
@@ -307,28 +307,16 @@ fn the_count_of_a_flood_starts_over_every_second() {
 }
 
 #[test]
-fn crossing_back_right_after_coming_in_is_given_back_quietly() {
+fn reaching_back_right_after_coming_in_stays_quietly() {
     let mut state = receiving_from_air();
 
-    let wobble = apply(&mut state, 1100, Msg::Crossed(Edge::Right));
-    let other_edge = apply(&mut state, 1100, Msg::Crossed(Edge::Top));
-    let later = apply(&mut state, 1300, Msg::Crossed(Edge::Right));
+    let wobble = apply(&mut state, 1100, Msg::Reached(Edge::Right));
+    let other_edge = apply(&mut state, 1100, Msg::Reached(Edge::Top));
+    let later = apply(&mut state, 1300, Msg::Reached(Edge::Right));
 
-    assert_eq!(wobble, [Effect::ReleaseCapture]);
-    assert_eq!(
-        other_edge,
-        [
-            Effect::ReleaseCapture,
-            send(Message::ReachedEdge { edge: Edge::Top })
-        ]
-    );
-    assert_eq!(
-        later,
-        [
-            Effect::ReleaseCapture,
-            send(Message::ReachedEdge { edge: Edge::Right })
-        ]
-    );
+    assert_eq!(wobble, []);
+    assert_eq!(other_edge, [send(Message::ReachedEdge { edge: Edge::Top })]);
+    assert_eq!(later, [send(Message::ReachedEdge { edge: Edge::Right })]);
 }
 
 #[test]

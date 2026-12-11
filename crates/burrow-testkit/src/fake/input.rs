@@ -21,8 +21,8 @@ struct CaptureRecord {
     watching_own_input: bool,
 }
 
-/// An `InputCapture` the test drives: `cross`, `input`, `release_keys_pressed` and `use_own_input` are what the OS
-/// would tell.
+/// An `InputCapture` the test drives: `cross`, `reach`, `input`, `release_keys_pressed` and `use_own_input` are what
+/// the OS would tell.
 #[derive(Clone)]
 pub struct FakeInputCapture {
     kept: Arc<Observed<CaptureRecord>>,
@@ -45,6 +45,11 @@ impl FakeInputCapture {
     /// The pointer crosses `edge`: capture begins.
     pub fn cross(&self, edge: Edge) {
         self.tell(input_capture::Event::Crossed { edge });
+    }
+
+    /// The pointer another computer's input moves reaches `edge`: nothing is captured.
+    pub fn reach(&self, edge: Edge) {
+        self.tell(input_capture::Event::Reached { edge });
     }
 
     /// The user does `input` while captured.

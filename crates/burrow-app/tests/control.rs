@@ -5,7 +5,7 @@ use std::net::SocketAddr;
 
 use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Message, Peer};
 use burrow_app::{Changed, Effect, Msg, State, update};
-use burrow_domain::{Arranger, ButtonCode, Cell, ComputerId, Edge, Input, KeyCode, Placed, Press};
+use burrow_domain::{Arranger, Button, Cell, ComputerId, Edge, Input, KeyCode, Placed, Press};
 use burrow_testkit::build::{
     accepted_on, at, computer_with_fingerprint, fingerprint, pairing_code, port,
 };
@@ -45,14 +45,14 @@ fn id_of(number: u8) -> ComputerId {
 
 fn click() -> Input {
     Input::Button {
-        button: ButtonCode::LEFT,
+        button: Button::Left,
         press: Press::Down,
     }
 }
 
 fn key() -> Input {
     Input::Key {
-        key: KeyCode::new(30),
+        key: KeyCode::from_usage(0x04).expect("0x04 is a key"),
         press: Press::Down,
     }
 }
@@ -267,7 +267,7 @@ fn what_capture_tells_while_here_is_dropped() {
 }
 
 #[test]
-fn the_release_keys_send_leave_and_keep_the_pointer_here() {
+fn the_capture_ending_while_sending_says_leave_and_keeps_the_pointer_here() {
     let mut state = sending_to_air();
 
     let released = apply(&mut state, Msg::CaptureReleased);
@@ -334,7 +334,7 @@ fn leave_lets_go_of_every_key_and_button() {
 }
 
 #[test]
-fn crossing_while_receiving_tells_the_computer_in_control() {
+fn the_put_in_pointer_reaching_an_edge_tells_the_computer_in_control() {
     let mut state = with_air();
     let _ = apply(
         &mut state,
@@ -342,15 +342,39 @@ fn crossing_while_receiving_tells_the_computer_in_control() {
     );
 
     // Past the grace after coming in over that edge.
-    let (_, effects) = apply_changing_at(&mut state, 2, Msg::Crossed(Edge::Right));
+    let (_, effects) = apply_changing_at(&mut state, 2, Msg::Reached(Edge::Right));
 
     assert_eq!(
         effects,
-        [
-            Effect::ReleaseCapture,
-            send(1, Message::ReachedEdge { edge: Edge::Right })
-        ]
+        [send(1, Message::ReachedEdge { edge: Edge::Right })]
     );
+}
+
+#[test]
+fn the_put_in_pointer_reaching_an_edge_after_control_came_back_sends_nothing_anywhere() {
+    let mut state = with_air();
+    let _ = apply(
+        &mut state,
+        received(1, Message::Enter { edge: Edge::Right }),
+    );
+    let _ = apply(&mut state, received(1, Message::Leave));
+
+    let effects = apply(&mut state, Msg::Reached(Edge::Right));
+
+    assert_eq!(effects, []);
+}
+
+#[test]
+fn this_computers_own_pointer_crossing_while_receiving_is_given_back() {
+    let mut state = with_air();
+    let _ = apply(
+        &mut state,
+        received(1, Message::Enter { edge: Edge::Right }),
+    );
+
+    let (_, effects) = apply_changing_at(&mut state, 2, Msg::Crossed(Edge::Left));
+
+    assert_eq!(effects, [Effect::ReleaseCapture]);
 }
 
 #[test]
@@ -520,6 +544,7 @@ fn control_changes_nothing_on_the_screen() {
         (received(1, Message::ReachedEdge { edge: Edge::Left }), true),
         (received(1, Message::Enter { edge: Edge::Left }), false),
         (received(1, Message::Input(click())), false),
+        (Msg::Reached(Edge::Right), false),
         (received(1, Message::Leave), false),
     ];
 

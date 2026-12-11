@@ -52,23 +52,13 @@ windows = { version = "0.62", default-features = false }
 
 thiserror = "2"
 tracing = { version = "0.1", default-features = false, features = ["std"] }
-# Finds computers nearby and tells them about this one over mDNS, on threads of its own, so no `async`: the `discovery`
-# module of our own crate jeopseon (bunny-holes/jeopseon), which wraps mdns-sd. It follows jeopseon's main branch;
-# Cargo.lock holds the commit. mdns-sd writes `log` lines, which the bin routes into tracing.
-jeopseon = { git = "https://github.com/bunny-holes/jeopseon", branch = "main", features = ["discovery"] }
-
-# What captures this computer's mouse and keyboard and puts another's in, on macOS and Windows: mousehop's crates
-# (jondkinney/mousehop, GPL-3.0-or-later), a fork of lan-mouse that fixed the stuck key of lan-mouse's macOS key repeat.
-# Renamed to the lan-mouse names their code still uses. `burrow-input` takes them for those two only. No default
-# features: they are the Linux backends (libei, X11, Wayland), which come later.
-input-capture = { package = "mousehop-input-capture", version = "=0.17.1", default-features = false }
-input-emulation = { package = "mousehop-input-emulation", version = "=0.17.1", default-features = false }
-input-event = { package = "mousehop-input-event", version = "=0.17.1", default-features = false }
-# The trait `input-capture`'s stream is made of, to read it without the rest of `futures`.
-futures-core = "0.3"
-# Quartz on macOS, for `burrow-input`: the listen-only event tap that tells this computer's own mouse and keyboard from
-# what Burrow puts in, and the dictionary the Accessibility prompt takes. The versions lan-mouse already builds.
-core-graphics = "=0.25.0"
+# The mechanisms the adapters share with other apps, in our own crate jeopseon (bunny-holes/jeopseon), on threads of
+# its own, so no `async`. Each adapter turns on its module: `discovery` (finds computers nearby and tells them about this
+# one over mDNS, wrapping mdns-sd) for `burrow-discovery`, `input` (captures this computer's mouse and keyboard and puts
+# another's in, on macOS and Windows) for `burrow-input`. It follows jeopseon's main branch; Cargo.lock holds the
+# commit. mdns-sd writes `log` lines, which the bin routes into tracing.
+jeopseon = { git = "https://github.com/bunny-holes/jeopseon", branch = "main" }
+# Core Foundation on macOS, for `burrow-input` to read whether Universal Control is on. The version jeopseon builds.
 core-foundation = "=0.10.1"
 
 # QUIC for the connection between computers. No default features: they bring `ring` and the platform's certificate verifier,
@@ -104,8 +94,7 @@ anyhow = "1"
 serde = { version = "1", features = ["derive"] }
 # The name this computer goes by on the desk.
 gethostname = "1"
-# Prints the tracing lines to stderr; its `log` bridge also takes the lines GPUI, lan-mouse and mdns-sd (under jeopseon)
-# write.
+# Prints the tracing lines to stderr; its `log` bridge also takes the lines GPUI and mdns-sd (under jeopseon) write.
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 cargo_metadata = "0.23"
 proptest = "1"

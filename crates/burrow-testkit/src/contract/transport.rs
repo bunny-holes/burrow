@@ -195,7 +195,7 @@ pub fn messages_reach_the_other_computer_in_the_order_sent(mut join: impl FnMut(
     dialer.transport.connect(loopback(listener.port));
     let heard_by_listener = wait_to_connect(&listener.ears);
     let heard_by_dialer = wait_to_connect(&dialer.ears);
-    let key = KeyCode::new(30);
+    let key = KeyCode::from_usage(0x04).expect("0x04 is a key");
     let sent = [
         Message::Pair {
             name: ComputerName::from_claim("Studio Mac").expect("a name"),
@@ -209,6 +209,7 @@ pub fn messages_reach_the_other_computer_in_the_order_sent(mut join: impl FnMut(
             key,
             press: Press::Down,
         }),
+        Message::Input(Input::KeyRepeat { key }),
         Message::Input(Input::Key {
             key,
             press: Press::Up,

@@ -49,11 +49,13 @@ pub enum Msg {
         connection: ConnectionId,
         message: Message,
     },
-    /// The pointer crossed `edge` of this computer's screen and is captured.
+    /// This computer's own pointer crossed `edge` of its screen and is captured.
     Crossed(Edge),
+    /// The pointer put in from another computer reached `edge` of this computer's screen.
+    Reached(Edge),
     /// What the user did while the pointer and keyboard are captured.
     Captured(Input),
-    /// The user took the pointer and keyboard back with the release keys.
+    /// The capture ended: the release keys, the core's own release, or the OS.
     CaptureReleased,
     /// This computer's own mouse or keyboard was used while it was watched for.
     OwnInput,
@@ -168,6 +170,7 @@ impl From<input_capture::Event> for Msg {
     fn from(event: input_capture::Event) -> Self {
         match event {
             input_capture::Event::Crossed { edge } => Self::Crossed(edge),
+            input_capture::Event::Reached { edge } => Self::Reached(edge),
             input_capture::Event::Input(input) => Self::Captured(input),
             input_capture::Event::Released => Self::CaptureReleased,
             input_capture::Event::OwnInput => Self::OwnInput,

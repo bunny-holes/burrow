@@ -15,8 +15,9 @@ pub trait InputEmulation: Send {
     /// Readies the OS's way in. Asks for nothing yet: the OS asks the user when it needs to.
     fn start(&mut self) -> Result<(), Error>;
 
-    /// Puts `input` into this computer. Returns at once. A key held down repeats here, as this computer's own keys do,
-    /// until its up or `release_all`; a down for a key that is down already changes nothing.
+    /// Puts `input` into this computer. Returns at once. A key held down never repeats by itself: a repeat comes as
+    /// `Input::KeyRepeat` and is put in as this computer's OS's own. A down for a key or button that is down already, a
+    /// repeat or an up of one that is not, change nothing.
     fn emulate(&mut self, input: Input);
 
     /// Lets go of every key and button it holds down (`PLAN.md` §0: when control leaves or the connection ends).

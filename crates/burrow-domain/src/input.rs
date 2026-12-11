@@ -26,36 +26,46 @@ impl Edge {
     }
 }
 
-/// A key, by its Linux evdev code, which every OS's end uses (as lan-mouse's input-event does), so two computers agree.
+/// A key, by its usage on the keyboard page (0x07) of the USB HID usage tables, which every OS's end turns its own key
+/// codes into, so two computers agree. A usage names a key by where it is, not by what it types: what a key types is up
+/// to the layout of the computer it is put in.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub struct KeyCode(u32);
+pub struct KeyCode(u16);
 
 impl KeyCode {
-    pub const fn new(code: u32) -> Self {
-        Self(code)
+    pub const CAPS_LOCK: Self = Self(0x39);
+    pub const LEFT_CONTROL: Self = Self(0xE0);
+    pub const LEFT_SHIFT: Self = Self(0xE1);
+    /// Option on a Mac.
+    pub const LEFT_ALT: Self = Self(0xE2);
+    /// Command on a Mac, the Windows key on a PC: the HID tables call it GUI.
+    pub const LEFT_META: Self = Self(0xE3);
+
+    /// The key with this usage, or `None` where the keyboard page has no key: 0x00 to 0x03, which say there is no key or
+    /// that the keyboard failed, 0xA5 to 0xAF, 0xDE and 0xDF, and above 0xE7.
+    pub const fn from_usage(usage: u16) -> Option<Self> {
+        match usage {
+            0x04..=0xA4 | 0xB0..=0xDD | 0xE0..=0xE7 => Some(Self(usage)),
+            _ => None,
+        }
     }
 
-    pub const fn get(self) -> u32 {
+    pub const fn usage(self) -> u16 {
         self.0
     }
 }
 
-/// A mouse button, by its Linux evdev code: `BTN_LEFT` is 0x110.
+/// A mouse button.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub struct ButtonCode(u32);
-
-impl ButtonCode {
-    pub const LEFT: Self = Self(0x110);
-    pub const RIGHT: Self = Self(0x111);
-    pub const MIDDLE: Self = Self(0x112);
-
-    pub const fn new(code: u32) -> Self {
-        Self(code)
-    }
-
-    pub const fn get(self) -> u32 {
-        self.0
-    }
+pub enum Button {
+    Left,
+    Right,
+    /// Often the wheel pressed.
+    Middle,
+    /// The fourth button, which goes back in a browser.
+    Back,
+    /// The fifth button, which goes forward in a browser.
+    Forward,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -64,46 +74,38 @@ pub enum Press {
     Up,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum ScrollAxis {
-    Vertical,
-    Horizontal,
-}
-
 /// What the user did with the mouse or keyboard of the computer in control, for the computer the pointer is on.
+/// Scrolling is positive to the right and away from the user.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Input {
-    /// The pointer moved by this much, in points. Relative: the receiving computer goes on from where its own cursor is
-    /// (`PLAN.md` §0).
+    /// The pointer moved by this much, in points, to the right and down. Relative: the receiving computer goes on from
+    /// where its own cursor is (`PLAN.md` §0).
     Motion {
         dx: f64,
         dy: f64,
     },
     Button {
-        button: ButtonCode,
+        button: Button,
         press: Press,
-    },
-    /// Smooth scrolling, as a trackpad does, in points.
-    Scroll {
-        axis: ScrollAxis,
-        points: f64,
-    },
-    /// A wheel's notches, in the 120ths Windows and lan-mouse use: one notch is 120.
-    Wheel {
-        axis: ScrollAxis,
-        value120: i32,
     },
     Key {
         key: KeyCode,
         press: Press,
     },
-    /// Which modifier keys are held, as XKB masks, as lan-mouse sends them: the macOS end needs them to give a key its
-    /// modifiers.
-    Modifiers {
-        depressed: u32,
-        latched: u32,
-        locked: u32,
-        group: u32,
+    /// The OS of the computer in control repeated a key held down. The computer the pointer is on puts it in as its own
+    /// OS's repeat and never repeats a key by itself, so a held key types as often as where it is held.
+    KeyRepeat {
+        key: KeyCode,
+    },
+    /// A wheel turned by notches, in the 120ths Windows uses: one notch is 120. A precise touchpad turns it by less.
+    Wheel {
+        dx: i32,
+        dy: i32,
+    },
+    /// Smooth scrolling, as a trackpad does it, in points.
+    Scroll {
+        dx: f64,
+        dy: f64,
     },
 }
 
@@ -124,10 +126,25 @@ mod tests {
     }
 
     #[test]
-    fn the_buttons_have_their_evdev_codes() {
-        assert_eq!(ButtonCode::LEFT, ButtonCode::new(0x110));
-        assert_eq!(ButtonCode::RIGHT.get(), 0x111);
-        assert_eq!(ButtonCode::MIDDLE.get(), 0x112);
-        assert_eq!(KeyCode::new(30).get(), 30);
+    fn a_key_is_a_usage_the_keyboard_page_has() {
+        assert_eq!(KeyCode::from_usage(0x04).map(KeyCode::usage), Some(0x04));
+        assert_eq!(KeyCode::from_usage(0xE7).map(KeyCode::usage), Some(0xE7));
+        for none in [0x00, 0x03, 0xA5, 0xAF, 0xDE, 0xDF, 0xE8, 0xFF, 0x104] {
+            assert_eq!(KeyCode::from_usage(none), None, "{none:#x}");
+        }
+    }
+
+    #[test]
+    fn the_named_keys_have_their_usages() {
+        let named = [
+            (KeyCode::CAPS_LOCK, 0x39),
+            (KeyCode::LEFT_CONTROL, 0xE0),
+            (KeyCode::LEFT_SHIFT, 0xE1),
+            (KeyCode::LEFT_ALT, 0xE2),
+            (KeyCode::LEFT_META, 0xE3),
+        ];
+        for (key, usage) in named {
+            assert_eq!(KeyCode::from_usage(usage), Some(key));
+        }
     }
 }

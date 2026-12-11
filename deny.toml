@@ -24,8 +24,7 @@ allow = [
   "Unlicense",
   # The owner allowed it on 2026-12-11 for clipboard-win and error-code, the Windows clipboard.
   "BSL-1.0",
-  # Burrow itself, and mousehop's input crates (jondkinney/mousehop, a fork of lan-mouse): lan-mouse 0.4.0's macOS key
-  # repeat could leave a key down for good (2026-12-11).
+  # Burrow itself.
   "GPL-3.0-or-later",
 ]
 confidence-threshold = 0.93

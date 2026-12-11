@@ -2,7 +2,7 @@
 
 use burrow_app::port::{input_capture, input_emulation};
 use burrow_app::{Changed, Effect, Msg, State, update};
-use burrow_domain::{ButtonCode, Edge, Input, Press};
+use burrow_domain::{Button, Edge, Input, Press};
 use burrow_testkit::build::{at, computer, fingerprint, port};
 
 fn new_state() -> State {
@@ -25,14 +25,15 @@ fn started() -> State {
 
 fn click() -> Input {
     Input::Button {
-        button: ButtonCode::LEFT,
+        button: Button::Left,
         press: Press::Down,
     }
 }
 
-fn told_while_captured() -> [Msg; 3] {
+fn told_while_captured() -> [Msg; 4] {
     [
         Msg::Crossed(Edge::Right),
+        Msg::Reached(Edge::Left),
         Msg::Captured(click()),
         Msg::CaptureReleased,
     ]
