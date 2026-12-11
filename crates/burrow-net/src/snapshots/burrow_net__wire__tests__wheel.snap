@@ -2,4 +2,4 @@
 source: crates/burrow-net/src/wire.rs
 expression: hex(&frame(&sent))
 ---
-0005010301f001
+00060104f001df03

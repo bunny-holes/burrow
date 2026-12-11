@@ -7,7 +7,7 @@ use async_channel::Receiver;
 use burrow_app::{Msg, Outbox, Ports, State, mailbox, run};
 use burrow_discovery::MdnsDiscovery;
 use burrow_domain::{Computer, Fingerprint};
-use burrow_input::{LanMouseCapture, LanMouseEmulation, LetGo};
+use burrow_input::{LetGo, SystemInputCapture, SystemInputEmulation};
 use burrow_net::QuicTransport;
 use burrow_store::FileStore;
 use gpui::{App, AsyncApp};
@@ -42,7 +42,7 @@ pub(crate) fn open(
     cx.set_app_identity(APP_ID, APP_NAME);
     let (to_core, inbox) = mailbox();
     let ui = burrow_ui::open_desk(cx, to_core.clone());
-    let input_emulation = LanMouseEmulation::new();
+    let input_emulation = SystemInputEmulation::new();
     let_go_on_panic(input_emulation.letting_go());
     let ports = Ports {
         discovery: Box::new(MdnsDiscovery::new()),
@@ -51,7 +51,7 @@ pub(crate) fn open(
         notifier: Box::new(ui.notifier),
         store: Box::new(store),
         clipboard: Box::new(burrow_clipboard::SystemClipboard::default()),
-        input_capture: Box::new(LanMouseCapture::new()),
+        input_capture: Box::new(SystemInputCapture::new()),
         input_emulation: Box::new(input_emulation),
         clock: Box::new(SystemClock::start()),
     };
@@ -81,7 +81,7 @@ pub(crate) fn open(
 fn let_go_on_panic(let_go: LetGo) {
     let previous = panic::take_hook();
     panic::set_hook(Box::new(move |info| {
-        let_go.now(LET_GO_ON_PANIC);
+        let _ = let_go.now(LET_GO_ON_PANIC);
         previous(info);
     }));
 }

@@ -1,30 +1,30 @@
 //! The keys and buttons held down in the input that went one way, so they can be let go and so the computer in control
 //! knows to keep saying it is there.
 
-use burrow_domain::{ButtonCode, Input, KeyCode, Press};
-
-/// Caps Lock is a state, not a key held: a computer tells it as down until it is turned off. Left out, so turning it on
-/// does not keep a computer saying it is there, and going quiet does not turn it off.
-const CAPS_LOCK: KeyCode = KeyCode::new(58);
+use burrow_domain::{Button, Input, KeyCode, Press};
 
 /// What is down. Nothing allocates once a few keys have been held: the lists keep their room when emptied.
 #[derive(Clone, Default, PartialEq, Eq, Debug)]
 pub(crate) struct Held {
     keys: Vec<KeyCode>,
-    buttons: Vec<ButtonCode>,
+    buttons: Vec<Button>,
 }
 
 impl Held {
-    /// Takes in what `input` presses or lets go of.
+    /// Takes in what `input` presses or lets go of. Caps Lock is a state, not a key held: a computer tells it as down
+    /// until it is turned off. It is left out, so turning it on does not keep a computer saying it is there, and going
+    /// quiet does not turn it off. A repeat is of a key already down.
     pub(crate) fn note(&mut self, input: Input) {
         match input {
-            Input::Key { key, press } if key != CAPS_LOCK => note(&mut self.keys, key, press),
+            Input::Key { key, press } if key != KeyCode::CAPS_LOCK => {
+                note(&mut self.keys, key, press);
+            }
             Input::Button { button, press } => note(&mut self.buttons, button, press),
             Input::Key { .. }
+            | Input::KeyRepeat { .. }
             | Input::Motion { .. }
             | Input::Scroll { .. }
-            | Input::Wheel { .. }
-            | Input::Modifiers { .. } => {}
+            | Input::Wheel { .. } => {}
         }
     }
 
@@ -50,23 +50,39 @@ fn note<T: PartialEq>(held: &mut Vec<T>, it: T, press: Press) {
 mod tests {
     use super::*;
 
-    fn key(code: u32, press: Press) -> Input {
-        Input::Key {
-            key: KeyCode::new(code),
-            press,
-        }
+    /// The key that types "t" on a US layout.
+    const T: KeyCode = match KeyCode::from_usage(0x17) {
+        Some(key) => key,
+        None => panic!("0x17 is a key"),
+    };
+
+    fn key(key: KeyCode, press: Press) -> Input {
+        Input::Key { key, press }
     }
 
     #[test]
     fn a_key_is_held_from_its_down_to_its_up() {
         let mut held = Held::default();
 
-        held.note(key(20, Press::Down));
+        held.note(key(T, Press::Down));
         assert!(!held.is_empty());
-        held.note(key(20, Press::Down));
-        held.note(key(20, Press::Up));
+        held.note(key(T, Press::Down));
+        held.note(Input::KeyRepeat { key: T });
+        held.note(key(T, Press::Up));
 
-        assert!(held.is_empty(), "a repeat is the same key: {held:?}");
+        assert!(
+            held.is_empty(),
+            "a second down and a repeat are the same key: {held:?}"
+        );
+    }
+
+    #[test]
+    fn a_repeat_alone_holds_nothing() {
+        let mut held = Held::default();
+
+        held.note(Input::KeyRepeat { key: T });
+
+        assert!(held.is_empty());
     }
 
     #[test]
@@ -76,13 +92,13 @@ mod tests {
         held.note(Input::Motion { dx: 1.0, dy: 0.0 });
         assert!(held.is_empty());
         held.note(Input::Button {
-            button: ButtonCode::LEFT,
+            button: Button::Left,
             press: Press::Down,
         });
-        held.note(key(20, Press::Up));
+        held.note(key(T, Press::Up));
         assert!(!held.is_empty(), "another key let go is not this button");
         held.note(Input::Button {
-            button: ButtonCode::LEFT,
+            button: Button::Left,
             press: Press::Up,
         });
 
@@ -93,7 +109,7 @@ mod tests {
     fn caps_lock_turned_on_is_not_held() {
         let mut held = Held::default();
 
-        held.note(key(58, Press::Down));
+        held.note(key(KeyCode::CAPS_LOCK, Press::Down));
 
         assert!(held.is_empty());
     }
@@ -101,8 +117,8 @@ mod tests {
     #[test]
     fn clearing_lets_go_of_everything() {
         let mut held = Held::default();
-        held.note(key(20, Press::Down));
-        held.note(key(42, Press::Down));
+        held.note(key(T, Press::Down));
+        held.note(key(KeyCode::LEFT_SHIFT, Press::Down));
 
         held.clear();
 

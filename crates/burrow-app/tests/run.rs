@@ -13,7 +13,7 @@ use burrow_app::{
     mailbox, run,
 };
 use burrow_domain::{
-    Arranger, ButtonCode, Cell, ComputerId, Edge, Input, KeyCode, Notice, NoticeKind, Placed,
+    Arranger, Button, Cell, ComputerId, Edge, Input, KeyCode, Notice, NoticeKind, Placed,
     PortNumber, PortRange, Press,
 };
 use burrow_testkit::build::{
@@ -615,14 +615,14 @@ fn placed_at(number: u8, name: &str, column: u8, row: u8) -> Placed {
 
 fn click() -> Input {
     Input::Button {
-        button: ButtonCode::LEFT,
+        button: Button::Left,
         press: Press::Down,
     }
 }
 
 fn key() -> Input {
     Input::Key {
-        key: KeyCode::new(30),
+        key: KeyCode::from_usage(0x04).expect("0x04 is a key"),
         press: Press::Down,
     }
 }
@@ -669,8 +669,7 @@ fn the_pointer_crosses_to_the_computer_beside_and_comes_back() {
 
     // Past the moment after coming in when crossing back is taken for the pointer resting on the edge.
     air.fakes.clock.set(at(1));
-    air.fakes.input_capture.cross(Edge::Left);
-    air.fakes.input_capture.wait_for_releases(1);
+    air.fakes.input_capture.reach(Edge::Left);
     studio.fakes.input_capture.wait_for_releases(1);
     air.fakes.input_emulation.wait_for_releases(1);
 

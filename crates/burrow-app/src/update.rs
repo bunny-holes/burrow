@@ -118,6 +118,10 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
             control::crossed(state, now, edge, effects);
             Changed::No
         }
+        Msg::Reached(edge) => {
+            control::reached(state, now, edge, effects);
+            Changed::No
+        }
         Msg::Captured(input) => {
             control::captured(state, now, input, effects);
             Changed::No
@@ -188,6 +192,7 @@ fn is_told_by_a_port(msg: &Msg) -> bool {
             | Msg::ClipboardReceived { .. }
             | Msg::Received { .. }
             | Msg::Crossed(_)
+            | Msg::Reached(_)
             | Msg::Copied(_)
             | Msg::Captured(_)
             | Msg::CaptureReleased

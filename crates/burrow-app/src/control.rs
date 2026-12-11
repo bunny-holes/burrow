@@ -67,7 +67,7 @@ impl Arrival {
     }
 }
 
-/// The pointer crossed `edge` of this computer's screen and is captured.
+/// This computer's own pointer crossed `edge` of its screen and is captured.
 pub(crate) fn crossed(state: &mut State, now: Timestamp, edge: Edge, effects: &mut Vec<Effect>) {
     if state
         .arrived
@@ -82,20 +82,47 @@ pub(crate) fn crossed(state: &mut State, now: Timestamp, edge: Edge, effects: &m
     }
     match state.control {
         Control::Here => cross_toward_neighbour(state, now, edge, effects),
-        Control::Receiving { from } => {
-            tracing::info!(
-                fingerprint = %Short(from),
-                "the put-in pointer reached this computer's {} edge: telling {}, which is in control",
-                side(edge),
-                name_of(state, from)
+        // Using this computer's own mouse takes control back first (`own_input`), so this is a hand here racing it.
+        Control::Receiving { .. } => {
+            tracing::debug!(
+                edge = side(edge),
+                "this computer's own pointer crossed while another computer is in control: given back"
             );
             effects.push(Effect::ReleaseCapture);
-            tell(state, from, Message::ReachedEdge { edge }, effects);
         }
         Control::Sending { .. } => {
             tracing::debug!("crossed again while sending: ignored");
         }
     }
+}
+
+/// The pointer put in from the computer in control reached `edge` of this computer's screen: that computer decides
+/// where it goes next. Nothing is captured, so nothing is given back.
+pub(crate) fn reached(state: &mut State, now: Timestamp, edge: Edge, effects: &mut Vec<Effect>) {
+    let Control::Receiving { from } = state.control else {
+        tracing::debug!(
+            edge = side(edge),
+            "the put-in pointer reached an edge while nobody else is in control: ignored"
+        );
+        return;
+    };
+    if state
+        .arrived
+        .is_some_and(|arrival| arrival.holds_back(edge, now))
+    {
+        tracing::debug!(
+            edge = side(edge),
+            "the put-in pointer reached the edge it just came in over: staying"
+        );
+        return;
+    }
+    tracing::info!(
+        fingerprint = %Short(from),
+        "the put-in pointer reached this computer's {} edge: telling {}, which is in control",
+        side(edge),
+        name_of(state, from)
+    );
+    tell(state, from, Message::ReachedEdge { edge }, effects);
 }
 
 /// An edge is captured only when the computer beyond it is watched for, so a capture that comes anyway is given back.
@@ -149,15 +176,16 @@ pub(crate) fn captured(state: &mut State, now: Timestamp, input: Input, effects:
     tell(state, to, Message::Input(input), effects);
 }
 
-/// The user took the pointer and keyboard back with the release keys: capture has ended already.
+/// The capture ended while sending: the user took the pointer and keyboard back with the release keys, or the OS took
+/// them away. A capture the core released itself ends after control has left `Sending`, and changes nothing.
 pub(crate) fn capture_released(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>) {
     let Control::Sending { to } = state.control else {
-        tracing::debug!("the capture was released while not sending");
+        tracing::debug!("the capture ended while not sending");
         return;
     };
     tracing::info!(
         fingerprint = %Short(to),
-        "the release keys brought the mouse and keyboard back from {} after {} inputs",
+        "the capture ended, by the release keys or the OS: the mouse and keyboard came back from {} after {} inputs",
         name_of(state, to),
         state.inputs
     );

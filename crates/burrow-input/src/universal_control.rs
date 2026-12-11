@@ -16,8 +16,18 @@ unsafe extern "C" {
     fn CFPreferencesCopyAppValue(key: CFStringRef, application: CFStringRef) -> CFTypeRef;
 }
 
+/// Says in the log when Universal Control is on, which moves the pointer between nearby Macs as well.
+pub(crate) fn warn_when_on() {
+    if is_on() {
+        tracing::warn!(
+            "Universal Control is on, and moves the pointer between nearby Macs too: turn off \"Allow your pointer and \
+             keyboard to move between any nearby Mac or iPad\" in System Settings › Displays › Advanced while using Burrow"
+        );
+    }
+}
+
 /// Universal Control is on unless its `Disable` preference says otherwise: a Mac that never changed it has none.
-pub(crate) fn is_on() -> bool {
+fn is_on() -> bool {
     let key = CFString::from_static_string("Disable");
     let domain = CFString::from_static_string("com.apple.universalcontrol");
     // SAFETY: both strings outlive the call, which only reads them, and returns null or a value it made for us.

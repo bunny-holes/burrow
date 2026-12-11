@@ -1,22 +1,19 @@
-//! The `InputCapture` and `InputEmulation` ports over mousehop's `input-capture` and `input-emulation`: they take the
-//! mouse and keyboard of this computer, and put another's into it. On macOS and Windows; on any other OS both answer that
-//! they are not there yet. mousehop is a fork of lan-mouse that keeps lan-mouse's API, so the adapters and the crates go
-//! by lan-mouse's names here.
+//! The `InputCapture` and `InputEmulation` ports over jeopseon's `input` module: they take the mouse and keyboard of
+//! this computer, and put another's into it. jeopseon does it on macOS and Windows; on any other OS both ports answer
+//! that it cannot be done there.
 //!
-//! No decision is made here (`AGENTS.md`): the adapters turn lan-mouse's events into the domain's and back, and keep
-//! each lan-mouse part on the thread it needs.
+//! No decision is made here (`AGENTS.md`), but one the plan gives the adapter (`PLAN.md` §0): the release keys take
+//! the captured pointer and keyboard back without the core. The rest turns jeopseon's events into the port's and back.
 
-// Only the modules that call macOS's C functions themselves (the permissions, Universal Control) use `unsafe`, and say so.
+// Only the module that calls a macOS C function itself (Universal Control) uses `unsafe`, and says so.
 #![deny(unsafe_code)]
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-mod lan_mouse;
+mod capture;
+mod convert;
+mod emulation;
+mod release_keys;
 #[cfg(target_os = "macos")]
-mod macos;
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
-mod unsupported;
+mod universal_control;
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-pub use lan_mouse::{LanMouseCapture, LanMouseEmulation, LetGo};
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
-pub use unsupported::{LanMouseCapture, LanMouseEmulation, LetGo};
+pub use capture::SystemInputCapture;
+pub use emulation::{LetGo, SystemInputEmulation};

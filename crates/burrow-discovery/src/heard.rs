@@ -45,6 +45,9 @@ impl Heard {
                     send(Event::Gone(id));
                 }
             }
+            // Such as `Refused`, which only a browser through the system's DNS-SD tells (iOS), not the mDNS one Burrow
+            // starts.
+            _ => tracing::debug!("a discovery event this version does not act on: left out"),
         }
     }
 }

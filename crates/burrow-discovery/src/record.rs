@@ -10,7 +10,7 @@ use jeopseon::discovery::{Error, Found, InstanceName, Service, ServiceType, Txt}
 const SERVICE_TYPE: &str = "_burrow._udp.local.";
 
 /// The TXT `v` this version tells. Slice 1 only tells it; the `v` of a record heard is not read yet.
-const PROTOCOL_VERSION: &str = "4";
+const PROTOCOL_VERSION: &str = "5";
 
 /// One TXT pair is at most 255 bytes, and `name=` takes five of them. A 63-character emoji name is 252 bytes.
 const NAME_MAX_BYTES: usize = 250;
@@ -146,7 +146,7 @@ mod tests {
             told.txt.iter().collect::<Vec<_>>(),
             [
                 ("id", "studio"),
-                ("v", "4"),
+                ("v", "5"),
                 ("os", "mac"),
                 ("name", "studio-mac")
             ]
@@ -174,7 +174,7 @@ mod tests {
     fn a_service_found_becomes_a_computer_nearby() {
         let heard = nearby(found(&[
             ("id", "air"),
-            ("v", "4"),
+            ("v", "5"),
             ("os", "windows"),
             ("name", "air-13"),
         ]));
