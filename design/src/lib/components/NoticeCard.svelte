@@ -5,8 +5,8 @@
 	import { getDesk } from '../context';
 	import type { Notice, NoticeKind } from '../desk.svelte';
 
-	// News from outside, said inside the window: a computer found nearby, connected, disconnected, or a clipboard too
-	// big to share. Nothing else.
+	// News from outside, said inside the window: a computer found nearby, connected, disconnected, a clipboard too big
+	// to share, or a pairing ended on the other computer. Nothing else.
 	// The toast answers what you just did and cannot be pressed; this one can, and takes you to the computer it is
 	// about. It floats at the top right of the panel, so nothing moves for it, and it goes by itself. While the window
 	// is not active (another app in front, minimised, in the tray), the app uses the OS notification instead.
@@ -17,6 +17,7 @@
 		connected: { ring: 'live', label: 'connected', go: 'connected. Show it on the desk', say: 'connected.', arrow: false },
 		disconnected: { ring: 'offline', label: 'disconnected', go: 'disconnected. Show it on the desk', say: 'disconnected.', arrow: false },
 		clipboardTooBig: { ring: 'live', icon: 'clipboard', label: 'clipboard too big to share', go: 'copied something too big to share. Show it on the desk', say: 'copied something too big to share. Pasting here gives the last thing that came over.', arrow: false },
+		pairingEnded: { ring: 'offline', label: 'ended the pairing · on the shelf', go: 'ended the pairing. Show the shelf', say: 'ended the pairing, so it is off the desk here too. It waits on the shelf below the board.', arrow: true },
 	};
 
 	// The last notice stays while it fades out, so its box keeps its size and its words.
@@ -36,15 +37,17 @@
 		return () => clearTimeout(t);
 	});
 
-	// A found computer waits on the shelf; one that connected or dropped off is selected on the board.
+	// A found computer, and one that ended the pairing, waits on the shelf; one that connected or dropped off is selected
+	// on the board.
 	async function open() {
 		const { kind, id } = n;
+		const shelf = kind === 'found' || kind === 'pairingEnded';
 		desk.notice = null;
 		held = false;
 		desk.tab = 'layout';
-		if (kind !== 'found') desk.select(id);
+		if (!shelf) desk.select(id);
 		await tick();
-		const to = document.querySelector<HTMLElement>(kind === 'found' ? '[data-anchor=tray]' : `[data-anchor="card-${id}"]`);
+		const to = document.querySelector<HTMLElement>(shelf ? '[data-anchor=tray]' : `[data-anchor="card-${id}"]`);
 		if (!to) return;
 		to.focus({ preventScroll: true });
 		to.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });

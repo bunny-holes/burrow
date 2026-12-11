@@ -66,7 +66,8 @@
 		['포트', '포트는 기본이 자동입니다. 화면에는 24800–24809 범위만 보이고, 그중 어느 포트가 비어 있는지는 Burrow가 알아서 고릅니다. 상대도 같은 범위를 하나씩 올려 가며 찾아오고, mDNS로 찾을 때는 포트가 서비스 정보에 실려 옵니다. 수동으로 정하면 찾아올 수 없으니, 주소로 연결할 때 포트 번호도 함께 적습니다.'],
 		['판', '주황 판은 이 컴퓨터, 흰 판은 연결된 컴퓨터, 빗금 판은 꺼진 컴퓨터입니다. 서버라는 뜻의 색은 없습니다. 검은 판은 툴팁에만 씁니다.'],
 		['찾은 컴퓨터', '새로 찾은 컴퓨터는 배치판 바로 아래 선반에 놓입니다. 선반은 배치판과 같은 다섯 열, 같은 칸입니다. 버튼은 무시와 놓기 둘뿐입니다. 놓기를 누르거나 카드를 끌면 배치판에서 빈칸은 주황으로 밝아지고, 찬 칸은 빗금이 쳐져 놓을 수 없음을 보여 줍니다. 무시한 카드는 회색 점선으로 남아 되살릴 수 있습니다.'],
-		['알림', '알림은 네 가지만: 근처에서 새 컴퓨터 찾음, 연결됨, 연결 끊김, 클립보드가 너무 커서 안 넘어옴. 마지막 것은 붙여 넣어도 아무 일이 없는 까닭을 알려 주고, 되풀이될 수 있어 설정에서 끌 수 있다. 커서가 넘어가는 건 자주 있는 일이라 알리지 않는다. 창이 활성이면 창 안 오른쪽 위, 아니면(다른 앱이 앞, 최소화, 트레이) OS 알림. OS 알림(macOS·Windows·Linux 모두)은 내용만 넣는다: 제목은 컴퓨터 이름, 본문은 한 줄. 모양은 OS가 그린다.'],
+		['짝 맺기', '선반의 컴퓨터를 책상에 놓으면 그 컴퓨터에 짝을 청하고, 카드에 여섯 자리 코드가 뜹니다. 그 컴퓨터 사용자가 코드를 치면 둘이 서로 믿고, 상대 책상에는 이 컴퓨터가 거울 자리(없으면 가장 가까운 빈칸)에 놓입니다. 코드는 네트워크로 가지 않습니다. 세 번 틀리거나 2분이 지나면 거절이고, 거절하면 카드는 선반으로 돌아가며 토스트로 알립니다. 배치는 놓은 쪽이 정하고, 놓인 쪽은 그 카드를 옮길 수 없어 끄는 순간 어디서 정하는지 알려 주며 짝 끊기만 할 수 있습니다. 어느 쪽에서 끊어도 둘 다 믿음을 거두고, 다시 짝을 맺으려면 새 코드가 필요합니다. 이 컴퓨터는 늘 가운데 칸입니다.'],
+		['알림', '알림은 다섯 가지만: 근처에서 새 컴퓨터 찾음, 연결됨, 연결 끊김, 클립보드가 너무 커서 안 넘어옴, 상대가 짝을 끊음. 클립보드 알림은 붙여 넣어도 아무 일이 없는 까닭을 알려 주고, 되풀이될 수 있어 설정에서 끌 수 있다. 짝 요청은 알림이 아니라 대화창이고, 창이 활성이 아니면 OS 알림도 함께 뜬다. 커서가 넘어가는 건 자주 있는 일이라 알리지 않는다. 창이 활성이면 창 안 오른쪽 위, 아니면(다른 앱이 앞, 최소화, 트레이) OS 알림. OS 알림(macOS·Windows·Linux 모두)은 내용만 넣는다: 제목은 컴퓨터 이름, 본문은 한 줄. 모양은 OS가 그린다.'],
 		['꾹 누르기와 물어보기', '켜기·끄기 버튼은 전원 스위치처럼 상태를 보여 줍니다. 꺼져 있으면 흐린 O, 켜져 있으면 주황 바탕에 ⏻(O와 I를 합친 IEC 기호)입니다. 바꿀 때는 버튼을 꾹 누릅니다. 누르는 버튼 위에서는 커서가 링으로 바뀌고 0.8초 동안 차오르면 실행되며, 일찍 떼면 취소됩니다. 배치에서 빼기처럼 위험한 일은 대화창이 떠서 한 번 더 묻고, 처음 초점은 취소에 둡니다.'],
 	];
 </script>
@@ -105,6 +106,14 @@
 					<button type="button" class="cmd cmd-line h-8 gap-1.5 px-3 text-[13px]" disabled={desk.machines.find((m) => m.id === 'thinkpad')?.status !== 'offline'} onclick={() => desk.linkUp('thinkpad')}><Ring kind="live" size={14} />연결됨</button>
 					<button type="button" class="cmd cmd-line h-8 gap-1.5 px-3 text-[13px]" disabled={desk.machines.find((m) => m.id === 'desk')?.status !== 'connected'} onclick={() => desk.linkDown('desk')}><Ring kind="offline" size={14} />연결 끊김</button>
 					<button type="button" class="cmd cmd-line h-8 gap-1.5 px-3 text-[13px]" disabled={desk.machines.find((m) => m.id === 'desk')?.status !== 'connected'} onclick={() => desk.clipboardTooBig('desk')}><Icon name="clipboard" size={14} />클립보드 너무 큼</button>
+					<button type="button" class="cmd cmd-line h-8 gap-1.5 px-3 text-[13px]" disabled={!desk.machines.some((m) => m.id === 'thinkpad')} onclick={() => desk.pairingEnded('thinkpad')}><Ring kind="offline" size={14} />thinkpad가 짝 끊음</button>
+				</div>
+				<!-- Pairing: what the other computer's user does there. Each button stands in for that computer. -->
+				<div class="mt-2 flex flex-wrap items-center gap-2" data-anchor="demo-pairing">
+					<span class="micro mr-1">짝</span>
+					<button type="button" class="cmd cmd-line h-8 gap-1.5 px-3 text-[13px]" disabled={!!desk.pairing || desk.machines.some((m) => m.id === 'pi')} onclick={() => desk.askPairing()}><Icon name="link" size={14} />pi-zero가 짝 요청 · 코드 {desk.pairingCode()}</button>
+					<button type="button" class="cmd cmd-line h-8 gap-1.5 px-3 text-[13px]" disabled={!desk.machines.some((m) => m.status === 'waiting')} onclick={() => { const w = desk.machines.find((m) => m.status === 'waiting'); if (w) desk.accepted(w.id); }}><Icon name="check" size={14} />놓은 컴퓨터가 코드 입력</button>
+					<button type="button" class="cmd cmd-line h-8 gap-1.5 px-3 text-[13px]" disabled={!desk.machines.some((m) => m.status === 'waiting')} onclick={() => { const w = desk.machines.find((m) => m.status === 'waiting'); if (w) desk.declinedBy(w.id); }}><Icon name="close" size={14} />놓은 컴퓨터가 거절</button>
 				</div>
 			</div>
 			<DeskLine />

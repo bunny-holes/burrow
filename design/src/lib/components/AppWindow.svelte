@@ -9,6 +9,7 @@
 	import Toast from './Toast.svelte';
 	import NoticeCard from './NoticeCard.svelte';
 	import AskDialog from './AskDialog.svelte';
+	import PairingDialog from './PairingDialog.svelte';
 	import DebugWindow from './DebugWindow.svelte';
 	import { tick } from 'svelte';
 	import LayoutView from './LayoutView.svelte';
@@ -204,4 +205,5 @@
 
 <HoldCursor />
 <AskDialog />
+<PairingDialog />
 <DebugWindow bind:open={debugOpen} />
