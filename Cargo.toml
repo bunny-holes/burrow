@@ -32,8 +32,9 @@ gpui_platform = { version = "=0.3.0", default-features = false, features = ["fon
 # (gpui_platform makes it only through a platform that must live on the main thread).
 gpui_platform_apple = { version = "=0.3.0", default-features = false, features = ["font-kit"] }
 # The line language the views are drawn in: theme tokens, drawing, fonts, icons and the small controls.
-# Our own crate (bunny-holes/saseon), pinned to a tag; Cargo.lock holds its commit.
-saseon = { git = "https://github.com/bunny-holes/saseon", tag = "v0.3.0" }
+# Our own crate (bunny-holes/saseon), following its main branch; Cargo.lock holds the commit, and
+# `cargo update -p saseon` takes the latest.
+saseon = { git = "https://github.com/bunny-holes/saseon", branch = "main" }
 # The channel GPUI already uses: the core thread hands snapshots to a GPUI foreground task through it.
 async-channel = "2"
 # Reads accessibility properties GPUI's div has no method for (disabled, toggled); saseon uses it too. The version GPUI uses.
@@ -52,9 +53,9 @@ windows = { version = "0.62", default-features = false }
 thiserror = "2"
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 # Finds computers nearby and tells them about this one over mDNS, on threads of its own, so no `async`: the `discovery`
-# module of our own crate jeopseon (bunny-holes/jeopseon), which wraps mdns-sd. Pinned to a tag. mdns-sd writes `log`
-# lines, which the bin routes into tracing.
-jeopseon = { git = "https://github.com/bunny-holes/jeopseon", tag = "v0.1.0", features = ["discovery"] }
+# module of our own crate jeopseon (bunny-holes/jeopseon), which wraps mdns-sd. It follows jeopseon's main branch;
+# Cargo.lock holds the commit. mdns-sd writes `log` lines, which the bin routes into tracing.
+jeopseon = { git = "https://github.com/bunny-holes/jeopseon", branch = "main", features = ["discovery"] }
 
 # What captures this computer's mouse and keyboard and puts another's in, on macOS and Windows. `burrow-input` takes them for
 # those two only. No default features: they are the Linux backends (libei, X11, Wayland), which come later.

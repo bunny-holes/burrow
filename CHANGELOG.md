@@ -11,6 +11,8 @@ Burrow 2.0, the new Rust app on the `next` branch, has not been released yet.
 
 ### Changed
 
+- Burrow follows the `main` branch of saseon and jeopseon instead of their tags, in `Cargo.toml` and in the draft's
+  `design/package.json`; the locks keep the commit. This takes saseon 0.3.1, which changes nothing Burrow draws. (#22)
 - Computers nearby are told about this one and found through the `discovery` module of
   [jeopseon](https://github.com/bunny-holes/jeopseon), which wraps the same mDNS crate as before (mdns-sd 0.22). The
   service and its TXT stay the same, so builds from before and after find each other. A record that breaks a rule of
