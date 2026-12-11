@@ -6,7 +6,7 @@ use burrow_testkit::build::{computer, fingerprint, id, ignored, placed, waiting}
 use gpui::{
     Bounds, Modifiers, MouseButton, Pixels, Point, TestAppContext, VisualTestContext, point,
 };
-use saseon::theme::Theme;
+use saseon::theme::{Look, Scheme, Theme};
 
 use super::DeskScreen;
 
@@ -28,7 +28,7 @@ fn desk(cx: &mut TestAppContext) -> (&mut VisualTestContext, Receiver<Msg>) {
         placed("pc", "desk-pc"),
     ];
     let (sent, messages) = mpsc::channel();
-    cx.update(|cx| cx.set_global(Theme::light()));
+    cx.update(|cx| cx.set_global(Theme::new(&Scheme::SASEON, Look::Light)));
     let (_, window) = cx.add_window_view(|window, cx| {
         let mut screen = DeskScreen::new(
             move |msg| sent.send(msg).expect("the test is listening"),

@@ -281,6 +281,7 @@ mod tests {
     use gpui::{Bounds, Context, Pixels, Render, TestAppContext};
 
     use super::*;
+    use saseon::theme::{Look, Scheme};
 
     fn sharing() -> ToolbarState {
         ToolbarState {
@@ -345,7 +346,7 @@ mod tests {
 
     #[gpui::test]
     fn the_toolbar_stays_still_between_sharing_and_stopped(cx: &mut TestAppContext) {
-        cx.update(|cx| cx.set_global(Theme::light()));
+        cx.update(|cx| cx.set_global(Theme::new(&Scheme::SASEON, Look::Light)));
         let (probe, window) = cx.add_window_view(|_, _| Probe { make: sharing });
         window.run_until_parked();
         let boxes = |window: &mut gpui::VisualTestContext| -> Vec<Bounds<Pixels>> {

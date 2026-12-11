@@ -33,7 +33,7 @@ gpui_platform = { version = "=0.3.0", default-features = false, features = ["fon
 gpui_platform_apple = { version = "=0.3.0", default-features = false, features = ["font-kit"] }
 # The line language the views are drawn in: theme tokens, drawing, fonts, icons and the small controls.
 # Our own crate (bunny-holes/saseon), pinned to a tag; Cargo.lock holds its commit.
-saseon = { git = "https://github.com/bunny-holes/saseon", tag = "v0.2.0" }
+saseon = { git = "https://github.com/bunny-holes/saseon", tag = "v0.3.0" }
 # The channel GPUI already uses: the core thread hands snapshots to a GPUI foreground task through it.
 async-channel = "2"
 # Reads accessibility properties GPUI's div has no method for (disabled, toggled); saseon uses it too. The version GPUI uses.

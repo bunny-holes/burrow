@@ -688,6 +688,7 @@ mod tests {
 
     use super::*;
     use crate::pages::desk::ui::board_card_view::CardLook;
+    use saseon::theme::{Look, Scheme};
 
     const CELL_WIDTH: f32 = 182.4;
     const CELL_HEIGHT: f32 = 409. / 3.;
@@ -724,9 +725,14 @@ mod tests {
 
         let mut node = accesskit::Node::new(gpui::Role::Button);
 
-        taken_cell(cell(2, 1), "studio-mac", false, Theme::light())
-            .into_element()
-            .write_a11y_info(&mut node);
+        taken_cell(
+            cell(2, 1),
+            "studio-mac",
+            false,
+            Theme::new(&Scheme::SASEON, Look::Light),
+        )
+        .into_element()
+        .write_a11y_info(&mut node);
 
         assert!(node.is_disabled());
         assert_eq!(node.label(), Some("C2 is taken by studio-mac"));
@@ -785,7 +791,7 @@ mod tests {
     }
 
     fn drawn(cx: &mut TestAppContext, joins: Vec<JoinState>) -> VisualTestContext {
-        cx.update(|cx| cx.set_global(Theme::light()));
+        cx.update(|cx| cx.set_global(Theme::new(&Scheme::SASEON, Look::Light)));
         let (_probe, window) = cx.add_window_view(|_, _| Probe { joins });
         window.run_until_parked();
         window.clone()

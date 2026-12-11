@@ -160,7 +160,7 @@ impl RenderOnce for WindowView {
                             .text_color(theme.muted)
                             .child(DebugButton::new(self.debug_open, on_toggle_debug, theme))
                             .child(
-                                micro(VERSION)
+                                micro(&VERSION.to_uppercase())
                                     .debug_selector(|| "app-version".to_owned())
                                     .ml_auto(),
                             ),
