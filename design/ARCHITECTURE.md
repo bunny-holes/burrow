@@ -111,6 +111,7 @@ burrow (bin): 조립, 시스템 시계
   - div에 넣은 글과 saseon의 `micro`·`spaced_line`은 접근성 트리에 들어가지 않아 화면 읽기 프로그램이 건너뛴다 → saseon의 `a11y::static_text(id, text, element)`가 감싼 요소를 그대로 그리고(제 상자 없음) 그 자리에 AccessKit `Label`(값이 글)을 낸다. 대문자로 그린 줄은 문장 대소문자로 적어 읽힌다. 제 역할과 이름이 있는 요소(단추, 탭, 제목, 이름 붙은 `Label`)는 감싸지 않는다.
   - macOS에서 GPUI는 CoreGraphics의 글꼴 다듬기를 따라 글자 색이 밝을수록 획을 굵게 그린다(`gpui_platform_apple`의 `glyph_dilation_for_color`, 사용자의 다듬기 설정을 따름, 밖에서 바꿀 수 없음). 헤드리스 Chrome으로 찍은 시안보다 글자가 조금 굵고 어두운 테마에서 더하다. 맥 앱의 보통 모습이라 그대로 둔다.
   - div의 점선 테두리(`border_dashed()`)는 무늬를 고를 수 없다: 선 굵기의 두 배를 긋고 한 배를 비우며, 변마다 점선으로 시작하고 끝나게 늘린다(`shaders.metal`). Chrome의 1px `dashed`는 더 길게 긋는다(시안 그림에서 약 3.4px 긋고 1.6px 비움). 그래서 앱의 선반 테두리와 칸 사이 점선, 놓을 칸을 고를 때 배치판의 받는 칸 테두리가 조금 촘촘하다. 맞춰야 하는 곳은 canvas 경로에 `dash_array`를 준다(선반 카드의 점선 테두리, `saseon::draw::edged_plate`).
+  - `opacity`는 요소 묶음을 한 장으로 그린 뒤 흐리게 하지 않고, 그 안의 그림(바탕, 테두리, 글자)마다 알파를 곱한다. CSS `opacity`는 묶음을 먼저 그리고 흐리게 한다. 그래서 끄는 배치판 카드(0.8)가 다른 카드에 겹치면, 시안은 두 테두리가 겹친 곳이 ink 그대로인데 앱은 끄는 카드의 바탕이 아래 테두리를 먼저 덮어 조금 옅다(밝음에서 `#0d0d0f` 대신 `#323233`, `board-dragging`). 겹치지 않는 곳은 거의 같다. 따로 그려 합치는 층이 없어 그대로 둔다.
   - 포인터 숨기기 없음(타이핑 중 숨기기만) → `burrow-input`이 OS 수준에서 숨긴다.
   - `CursorStyle`에 숨김이 없어, 꾹 누르기 단추 위에서 시안처럼 시스템 커서를 고리(`HoldCursorView`)로 바꾸지 못한다. 고리는 화살표 커서와 함께 뜬다(2h3b). 고리는 `anchored`로 창 좌표에 띄우고 `snap_to_window()`로 창 가장자리에서 뒤집히지 않게 해서, 창 끝 가까이에서는 몇 px 안으로 밀린다.
   - 트레이 없음 → tray-icon. Linux는 tray-icon의 `ksni` 기능(기본 기능 끔): 기본 AppIndicator 백엔드는 GPUI가 돌리지 않는 GTK 루프가 필요하다. macOS에서는 메인 스레드에서 만든다.
