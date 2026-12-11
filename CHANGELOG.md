@@ -29,6 +29,19 @@ Burrow 2.0, the new Rust app on the `next` branch, has not been released yet.
 
 ### Changed
 
+- **Computers connect with `burrow/5` and tell `v=5` nearby, so builds from before do not connect.** Keys travel as
+  USB HID usages, the keyboard page's names for where a key is, instead of Linux evdev codes; mouse buttons by name
+  (left, right, middle, back, forward); a wheel and smooth scrolling carry both axes at once; and a key the computer in
+  control repeats travels as a repeat. The separate modifiers input is gone: the receiving computer works its
+  modifiers out from the keys it holds. To move: put the same build on every computer. (#43)
+- Burrow captures and puts in the mouse and keyboard through the `input` module of our own crate jeopseon
+  ([bunny-holes/jeopseon](https://github.com/bunny-holes/jeopseon), MIT OR Apache-2.0) instead of mousehop's input
+  crates. A held key repeats as fast as the computer in control repeats it: the receiving computer never repeats a
+  key by itself. Input Burrow puts in is marked, so the pointer put in reaching an edge is told apart from this
+  computer's own pointer crossing it, and on Windows, as on macOS, using the computer's own mouse or keyboard takes
+  control back. The macOS prompts for Accessibility and Input Monitoring come from jeopseon. (#43)
+- `BURROW_LOG` opens the input module's lines with `jeopseon::input`, which says only its errors otherwise, in place
+  of `mousehop_input_capture` and `mousehop_input_emulation`. (#43)
 - **Computers connect with `burrow/4` and tell `v=4` nearby, so builds from before do not connect.** Pairing has
   messages of its own: a computer is told where it stands, accepts, declines, and ends a pairing. To move: put the same
   build on every computer. Computers that were placed on each other's desks stay paired without a code; one placed on
