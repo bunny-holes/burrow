@@ -46,8 +46,8 @@ importers:
         specifier: ^1.65.1
         version: 1.65.2
       saseon:
-        specifier: github:bunny-holes/saseon#v0.3.0&path:/web
-        version: https://codeload.github.com/bunny-holes/saseon/tar.gz/d5fcc7fb768902be8ded6f0fedc85d17ec878138#path:/web(@skeletonlabs/skeleton@5.0.7(tailwindcss@4.3.5))(tailwindcss@4.3.5)
+        specifier: github:bunny-holes/saseon#main&path:/web
+        version: https://codeload.github.com/bunny-holes/saseon/tar.gz/1d77aadc8673f4f30cb94c9a4b7943fd3554e987#path:/web(@skeletonlabs/skeleton@5.0.7(tailwindcss@4.3.5))(tailwindcss@4.3.5)
       svelte:
         specifier: ^5.57.3
         version: 5.60.2
@@ -1115,9 +1115,9 @@ packages:
     resolution: {integrity: sha512-xal3CZX1Xlo/k4ApwCFrHVACi9fBqJ7V+mwhBsuf/1IOKbBy098Fex+Wa/5QMubw09pSZ/u8EY8PWgevJsXp1A==}
     engines: {node: '>=6'}
 
-  saseon@https://codeload.github.com/bunny-holes/saseon/tar.gz/d5fcc7fb768902be8ded6f0fedc85d17ec878138#path:/web:
-    resolution: {gitHosted: true, integrity: sha512-v7vutbeBTgKTM1WmQ2RGSAZvFakRDccE547nFnHE0CsQl4c1ogbjknbwp3eADJ2q5ePnGtOvssQqLTDQMyJC1w==, path: /web, tarball: https://codeload.github.com/bunny-holes/saseon/tar.gz/d5fcc7fb768902be8ded6f0fedc85d17ec878138}
-    version: 0.3.0
+  saseon@https://codeload.github.com/bunny-holes/saseon/tar.gz/1d77aadc8673f4f30cb94c9a4b7943fd3554e987#path:/web:
+    resolution: {gitHosted: true, integrity: sha512-U9WW4n1y9+oWXFC07JwhU34INq5YMksrQdk/qGwFt46T8RPqXvBavnOfO3Ib3VKy6/pwWgooWgvFJfcCmL3HDQ==, path: /web, tarball: https://codeload.github.com/bunny-holes/saseon/tar.gz/1d77aadc8673f4f30cb94c9a4b7943fd3554e987}
+    version: 0.3.1
     peerDependencies:
       '@skeletonlabs/skeleton': ^5.0.7
       tailwindcss: ^4.3.5
@@ -1997,7 +1997,7 @@ snapshots:
     dependencies:
       mri: 1.2.0
 
-  saseon@https://codeload.github.com/bunny-holes/saseon/tar.gz/d5fcc7fb768902be8ded6f0fedc85d17ec878138#path:/web(@skeletonlabs/skeleton@5.0.7(tailwindcss@4.3.5))(tailwindcss@4.3.5):
+  saseon@https://codeload.github.com/bunny-holes/saseon/tar.gz/1d77aadc8673f4f30cb94c9a4b7943fd3554e987#path:/web(@skeletonlabs/skeleton@5.0.7(tailwindcss@4.3.5))(tailwindcss@4.3.5):
     dependencies:
       '@skeletonlabs/skeleton': 5.0.7(tailwindcss@4.3.5)
       tailwindcss: 4.3.5
