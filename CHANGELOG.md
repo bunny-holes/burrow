@@ -16,7 +16,11 @@ Burrow 2.0, the new Rust app on the `next` branch, has not been released yet.
 - Computers nearby are told about this one and found through the `discovery` module of
   [jeopseon](https://github.com/bunny-holes/jeopseon), which wraps the same mDNS crate as before (mdns-sd 0.22). The
   service and its TXT stay the same, so builds from before and after find each other. A record that breaks a rule of
-  DNS-SD, such as a control character in a TXT value, is no longer heard, and neither is one whose only addresses are
-  link-local IPv6, which cannot be dialed without the interface they were heard on. (#20)
+  DNS-SD, such as a control character in a TXT value, is no longer heard. (#20)
+- A computer nearby is also dialed on the IPv6 link-local addresses it was heard on, through the interface each was
+  heard on, after its other addresses; one heard only on link-local addresses is heard and dialed too. This takes
+  jeopseon's `main` at `aa9350c`: its advertiser and browser share one mDNS daemon instead of running one each, and
+  this computer no longer tells its own IPv6 link-local addresses, which mdns-sd told on every interface, not only
+  their own. So two Burrow computers still reach each other on IPv4 or on IPv6 that is not link-local. (#24)
 
 [Unreleased]: https://github.com/bunny-holes/burrow/commits/next

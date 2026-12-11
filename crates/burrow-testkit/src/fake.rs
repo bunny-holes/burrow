@@ -1,6 +1,6 @@
 //! A fake for every port. Each is cheap to clone, and a clone the test keeps sees what the core did to the other.
 
-use std::net::{IpAddr, Ipv4Addr};
+use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 
@@ -119,8 +119,10 @@ impl Discovery for FakeDiscovery {
             air.next_host = host.wrapping_add(1);
             let this_nearby = Nearby {
                 computer: this_computer.clone(),
-                addresses: vec![IpAddr::V4(Ipv4Addr::new(192, 168, 0, host))],
-                port,
+                addresses: vec![SocketAddr::from((
+                    Ipv4Addr::new(192, 168, 0, host),
+                    port.get(),
+                ))],
             };
             for other in &air.on_air {
                 other.sink.send(Event::Heard(this_nearby.clone()));

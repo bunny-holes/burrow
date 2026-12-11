@@ -227,13 +227,14 @@ fn one_connection_to(peer: u8) -> impl Fn(&Snapshot) -> bool {
     }
 }
 
-/// The port the computer `computer` waits on, as the shelf in `snapshot` has it.
+/// The port the computer `computer` waits on, as the shelf in `snapshot` has it: the port of its first address.
 fn port_on_shelf(snapshot: &Snapshot, computer: &ComputerId) -> Option<PortNumber> {
     snapshot
         .shelf
         .iter()
         .find(|on_shelf| &on_shelf.nearby.computer.id == computer)
-        .map(|on_shelf| on_shelf.nearby.port)
+        .and_then(|on_shelf| on_shelf.nearby.addresses.first())
+        .and_then(|address| PortNumber::new(address.port()))
 }
 
 #[test]

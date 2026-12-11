@@ -554,14 +554,13 @@ fn dial(state: &mut State, computer: &ComputerId, effects: &mut Vec<Effect>) {
 fn hear(state: &mut State, now: Timestamp, nearby: Nearby, effects: &mut Vec<Effect>) -> Changed {
     let computer = nearby.computer.clone();
     let id = computer.id.clone();
-    let (addresses, port) = (nearby.addresses.len(), nearby.port);
+    let addresses = nearby.addresses.clone();
     match state.shelf.hear(nearby) {
         Heard::Added => {
             tracing::info!(
                 name = %computer.name,
                 id = %short_id(&id),
-                addresses,
-                port = port.get(),
+                ?addresses,
                 "heard a computer nearby"
             );
             // A computer on the desk that comes back is not news: it was found before and the user placed it. It is

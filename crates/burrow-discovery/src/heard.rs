@@ -51,10 +51,10 @@ impl Heard {
 
 #[cfg(test)]
 mod tests {
-    use std::net::{IpAddr, Ipv4Addr};
+    use std::net::{Ipv4Addr, SocketAddr};
     use std::num::NonZeroU16;
 
-    use burrow_domain::{Computer, ComputerName, Nearby, Os, PortNumber};
+    use burrow_domain::{Computer, ComputerName, Nearby, Os};
     use jeopseon::discovery::{Found, Service, Txt};
 
     use super::*;
@@ -67,8 +67,8 @@ mod tests {
         ComputerId::from_claim(text).expect("a test id is valid")
     }
 
-    fn address() -> IpAddr {
-        IpAddr::V4(Ipv4Addr::new(192, 168, 0, 2))
+    fn address() -> SocketAddr {
+        SocketAddr::from((Ipv4Addr::new(192, 168, 0, 2), 24801))
     }
 
     /// A service found under `name` whose TXT claims the id `claimed`.
@@ -92,7 +92,6 @@ mod tests {
                 os: Os::Mac,
             },
             addresses: vec![address()],
-            port: PortNumber::new(24801).expect("a test port is not 0"),
         }
     }
 

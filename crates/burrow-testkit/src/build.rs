@@ -1,6 +1,6 @@
 //! Short ways to make test values.
 
-use std::net::{IpAddr, Ipv4Addr};
+use std::net::{Ipv4Addr, SocketAddr};
 use std::time::Duration;
 
 use burrow_domain::{
@@ -30,8 +30,7 @@ pub fn port(number: u16) -> PortNumber {
 pub fn nearby(key: &str, name: &str) -> Nearby {
     Nearby {
         computer: computer(key, name),
-        addresses: vec![IpAddr::V4(Ipv4Addr::new(192, 168, 0, 40))],
-        port: port(24809),
+        addresses: vec![SocketAddr::from((Ipv4Addr::new(192, 168, 0, 40), 24809))],
     }
 }
 

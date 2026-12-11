@@ -43,8 +43,7 @@ fn air_id() -> ComputerId {
 fn heard_with_fingerprint() -> Msg {
     Msg::NearbyHeard(Nearby {
         computer: computer_with_fingerprint(8, "air"),
-        addresses: vec!["192.168.0.40".parse().expect("a test address is an IP")],
-        port: port(24801),
+        addresses: vec![socket("192.168.0.40:24801")],
     })
 }
 

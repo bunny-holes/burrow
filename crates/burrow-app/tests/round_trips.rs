@@ -34,12 +34,7 @@ fn socket(text: &str) -> SocketAddr {
 fn heard(n: u8, name: &str, host: u8) -> Msg {
     Msg::NearbyHeard(Nearby {
         computer: computer_with_fingerprint(n, name),
-        addresses: vec![
-            format!("192.168.0.{host}")
-                .parse()
-                .expect("a test address is an IP"),
-        ],
-        port: port(24801),
+        addresses: vec![socket(&format!("192.168.0.{host}:24801"))],
     })
 }
 

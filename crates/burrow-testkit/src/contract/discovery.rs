@@ -94,10 +94,17 @@ fn start(discovery: &mut dyn Discovery, computer: &Computer, port: PortNumber) -
 
 fn assert_heard_as_started(heard: &Nearby, started: &Computer, port: PortNumber) {
     assert_eq!(heard.computer, *started);
-    assert_eq!(heard.port, port, "a computer heard says where it listens");
     assert!(
         !heard.addresses.is_empty(),
         "a computer heard says where it can be reached"
+    );
+    assert!(
+        heard
+            .addresses
+            .iter()
+            .all(|address| address.port() == port.get()),
+        "a computer heard says where it listens: {:?}",
+        heard.addresses
     );
 }
 
