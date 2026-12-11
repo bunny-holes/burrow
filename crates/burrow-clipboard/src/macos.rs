@@ -1,9 +1,4 @@
-use std::sync::{Arc, Mutex, PoisonError, mpsc};
-use std::thread;
-use std::time::{Duration, Instant};
-
-use burrow_app::port::Sink;
-use burrow_app::port::clipboard::{Clipboard, Error, Event};
+use burrow_app::port::clipboard::Error;
 use burrow_domain::{CLIPBOARD_LIMIT, ClipboardText, Copied};
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::{ClassType, available, msg_send};
@@ -12,64 +7,34 @@ use objc2_foundation::NSString;
 
 use crate::formats::concealed;
 
-// AppKit offers no change notification for the general pasteboard. Only the counter needs polling.
-const POLL: Duration = Duration::from_millis(250);
-
-use crate::SystemClipboard;
-
-pub(super) struct Watch {
-    writes: mpsc::Sender<ClipboardText>,
-    // Closing this gate lets stop return even while a background read waits for a system permission dialog.
-    outlet: Arc<Mutex<Option<Sink<Event>>>>,
+pub(super) struct Board {
+    pasteboard: Retained<NSPasteboard>,
+    last: isize,
 }
 
-impl Clipboard for SystemClipboard {
-    fn start(&mut self, sink: Sink<Event>) -> Result<(), Error> {
-        self.stop();
-        let (writes, commands) = mpsc::channel();
-        let (ready, started) = mpsc::sync_channel(1);
-        let outlet = Arc::new(Mutex::new(Some(sink)));
-        let worker_outlet = Arc::clone(&outlet);
-        thread::Builder::new()
-            .name("burrow-clipboard".into())
-            .spawn(move || {
-                let board = match autoreleasepool(|_| open()) {
-                    Ok(board) => board,
-                    Err(error) => {
-                        let _ = ready.send(Err(error));
-                        return;
-                    }
-                };
-                let count = board.changeCount();
-                if ready.send(Ok(())).is_ok() {
-                    watch(&board, count, &commands, &worker_outlet);
-                }
-            })
-            .map_err(|error| Error::Failed(error.to_string()))?;
-        started
-            .recv()
-            .map_err(|_| Error::Failed("clipboard thread ended during startup".into()))??;
-        self.watch = Some(Watch { writes, outlet });
-        Ok(())
+impl Board {
+    pub(super) fn open() -> Result<Self, Error> {
+        autoreleasepool(|_| {
+            let pasteboard = open()?;
+            let last = pasteboard.changeCount();
+            Ok(Self { pasteboard, last })
+        })
     }
 
-    fn write(&mut self, text: &ClipboardText) {
-        if let Some(watch) = &self.watch {
-            let _ = watch.writes.send(text.clone());
-        }
+    pub(super) fn poll(&mut self) -> Option<Copied> {
+        // AppKit offers no change notification for the general pasteboard.
+        autoreleasepool(|_| {
+            read_change(
+                &mut self.last,
+                || self.pasteboard.changeCount(),
+                || read(&self.pasteboard),
+            )
+        })
     }
 
-    fn stop(&mut self) {
-        if let Some(watch) = self.watch.take() {
-            *watch.outlet.lock().unwrap_or_else(PoisonError::into_inner) = None;
-            // Dropping the only sender also wakes recv_timeout.
-        }
-    }
-}
-
-impl Drop for SystemClipboard {
-    fn drop(&mut self) {
-        self.stop();
+    pub(super) fn write_finished(&mut self, text: &ClipboardText) -> bool {
+        self.last = autoreleasepool(|_| write(&self.pasteboard, text));
+        true
     }
 }
 
@@ -93,40 +58,6 @@ fn check_access(access: NSPasteboardAccessBehavior) -> Result<(), Error> {
         ));
     }
     Ok(())
-}
-
-fn watch(
-    board: &NSPasteboard,
-    mut last: isize,
-    commands: &mpsc::Receiver<ClipboardText>,
-    outlet: &Mutex<Option<Sink<Event>>>,
-) {
-    let mut next_poll = Instant::now() + POLL;
-    loop {
-        if Instant::now() >= next_poll {
-            // A steady stream of writes must not postpone checks for external copies.
-            let copied =
-                autoreleasepool(|_| read_change(&mut last, || board.changeCount(), || read(board)));
-            if let Some(copied) = copied {
-                let active = outlet.lock().unwrap_or_else(PoisonError::into_inner);
-                if let Some(sink) = active.as_ref() {
-                    sink.send(Event::Copied(copied));
-                }
-            }
-            next_poll = Instant::now() + POLL;
-        }
-        match commands.recv_timeout(next_poll.saturating_duration_since(Instant::now())) {
-            Ok(text) => {
-                let active = outlet.lock().unwrap_or_else(PoisonError::into_inner);
-                if active.is_none() {
-                    return;
-                }
-                last = autoreleasepool(|_| write(board, &text));
-            }
-            Err(mpsc::RecvTimeoutError::Disconnected) => return,
-            Err(mpsc::RecvTimeoutError::Timeout) => {}
-        }
-    }
 }
 
 fn write(board: &NSPasteboard, text: &ClipboardText) -> isize {

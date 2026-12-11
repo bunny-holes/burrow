@@ -1,6 +1,6 @@
 [package]
 name = "burrow-clipboard"
-description = "The Clipboard port over the macOS pasteboard and its change count."
+description = "The Clipboard port over the macOS and Windows clipboards and their change counters."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -17,6 +17,10 @@ tracing.workspace = true
 objc2.workspace = true
 objc2-app-kit = { workspace = true, features = ["NSPasteboard"] }
 objc2-foundation = { workspace = true, features = ["NSArray", "NSString", "NSEnumerator"] }
+
+[target.'cfg(windows)'.dependencies]
+clipboard-win.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
 burrow-testkit.workspace = true

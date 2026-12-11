@@ -43,6 +43,8 @@ objc2 = "=0.6.5"
 # The macOS pasteboard for burrow-clipboard: its change count, types, access behaviour and text. The versions in the lock.
 objc2-app-kit = { version = "=0.3.2", default-features = false }
 objc2-foundation = { version = "=0.3.2", default-features = false }
+# Windows clipboard text, change counter and privacy formats through one binding.
+clipboard-win = { version = "=5.5.0", default-features = false }
 raw-window-handle = "0.6"
 # GPUI does not read the Windows animation setting; the app layer does (`app::motion`). The version GPUI already builds.
 windows = { version = "0.62", default-features = false }

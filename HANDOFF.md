@@ -21,7 +21,8 @@
 
 ## 끝난 것
 
-- (이 커밋) 시안이 saseon의 웹 판을 쓴다. `design/src/lib/theme/burrow.css`를 지웠고, `design/src/routes/layout.css`는 글꼴과 `saseon/theme.css`, `saseon/line.css`만 불러온다. `design/package.json`은 `saseon`을 `github:bunny-holes/saseon#v0.2.0&path:/web`으로 묶는다. 시안 그림 넷(첫 화면과 `/lab`, 밝음·어둠, 1600px)이 옮기기 전과 바이트까지 같다. Cargo의 saseon도 같은 태그 `v0.2.0`으로 올렸다: 크레이트는 `Icon::ALL`이 공개가 된 것만 다르다. saseon 0.2.0에는 갤러리 앱(macOS, iOS, Windows, Linux, 웹에서 그린 그림과 웹에서 도는 판)과 SvelteKit·Tailwind·Skeleton으로 다시 만든 소개 페이지가 들어갔다.
+- (이 커밋) 4b2 burrow-clipboard의 Windows. clipboard-win 5.5.0(BSL-1.0, 기능 없이)으로 바뀜 번호(`seq_num`, `GetClipboardSequenceNumber`)를 250ms마다 보고, 바뀌었으면 클립보드를 연 채로 숨김 표시(`ExcludeClipboardContentFromMonitorProcessing`가 있거나 `CanIncludeInClipboardHistory`가 0이거나 못 읽음, 순수 함수 `formats::windows_concealed`)를 본 뒤 Unicode 글자를 읽는다. 다른 프로그램이 클립보드를 잡고 있으면 번호를 그대로 두고 다음 틱에 다시 본다. `write`는 클립보드를 비우고 쓴 뒤 닫고 나서의 번호를 기억해 알리지 않는다(닫기와 번호 읽기 사이에 다른 프로그램이 복사하면 그 하나는 놓친다, 두 틱 사이의 복사 둘처럼). 쓰기가 잡혀 밀리면 마지막 것만 다시 쓴다. 스레드, 쓰기 줄, 250ms 대기는 macOS와 함께 `worker.rs`로 나눴고 OS마다 `Board`(`open`, `poll`, `write_finished`)만 다르다. 진짜 클립보드 계약 여섯은 Windows에서도 ignore로 돈다(clipboard-win으로 다른 프로그램의 복사를 흉내). 이 Mac에서는 Windows 대상 clippy까지 봤고, 진짜 동작은 Windows PC에서 사람이 본다. 구현은 Codex(gpt-6.2-astra high).
+- `0001f675` 시안이 saseon의 웹 판을 쓴다. `design/src/lib/theme/burrow.css`를 지웠고, `design/src/routes/layout.css`는 글꼴과 `saseon/theme.css`, `saseon/line.css`만 불러온다. `design/package.json`은 `saseon`을 `github:bunny-holes/saseon#v0.2.0&path:/web`으로 묶는다. 시안 그림 넷(첫 화면과 `/lab`, 밝음·어둠, 1600px)이 옮기기 전과 바이트까지 같다. Cargo의 saseon도 같은 태그 `v0.2.0`으로 올렸다: 크레이트는 `Icon::ALL`이 공개가 된 것만 다르다. saseon 0.2.0에는 갤러리 앱(macOS, iOS, Windows, Linux, 웹에서 그린 그림과 웹에서 도는 판)과 SvelteKit·Tailwind·Skeleton으로 다시 만든 소개 페이지가 들어갔다.
 - `7aac212a` saseon.xiyo.dev 배포를 saseon으로 옮겼다. 첫 화면은 saseon 저장소의 소개 페이지(`site/`)이고, 시안은 https://saseon.xiyo.dev/draft/ 로 옮겼다. 그래서 `design/wrangler.jsonc`와 `deploy` 스크립트를 지웠다.
 - `c07b8520` 시안을 saseon.xiyo.dev에 올렸다(Cloudflare Workers 정적 애셋 `bunny-holes-saseon`, 커스텀 도메인).
 - `a950d225` 선 언어를 saseon으로. `burrow-ui/src/shared`의 테마 토큰(`Theme`에서 로고 색 셋을 뺐다), 그리기, 글자, 움직임, 접근성, 애셋(글꼴·아이콘), 콜백, 작은 컨트롤 다섯(Toggle, OptionRow, Tip, Toast, AskDialog)을 bunny-holes/saseon `v0.1.0`으로 옮겼다. saseon에서는 공개 API로 열고(`missing_docs`), 문서의 "컴퓨터" 같은 말을 일반 말로 바꿨으며, 토스트와 묻는 창의 디버그 빌드 한정을 풀었다. Burrow의 `shared`에는 로고, 로고 색(`shared::theme::logo_colors`), `whole_milliseconds`만 남는다. `deny.toml`은 그 저장소 하나만 git 출처로 허용한다. Library 그림 78장(`story_pictures`, 밝음·어둠)이 옮기기 전과 바이트까지 같다.
@@ -177,11 +178,11 @@
      - 받는 중에 조종 중인 컴퓨터를 배치판에서 빼면 받는 쪽은 넣기를 멈추지만, 보내는 쪽은 모른 채 계속 보낸다.
      - 받는 쪽 자기 하드웨어 입력으로 조종을 가져오기(`PLAN.md` §0 조종권)는 아직 없다.
    - 3d 사람이 한다(다음): 4a부터 와이어가 `burrow/2`라 두 컴퓨터에 같은 빌드를 새로 깐다. 번들을 만들어 이 Mac과 Windows PC로, 또는 같은 LAN의 다른 Mac으로 써 본다. macOS 손쉬운 사용·입력 모니터링 권한 창(넣기 권한이 어느 항목인지도 이때 확인), 멈출 때 macOS 커서가 다시 보이는지.
-3. 4단계 클립보드(`PLAN.md` §5, 2026-12-11에 정한 것 포함). 여기까지 되면 첫 미리보기 `v2.0.0-next.1`이다(`PLAN.md` 버전과 브랜치). 태그 전에 CI를 다시 켠다(`gh workflow enable CI -R bunny-holes/burrow`). 하위 단계마다 커밋 하나:
+3. 4단계 클립보드(`PLAN.md` §5, 2026-12-11에 정한 것 포함). 여기까지 되면 첫 미리보기 `v2.0.0-next.1`이다(`PLAN.md` 버전과 브랜치). 태그 전에 CI를 다시 켠다(`gh workflow enable CI -R bunny-holes/burrow`). 켜기 전에 정할 것: CI의 ignore 실행(`ci.yml`의 "Tests that need an OS or a network")이 Windows에서 진짜 클립보드 계약 여섯도 고른다. 그 여섯은 한 클립보드를 나눠 써서 동시에 돌면 서로 깨뜨리니, nextest 설정(`.config/nextest.toml`)에 `package(burrow-clipboard)`를 한 번에 하나만 도는 test-group으로 두거나 CI에서 뺀다. 하위 단계마다 커밋 하나:
    - 4a 끝남(`2d5c15f9`): 도메인의 클립보드 값, `Transport`로 보내고 받기, burrow-net의 클립보드 스트림.
    - 4b1 끝남(`bd8d893f`): `Clipboard` 포트, testkit 가짜·계약, burrow-clipboard의 macOS(objc2-app-kit `NSPasteboard`), bin 잇기. 코어는 공유와 함께 켜고 끄며 복사를 로그로만 남긴다.
-   - 4b2(다음): burrow-clipboard의 Windows. clipboard-win 5.5.0(BSL-1.0)으로 `GetClipboardSequenceNumber`를 250ms마다 보고, 바뀌었을 때만 글자를 읽는다. `write`한 뒤의 번호는 알리지 않는다. 숨김 표시(`ExcludeClipboardContentFromMonitorProcessing`가 있거나 `CanIncludeInClipboardHistory`가 0)는 알리지 않는다. 이름 목록을 받는 순수 함수(`formats.rs`)와 그 테스트를 먼저 쓴다. 확인은 이 Mac에서 `cargo clippy -p burrow-clipboard --target x86_64-pc-windows-msvc --all-targets -- -D warnings`, 진짜 동작은 Windows PC에서 사람이 본다.
-   - 4c: 코어 규칙. 공유 중 복사되면 배치판에 놓였고 연결된 컴퓨터 모두에 `send_clipboard`, 믿는 연결에서 온 글자는 `write`, 너무 큼은 넷째 알림(`NoticeKind::ClipboardTooBig`). 설정 스위치는 아직 없으니 둘 다 켬으로.
+   - 4b2 끝남(이 커밋): burrow-clipboard의 Windows(clipboard-win 5.5.0). 진짜 동작은 Windows PC에서 사람이 본다.
+   - 4c(다음): 코어 규칙. 공유 중 복사되면 배치판에 놓였고 연결된 컴퓨터 모두에 `send_clipboard`, 믿는 연결에서 온 글자는 `write`, 너무 큼은 넷째 알림(`NoticeKind::ClipboardTooBig`). 설정 스위치는 아직 없으니 둘 다 켬으로.
    - 4d: 화면. 알림 카드의 너무 큼, 디버그 창의 마지막 클립보드(어느 컴퓨터, 크기).
 4. 마우스·키보드를 써 볼 수 있게 된 뒤로 미룬 것:
    - 포인터를 QUIC 데이터그램으로, 넘김 번호와 함께(`PLAN.md` §0).
