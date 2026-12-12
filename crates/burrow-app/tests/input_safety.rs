@@ -375,6 +375,34 @@ fn the_computer_in_control_says_it_is_there_while_a_key_is_held() {
 }
 
 #[test]
+fn losing_the_cursor_hold_sends_the_ups_before_leave_and_returns_control_here() {
+    let mut state = sending_to_air();
+    let _ = apply(&mut state, 1000, Msg::Captured(t_down()));
+    let _ = apply(&mut state, 1000, Msg::Captured(left(Press::Down)));
+    assert_eq!(state.wake_at(), Some(at(1100)));
+
+    // When the OS will not hold the cursor, capture reports the ups and ends without a release request.
+    for input in [left(Press::Up), t_up()] {
+        let up = input_capture::Event::Input(input);
+        assert_eq!(
+            apply(&mut state, 1050, up.into()),
+            [send(Message::Input(input))]
+        );
+    }
+    let released = input_capture::Event::Released;
+    assert_eq!(
+        apply(&mut state, 1050, released.into()),
+        [send(Message::Leave)]
+    );
+    assert_eq!(state.wake_at(), None);
+    assert_eq!(apply(&mut state, 1060, Msg::Captured(motion())), []);
+    assert_eq!(
+        apply(&mut state, 1100, Msg::Crossed(Edge::Right)),
+        [send(Message::Enter { edge: Edge::Left })]
+    );
+}
+
+#[test]
 fn this_computers_own_input_takes_control_back() {
     let mut state = with_air();
     let entered = apply(

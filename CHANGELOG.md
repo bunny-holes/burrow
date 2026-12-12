@@ -98,6 +98,10 @@ Burrow 2.0, the new Rust app on the `next` branch, has not been released yet.
 
 ### Fixed
 
+- On macOS both cursors could move together during remote control. If the local cursor drifts, Burrow now
+  tries to return it to the edge where it crossed. If the drift persists, Burrow releases the keys and mouse
+  buttons on the other computer and returns control to this Mac. The local cursor may still be visible while
+  Burrow is in the background. (#50)
 - On a Mac receiving input, Burrow now ignores repeats of modifier keys and Caps Lock from another computer,
   such as a Windows PC. These repeats could trigger a shortcut again or toggle Caps Lock. Ordinary keys still
   repeat at the sending computer's rate. (#47)
