@@ -32,7 +32,7 @@
     <a href={localizeHref("/docs/")}>{m.docs()}</a>
     <a href={localizeHref("/changelog/")}>{m.changelog()}</a>
     <a href="/draft/" rel="external">{m.draft()}</a>
-    <a href="https://github.com/bunny-holes/burrow/tree/next">{m.github()}</a>
+    <a href="https://github.com/bunny-holes/burrow/tree/main">{m.github()}</a>
     <span>{m.licence()}</span>
   </footer>
 </main>

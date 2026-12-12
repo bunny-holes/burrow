@@ -1,18 +1,17 @@
-# Burrow HANDOFF — 2026-12-11
+# Burrow HANDOFF — 2026-12-13
 
 다음 세션은 이 파일부터 읽는다. 규칙은 `AGENTS.md`(모든 작업)와 `design/UI.md`(`burrow-ui` 작업), 할 일은 `design/PLAN.md`, 이유는 `design/ARCHITECTURE.md`에 있다. 이 파일은 작업이 어디까지 왔는지만 적는다.
 
 ## 목표와 결정
 
-- Burrow 2.0은 Deskflow와 갈라선 새 Rust 앱이다. GPL-3.0-or-later, 프로세스 하나, `next` 브랜치에서 만든다.
+- Burrow 2.0 is a new single-process Rust app developed on `main` under GPL-3.0-or-later. Publish `v2.0.0-next.N` previews as GitHub pre-releases only.
 - 네 원칙을 따른다: 클린 아키텍처, 헥사고날, FSD 2.1, 클린 코드. 원칙마다 맡는 곳과 검사가 `AGENTS.md` 첫 표에 있다.
 - 규칙은 둘로 나눴다. `AGENTS.md`는 매 세션 읽는 것(고리, 코어 루프, 포트, 클린 코드, 검사)만, `design/UI.md`는 UI 작업 때 읽는 것(레이어, 역할, 배치 사다리, 상태 거주지, UI 테스트)이다.
 - 적대적 검토로 덜어 낸 것: 기한 있는 예외 파일과 그 규칙(위반을 남겨야 할 때 사람이 정하고 그때 만든다), `@x`·작은 슬라이스의 기계 검사, 크레이트마다 바깥 의존 허용 목록(domain·app만 남김), `missing_docs` 계열 린트, 공유 View마다 테스트 네 개.
 - 넣은 것: 코어 루프의 모양(`update` 서명, 효과 버퍼 재사용, `Changed`일 때만 `Presenter`), 패닉과 종료, 네트워크 신뢰 경계와 mDNS 정리, ALPN 버전, 입력 안전(눌린 키 떼기, 탈출 키), 저장(설정과 신원 분리, 원자적 쓰기), OS 권한, 로그.
-- 앱 번들 ID는 `io.github.bunny-holes.burrow`, 선반 상한은 64대(2026-12-09 정함). 디버그 빌드는 다른 앱으로 `io.github.bunny-holes.burrow.dev`, 이름 "Burrow Dev"(1.x·릴리스와 권한·알림 설정이 섞이지 않게). 앱 아이콘은 시안의 로고를 밝은 색으로(2026-12-10 정함).
+- 앱 번들 ID는 `io.github.bunny-holes.burrow`, 선반 상한은 64대(2026-12-09 정함). 디버그 빌드는 다른 앱으로 `io.github.bunny-holes.burrow.dev`, 이름 "Burrow Dev"(릴리스와 권한·알림 설정이 섞이지 않게). 앱 아이콘은 시안의 로고를 밝은 색으로(2026-12-10 정함).
 - GPUI는 crates.io의 판을 정확히 묶는다(`=0.3.0`, 2026-12-10 정함). 올리는 법은 `ARCHITECTURE.md` §4.
 - 앱은 시안대로 보인다(2026-12-10 정함). 1단계까지의 앱은 제목 줄과 선반뿐이라(선반은 제목 줄 바로 아래 창 너비로) 시안과 전혀 달라 보였다. 그래서 시안의 창 전체를 기능보다 먼저 옮기고, 아직 없는 사실은 빈 상태로, 아직 없는 동작의 컨트롤은 그리기만 한다. 지어낸 데이터와 가짜 동작은 없다(`AGENTS.md`, `design/UI.md` "Porting the draft").
-- 저장소는 포크 관계를 끊었다(2026-12-09, GitHub API에서 `fork: false`). 1.x 릴리스, `v1.*` 태그, `main`은 그대로다.
 - 마우스·키보드를 써 볼 수 있게 하는 것(2단계 연결, 3단계 마우스·키보드)을 먼저 한다(2026-12-10 정함). 화면은 시안대로 다 옮겼으니, Linux의 동작 줄이기와 `PermissionNeeded` 같은 다듬기는 그 뒤로 미룬다.
 - 3단계로 써 볼 수 있을 때까지 화면 일(그리기만 한 컨트롤 잇기, 시안과 나란히 맞추기, 다듬기)은 하지 않는다. 화면 컴포넌트는 이미 다 있다(2026-12-10, 사람이 정함).
 - 알림은 여섯뿐이다: 근처에서 찾음, 연결됨, 끊김, 클립보드가 너무 커서 안 넘어옴, 짝 맺기를 청함, 짝을 끊음. 넷째만 설정에서 끌 수 있다(기본 켬). 창이 활성이면 창 안, 아니면 OS 알림(내용만). 커서가 넘어가는 것은 알리지 않는다. 다섯째와 여섯째는 짝 맺기와 함께 더했다(2026-12-11, #34, #36).
@@ -23,7 +22,7 @@
 
 ## 끝난 것
 
-- (#44, 이 PR, 이슈 #43) 입력을 jeopseon `input`으로. `burrow-input`이 mousehop 0.17.1 대신 jeopseon `main`(`cd54e4f`, jeopseon #18)의 `input` 모듈을 쓴다(사람이 정함: Deskflow·RustDesk를 보고 만든 우리 코드). 와이어 `burrow/5`, TXT `v` 5.
+- (#44, 이 PR, 이슈 #43) 입력을 jeopseon `input`으로. `burrow-input`이 mousehop 0.17.1 대신 jeopseon `main`(`cd54e4f`, jeopseon #18)의 `input` 모듈을 쓴다(사람이 정함: RustDesk를 보고 만든 우리 코드). 와이어 `burrow/5`, TXT `v` 5.
   - 도메인·와이어: 키는 USB HID 사용 코드다(`KeyCode::from_usage`. 키보드 페이지에 없는 값은 `None`이고, 와이어로 오면 그 프레임을 버린다). 버튼은 이름(`Button`: 왼·오른·가운데·뒤·앞), 휠(`Wheel { dx, dy }`, 120분의 1)과 부드러운 스크롤(`Scroll { dx, dy }`, 점)은 두 축을 함께 싣고, 오른쪽과 사용자에게서 먼 쪽이 양이다. 보내는 쪽 OS의 키 반복은 `Input::KeyRepeat`로 나르고 받는 쪽은 스스로 반복하지 않는다. `Input::Modifiers`는 지웠다: 받는 쪽이 쥔 키로 수정키를 계산한다. 어댑터 경계의 변환표가 없다(`convert.rs`는 모양만 옮긴다).
   - 잡기(`capture.rs`): jeopseon `Capture`를 변 없이 시작하고, 그 채널을 듣는 스레드 하나가 포트 이벤트로 옮겨 코어에 넘긴다. 놓기 키(`release_keys.rs`, 왼쪽 Ctrl+Shift+Alt+Meta)가 다 눌리면 그 키를 넘긴 뒤 `Capture::release`를 부른다(`PLAN.md` §0대로 코어를 거치지 않는다). 놓으면 jeopseon이 눌린 키·버튼의 뗌을 먼저 알리고 `Released`를 알린다. 듣는 스레드는 `Capture`를 약한 참조로만 쥐어, 멈출 때 포트가 쥔 것을 버리면 잡기가 끝나고 채널이 닫혀 스레드도 끝난다.
   - 받는 쪽: 넣은 커서가 지키는 변에 닿으면 jeopseon이 `Reached`를 알린다(잡지 않는다). 포트에 `Event::Reached { edge }`, 코어에 `Msg::Reached`와 `control::reached`를 더했다: 받는 중이면 조종 중인 컴퓨터에 `ReachedEdge`, 들어온 변에 300ms 안이면 그대로 있고, 받는 중이 아니면 버린다(조종이 돌아온 직후 넣던 움직임이 변에 닿아도 아무 데도 보내지 않는다). 받는 중에 이 컴퓨터의 커서가 넘으면(`Crossed`) 잡기를 돌려준다. 이 컴퓨터의 하드웨어 입력(`OwnInput`)은 jeopseon이 넣은 입력의 표시로 가려 Windows에서도 된다. 그래서 Burrow의 듣기만 하는 탭(`own_input.rs`)은 지웠다. testkit에 `FakeInputCapture::reach`를 더했다(있던 것은 그대로).
@@ -144,7 +143,7 @@
 - `448a5613` 적대적 검토를 반영했다. UI 규칙을 `design/UI.md`로 옮기고, 위의 덜어 낸 것·넣은 것을 적용하고, GPUI·도구에 대한 틀린 사실을 고쳤다(`ARCHITECTURE.md` §2–§5, `PLAN.md` §0–§5).
 - `b93ced89` `burrow-ui`의 역할, 배치 사다리, 상태 거주지, 이 파일.
 - `ec5b2c93` `AGENTS.md`를 네 원칙으로 정리했다.
-- `983cd226` Deskflow 코드, CMake·Qt 빌드, 옛 CI와 라이선스를 지웠다. LICENSE·REUSE.toml을 GPL-3.0-or-later로 새로 썼다.
+- `983cd226` set the licence in `LICENSE` and `REUSE.toml` to GPL-3.0-or-later.
 - `a5fc8c7b` `7d9d66fc` `65e48b5e` `62075026` 설계, 계획, 브랜치·미리보기 태그 규칙.
 - 화면 시안: Svelte 테스트 76개 통과(`design/`). GPUI 시제품(zed `9c4be02`)은 macOS에서 빌드·확인했다.
 
@@ -256,7 +255,7 @@
 - OS 권한이 막혔을 때의 화면, Linux 트레이 아이콘.
 - `--headless`일 때 알림을 어디로 보낼지.
 - Svelte 시안(`design/`)도 FSD 구조로 옮길지. 지금은 명세라서 그대로 둔다.
-- 1.x 기능 중 무엇을 2.0에 넣을지, Windows 로그인·UAC 서비스를 언제 넣을지(`PLAN.md` §6).
+- Decide which advanced features to include and when to add the Windows sign-in and UAC service (`PLAN.md` §6).
 - 입력 지연 목표치.
 - Linux와 다른 시스템의 OS 아이콘. 시안(`design/src/lib/os.ts`)은 macOS가 아니면 모두 Windows의 네 칸을 그리고, 1c는 그대로 옮겼다.
 
@@ -291,7 +290,7 @@
 - `#[gpui::test]`의 애셋 소스는 `()`라서 아이콘이 그려지는지는 테스트가 보지 못한다. 아이콘 파일은 `Assets.load` 테스트로, 모습은 Library에서 눈으로 본다.
 - gpui의 `debug_selector`는 테스트(debug + `test-support`)에서만 기록된다. `aria_label`은 `.id(...)`가 있는 요소에만 붙는다.
 - CI에는 macOS가 없다. 푸시 전에 이 Mac에서 `scripts/check.sh`와 `cargo nextest run --workspace --locked --run-ignored only --no-tests=pass`를 돌린다. 건너뛰면 macOS는 아무도 확인하지 않는다.
-- `gh`에는 기본 저장소가 정해져 있지 않아서 upstream(deskflow)을 볼 수 있다. `gh run list` 같은 명령에는 늘 `-R bunny-holes/burrow`를 붙인다.
+- `gh run list` 같은 명령에는 늘 `-R bunny-holes/burrow`를 붙인다.
 - CI는 꺼 두었다(2026-12-10, GitHub에서 워크플로 `CI`를 disable). 지금은 빌드·배포 준비보다 개발이 먼저라, 커밋마다 이 Mac에서 `scripts/check.sh`만 돌린다. 어댑터나 코어 루프를 건드렸으면 ignore 테스트도 돌린다. Windows는 3d에서 Windows PC로 직접 본다. 푸시는 백업으로 계속한다.
 - mDNS로 들은 IPv6 링크 로컬 주소는 jeopseon이 들은 인터페이스를 범위(scope id)로 붙여 넘기고, Burrow는 그것을 다른 주소 뒤에 건다(#24). 범위 없이 들은 것은 걸 수 없어 뺀다. 다만 jeopseon의 `Advertiser`는 이 컴퓨터의 링크 로컬 IPv6를 알리지 않는다(mdns-sd 0.22가 그것을 제 인터페이스만이 아니라 모든 인터페이스에 알려서). 그래서 링크 로컬 IPv6로만 답하는 Burrow는 다른 Burrow에게 아직 들리지 않고, Burrow끼리는 IPv4나 링크 로컬이 아닌 IPv6로 만난다. 그것이 필요해지면 jeopseon이 인터페이스마다 제 링크 로컬 주소만 알리게 고친다. Burrow에서 우회하지 않는다.
 - 아키텍처 픽스처를 새로 만들 때는 깨끗한 domain·app·`burrow-ui`를 함께 둔다. 빠지면 그것을 읽는 규칙이 "읽은 것 없음"으로 끼어들어, 픽스처가 제 규칙 하나로만 깨지지 않는다.
@@ -313,7 +312,7 @@
 - `gpui_platform`의 기본 기능 `multithreaded`는 wasm용이라 껐다.
 - `deny.toml`은 git 출처로 bunny-holes/saseon과 bunny-holes/jeopseon만 허용한다(`unknown-git = "deny"`와 `allow-git`). 다른 git 의존을 들이면 `cargo deny`가 막는다.
 - macOS의 bash는 3.2다. `set -u`에서 빈 배열을 펼치면 오류라서 `${a[@]+"${a[@]}"}` 꼴로 쓴다. `scripts/bundle-macos.sh`는 CI가 돌리지 않으니 고쳤으면 이 Mac에서 `shellcheck`와 한 번 돌리기로 확인한다.
-- 번들 앱은 사람이 보고 있을 때만 켠다. 로컬 네트워크·알림 권한 창이 사람의 화면에 뜬다. 이 Mac에는 1.x Burrow가 같은 번들 ID로 설치돼 돌고 있으니, 개발 인스턴스는 늘 pid로 찾고 끈다. 이름이나 번들 ID로 다루면 1.x를 건드린다.
+- Only launch the bundle when someone is watching for local network and notification permission prompts. Stop the development instance by PID to avoid closing another copy.
 - macOS에서 창의 style mask를 바꾸면 first responder가 창으로 간다. GPUI 뷰로 되돌리지 않으면 키 누름은 key equivalent로만 오고 뗌은 오지 않는다. gpui 테스트는 AppKit을 거치지 않아 못 잡으니, 창 틀을 고쳤으면 번들에서 Enter·Space로 확인한다.
 - System Events의 `keystroke`는 한글 입력 상태에서 다른 키를 보낸다(Cmd-Q가 안 되는 것처럼 보였다). `key code`로 보낸다.
 - 글꼴은 부분 문자열로 맞춰 보지 않는다. OS는 typographic family(nameID 16)로, 없으면 nameID 1로 찾는다. 굵은 판 파일에 16이 없으면 family가 "Chakra Petch SemiBold"가 되고 GPUI는 말없이 다른 글꼴을 쓴다.
@@ -338,7 +337,7 @@
 - GPUI 요소의 `aria_label`은 역할(`.role(...)`)이 없으면 접근성 트리에 노드가 생기지 않아 화면 읽기 프로그램에 닿지 않는다.
 - `Cargo.lock`에 ring과 x509-parser가 이름으로 들어 있지만 빌드되지 않는다. `cargo tree -p burrow-net -e normal -i ring --target all`에는 quinn-proto의 wasm 전용 의존만 보인다. ring을 실제로 끌어오는 의존(quinn 기본 기능 같은)은 들이지 않는다.
 - quinn의 `__rustls-post-quantum-test` 기능은 `rustls/prefer-post-quantum`을 거쳐 quinn의 `rustls` 기능(= `rustls-ring`)까지 켜서 ring이 빌드된다. 협상된 키 교환을 읽으려면 quinn-proto를 직접 의존으로 두고 같은 이름의 기능만 켠다. `Connection::handshake_data()`는 연결이 선 뒤에만 부른다(그 전에는 quinn 안의 `expect`가 터질 수 있고, 릴리스는 `panic = "abort"`다).
-- Windows는 다른 소켓이 IPv6 전용으로 쥔 포트(std `UdpSocket::bind("[::]:p")`, Windows의 기본은 v6 전용)에도 이중 스택 bind를 허락한다. 그래서 "남이 쥔 포트" 테스트는 이중 스택 소켓으로 쥔다. IPv4나 IPv6 하나로만 그 포트를 쥔 다른 프로그램이 있으면 Windows에서는 Burrow가 그 포트를 같이 잡을 수 있다(1.x와 Deskflow는 TCP라 겹치지 않는다).
+- Windows는 다른 소켓이 IPv6 전용으로 쥔 포트(std `UdpSocket::bind("[::]:p")`, Windows의 기본은 v6 전용)에도 이중 스택 bind를 허락한다. 그래서 "남이 쥔 포트" 테스트는 이중 스택 소켓으로 쥔다. IPv4나 IPv6 하나로만 그 포트를 쥔 다른 프로그램이 있으면 Windows에서는 Burrow가 그 포트를 같이 잡을 수 있다.
 - Transport 계약은 47800–47899, 어댑터 테스트는 47900–47949에서 듣는다. 자동 범위(24800–24809)를 쓰면 이 컴퓨터에서 도는 Burrow에 걸리고, 동시에 도는 테스트가 열 개를 금방 다 쓴다.
 - aws-lc-sys는 이 Mac에서 Windows 타깃의 C를 빌드하지 못한다(`stdlib.h` 없음). 그래서 `burrow-net`의 Windows clippy는 Mac에서 돌릴 수 없고 Windows CI가 확인한다.
 - `motion::follow_reduced_motion`은 테스트 빌드에서 OS를 읽지 않는다(개발자의 설정이 테스트 결과를 바꾸지 않게). 줄인 움직임이 필요한 테스트는 `set_reduce_motion`을 직접 부르고, 읽기는 `follow`에 가짜 읽기를 줘서 본다.

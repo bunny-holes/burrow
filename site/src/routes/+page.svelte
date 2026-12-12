@@ -81,7 +81,7 @@
   <Note>
     {m.controlNote()}
     <a href={localizeHref("/concept/")}>{m.reading()}</a> ·
-    <a href="https://github.com/bunny-holes/burrow/blob/next/design/UI.md#porting-the-draft">{data.uiTitle}</a>
+    <a href="https://github.com/bunny-holes/burrow/blob/main/design/UI.md#porting-the-draft">{data.uiTitle}</a>
   </Note>
 </Section>
 
@@ -101,7 +101,7 @@
 <Section id="download" title={m.download()}>
   <Panel marks class="flex flex-wrap items-center justify-between gap-5 p-6">
     <p class="max-w-[62ch]">{m.versions()}</p>
-    <a class="cmd cmd-primary" href={localizeHref("/download/")}>{m.byPlatform()} <Icon name="arrow" /></a>
+    <a class="cmd cmd-primary" href={localizeHref("/download/")}>{m.getBuild()} <Icon name="arrow" /></a>
   </Panel>
 </Section>
 <Section id="read" title={m.resources()}>

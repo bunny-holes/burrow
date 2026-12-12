@@ -18,7 +18,7 @@ jobs:
       - name: Check the tag, branch and architecture
         run: |
           [[ "$GITHUB_REF_NAME" =~ ^v2\.0\.0-next\.[0-9]+$ ]]
-          git merge-base --is-ancestor HEAD origin/next
+          git merge-base --is-ancestor HEAD origin/main
           [[ "$(uname -m)" == arm64 ]]
       - name: Install the pinned toolchain
         run: rustup toolchain install

@@ -68,7 +68,8 @@ for (const [root, copy] of [
     copy.featuresTitle,
     copy.screensTitle,
     copy.platformsTitle,
-    copy.byPlatform,
+    copy.getBuild,
+    copy.versions,
     copy.resources,
   ])
     assert(home.includes(text), text);
@@ -112,11 +113,18 @@ for (const [root, copy] of [
   }
 
   const downloads = read("download");
-  for (const text of [copy.chooseVersion, copy.unsigned, copy.buildTwo])
+  for (const text of [copy.sameBuild, copy.buildTwo, copy.compile, "cargo run --locked -p burrow"])
     assert(downloads.includes(text.replaceAll("&", "&amp;")), text);
-  const { stable, preview } = JSON.parse(readFileSync("../target/releases.json", "utf8"));
-  const assets = [...stable.assets, ...(preview?.assets ?? [])];
-  assert(assets.length);
+  const { preview } = JSON.parse(readFileSync("../target/releases.json", "utf8"));
+  const assets = preview === null ? [] : preview.assets;
+  if (preview === null) {
+    assert(downloads.includes('href="#source"'));
+    assert(!downloads.includes('id="open"'));
+  } else {
+    assert(assets.length);
+    assert(downloads.includes(preview.tagName));
+    assert(downloads.includes(copy.unsigned.replaceAll("&", "&amp;")));
+  }
   const links = [...downloads.matchAll(/<a [^>]*href="([^"]+)"[^>]*>([^<]*)<\/a>/g)].filter(
     ([tag, url]) => tag.includes("data-asset") || url.includes("/releases/download/"),
   );

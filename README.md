@@ -15,8 +15,7 @@ draft at `/draft/`. The draft uses sample computers.
 
 ## What it does
 
-Burrow 2.0 is a new Rust and GPUI app in development on `next`. It shares no code, protocol or licence
-with Deskflow. The following describes the development build.
+Burrow 2.0 is a new app built from scratch with Rust and GPUI on `main`.
 
 | Part | What you can do |
 | --- | --- |
@@ -31,10 +30,9 @@ but lack those two features. Some controls are still disabled. See [Settings](do
 
 ## Install
 
-**For a stable install, choose a [1.x release](https://github.com/bunny-holes/burrow/releases/latest).**
-`main` holds Burrow 1.x, the Deskflow fork. It gets no further changes. Its releases and `v1.*` source tags
-stay available. Previews tagged `v2.0.0-next.N` are pre-releases and never become Latest, so the install
-commands, winget and Homebrew keep giving the stable version. When 2.0.0 ships, `next` becomes `main`.
+[Build from source](#build-from-source) until the first 2.0 preview is available for your platform.
+The [download page](https://burrow.xiyo.dev/download/) lists published preview files.
+Use the same build on both computers. See [Install Burrow](docs/install.md) for platform details.
 
 ## Use the development build
 
@@ -45,7 +43,7 @@ commands, winget and Homebrew keep giving the stable version. When 2.0.0 ships, 
 
 ## Build from source
 
-From a checkout of `next` with rustup and the [platform prerequisites](docs/build.md), run
+From a checkout of `main` with rustup and the [platform prerequisites](docs/build.md), run
 
 ```sh
 cargo run --locked -p burrow
@@ -60,7 +58,7 @@ architecture, builds and releases. See also the [contributor guide](AGENTS.md).
 
 ## Licence
 
-Burrow 2.0 is [GPL-3.0-or-later](LICENSE). Burrow 1.x remains GPL-2.0-only.
+Burrow 2.0 is [GPL-3.0-or-later](LICENSE).
 The fonts in `design/gpui/assets/fonts` are OFL-1.1. Parts of the site come from
 [saseon](https://github.com/bunny-holes/saseon) under the [MIT licence](LICENSES/MIT.txt).
 [REUSE.toml](REUSE.toml) records file licences.

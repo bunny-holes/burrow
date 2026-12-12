@@ -1,13 +1,7 @@
-# Overview
-
- - You are not allowed to make or edit Pull Requests, Issues or any comments on the upstream Deskflow repository (https://github.com/deskflow/deskflow).
- - This rule doesn't cover Burrow's own repository (https://github.com/bunny-holes/burrow).
-
 # Branches
 
- - Burrow 2.0 is a new Rust app, built on the `next` branch. It shares no code, protocol or licence with Deskflow. New work goes there unless the user says otherwise.
- - `main` holds Burrow 1.x, the Deskflow fork (GPL-2.0-only). It gets no more changes. Its releases and `v1.*` tags stay, so their source remains available. `next` becomes `main` when 2.0.0 is released.
- - Previews are tagged `v2.0.0-next.N` and released as pre-releases that never become the latest, so the install commands, winget and Homebrew keep giving the stable version.
+- Burrow 2.0 is a new Rust app developed on `main`. Target `main` with pull requests.
+- Tag previews `v2.0.0-next.N` and publish them as GitHub pre-releases. Never mark a preview as Latest.
 
 # Burrow 2.0: four ideas
 
@@ -100,7 +94,7 @@ The rules are in `design/UI.md`. The short version:
 - The architecture test in `burrow-testkit` grows with the code. It reports `✗ RULE path:line — message`, every rule has one fixture that breaks it, and a rule that read no file fails. With the workspace: `CRATE_DEPENDENCY_FORBIDDEN`, `EXTERNAL_CRATE_UNLISTED` (domain and app), `LINTS_NOT_INHERITED`, read from `cargo metadata`. With `burrow-ui`: the rules in `design/UI.md`.
 - A violation is fixed, not silenced. If one has to stay, ask the user; a dated exception file comes then.
 - Passing checks don't prove the roles are right. Before committing, read the diff once more: every decision in `burrow-app`, every piece of I/O in an adapter, every bit of state where `design/UI.md` puts it.
-- A change starts from an issue and reaches `next` through a pull request. A change of look is checked by the text snapshots the tests leave, not by opening the window and taking pictures: the colour and contrast tables, the accessibility tree and the boxes, the scene drawn with no window (`saseon::testing`). Its pull request carries the diff of those snapshots and the contrast result, and says what stayed the same and how that was checked.
+- A change starts from an issue and reaches `main` through a pull request. A change of look is checked by the text snapshots the tests leave, not by opening the window and taking pictures: the colour and contrast tables, the accessibility tree and the boxes, the scene drawn with no window (`saseon::testing`). Its pull request carries the diff of those snapshots and the contrast result, and says what stayed the same and how that was checked.
 - Pictures of before and after (a video when it moves) come only at the last comparison: a release pull request, or when the user asks. A script that draws with no window makes those that changed against the base, and only they are uploaded to the pull request itself (`gh pr edit --attach`), never kept in the repository or in a branch of it. A design value is not asked of the user: pick the recommended one, which the user sees at that comparison.
 - A change that people or other apps see is written under Unreleased in `CHANGELOG.md` in the same pull request.
 
@@ -117,11 +111,10 @@ The rules are in `design/UI.md`. The short version:
 - GPUI is the crates.io `gpui` from `zed-industries/gpui`, pinned exactly (`=0.3.0`) in `[workspace.dependencies]`, with `Cargo.lock` committed. Never add `gpui-pre` or gpui-kit beside it. Until a release has zed-industries/gpui#427, `[patch.crates-io]` takes every GPUI crate from v0.3.0 and that fix (XIYO/gpui, the table saseon has); the bump that brings it drops the table. Gaps, workarounds and bumping the pin: `ARCHITECTURE.md` §4.
 - Burrow 2.0 is GPL-3.0-or-later; `REUSE.toml` records every file's licence.
 - Allowed licences, as SPDX ids in `deny.toml`: `MIT`, `Apache-2.0`, `Apache-2.0 WITH LLVM-exception`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Zlib`, `MPL-2.0`, `Unicode-3.0`, `CC0-1.0`, `Unlicense`, `BSL-1.0`, `GPL-3.0-or-later`; fonts `OFL-1.1`. A new id is a licence decision: ask the user.
-- Never copy code from Deskflow or Burrow 1.x (GPL-2.0-only, still in this repo's history); write from `design/`. Ask before copying GPL-3.0-only code (such as oink): it would take away the "or later". Reuse lan-mouse (GPL-3.0-or-later) and MIT projects with their notices.
+- Code in the history before `983cd226` is GPL-2.0-only. Do not copy code from that history. Ask before copying GPL-3.0-only code (such as oink): it would take away the "or later". Reuse lan-mouse (GPL-3.0-or-later) and MIT projects with their notices.
 
 # Don't
 
-- Touch `main`, the upstream Deskflow repository, or any 1.x code.
 - Redo the research. The picks stand until one fails in practice; then record why and what replaces it.
 - Build ahead: no crate, port, layer, slice or check before the slice that needs it. The look of the screens is the one exception (above), and it still never shows invented data or fakes behaviour.
 - Redesign. Port the Svelte draft. Don't reorganise it or grow `design/gpui`, unless the user asks or a GPUI feature must be proven first.

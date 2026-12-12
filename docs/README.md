@@ -1,7 +1,6 @@
 # Burrow documentation
 
-For a stable install, start with [Install Burrow](install.md). The other guides describe the **2.0 development build**
-on `next`. The controls and protocol differ from 1.x.
+These guides describe the **Burrow 2.0 development build** on `main`.
 
 ## Use Burrow
 
@@ -17,7 +16,7 @@ on `next`. The controls and protocol differ from 1.x.
 
 - [Structure](structure.md) follows a user action through the app.
 - [Build and test](build.md) covers the app, website and interactive draft.
-- [Releases](release.md) explains preview tags and the stable channel.
+- [Releases](release.md) explains how to prepare, tag and publish a preview.
 - [Changelog](../CHANGELOG.md) lists changes and compatibility breaks.
 
 ## Source notes

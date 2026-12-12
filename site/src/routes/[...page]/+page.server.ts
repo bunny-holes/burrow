@@ -28,13 +28,14 @@ const notes = import.meta.glob(
 );
 for (const path of Object.keys(notes)) {
   const file = path.slice("../../../../".length);
-  links.set("../" + file, "https://github.com/bunny-holes/burrow/blob/next/" + file);
+  links.set("../" + file, "https://github.com/bunny-holes/burrow/blob/main/" + file);
 }
 for (const [path, source] of Object.entries(sources)) {
   const file = path.slice(path.lastIndexOf("/") + 1);
   const page = file === "README.md" ? "docs" : "docs/" + file.slice(0, -3);
   pages.set(page, translations(file, source, korean["../../../../docs/ko/" + file]));
   links.set(file, "/" + page + "/");
+  links.set("docs/" + file, "/" + page + "/");
 }
 
 export const entries: EntryGenerator = () => [...pages.keys()].map((page) => ({ page }));

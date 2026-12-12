@@ -2,14 +2,18 @@
 
 ## Rust app
 
-Check out the `next` branch. Use rustup with the toolchain in `rust-toolchain.toml`.
+Use Git to check out `main` and rustup to install the toolchain in `rust-toolchain.toml`.
 For the workspace checks, install cargo-nextest and cargo-deny. The Ubuntu CI job also installs
 `libxkbcommon-x11-dev`, `libwayland-dev`, `libx11-xcb-dev` and `libfontconfig-dev` for GPUI.
 
 ```sh
+git clone --branch main https://github.com/bunny-holes/burrow.git
+cd burrow
 cargo build --locked -p burrow
 cargo run --locked -p burrow
 ```
+
+Run `git rev-parse HEAD` on both computers to check that they use the same commit.
 
 To inspect the UI with sample data and no core, use the debug build's Library.
 
@@ -50,10 +54,11 @@ scripts/site.sh
 python3 -m http.server --bind 127.0.0.1 --directory target/site 8000
 ```
 
-Open the local server at port 8000. The script reads Latest and the most recently published
-`v2.0.0-next.N` pre-release with `gh release list` and `gh release view`. It writes
-`target/releases.json` outside the site. Missing metadata, a mismatched tag or an unknown
-asset stops the build. Only links from the matching release assets go on the download page.
+Open the local server at port 8000. The script uses `gh release list` to find the most recently published
+`v2.0.0-next.N` pre-release. If it finds one, `gh release view` supplies the files for the
+download page. Otherwise the page shows how to build from source. The script saves the result
+in `target/releases.json` outside the site. Missing metadata, a mismatched tag or an unknown
+asset stops the build.
 
 The script installs both lockfiles before checking the site. `site/src/lib/draft.ts` imports
 the Svelte components directly from `design/src/lib` so the static pages and the interactive
