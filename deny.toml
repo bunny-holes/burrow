@@ -42,5 +42,7 @@ unknown-git = "deny"
 # mechanisms the adapters share with other apps.
 allow-git = [
   "https://github.com/bunny-holes/saseon",
+  # GPUI 0.3.0 with zed-industries/gpui#427 until a release has it (`[patch.crates-io]` in Cargo.toml).
+  "https://github.com/XIYO/gpui",
   "https://github.com/bunny-holes/jeopseon",
 ]
