@@ -7,6 +7,23 @@ path = "**"
 SPDX-FileCopyrightText = "2026 Burrow Devs"
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
+# The site uses these parts of bunny-holes/saseon under the MIT option.
+[[annotations]]
+path = [
+    "scripts/site.sh",
+    "site/vite.config.ts",
+    "site/src/routes/layout.css",
+    "site/src/lib/Code.svelte",
+    "site/src/lib/Hero.svelte",
+    "site/src/lib/Marks.svelte",
+    "site/src/lib/Note.svelte",
+    "site/src/lib/Panel.svelte",
+    "site/src/lib/Section.svelte",
+    "site/src/lib/Step.svelte",
+]
+SPDX-FileCopyrightText = "2026 Saseon Devs"
+SPDX-License-Identifier = "MIT"
+
 # The fonts compiled into the GPUI prototype keep their own licence.
 [[annotations]]
 path = "design/gpui/assets/fonts/chakra-petch-*.ttf"
