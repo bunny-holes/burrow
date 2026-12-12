@@ -76,8 +76,8 @@ pub(crate) fn open(
     end_the_core_when_gpui_quits(cx, to_core, core_ended);
 }
 
-/// A panic ends the process, and macOS keeps a key or button down that a process put in and never let go of: so what
-/// was put in is let go first, then the hook that logs the panic runs.
+/// Ask for release before logging the panic. If the emulator thread itself panics, it cannot service the
+/// request, and a release build aborts without running its unwinding cleanup.
 fn let_go_on_panic(let_go: LetGo) {
     let previous = panic::take_hook();
     panic::set_hook(Box::new(move |info| {

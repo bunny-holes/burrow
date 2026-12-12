@@ -98,6 +98,12 @@ Burrow 2.0, the new Rust app on the `next` branch, has not been released yet.
 
 ### Fixed
 
+- On a Mac receiving input, Burrow now ignores repeats of modifier keys and Caps Lock from another computer,
+  such as a Windows PC. These repeats could trigger a shortcut again or toggle Caps Lock. Ordinary keys still
+  repeat at the sending computer's rate. (#47)
+- If the input emulation thread itself panics, the panic hook no longer waits 300 ms for that same thread to
+  release keys and mouse buttons. Release builds abort without unwinding, so automatic release in this case
+  is not guaranteed. (#47)
 - After 400 ms of silence Burrow releases held keys and mouse buttons and keeps the pointer where it is. Late
   repeats and releases are ignored until a fresh press. When a second connection replaces the one carrying input,
   Burrow releases the keys and buttons and returns control to each computer. The two stay paired. (#45)
@@ -106,7 +112,7 @@ Burrow 2.0, the new Rust app on the `next` branch, has not been released yet.
   letting go included. mousehop's crates end the repeat and let go of the key. (#41)
 - The computer the pointer is on lets go of every key and button put in when the connection closes, when the computer
   in control has said nothing for 400 ms while something is held (it says it is still there every 100 ms while it
-  holds anything), when sharing stops, when Burrow quits and when it panics. (#41)
+  holds anything), when sharing stops and when Burrow quits. On panic the hook attempts to release them. (#41)
 - Using the mouse or keyboard of the computer the pointer is on takes control back there: what was put in is let go,
   and the computer in control is told to give the pointer back. On macOS what Burrow puts in is told apart from what a
   person does by where each comes from. (#41)
