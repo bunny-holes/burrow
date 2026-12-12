@@ -1,0 +1,100 @@
+/* Adapted from bunny-holes/saseon, site/src/routes/layout.css (MIT). */
+@import url("https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css");
+@import "tailwindcss";
+@import "@skeletonlabs/skeleton";
+@import "saseon/theme.css";
+@import "saseon/line.css";
+
+/* The GPUI prototype's font files, so the page and the app draw the same letters. Korean falls back to
+   Pretendard. */
+@font-face {
+  font-family: "Chakra Petch";
+  font-weight: 600;
+  font-display: swap;
+  src: url("../../../design/gpui/assets/fonts/chakra-petch-600.ttf") format("truetype");
+}
+@font-face {
+  font-family: "Inter Tight";
+  font-weight: 400;
+  font-display: swap;
+  src: url("../../../design/gpui/assets/fonts/inter-tight-400.ttf") format("truetype");
+}
+@font-face {
+  font-family: "Inter Tight";
+  font-weight: 500;
+  font-display: swap;
+  src: url("../../../design/gpui/assets/fonts/inter-tight-500.ttf") format("truetype");
+}
+@font-face {
+  font-family: "Inter Tight";
+  font-weight: 600;
+  font-display: swap;
+  src: url("../../../design/gpui/assets/fonts/inter-tight-600.ttf") format("truetype");
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-weight: 400;
+  font-display: swap;
+  src: url("../../../design/gpui/assets/fonts/jetbrains-mono-400.ttf") format("truetype");
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-weight: 500;
+  font-display: swap;
+  src: url("../../../design/gpui/assets/fonts/jetbrains-mono-500.ttf") format("truetype");
+}
+
+/* A link in running text: the text's colour, underlined in the accent. */
+@utility link {
+  color: var(--color-ink);
+  text-decoration-line: underline;
+  text-decoration-color: var(--color-accent);
+  text-underline-offset: 3px;
+}
+
+.document {
+  @apply text-[17px] leading-relaxed;
+  h1,
+  h2,
+  h3 {
+    @apply font-display leading-tight font-semibold;
+  }
+  h1 {
+    @apply mb-6 text-[clamp(32px,5vw,48px)];
+  }
+  h2 {
+    @apply mt-9 border-t border-hair pt-5 text-2xl;
+  }
+  h3 {
+    @apply mt-6 text-xl;
+  }
+  p,
+  li,
+  table,
+  pre {
+    @apply mt-3;
+  }
+  ul,
+  ol {
+    @apply pl-6;
+  }
+  ul {
+    @apply list-disc;
+  }
+  ol {
+    @apply list-decimal;
+  }
+  a {
+    @apply link;
+  }
+  code {
+    @apply text-[0.88em];
+  }
+  pre {
+    @apply overflow-x-auto border border-hair bg-panel2 p-4;
+  }
+  td,
+  th {
+    @apply border-b border-faint py-3 pr-4 text-left align-top;
+  }
+}

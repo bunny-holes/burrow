@@ -84,7 +84,14 @@ The rules are in `design/UI.md`. The short version:
 - Logs never hold typed text, clipboard contents or key material. Key codes and pointer positions appear only at `trace`.
 - Lints are set in the root `Cargo.toml`, and every crate has `[lints] workspace = true`. Deny `dbg_macro`, `todo`, `print_stdout`. Warn `clippy::pedantic` (`priority = -1`) except `cast_precision_loss`, `cast_possible_truncation`, `cast_sign_loss`, `unreadable_literal`, `too_many_lines`, `module_name_repetitions`, `must_use_candidate`, `missing_errors_doc`. Also warn `unreachable_pub`, `clippy::allow_attributes`, `clippy::allow_attributes_without_reason`, `clippy::unwrap_used`, `clippy::undocumented_unsafe_blocks`, `clippy::redundant_clone`.
 
+## Homepage and documentation
+
+- `site/` uses SvelteKit, Tailwind v4 and Skeleton v5 on vite-plus, with the same versions as the draft. Use saseon's default scheme and tokens. Never write a colour in a page. The build reads the workspace version, draft cover and notes, plan and UI guide from this repository. Fail on a missing source or name.
+- Write the README and `docs/*.md` in English. Link each guide from `docs/README.md`. Describe what the current build does and label unfinished controls. Keep the design notes where they are. The homepage, guides and changelog are prerendered and send no script. The interactive draft lives separately at `/draft/`.
+
 ## Checks
+
+- For site, documentation or draft changes run `scripts/site.sh`. It installs from frozen lockfiles, runs svelte-check and vp check for the site, builds it, checks every document page, script tags and colour literals, then assembles `target/site` with the draft. For draft changes also run `pnpm --dir design check` and `pnpm --dir design test`.
 
 - A change is done when `scripts/check.sh` passes: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo nextest run --workspace`, `cargo deny check`. While development comes first, CI is switched off (the workflow is disabled on GitHub since 2026-12-10): run the script on this Mac before each commit, and the ignored tests too when a change touches an adapter or the core loop. `.github/workflows/ci.yml` stays and is switched back on before a preview tag; it runs only that script on Windows and Linux, plus the ignored tests and `reuse lint`.
 - The architecture test in `burrow-testkit` grows with the code. It reports `✗ RULE path:line — message`, every rule has one fixture that breaks it, and a rule that read no file fails. With the workspace: `CRATE_DEPENDENCY_FORBIDDEN`, `EXTERNAL_CRATE_UNLISTED` (domain and app), `LINTS_NOT_INHERITED`, read from `cargo metadata`. With `burrow-ui`: the rules in `design/UI.md`.
