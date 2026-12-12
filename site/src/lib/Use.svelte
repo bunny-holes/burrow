@@ -4,19 +4,30 @@
   import Code from "./Code.svelte";
 </script>
 
-<Section id="use" title="설치와 쓰는 법 / use">
+<Section id="use" title="Install and use Burrow">
   <ol class="grid gap-9 [&_a]:link">
-    <Step number="01" label="안정판" title="1.x 설치">
-      {#snippet text()}안정판은 <code>main</code>의 1.x입니다. 아래의 짝 맺기와 화면 설명은 개발 중인 2.0 기준입니다.{/snippet}
-      <p><a href="https://github.com/bunny-holes/burrow/releases/latest">GitHub에서 안정판 받기 →</a></p>
+    <Step number="01" label="Stable" title="Install Burrow 1.x">
+      {#snippet text()}
+        The stable release is 1.x on <code>main</code>. The pairing steps and screen descriptions below apply to
+        the 2.0 development build.
+      {/snippet}
+      <p><a href="https://github.com/bunny-holes/burrow/releases/latest">Get the stable release on GitHub →</a></p>
     </Step>
-    <Step number="02" label="개발판" title="2.0 빌드">
-      {#snippet text()}두 컴퓨터에서 같은 <code>next</code> 커밋을 빌드합니다. 1.x와는 연결되지 않습니다.{/snippet}
+    <Step number="02" label="Development" title="Build Burrow 2.0">
+      {#snippet text()}
+        Build the same commit from <code>next</code> on both computers. Burrow 2.0 cannot connect to 1.x.
+      {/snippet}
       <Code file="next / Rust" code="cargo run --locked -p burrow" />
     </Step>
-    <Step number="03" label="짝 맺기" title="선반에서 책상으로">
-      {#snippet text()}선반에서 옆 컴퓨터의 위쪽 화살표를 누르고 실제 위치에 맞는 빈칸을 고릅니다.{/snippet}
-      <p>카드에 뜬 여섯 자리를 옆 컴퓨터에 입력하세요. 두 컴퓨터가 연결되면 맞닿은 가장자리로 마우스를 옮겨 보세요. <a href="/docs/pairing/">Pairing guide →</a></p>
+    <Step number="03" label="Pairing" title="From the shelf to the desk">
+      {#snippet text()}
+        On the shelf, click the up arrow on the other computer's card. Pick an empty cell that matches
+        its position on your desk.
+      {/snippet}
+      <p>
+        Read the six digits on the card and type them on the other computer. Once the computers connect, move
+        the pointer across the shared edge. <a href="/docs/pairing/">Pairing guide →</a>
+      </p>
     </Step>
   </ol>
 </Section>

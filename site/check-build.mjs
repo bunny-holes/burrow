@@ -16,6 +16,8 @@ for (const page of [
 }
 for (const path of html) {
   const page = readFileSync(join("build", path), "utf8");
+  assert.match(page, /<html\b[^>]*\blang="en"/i, path);
+  if (path === "index.html") assert.doesNotMatch(page, /\p{Script=Hangul}/u, path);
   assert.doesNotMatch(page, /<script\b/i, path);
   assert.match(page, /<h1\b/i, path);
   assert.doesNotMatch(page, /href="(?!https:)[^"]*\.md"/i, path);

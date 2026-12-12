@@ -20,6 +20,12 @@ export const load: PageServerLoad = () => {
   const byTitle = new Map(
     [...notes.matchAll(/\['([^']+)', '([^']+)'\]/g)].map(([, key, text]) => [key, text]),
   );
+  // Keep the English notes tied to their named originals in the Korean draft.
+  function note(original: string, title: string, body: string) {
+    required(byTitle.get(original), "draft note " + original);
+    return { title, body };
+  }
+  required(plan.match(/주황 판은 "(지금 보고 있는 이 컴퓨터)"/)?.[1], "PLAN.md §0 orange card");
   return {
     version,
     name: required(cover.match(/>(BURROW)<\/span>/)?.[1], "draft wordmark"),
@@ -29,11 +35,23 @@ export const load: PageServerLoad = () => {
         "draft " + word,
       ),
     ),
-    concept: required(plan.match(/주황 판은 "([^"]+)"/)?.[1], "PLAN.md §0 orange card"),
-    notes: ["선", "기호", "움직이지 않는 화면"].map((title) => ({
-      title,
-      body: required(byTitle.get(title), "draft note " + title),
-    })),
+    notes: [
+      note(
+        "선",
+        "Lines",
+        "A single solid 1 px line marks each boundary. Only broken connections use dashed lines. The only thick line is the ring around this computer.",
+      ),
+      note(
+        "기호",
+        "Symbols",
+        "You read words and recognise symbols. Each symbol has one meaning throughout Burrow. Hover over it or focus it with the keyboard to see its name. Screen readers announce the same name.",
+      ),
+      note(
+        "움직이지 않는 화면",
+        "A steady layout",
+        "Each state occupies the same space. Only the visible content changes, so button labels, status messages, notice banners and tab panels can change without moving anything around them.",
+      ),
+    ],
     uiTitle: required(ui.match(/^## (Porting the draft)$/m)?.[1], "UI.md Porting the draft"),
   };
 };
