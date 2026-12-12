@@ -11,6 +11,7 @@ Burrow 2.0, the new Rust app on the `next` branch, has not been released yet.
 
 ### Added
 
+- Explore three desk states, the interface concept and downloads from GitHub Releases on the Burrow website. (#56)
 - A homepage, user and developer guides, and the changelog build locally with the interactive draft at `/draft/`. (#54)
 - Placing a computer on one desk is enough to pair the two. The computer placed asks its user in a dialog over the
   window, "<name> wants to share this keyboard and mouse", for the six-digit code the other computer shows on its card

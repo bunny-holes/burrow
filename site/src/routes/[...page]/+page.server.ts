@@ -10,7 +10,11 @@ const sources = import.meta.glob<string>("../../../../docs/*.md", {
 });
 
 const pages = new Map([["changelog", changelog]]);
-const links = new Map([["../CHANGELOG.md", "/changelog/"]]);
+const links = new Map([
+  ["../CHANGELOG.md", "/changelog/"],
+  ["../design/CONCEPT.md", "/concept/"],
+  ["https://burrow.xiyo.dev/download/", "/download/"],
+]);
 const notes = import.meta.glob(
   "../../../../{AGENTS,HANDOFF,design/PLAN,design/UI,design/ARCHITECTURE}.md",
   { query: "?raw" },
@@ -37,7 +41,7 @@ const markdown = new Marked({
   },
   walkTokens(token) {
     if (token.type !== "link" && token.type !== "image") return;
-    if (token.href.startsWith("https://")) return;
+    if (token.href.startsWith("https://") && !links.has(token.href)) return;
     const href = links.get(token.href);
     if (!href) throw new Error("Unknown document link " + token.href);
     token.href = href;

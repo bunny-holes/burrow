@@ -4,7 +4,10 @@
 	import { COLS } from '../desk.svelte';
 
 	const desk = getDesk();
-	let w = $state(0);
+	// Static pages have no ResizeObserver. Use their view box until a measurement exists.
+	let { staticWidth = 0 }: { staticWidth?: number } = $props();
+	let width = $state(0);
+	const w = $derived(width || staticWidth);
 	const H = 200;
 	const Y = 76;
 	const pad = 20;
@@ -19,9 +22,9 @@
 	const live = (n: { m?: { status: string } }) => !!n.m && n.m.status !== 'offline';
 </script>
 
-<div class="relative h-[200px]" bind:clientWidth={w} data-anchor="deskline">
+<div class="relative h-[200px]" bind:clientWidth={width} data-anchor="deskline">
 	{#if w}
-		<svg class="absolute inset-0 overflow-visible" width={w} height={H} aria-hidden="true">
+		<svg class="absolute inset-0 overflow-visible" viewBox="0 0 {w} {H}" width={width || "100%"} height={H} aria-hidden="true">
 			{#each ticks as t (t)}<line x1={t} x2={t} y1={Y - 3} y2={Y} class="stroke-faint" />{/each}
 			<line x1="0" x2={w} y1={Y} y2={Y} class="stroke-hair" />
 			{#each nodes.slice(0, -1) as n (n.c)}

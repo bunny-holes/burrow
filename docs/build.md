@@ -42,21 +42,37 @@ See [AGENTS.md](../AGENTS.md) for the checks that apply to a change.
 
 ## Homepage and draft
 
-With Node.js, pnpm and Python 3 installed, run these from the repository root.
+Use Node.js, pnpm, an authenticated GitHub CLI (`gh`) with read access to the public
+repository and Python 3 for the local server. Run these from the repository root.
 
 ```sh
 scripts/site.sh
 python3 -m http.server --bind 127.0.0.1 --directory target/site 8000
 ```
 
-Open the local server at port 8000. The site script installs from the lockfiles, checks and builds
-the site, then adds the interactive Korean draft at `/draft/`. It has no deployment step.
+Open the local server at port 8000. The script reads Latest and the most recently published
+`v2.0.0-next.N` pre-release with `gh release list` and `gh release view`. It writes
+`target/releases.json` outside the site. Missing metadata, a mismatched tag or an unknown
+asset stops the build. Only links from the matching release assets go on the download page.
 
-The homepage reads the workspace version, the draft cover and notes, the plan and the UI guide.
-SvelteKit prerenders the homepage, every `docs/*.md` file and the changelog without client scripts.
+The script installs both lockfiles before checking the site. `site/src/lib/draft.ts` imports
+the Svelte components directly from `design/src/lib` so the static pages and the interactive
+draft always use the same revision. Vite deduplicates Svelte so both share the desk context.
+Tailwind scans those components. The cover and board take a view box at build time because
+there is no browser to measure them. Each still view gets its own draft desk and inert controls.
+
+The site reads the workspace version, draft cover and notes, [concept](../design/CONCEPT.md),
+plan, UI guide and saseon colour tables. SvelteKit prerenders the homepage, concept, downloads,
+every `docs/*.md` file and the changelog without client scripts. Only the Korean draft at
+`/draft/` runs JavaScript. The script checks the built pages, examples and links before
+assembling `target/site`.
+
+For a release of the website, `scripts/site.sh deploy` runs the same checks and publishes
+the static files to [burrow.xiyo.dev](https://burrow.xiyo.dev) with Wrangler via `vpx`.
+Without that argument the script builds locally.
+
 [Marked](https://github.com/markedjs/marked) 18.4.1 is a maintained MIT-licensed parser with
 GitHub-style tables and hooks for resolving repository links and escaping raw HTML at build time.
-The interactive draft has its own JavaScript bundle.
 
 For a shorter edit cycle, run the following after installation. The draft browser tests use
 an installed Google Chrome in headless mode.

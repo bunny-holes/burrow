@@ -12,6 +12,8 @@ export default defineConfig({
     options: { typeAware: true, typeCheck: true },
   },
   // The page reads the draft, fonts and documents from the repository around it.
+  // Both lockfiles install Svelte. The draft and its host must share one context.
+  resolve: { dedupe: ["svelte"] },
   server: { fs: { allow: [".."] } },
   plugins: lazyPlugins(() => [
     tailwindcss(),

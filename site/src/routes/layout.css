@@ -4,6 +4,8 @@
 @import "@skeletonlabs/skeleton";
 @import "saseon/theme.css";
 @import "saseon/line.css";
+@import "../../../design/src/accents.css";
+@source "../../../design/src/lib/components/{DeskLine,LayoutView,Marks,Ring,Icon,Swap,Toggle,Tip}.svelte";
 
 /* The GPUI prototype's font files, so the page and the app draw the same letters. Korean falls back to
    Pretendard. */

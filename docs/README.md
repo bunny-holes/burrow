@@ -22,6 +22,6 @@ on `next`. The controls and protocol differ from 1.x.
 
 ## Source notes
 
-[Plan](../design/PLAN.md), [UI](../design/UI.md) and [Architecture](../design/ARCHITECTURE.md) describe
+[Interface concept](../design/CONCEPT.md), [Plan](../design/PLAN.md), [UI](../design/UI.md) and [Architecture](../design/ARCHITECTURE.md) describe
 the design and its rationale. The [handoff](../HANDOFF.md) records progress and open work.
 See [AGENTS.md](../AGENTS.md) for contribution rules.

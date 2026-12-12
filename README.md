@@ -6,6 +6,9 @@ Put the computer to your right on the right side of your desk in Burrow. Move th
 of your screen and keep working on the other computer. Move back across the same edge to return. Either
 computer can take control with its own keyboard or mouse.
 
+[Visit burrow.xiyo.dev](https://burrow.xiyo.dev) for the desk, the [interface concept](design/CONCEPT.md)
+and [downloads](https://burrow.xiyo.dev/download/).
+
 **See it locally** with [`scripts/site.sh`](scripts/site.sh). Serve `target/site` with a static HTTP server
 to read the [guides](docs/README.md), browse the [changelog](CHANGELOG.md) and try the Korean interface
 draft at `/draft/`. The draft uses sample computers.
