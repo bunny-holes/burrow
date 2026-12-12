@@ -98,6 +98,8 @@ Burrow 2.0, the new Rust app on the `next` branch, has not been released yet.
 
 ### Fixed
 
+- A hover no longer stays after the pointer leaves the window, and a part without an ID shows its hover as soon as
+  the pointer enters it. Burrow takes GPUI 0.3.0 with zed-industries/gpui#427 and saseon `449abbe`. (#52)
 - On macOS both cursors could move together during remote control. If the local cursor drifts, Burrow now
   tries to return it to the edge where it crossed. If the drift persists, Burrow releases the keys and mouse
   buttons on the other computer and returns control to this Mac. The local cursor may still be visible while
