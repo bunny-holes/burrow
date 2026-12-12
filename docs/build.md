@@ -67,6 +67,13 @@ every `docs/*.md` file and the changelog without client scripts. Only the Korean
 `/draft/` runs JavaScript. The script checks the built pages, examples and links before
 assembling `target/site`.
 
+[Paraglide JS](https://paraglidejs.com/sveltekit) 3.5.1 (MIT) compiles `site/messages/en.json`
+and `ko.json`. The URL alone selects English or Korean under `/ko/`. The language link on each
+page lets the prerenderer discover its counterpart. Keep the same keys in both files. Update
+`docs/ko/` and `design/CONCEPT.ko.md` with their English sources. Each translated heading
+names the original in a Markdown comment so the build can check order. The changelog remains
+in English in both languages.
+
 For a release of the website, `scripts/site.sh deploy` runs the same checks and publishes
 the static files to [burrow.xiyo.dev](https://burrow.xiyo.dev) with Wrangler via `vpx`.
 Without that argument the script builds locally.

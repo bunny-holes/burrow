@@ -1,3 +1,4 @@
+import { m } from "#lib/paraglide/messages.js";
 import source from "../../../../target/releases.json?raw";
 import type { PageServerLoad } from "./$types";
 
@@ -19,12 +20,12 @@ function files(version: string, preview: boolean) {
   const known = new Map<string, Package>();
   known.set("sums.txt", {
     platform: "Checksums",
-    open: "Compare the SHA-256 digest for your file.",
+    open: m.sumOpen(),
   });
   if (preview) {
     known.set(prefix + "macos-arm64.zip", {
       platform: "macOS",
-      open: "Apple silicon. Unzip and open Burrow.app.",
+      open: m.previewOpen(),
     });
   } else {
     for (const [arch, cpu] of [
@@ -33,24 +34,24 @@ function files(version: string, preview: boolean) {
     ]) {
       known.set(prefix + "macos-" + arch + ".dmg", {
         platform: "macOS",
-        open: cpu + ". Open the disk image and drag Burrow to Applications.",
+        open: m.macDmg({ cpu }),
       });
     }
     known.set(prefix + "win-x64.msi", {
       platform: "Windows",
-      open: "x64. Run the installer. Requires the Visual C++ runtime.",
+      open: m.msiOpen(),
     });
     known.set(prefix + "win-x64-portable.zip", {
       platform: "Windows",
-      open: "x64. Extract the entire archive and run burrow.exe.",
+      open: m.zipOpen(),
     });
     known.set("burrow-install.ps1", {
       platform: "Windows",
-      open: "x64. Review the script and run it in PowerShell to install the runtime and MSI.",
+      open: m.scriptOpen(),
     });
     known.set(prefix + "ubuntu-resolute-x86_64.deb", {
       platform: "Ubuntu",
-      open: "Resolute x86_64. Open the DEB in the package installer.",
+      open: m.debOpen(),
     });
   }
   return known;

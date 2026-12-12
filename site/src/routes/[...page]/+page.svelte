@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { m } from "#lib/paraglide/messages.js";
+  import {getLocale} from "#lib/paraglide/runtime.js";
   import Panel from "#lib/Panel.svelte";
   import type { PageProps } from "./$types";
 
@@ -6,12 +8,13 @@
 </script>
 
 <svelte:head>
-  <title>{data.title} · Burrow</title>
+  <title>{data.changelog ? m.changelog() : data.title} · {m.brand()}</title>
 </svelte:head>
 
-<div lang="en" class="mx-auto max-w-220">
+<div class="mx-auto max-w-220">
   <Panel marks class="p-[clamp(20px,5vw,64px)]">
-    <article class="document">
+    {#if data.changelog && getLocale() === "ko"}<p class="mb-5 border-b border-hair pb-4">{m.englishHistory()}</p>{/if}
+    <article class="document" lang={data.changelog ? "en" : getLocale()}>
       {@html data.html}
     </article>
   </Panel>

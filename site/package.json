@@ -11,9 +11,10 @@
     "build": "vp build && node check-build.mjs",
     "preview": "vp preview",
     "prepare": "svelte-kit sync || echo ''",
-    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && vp check"
+    "check": "node check-messages.mjs && paraglide-js compile && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && vp check"
   },
   "devDependencies": {
+    "@inlang/paraglide-js": "3.5.1",
     "@skeletonlabs/skeleton": "^5.0.7",
     "@sveltejs/adapter-static": "^4.0.1",
     "@sveltejs/kit": "^3.5.1",

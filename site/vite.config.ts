@@ -1,5 +1,6 @@
 // Adapted from bunny-holes/saseon, site/vite.config.ts (MIT).
 import { defineConfig, lazyPlugins } from "vite-plus";
+import { paraglideVitePlugin } from "@inlang/paraglide-js";
 import tailwindcss from "@tailwindcss/vite";
 import adapter from "@sveltejs/adapter-static";
 import { sveltekit } from "@sveltejs/kit/vite";
@@ -25,5 +26,6 @@ export default defineConfig({
       },
       adapter: adapter(),
     }),
+    paraglideVitePlugin({ project: "./project.inlang" }),
   ]),
 });

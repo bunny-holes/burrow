@@ -11,6 +11,7 @@ Burrow 2.0, the new Rust app on the `next` branch, has not been released yet.
 
 ### Added
 
+- Read the website and guides in English or Korean and switch languages on the same page. (#57)
 - Explore three desk states, the interface concept and downloads from GitHub Releases on the Burrow website. (#56)
 - A homepage, user and developer guides, and the changelog build locally with the interactive draft at `/draft/`. (#54)
 - Placing a computer on one desk is enough to pair the two. The computer placed asks its user in a dialog over the

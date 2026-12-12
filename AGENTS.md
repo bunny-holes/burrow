@@ -87,6 +87,7 @@ The rules are in `design/UI.md`. The short version:
 ## Homepage and documentation
 
 - `site/` uses SvelteKit, Tailwind v4 and Skeleton v5 on vite-plus, with the same versions as the draft. Use saseon's default scheme and tokens. Never write a colour in a page. The build reads the workspace version, draft cover and notes, plan and UI guide from this repository. Fail on a missing source or name.
+- Use Paraglide JS messages for English (default) and Korean (`/ko/`) site text. Keep translations beside their sources in `design/CONCEPT.ko.md` and `docs/ko/`, and update both in the same PR. The changelog stays in English.
 - Link downloads only to actual assets returned by GitHub Releases for bunny-holes/burrow. Fail on an unknown asset.
 - `scripts/site.sh deploy` builds and checks the site, then publishes `target/site` at https://burrow.xiyo.dev with Wrangler.
 - Write the README and `docs/*.md` in English. Link each guide from `docs/README.md`. Describe what the current build does and label unfinished controls. Keep the design notes where they are. The homepage, concept, downloads, guides and changelog are prerendered and send no script. The interactive draft lives separately at `/draft/`.

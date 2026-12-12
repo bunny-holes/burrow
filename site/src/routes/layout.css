@@ -95,6 +95,9 @@
   pre {
     @apply overflow-x-auto border border-hair bg-panel2 p-4;
   }
+  table {
+    @apply block overflow-x-auto;
+  }
   td,
   th {
     @apply border-b border-faint py-3 pr-4 text-left align-top;

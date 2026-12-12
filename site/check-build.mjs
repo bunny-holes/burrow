@@ -1,3 +1,4 @@
+import { en, ko } from "./check-messages.mjs";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import assert from "node:assert/strict";
@@ -5,7 +6,7 @@ import assert from "node:assert/strict";
 const html = readdirSync("build", { recursive: true }).filter((path) => path.endsWith(".html"));
 const docs = readdirSync("../docs").filter((name) => name.endsWith(".md"));
 assert(docs.includes("README.md"), "Missing docs/README.md");
-for (const page of [
+const pages = [
   "index.html",
   "changelog/index.html",
   "concept/index.html",
@@ -13,73 +14,128 @@ for (const page of [
   ...docs.map((file) =>
     file === "README.md" ? "docs/index.html" : "docs/" + file.slice(0, -3) + "/index.html",
   ),
-]) {
-  assert(html.includes(page), "Missing " + page);
-}
+];
+assert.deepEqual(new Set(html), new Set(pages.flatMap((path) => [path, "ko/" + path])));
+assert.deepEqual(
+  new Set(docs),
+  new Set(readdirSync("../docs/ko").filter((name) => name.endsWith(".md"))),
+);
 for (const path of html) {
   const page = readFileSync(join("build", path), "utf8");
-  assert.match(page, /<html\b[^>]*\blang="en"/i, path);
-  if (["index.html", "concept/index.html", "download/index.html"].includes(path))
-    assert.doesNotMatch(page, /\p{Script=Hangul}/u, path);
+  const korean = path.startsWith("ko/");
+  const locale = korean ? "ko" : "en";
+  const other = korean ? "en" : "ko";
+  const base = "/" + path.replace(/^ko\//, "").replace(/index\.html$/, "");
+  const urls = { en: base, ko: "/ko" + base, "x-default": base };
+  assert(page.includes('<html lang="' + locale + '"'), path);
+  for (const [lang, url] of Object.entries(urls)) {
+    assert(
+      page.includes(
+        '<link rel="alternate" hreflang="' + lang + '" href="https://burrow.xiyo.dev' + url + '"',
+      ),
+      path + " " + lang,
+    );
+  }
+  assert(
+    page.includes('<a href="' + urls[other] + '" lang="' + other + '" hreflang="' + other + '"'),
+    "Missing language switch in " + path,
+  );
+  for (const [, href] of page.matchAll(/<a [^>]*href="(\/[^"]*)"/g)) {
+    if (href === "/draft/" || href === urls[other]) continue;
+    assert.equal(href.startsWith("/ko/"), korean, path + " → " + href);
+    assert(html.includes(href.slice(1).split("#")[0] + "index.html"), href);
+  }
+  if (korean) {
+    assert.match(page, /<title>[^<]*\p{Script=Hangul}/u, path);
+    if (base === "/changelog/") assert(page.includes(ko.englishHistory));
+    else assert.match(page, /<(?:h1|p)\b[^>]*>[^<]*\p{Script=Hangul}/u, path);
+  } else {
+    assert.doesNotMatch(page.replace(en.otherLanguage, ""), /\p{Script=Hangul}/u, path);
+  }
   assert.doesNotMatch(page, /<script\b/i, path);
   assert.match(page, /<h1\b/i, path);
   assert.doesNotMatch(page, /href="(?!https:)[^"]*\.md"/i, path);
 }
 
-const home = readFileSync("build/index.html", "utf8");
-assert.match(home, /data-anchor="deskline">[^<]*(?:<!--.*?-->)*<svg[^>]*viewBox=/);
-const screens = [...home.matchAll(/data-screen="(\w+)"([\s\S]*?)<\/details>/g)];
-assert.deepEqual(
-  screens.map(([, name]) => name),
-  ["paired", "alone", "waiting"],
-);
-for (const [, name, screen] of screens) {
-  assert.match(screen, /data-anchor="board"/);
-  assert.match(screen, /data-anchor="tray"/);
-  assert.match(screen, /data-anchor="card-studio"/);
-  assert.equal(screen.includes('data-anchor="card-desk"'), name !== "alone");
-  assert.equal(/data-code=""[^>]*>\d{3} \d{3}</.test(screen), name === "waiting");
-}
+for (const [root, copy] of [
+  ["build", en],
+  ["build/ko", ko],
+]) {
+  const read = (path) => readFileSync(join(root, path, "index.html"), "utf8");
+  const home = read("");
+  for (const text of [
+    copy.intro,
+    copy.featuresTitle,
+    copy.screensTitle,
+    copy.platformsTitle,
+    copy.byPlatform,
+    copy.resources,
+  ])
+    assert(home.includes(text), text);
+  assert.match(home, /data-anchor="deskline">[^<]*(?:<!--.*?-->)*<svg[^>]*viewBox=/);
+  const screens = [...home.matchAll(/data-screen="(\w+)"([\s\S]*?)<\/details>/g)];
+  assert.deepEqual(
+    screens.map(([, name]) => name),
+    ["paired", "alone", "waiting"],
+  );
+  for (const [, name, screen] of screens) {
+    assert.match(screen, /data-anchor="board"/);
+    assert.match(screen, /data-anchor="tray"/);
+    assert.match(screen, /data-anchor="card-studio"/);
+    assert.equal(screen.includes('data-anchor="card-desk"'), name !== "alone");
+    assert.equal(/data-code=""[^>]*>\d{3} \d{3}</.test(screen), name === "waiting");
+  }
 
-const concept = readFileSync("build/concept/index.html", "utf8");
-const original = readFileSync("../design/src/routes/+page.svelte", "utf8")
-  .split("const notes = [")[1]
-  .split("];")[0];
-const notes = [...readFileSync("../design/CONCEPT.md", "utf8").matchAll(/^### (.+)$/gm)].map(
-  (m) => m[1],
-);
-assert(
-  notes.length && notes.length === original.match(/^\s*\['/gm)?.length,
-  "Every note needs a translation",
-);
-assert.deepEqual(
-  [...concept.matchAll(/data-example="([^"]+)"/g)].map((m) => m[1]),
-  notes,
-);
-for (const title of notes) {
-  assert(concept.includes(">" + title + "</h3>"), "Missing note " + title);
-}
+  const concept = read("concept");
+  assert(concept.includes(copy.conceptLabel));
+  assert(concept.includes(copy.pairs));
+  const original = readFileSync("../design/src/routes/+page.svelte", "utf8")
+    .split("const notes = [")[1]
+    .split("];")[0];
+  const notes = [...readFileSync("../design/CONCEPT.md", "utf8").matchAll(/^### (.+)$/gm)].map(
+    (m) => m[1],
+  );
+  assert(
+    notes.length && notes.length === original.match(/^\s*\['/gm)?.length,
+    "Every note needs a translation",
+  );
+  assert.deepEqual(
+    [...concept.matchAll(/data-example="([^"]+)"/g)].map((m) => m[1]),
+    notes,
+  );
+  const translated = readFileSync("../design/CONCEPT.ko.md", "utf8");
+  const titles =
+    copy === ko ? [...translated.matchAll(/^### (.+?) <!-- /gm)].map((m) => m[1]) : notes;
+  assert.equal(titles.length, notes.length);
+  for (const title of titles) {
+    assert(concept.includes(">" + title + "</h3>"), "Missing note " + title);
+  }
 
-const downloads = readFileSync("build/download/index.html", "utf8");
-const { stable, preview } = JSON.parse(readFileSync("../target/releases.json", "utf8"));
-const assets = [...stable.assets, ...(preview?.assets ?? [])];
-assert(assets.length);
-const links = [...downloads.matchAll(/<a [^>]*href="([^"]+)"[^>]*>([^<]*)<\/a>/g)].filter(
-  ([tag, url]) => tag.includes("data-asset") || url.includes("/releases/download/"),
-);
-assert.deepEqual(
-  links.map(([, url, name]) => [url, name]).sort(([a], [b]) => a.localeCompare(b)),
-  assets.map(({ url, name }) => [url, name]).sort(([a], [b]) => a.localeCompare(b)),
-);
-assert.equal(downloads.includes("No preview yet"), preview === null);
-console.log(
-  screens.length +
-    " desk states, " +
-    notes.length +
-    " illustrated notes, " +
-    assets.length +
-    " release assets checked.",
-);
+  const downloads = read("download");
+  for (const text of [copy.chooseVersion, copy.unsigned, copy.buildTwo])
+    assert(downloads.includes(text.replaceAll("&", "&amp;")), text);
+  const { stable, preview } = JSON.parse(readFileSync("../target/releases.json", "utf8"));
+  const assets = [...stable.assets, ...(preview?.assets ?? [])];
+  assert(assets.length);
+  const links = [...downloads.matchAll(/<a [^>]*href="([^"]+)"[^>]*>([^<]*)<\/a>/g)].filter(
+    ([tag, url]) => tag.includes("data-asset") || url.includes("/releases/download/"),
+  );
+  assert.deepEqual(
+    links.map(([, url, name]) => [url, name]).sort(([a], [b]) => a.localeCompare(b)),
+    assets.map(({ url, name }) => [url, name]).sort(([a], [b]) => a.localeCompare(b)),
+  );
+  assert.equal(downloads.includes(copy.unavailable), preview === null);
+  console.log(
+    root +
+      " — " +
+      screens.length +
+      " desk states, " +
+      notes.length +
+      " illustrated notes, " +
+      assets.length +
+      " release assets checked.",
+  );
+}
 
 // Vite can leave a missing font URL in CSS for the browser to resolve.
 const layout = "src/routes/layout.css";
