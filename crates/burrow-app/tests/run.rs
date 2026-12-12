@@ -700,16 +700,39 @@ fn the_release_keys_bring_the_pointer_back_and_let_go_of_the_keys_there() {
 }
 
 #[test]
-fn a_key_held_here_is_let_go_once_the_computer_in_control_goes_quiet() {
+fn after_quiet_only_new_presses_and_their_repeats_and_releases_reach_emulation() {
     let (studio, air) = studio_and_air_side_by_side();
-    studio.fakes.input_capture.cross(Edge::Right);
-    studio.fakes.input_capture.input(key());
-    air.fakes.input_emulation.wait_for_emulated(&[key()]);
+    let capture = &studio.fakes.input_capture;
+    let emulation = &air.fakes.input_emulation;
+    let code = KeyCode::from_usage(0x04).expect("0x04 is a key");
+    let repeat = Input::KeyRepeat { key: code };
+    let up = Input::Key {
+        key: code,
+        press: Press::Up,
+    };
+    let release = Input::Button {
+        button: Button::Left,
+        press: Press::Up,
+    };
+    capture.cross(Edge::Right);
+    capture.input(key());
+    capture.input(click());
+    emulation.wait_for_emulated(&[key(), click()]);
 
     // Studio's clock stands still, so it says nothing more; on air the quiet runs out.
     air.fakes.clock.set(at(1));
+    emulation.wait_for_releases(1);
 
-    air.fakes.input_emulation.wait_for_releases(1);
+    for input in [repeat, up, release, key(), repeat, up, click(), release] {
+        capture.input(input);
+    }
+    // Leave follows every input on the same stream.
+    capture.release_keys_pressed();
+    emulation.wait_for_releases(2);
+    assert_eq!(
+        emulation.emulated(),
+        [key(), click(), key(), repeat, up, click(), release]
+    );
     studio.quit();
     air.quit();
 }

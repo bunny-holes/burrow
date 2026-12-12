@@ -213,9 +213,10 @@ pub(crate) fn own_input(state: &mut State, now: Timestamp, effects: &mut Vec<Eff
     set_control(state, now, Control::Here);
 }
 
-/// The time asked for came: the computer in control says it is still there, and the computer the pointer is on lets
-/// go of what it holds once the computer in control has gone quiet.
-pub(crate) fn woke(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>) {
+/// The computer in control says it is still there, and the computer the pointer is on lets go of what it holds
+/// once the computer in control has gone quiet. A queued input or keep-alive can beat Woke to the mailbox, so
+/// receivers check the old deadline before extending it too.
+pub(crate) fn check_quiet(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>) {
     if state.held.is_empty() {
         return;
     }
@@ -272,7 +273,7 @@ pub(crate) fn received(
         Message::Input(input) => put_in(state, now, sender, input, effects),
         Message::Leave => left(state, now, sender, effects),
         Message::ReachedEdge { edge } => reached_edge(state, now, sender, edge, effects),
-        Message::KeepAlive => kept_alive(state, now, sender),
+        Message::KeepAlive => kept_alive(state, now, sender, effects),
         // Pairing is `pairing`'s, which `update` hands them to.
         Message::Pair { .. } | Message::Accepted | Message::Decline | Message::Unpair => {}
     }
@@ -306,6 +307,10 @@ fn put_in(
         set_control(state, now, Control::Here);
         return;
     }
+    check_quiet(state, now, effects);
+    if !state.held.note(input) {
+        return;
+    }
     state.inputs += 1;
     if state.inputs == 1 {
         tracing::info!(
@@ -314,13 +319,13 @@ fn put_in(
             name_of(state, sender)
         );
     }
-    state.held.note(input);
     state.last_input = now;
     effects.push(Effect::Emulate(input));
 }
 
-fn kept_alive(state: &mut State, now: Timestamp, sender: Fingerprint) {
+fn kept_alive(state: &mut State, now: Timestamp, sender: Fingerprint, effects: &mut Vec<Effect>) {
     if state.control == (Control::Receiving { from: sender }) {
+        check_quiet(state, now, effects);
         state.last_input = now;
     }
 }
@@ -491,8 +496,8 @@ fn beyond(state: &State, of: Fingerprint, edge: Edge) -> Option<Past> {
         .map(Past::Computer)
 }
 
-/// The computer in control, or the one the pointer is on, is gone: its connection closed or it left the desk. What was
-/// captured or put in for it is let go.
+/// The connection carrying control closed, was replaced, or its computer left the desk. What was captured or put in
+/// for it is let go.
 pub(crate) fn control_lost(
     state: &mut State,
     now: Timestamp,
@@ -508,8 +513,11 @@ pub(crate) fn control_lost(
                 state.inputs
             );
             effects.push(Effect::ReleaseCapture);
-            // Said only while its connection still stands, as when it was taken off the desk.
-            tell(state, to, Message::Leave, effects);
+            // Only taking it off the desk can leave the old stream open. A Leave on a replacement stream
+            // could end a new crossing in the other direction.
+            if state.computer_on_desk(to).is_none() {
+                tell(state, to, Message::Leave, effects);
+            }
             set_control(state, now, Control::Here);
         }
         Control::Receiving { from } if from == gone => {

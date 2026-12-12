@@ -135,7 +135,7 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
             Changed::No
         }
         Msg::Woke => {
-            control::woke(state, now, effects);
+            control::check_quiet(state, now, effects);
             retry_input(state, now, effects);
             Changed::No
         }
@@ -333,11 +333,12 @@ fn listening_failed(state: &mut State, error: transport::Error) -> Changed {
 }
 
 fn connected(state: &mut State, standing: Standing, effects: &mut Vec<Effect>) -> Changed {
-    let (id, peer, direction, address) = (
+    let (id, peer, direction, address, now) = (
         standing.id,
         standing.peer,
         standing.direction,
         standing.address,
+        standing.since,
     );
     if direction == Direction::Dialed {
         state.dialing.reached(address);
@@ -363,7 +364,8 @@ fn connected(state: &mut State, standing: Standing, effects: &mut Vec<Effect>) -
             );
             record_key_exchange(state, peer, direction, address);
             effects.push(Effect::CloseConnection(old));
-            // What was said on the one replaced is said again on this one.
+            // Pairing survives, but an up or Leave in flight on the old stream can no longer arrive.
+            control::control_lost(state, now, peer.fingerprint, effects);
             pairing::greet(state, peer.fingerprint, effects);
             Changed::Yes
         }
