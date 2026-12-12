@@ -3162,7 +3162,7 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 [[package]]
 name = "jeopseon"
 version = "0.2.0"
-source = "git+https://github.com/bunny-holes/jeopseon?branch=main#402da3955a826c851148c5a46e2f96815be6aea2"
+source = "git+https://github.com/bunny-holes/jeopseon?branch=main#f3b8bef9a5755260917df9c2814820a3b14612f5"
 dependencies = [
  "astro-dnssd",
  "core-foundation",
