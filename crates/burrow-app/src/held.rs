@@ -11,20 +11,19 @@ pub(crate) struct Held {
 }
 
 impl Held {
-    /// Takes in what `input` presses or lets go of. Caps Lock is a state, not a key held: a computer tells it as down
-    /// until it is turned off. It is left out, so turning it on does not keep a computer saying it is there, and going
-    /// quiet does not turn it off. A repeat is of a key already down.
-    pub(crate) fn note(&mut self, input: Input) {
+    /// Records the press or release and returns whether the input fits what is held. Once we let go, a repeat or an
+    /// up has no matching press. Caps Lock tells its state even across a handover, so both states pass without a hold.
+    pub(crate) fn note(&mut self, input: Input) -> bool {
         match input {
             Input::Key { key, press } if key != KeyCode::CAPS_LOCK => {
-                note(&mut self.keys, key, press);
+                note(&mut self.keys, key, press)
             }
             Input::Button { button, press } => note(&mut self.buttons, button, press),
+            Input::KeyRepeat { key } => self.keys.contains(&key),
             Input::Key { .. }
-            | Input::KeyRepeat { .. }
             | Input::Motion { .. }
             | Input::Scroll { .. }
-            | Input::Wheel { .. } => {}
+            | Input::Wheel { .. } => true,
         }
     }
 
@@ -38,12 +37,15 @@ impl Held {
     }
 }
 
-fn note<T: PartialEq>(held: &mut Vec<T>, it: T, press: Press) {
-    match press {
-        Press::Down if !held.contains(&it) => held.push(it),
-        Press::Down => {}
-        Press::Up => held.retain(|down| *down != it),
+fn note<T: PartialEq>(held: &mut Vec<T>, it: T, press: Press) -> bool {
+    match (press, held.iter().position(|down| *down == it)) {
+        (Press::Down, None) => held.push(it),
+        (Press::Up, Some(at)) => {
+            held.swap_remove(at);
+        }
+        (Press::Down, Some(_)) | (Press::Up, None) => return false,
     }
+    true
 }
 
 #[cfg(test)]
@@ -109,7 +111,9 @@ mod tests {
     fn caps_lock_turned_on_is_not_held() {
         let mut held = Held::default();
 
-        held.note(key(KeyCode::CAPS_LOCK, Press::Down));
+        assert!(held.note(key(KeyCode::CAPS_LOCK, Press::Down)));
+        assert!(held.is_empty());
+        assert!(held.note(key(KeyCode::CAPS_LOCK, Press::Up)));
 
         assert!(held.is_empty());
     }

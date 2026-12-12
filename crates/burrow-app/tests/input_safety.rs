@@ -47,6 +47,19 @@ fn t_up() -> Input {
     key(0x17, Press::Up)
 }
 
+fn t_repeat() -> Input {
+    Input::KeyRepeat {
+        key: KeyCode::from_usage(0x17).expect("0x17 is a key"),
+    }
+}
+
+fn left(press: Press) -> Input {
+    Input::Button {
+        button: Button::Left,
+        press,
+    }
+}
+
 fn motion() -> Input {
     Input::Motion { dx: 2.0, dy: 0.0 }
 }
@@ -70,6 +83,21 @@ fn send(message: Message) -> Effect {
     Effect::Send {
         connection: connection(),
         message,
+    }
+}
+
+fn connected_to_air(connection: ConnectionId, direction: Direction) -> Msg {
+    Msg::Connected {
+        connection,
+        peer: Peer {
+            fingerprint: fingerprint(AIR),
+            key_exchange: KeyExchange::PostQuantum,
+            code: pairing_code(0),
+        },
+        direction,
+        address: "192.168.0.40:24801"
+            .parse::<SocketAddr>()
+            .expect("a test address is an IP and a port"),
     }
 }
 
@@ -97,18 +125,7 @@ fn with_air() -> State {
     let _ = apply(
         &mut state,
         0,
-        Msg::Connected {
-            connection: connection(),
-            peer: Peer {
-                fingerprint: fingerprint(AIR),
-                key_exchange: KeyExchange::PostQuantum,
-                code: pairing_code(0),
-            },
-            direction: Direction::Accepted,
-            address: "192.168.0.40:24801"
-                .parse::<SocketAddr>()
-                .expect("a test address is an IP and a port"),
-        },
+        connected_to_air(connection(), Direction::Accepted),
     );
     // Air holds studio on its desk too: the two are paired.
     let _ = apply(&mut state, 0, accepted_on(connection()));
@@ -167,16 +184,148 @@ fn a_keep_alive_or_a_repeat_keeps_a_held_key_down() {
 
     let kept = apply(&mut state, 1300, received(Message::KeepAlive));
     let not_quiet = apply(&mut state, 1500, Msg::Woke);
-    let repeat = apply(&mut state, 1600, from_air(t_down()));
+    let repeat = apply(&mut state, 1600, from_air(t_repeat()));
 
     assert_eq!(kept, []);
     assert_eq!(not_quiet, []);
     assert_eq!(
         repeat,
-        [Effect::Emulate(t_down())],
+        [Effect::Emulate(t_repeat())],
         "a repeat is put in as it came"
     );
     assert_eq!(state.wake_at(), Some(at(2000)));
+}
+
+#[test]
+fn a_late_repeat_or_keep_alive_cannot_beat_the_wake_up() {
+    for late in [from_air(t_repeat()), received(Message::KeepAlive)] {
+        let mut state = receiving_from_air();
+        let _ = apply(&mut state, 1000, from_air(t_down()));
+
+        // The mailbox can deliver a message at the deadline before it reports a timeout.
+        assert_eq!(apply(&mut state, 1400, late), [Effect::ReleaseEmulated]);
+        assert_eq!(state.wake_at(), None);
+        assert_eq!(apply(&mut state, 1401, Msg::Woke), []);
+    }
+}
+
+#[test]
+fn late_input_after_quiet_does_not_keep_another_key_down() {
+    let mut state = receiving_from_air();
+    let _ = apply(&mut state, 1000, from_air(t_down()));
+    let _ = apply(&mut state, 1000, from_air(left(Press::Down)));
+    assert_eq!(
+        apply(&mut state, 1400, Msg::Woke),
+        [Effect::ReleaseEmulated]
+    );
+
+    let other = key(0x04, Press::Down);
+    assert_eq!(
+        apply(&mut state, 1500, from_air(other)),
+        [Effect::Emulate(other)]
+    );
+    for late in [t_repeat(), t_up(), left(Press::Up)] {
+        assert_eq!(apply(&mut state, 1800, from_air(late)), []);
+    }
+    assert_eq!(state.wake_at(), Some(at(1900)));
+    assert_eq!(
+        apply(&mut state, 1900, Msg::Woke),
+        [Effect::ReleaseEmulated]
+    );
+}
+
+#[test]
+fn a_new_press_after_local_takeover_and_reentry_allows_repeats_and_dragging_again() {
+    let mut state = receiving_from_air();
+    let _ = apply(&mut state, 1000, from_air(t_down()));
+    let _ = apply(&mut state, 1000, from_air(left(Press::Down)));
+    let _ = apply(&mut state, 1100, Msg::OwnInput);
+    assert_eq!(apply(&mut state, 1200, from_air(t_repeat())), []);
+    let _ = apply(
+        &mut state,
+        2000,
+        received(Message::Enter { edge: Edge::Right }),
+    );
+
+    for late in [t_repeat(), t_up(), left(Press::Up)] {
+        assert_eq!(apply(&mut state, 2010, from_air(late)), []);
+    }
+    for input in [t_down(), left(Press::Down)] {
+        assert_eq!(
+            apply(&mut state, 2020, from_air(input)),
+            [Effect::Emulate(input)]
+        );
+        assert_eq!(apply(&mut state, 2020, from_air(input)), []);
+    }
+    for time in (2100..=3000).step_by(100) {
+        assert_eq!(apply(&mut state, time, received(Message::KeepAlive)), []);
+    }
+    for input in [t_repeat(), motion(), t_up(), left(Press::Up)] {
+        assert_eq!(
+            apply(&mut state, 3100, from_air(input)),
+            [Effect::Emulate(input)]
+        );
+    }
+    assert_eq!(state.wake_at(), None);
+}
+
+#[test]
+fn a_replacement_connection_keeps_pairing_but_needs_its_own_enter_and_presses() {
+    let mut state = receiving_from_air();
+    let _ = apply(&mut state, 1000, from_air(t_down()));
+    let _ = apply(&mut state, 1000, from_air(left(Press::Down)));
+    let new = ConnectionId::new(2);
+    let on_new = |message| Msg::Received {
+        connection: new,
+        message,
+    };
+
+    let replaced = apply(&mut state, 1100, connected_to_air(new, Direction::Dialed));
+    assert!(replaced.contains(&Effect::ReleaseEmulated), "{replaced:?}");
+    assert_eq!(state.wake_at(), None);
+    assert_eq!(
+        apply(&mut state, 1110, on_new(Message::Input(t_down()))),
+        []
+    );
+    let _ = apply(
+        &mut state,
+        1120,
+        on_new(Message::Enter { edge: Edge::Right }),
+    );
+    assert_eq!(
+        apply(&mut state, 1130, on_new(Message::Input(t_repeat()))),
+        []
+    );
+    assert_eq!(
+        apply(&mut state, 1140, on_new(Message::Input(t_down()))),
+        [Effect::Emulate(t_down())]
+    );
+    for old in [
+        from_air(t_up()),
+        received(Message::Leave),
+        Msg::ConnectionClosed(connection()),
+    ] {
+        assert_eq!(apply(&mut state, 1150, old), []);
+    }
+    assert_eq!(
+        apply(&mut state, 1160, on_new(Message::Input(t_up()))),
+        [Effect::Emulate(t_up())]
+    );
+}
+
+#[test]
+fn replacing_the_connection_while_sending_returns_the_capture() {
+    let mut state = sending_to_air();
+    let _ = apply(&mut state, 1000, Msg::Captured(t_down()));
+    let new = ConnectionId::new(2);
+    let replaced = apply(&mut state, 1100, connected_to_air(new, Direction::Dialed));
+    assert!(replaced.contains(&Effect::ReleaseCapture), "{replaced:?}");
+    assert!(!replaced.contains(&Effect::Send {
+        connection: new,
+        message: Message::Leave,
+    }));
+    assert_eq!(state.wake_at(), None);
+    assert_eq!(apply(&mut state, 1110, Msg::Captured(t_repeat())), []);
 }
 
 #[test]

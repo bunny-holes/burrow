@@ -98,6 +98,9 @@ Burrow 2.0, the new Rust app on the `next` branch, has not been released yet.
 
 ### Fixed
 
+- After 400 ms of silence Burrow releases held keys and mouse buttons and keeps the pointer where it is. Late
+  repeats and releases are ignored until a fresh press. When a second connection replaces the one carrying input,
+  Burrow releases the keys and buttons and returns control to each computer. The two stay paired. (#45)
 - A key could stay down on the computer the pointer was on and type itself until that computer restarted (seen
   between two Macs). lan-mouse 0.4.0's macOS key repeat could miss the key's release, and then put in nothing else,
   letting go included. mousehop's crates end the repeat and let go of the key. (#41)
