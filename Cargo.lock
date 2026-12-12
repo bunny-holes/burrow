@@ -3162,7 +3162,7 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 [[package]]
 name = "jeopseon"
 version = "0.2.0"
-source = "git+https://github.com/bunny-holes/jeopseon?branch=main#cd54e4ff3bb1761ce0b84f08f8350662adff0f4d"
+source = "git+https://github.com/bunny-holes/jeopseon?branch=main#402da3955a826c851148c5a46e2f96815be6aea2"
 dependencies = [
  "astro-dnssd",
  "core-foundation",
@@ -5260,7 +5260,7 @@ dependencies = [
 [[package]]
 name = "saseon"
 version = "0.4.0"
-source = "git+https://github.com/bunny-holes/saseon?branch=main#bd1145eae1c77c1fd17e0fc47931bf99ffb7de4d"
+source = "git+https://github.com/bunny-holes/saseon?branch=main#dcf43ab3699efeedbae142daeef48afcb69e60e0"
 dependencies = [
  "accesskit",
  "gpui",
