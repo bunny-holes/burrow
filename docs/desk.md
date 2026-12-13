@@ -13,8 +13,11 @@ Move the pointer through the joined edge and type in a window on the other compu
 move back through the facing edge. The computer supplying the keyboard and mouse stays in control
 while the pointer is away. The toolbar's **In control** field currently shows **No access**
 when a local permission is missing and a dash otherwise. A broken join is closed to input.
-Both desks say which computer needs permission. On that Mac, use **Open Accessibility** or
-**Open Input Monitoring** below the inspector and turn on Burrow.
+Both desks say which computer needs permission. On a Mac, this computer's permissions always stand
+below the inspector: Accessibility and Input Monitoring, each **On**, **Off** or **Checking…** (a dash
+while sharing is stopped), with **Open Accessibility** and **Open Input Monitoring** to go to its
+System Settings pane. The **Burrow** menu opens the same panes with **Open Accessibility Settings…**
+and **Open Input Monitoring Settings…**. A change there shows up while sharing, without a restart.
 
 ## Take control back
 

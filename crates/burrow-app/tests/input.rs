@@ -93,31 +93,43 @@ fn even_a_failure_that_needs_no_permission_blocks_control() {
     assert_eq!(state.snapshot().input, InputStatus::Unavailable);
 }
 
-#[test]
-fn only_the_missing_permissions_open_settings() {
+/// Both settings panes, each asked for once.
+fn open_both_settings(state: &mut State) -> Vec<Effect> {
     use burrow_domain::InputPermission::{Accessibility, InputMonitoring};
+    [Accessibility, InputMonitoring]
+        .into_iter()
+        .flat_map(|permission| {
+            let (changed, effects) = apply_at(state, 1, Msg::OpenInputSettings(permission));
+            assert_eq!(changed, Changed::No);
+            effects
+        })
+        .collect()
+}
+
+#[test]
+fn each_permission_opens_its_settings_whether_it_is_on_or_not() {
+    use burrow_domain::InputPermission::{Accessibility, InputMonitoring};
+    let both = [
+        Effect::OpenInputSettings(Accessibility),
+        Effect::OpenInputSettings(InputMonitoring),
+    ];
     let mut state = started();
-    let _ = apply_at(
-        &mut state,
-        0,
-        Msg::InputChecked(InputStatus::MissingAccessibility),
-    );
+    assert_eq!(open_both_settings(&mut state), both, "while checking");
+    for status in [
+        InputStatus::Allowed,
+        InputStatus::MissingAccessibility,
+        InputStatus::MissingInputMonitoring,
+        InputStatus::MissingBoth,
+        InputStatus::Unavailable,
+    ] {
+        let _ = apply_at(&mut state, 1, Msg::InputChecked(status));
+        assert_eq!(open_both_settings(&mut state), both, "{status:?}");
+    }
+    let _ = apply_at(&mut state, 1, Msg::StopSharing);
     assert_eq!(
-        apply_at(&mut state, 0, Msg::OpenInputSettings(Accessibility)).1,
-        [Effect::OpenInputSettings(Accessibility)]
-    );
-    assert_eq!(
-        apply_at(&mut state, 0, Msg::OpenInputSettings(InputMonitoring)).1,
-        []
-    );
-    let _ = apply_at(
-        &mut state,
-        1,
-        Msg::InputChecked(InputStatus::MissingInputMonitoring),
-    );
-    assert_eq!(
-        apply_at(&mut state, 1, Msg::OpenInputSettings(InputMonitoring)).1,
-        [Effect::OpenInputSettings(InputMonitoring)]
+        open_both_settings(&mut state),
+        both,
+        "while sharing is stopped"
     );
 }
 

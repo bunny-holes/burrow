@@ -18,7 +18,8 @@ with a decline message, [place it again](pairing.md) and enter the new code with
 Check that the cards share an edge and both are connected. Look for **No access** under
 **In control**. Check both desks for a missing permission. On the affected Mac, open
 **System Settings → Privacy & Security** and enable **Burrow** under Accessibility and
-Input Monitoring. Burrow retries every two seconds. If macOS requests a restart, quit and reopen Burrow.
+Input Monitoring. The buttons below the inspector and the **Burrow** menu open those panes.
+Burrow retries every two seconds. If macOS requests a restart, quit and reopen Burrow.
 If macOS asks again after a rebuild, check the [signing identity](build.md).
 When testing between Macs, check whether Universal Control is also moving the pointer.
 Linux input sharing is unavailable.

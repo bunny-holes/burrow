@@ -12,7 +12,10 @@
 포인터가 넘어가도 키보드와 마우스 입력을 보내는 컴퓨터가 계속 조종합니다.
 현재 툴바의 **조종 중** 칸은 이 컴퓨터에 권한이 없을 때 **No access**를, 그 외에는 대시를 표시합니다.
 끊어진 선으로는 입력이 넘어가지 않습니다. 어느 컴퓨터에 권한이 필요한지 양쪽 책상에 표시됩니다.
-해당 Mac의 상세 패널 아래에서 **Open Accessibility** 또는 **Open Input Monitoring**을 눌러 Burrow를 켜세요.
+Mac에서는 상세 패널 아래에 이 컴퓨터의 권한이 늘 보입니다. 손쉬운 사용과 입력 모니터링마다 **On**, **Off**,
+**Checking…**(공유를 멈춘 동안은 대시)이 표시되고, **Open Accessibility**와 **Open Input Monitoring**으로 해당
+시스템 설정 화면을 엽니다. **Burrow** 메뉴의 **Open Accessibility Settings…**와 **Open Input Monitoring Settings…**도
+같은 화면을 엽니다. 공유 중에는 그곳에서 바꾼 것이 재시작 없이 표시됩니다.
 
 ## 조종권 되찾기 <!-- Take control back -->
 

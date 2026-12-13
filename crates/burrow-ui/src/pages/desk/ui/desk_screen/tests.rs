@@ -1,7 +1,9 @@
 use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
-use burrow_app::{ComputerStatus, Msg, OnDesk, State};
+use burrow_app::{ComputerStatus, InputStatus, Msg, OnDesk, Sharing, State};
+#[cfg(target_os = "macos")]
+use burrow_domain::InputPermission;
 use burrow_domain::{Arranger, Cell, DESK_COLUMNS, DESK_ROWS, Edge};
 use burrow_testkit::build::{computer, fingerprint, id, ignored, placed, waiting};
 use gpui::{
@@ -393,25 +395,127 @@ fn a_card_pressed_is_the_one_the_inspector_describes(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui::test]
-fn each_permission_button_asks_for_its_own_settings_pane(cx: &mut TestAppContext) {
-    use burrow_domain::{InputPermission, InputStatus};
-    let (screen, window, messages) = opened(cx);
-    let before = bounds(window, "board");
+/// Shows the desk again with sharing and this computer's permissions as given, as a new snapshot from the core would.
+fn show_input(
+    screen: &Entity<DeskScreen>,
+    window: &mut VisualTestContext,
+    sharing: Sharing,
+    input: InputStatus,
+) {
     screen.update(window, |desk, cx| {
         let mut snapshot = desk.snapshot.clone().expect("a desk is shown");
-        snapshot.input = InputStatus::MissingBoth;
+        snapshot.sharing = sharing;
+        snapshot.input = input;
         desk.show(&snapshot, cx);
     });
     window.run_until_parked();
-    assert_eq!(bounds(window, "board"), before);
-    for (id, permission) in [
-        ("open-accessibility", InputPermission::Accessibility),
-        ("open-input-monitoring", InputPermission::InputMonitoring),
-    ] {
-        let button = bounds(window, id);
-        window.simulate_click(button.center(), Modifiers::none());
-        assert_eq!(messages.try_recv(), Ok(Msg::OpenInputSettings(permission)));
+}
+
+/// What the permissions on this computer read to assistive technology, line by line.
+#[cfg(target_os = "macos")]
+fn permission_lines(window: &mut VisualTestContext) -> Vec<String> {
+    saseon::testing::a11y_tree(window)
+        .lines()
+        .map(str::trim)
+        .filter(|line| {
+            [
+                "Accessibility",
+                "Input Monitoring",
+                "This computer",
+                "Permissions",
+            ]
+            .iter()
+            .any(|word| line.contains(word))
+        })
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Every state this computer's permissions can be shown in: sharing stopped, then each answer of the system.
+const EVERY_INPUT: [(Sharing, InputStatus); 7] = [
+    (Sharing::Stopped, InputStatus::Checking),
+    (Sharing::On, InputStatus::Checking),
+    (Sharing::On, InputStatus::Allowed),
+    (Sharing::On, InputStatus::MissingAccessibility),
+    (Sharing::On, InputStatus::MissingInputMonitoring),
+    (Sharing::On, InputStatus::MissingBoth),
+    (Sharing::On, InputStatus::Unavailable),
+];
+
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn each_permission_button_asks_for_its_own_settings_pane_in_every_state(cx: &mut TestAppContext) {
+    let (screen, window, messages) = opened(cx);
+    let before = bounds(window, "board");
+    for (sharing, input) in EVERY_INPUT {
+        show_input(&screen, window, sharing, input);
+        assert_eq!(bounds(window, "board"), before, "{sharing:?} {input:?}");
+        for (id, permission) in [
+            ("open-accessibility", InputPermission::Accessibility),
+            ("open-input-monitoring", InputPermission::InputMonitoring),
+        ] {
+            let button = bounds(window, id);
+            window.simulate_click(button.center(), Modifiers::none());
+            assert_eq!(
+                messages.try_recv(),
+                Ok(Msg::OpenInputSettings(permission)),
+                "{sharing:?} {input:?}"
+            );
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn the_permissions_follow_what_the_system_says_without_a_restart(cx: &mut TestAppContext) {
+    let (screen, window, _) = opened(cx);
+    assert_eq!(
+        permission_lines(window),
+        [
+            r#"Label  value="Permissions on this computer""#,
+            r#"Label  value="Accessibility: not checked while sharing is stopped""#,
+            r#"Button "Open Accessibility"  on_action=Click,Focus"#,
+            r#"Label  value="Input Monitoring: not checked while sharing is stopped""#,
+            r#"Button "Open Input Monitoring"  on_action=Click,Focus"#,
+        ]
+    );
+
+    show_input(&screen, window, Sharing::On, InputStatus::MissingBoth);
+    assert_eq!(
+        permission_lines(window),
+        [
+            r#"Label  value="This computer can’t be controlled""#,
+            r#"Label  value="In System Settings → Privacy & Security, turn on Burrow under Accessibility and Input Monitoring.""#,
+            r#"Label  value="Accessibility: off""#,
+            r#"Button "Open Accessibility"  on_action=Click,Focus"#,
+            r#"Label  value="Input Monitoring: off""#,
+            r#"Button "Open Input Monitoring"  on_action=Click,Focus"#,
+        ]
+    );
+
+    // Back from System Settings: the core checks again and presents what it found.
+    show_input(&screen, window, Sharing::On, InputStatus::Allowed);
+    assert_eq!(
+        permission_lines(window),
+        [
+            r#"Label  value="Permissions on this computer""#,
+            r#"Label  value="Accessibility: on""#,
+            r#"Button "Open Accessibility"  on_action=Click,Focus"#,
+            r#"Label  value="Input Monitoring: on""#,
+            r#"Button "Open Input Monitoring"  on_action=Click,Focus"#,
+        ]
+    );
+}
+
+/// The other systems ask for no such permission, so there is nothing to show or open.
+#[cfg(not(target_os = "macos"))]
+#[gpui::test]
+fn no_permissions_are_shown_where_the_system_asks_for_none(cx: &mut TestAppContext) {
+    let (screen, window, _) = opened(cx);
+    for (sharing, input) in EVERY_INPUT {
+        show_input(&screen, window, sharing, input);
+        assert_eq!(window.debug_bounds("permissions"), None);
+        assert_eq!(window.debug_bounds("open-accessibility"), None);
     }
 }
 

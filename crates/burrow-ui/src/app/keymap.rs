@@ -1,6 +1,8 @@
 //! The keys of the desk window and the actions they run.
 
-use burrow_app::{Msg, Outbox};
+use burrow_app::Msg;
+#[cfg(target_os = "macos")]
+use burrow_domain::InputPermission;
 use gpui::{App, KeyBinding, Menu, MenuItem, actions};
 
 use crate::app::root::Root;
@@ -19,10 +21,28 @@ actions!(
     ]
 );
 
-/// Binds the keys and puts Quit in the app menu. Quit is a message to the core: GPUI does not end here, since the bin
-/// ends it once the core has stopped.
-pub(crate) fn bind(cx: &mut App, to_core: Outbox) {
-    cx.on_action(move |_: &Quit, _| to_core.send(Msg::Quit));
+// The panes of System Settings that hold Burrow's permissions. Only macOS asks for them.
+#[cfg(target_os = "macos")]
+actions!(
+    burrow,
+    [OpenAccessibilitySettings, OpenInputMonitoringSettings]
+);
+
+/// Binds the keys and fills the app menu. Quit is a message to the core: GPUI does not end here, since the bin ends it
+/// once the core has stopped.
+pub(crate) fn bind(cx: &mut App, to_core: impl Fn(Msg) + Clone + 'static) {
+    #[cfg(target_os = "macos")]
+    {
+        let accessibility = to_core.clone();
+        cx.on_action(move |_: &OpenAccessibilitySettings, _| {
+            accessibility(Msg::OpenInputSettings(InputPermission::Accessibility));
+        });
+        let input_monitoring = to_core.clone();
+        cx.on_action(move |_: &OpenInputMonitoringSettings, _| {
+            input_monitoring(Msg::OpenInputSettings(InputPermission::InputMonitoring));
+        });
+    }
+    cx.on_action(move |_: &Quit, _| to_core(Msg::Quit));
     cx.on_action(|_: &FocusNext, cx| move_focus_in_active_window(cx, true));
     cx.on_action(|_: &FocusPrevious, cx| move_focus_in_active_window(cx, false));
     cx.on_action(|_: &OpenDesk, cx| open_in_active_window(cx, Page::Desk));
@@ -46,9 +66,28 @@ pub(crate) fn bind(cx: &mut App, to_core: Outbox) {
     cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
     cx.set_menus(vec![Menu {
         name: "Burrow".into(),
-        items: vec![MenuItem::action("Quit Burrow", Quit)],
+        items: app_menu_items(),
         disabled: false,
     }]);
+}
+
+/// The settings panes come first, so the permissions can be checked without finding them on the desk.
+#[cfg(target_os = "macos")]
+fn app_menu_items() -> Vec<MenuItem> {
+    vec![
+        MenuItem::action("Open Accessibility Settings…", OpenAccessibilitySettings),
+        MenuItem::action(
+            "Open Input Monitoring Settings…",
+            OpenInputMonitoringSettings,
+        ),
+        MenuItem::separator(),
+        MenuItem::action("Quit Burrow", Quit),
+    ]
+}
+
+#[cfg(not(target_os = "macos"))]
+fn app_menu_items() -> Vec<MenuItem> {
+    vec![MenuItem::action("Quit Burrow", Quit)]
 }
 
 /// Moves the focus in the window the keys went to: in the desk window its root decides, since a dialog there keeps the
@@ -107,4 +146,76 @@ fn cancel_in_active_window(cx: &mut App) {
         // The window may have closed in the meantime.
         window.update(cx, |root, _, cx| root.cancel(cx)).ok();
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use burrow_app::Msg;
+    use gpui::{OwnedMenuItem, TestAppContext};
+
+    use super::bind;
+
+    /// Binds the keys with a core that only keeps what it is sent.
+    fn bound(cx: &mut TestAppContext) -> Rc<RefCell<Vec<Msg>>> {
+        let sent = Rc::new(RefCell::new(Vec::new()));
+        let kept = Rc::clone(&sent);
+        cx.update(|cx| bind(cx, move |msg| kept.borrow_mut().push(msg)));
+        sent
+    }
+
+    fn app_menu(cx: &mut TestAppContext) -> Vec<String> {
+        let menus = cx.update(|cx| cx.get_menus()).expect("the menus are set");
+        assert_eq!(menus.len(), 1, "Burrow has only its app menu");
+        menus
+            .into_iter()
+            .flat_map(|menu| menu.items)
+            .map(|item| match item {
+                OwnedMenuItem::Action { name, .. } => name,
+                OwnedMenuItem::Separator => "---".to_owned(),
+                OwnedMenuItem::Submenu(menu) => menu.name.to_string(),
+                OwnedMenuItem::SystemMenu(menu) => menu.name.to_string(),
+            })
+            .collect()
+    }
+
+    #[cfg(target_os = "macos")]
+    #[gpui::test]
+    fn the_app_menu_opens_each_settings_pane(cx: &mut TestAppContext) {
+        use burrow_domain::InputPermission;
+
+        use super::{OpenAccessibilitySettings, OpenInputMonitoringSettings};
+
+        let sent = bound(cx);
+        assert_eq!(
+            app_menu(cx),
+            [
+                "Open Accessibility Settings…",
+                "Open Input Monitoring Settings…",
+                "---",
+                "Quit Burrow",
+            ]
+        );
+        cx.update(|cx| {
+            cx.dispatch_action(&OpenAccessibilitySettings);
+            cx.dispatch_action(&OpenInputMonitoringSettings);
+        });
+        assert_eq!(
+            *sent.borrow(),
+            [
+                Msg::OpenInputSettings(InputPermission::Accessibility),
+                Msg::OpenInputSettings(InputPermission::InputMonitoring),
+            ]
+        );
+    }
+
+    /// The other systems ask for no such permission, so there is no pane to open.
+    #[cfg(not(target_os = "macos"))]
+    #[gpui::test]
+    fn the_app_menu_has_only_quit(cx: &mut TestAppContext) {
+        let _sent = bound(cx);
+        assert_eq!(app_menu(cx), ["Quit Burrow"]);
+    }
 }

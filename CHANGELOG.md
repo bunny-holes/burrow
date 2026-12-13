@@ -140,8 +140,10 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 ### Fixed
 
 - The pointer no longer crosses to a computer that cannot put input in and send it back. Both desks
-  explain missing permissions; on the affected Mac, open the matching System Settings pane from Desk.
-  Burrow checks again while sharing. Losing permission, going silent or failing to put input in after
+  explain missing permissions. On a Mac, Desk always lists Accessibility and Input Monitoring as on,
+  off or checking, each with a button to its System Settings pane, and the Burrow menu has Open
+  Accessibility Settings… and Open Input Monitoring Settings…. Burrow checks again while sharing, and
+  the list follows without a restart. Losing permission, going silent or failing to put input in after
   crossing brings the pointer home. For an immediate local return, hold the four left modifiers
   (Control + Shift + Option + Command on a Mac). (#68)
 - The title bar's hover colour now reaches both edges inside the window frame and follows the cut at the top right.

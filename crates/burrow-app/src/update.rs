@@ -147,10 +147,9 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
             Changed::No
         }
         Msg::InputChecked(status) => input_checked(state, now, status, effects),
+        // The user may look at a permission that is on as well, to check it or turn it off.
         Msg::OpenInputSettings(permission) => {
-            if state.input.missing(permission) {
-                effects.push(Effect::OpenInputSettings(permission));
-            }
+            effects.push(Effect::OpenInputSettings(permission));
             Changed::No
         }
         Msg::ProgressRead {

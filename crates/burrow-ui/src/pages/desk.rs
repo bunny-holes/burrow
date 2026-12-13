@@ -13,6 +13,6 @@ pub(crate) use ui::{
     AccessState, AccessView, BoardCardState, BoardPicking, BoardState, BoardView, CardLook,
     InspectorState, InspectorView, JoinLook, JoinState, NoticeCardActions, NoticeCardState,
     NoticeCardView, NoticeMotion, PairingDialogActions, PairingDialogState, PairingDialogView,
-    PairingHintState, PairingHintView, ShelfActions, ShelfCardLook, ShelfCardState, ShelfState,
-    ShelfView, ToastNews, toast,
+    PairingHintState, PairingHintView, PermissionsState, PermissionsView, ShelfActions,
+    ShelfCardLook, ShelfCardState, ShelfState, ShelfView, ToastNews, toast,
 };

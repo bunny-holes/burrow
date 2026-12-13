@@ -61,6 +61,7 @@ pub enum Msg {
     /// This computer's own mouse or keyboard was used while it was watched for.
     OwnInput,
     InputChecked(InputStatus),
+    /// The user asked to see `permission` in the system's settings, whether it is on or not.
     OpenInputSettings(InputPermission),
     ProgressRead {
         connection: ConnectionId,

@@ -14,6 +14,7 @@ use super::board_card_view::BoardCardState;
 use super::board_view::{BoardInput, BoardPicking, BoardState, BoardView};
 use super::inspector_view::{InspectorState, InspectorView};
 use super::pairing_hint_view::{PairingHintState, PairingHintView};
+use super::permissions_view::PermissionsView;
 use super::shelf_card_view::ShelfCardLook;
 use super::shelf_view::{ShelfActions, ShelfState, ShelfView};
 use super::toast_screen::{ToastNews, ToastScreen};
@@ -461,22 +462,29 @@ impl Render for DeskScreen {
                             .flex()
                             .flex_col()
                             .gap(px(20.))
+                            // Only macOS asks for these permissions, and only it has their panes.
+                            .when(cfg!(target_os = "macos"), |list| {
+                                list.children(self.snapshot.as_ref().map(|snapshot| {
+                                    PermissionsView {
+                                        state: api::permissions_state(snapshot),
+                                        open: Rc::new(cx.listener(
+                                            |desk, permission: &InputPermission, _, _| {
+                                                (desk.to_core)(Msg::OpenInputSettings(*permission));
+                                            },
+                                        )),
+                                    }
+                                }))
+                            })
                             .children(
                                 self.snapshot
                                     .iter()
                                     .flat_map(api::access_state)
                                     .enumerate()
                                     .map(|(index, state)| {
-                                        div().id(("access", index)).flex_none().child(AccessView {
-                                            state,
-                                            open: Rc::new(cx.listener(
-                                                |desk, permission: &InputPermission, _, _| {
-                                                    (desk.to_core)(Msg::OpenInputSettings(
-                                                        *permission,
-                                                    ));
-                                                },
-                                            )),
-                                        })
+                                        div()
+                                            .id(("access", index))
+                                            .flex_none()
+                                            .child(AccessView { state })
                                     }),
                             ),
                     ),
