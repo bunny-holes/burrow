@@ -31,7 +31,7 @@ const FAINT_ONACCENT: &str = "onaccent at 75% on accent: a notice's disconnected
 const MUTED_MARK: &str =
     "muted on panel: a closed tab's icon, an OS icon, a quiet button, the placed ring";
 const ACCENT_MARK: &str = "accent on panel: a new computer's line and ring, a shelf card's brackets, the tab dot, a warn mark, the sparkline";
-const ACCENT_ON_PANEL2: &str = "accent on panel2, 600 in light: the open tab's bar, a free cell, a live join, a board card's ring and brackets";
+const ACCENT_ON_PANEL2: &str = "accent on panel2, 600 in light: tab bar and focus ring, free cell, live join, card ring and brackets";
 const INK_ON_PANEL2: &str = "ink on panel2: the open tab's icon";
 const HAIR_MARK: &str = "hair on panel: an ignored computer's line and icon, the log's info mark";
 const IGNORED_RING: &str = "muted at 75% on panel: an ignored computer's ring";

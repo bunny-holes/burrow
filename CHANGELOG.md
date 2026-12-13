@@ -37,6 +37,8 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Changed
 
+- Desk, Settings and Log now fill the width of the tab strip. You can click right up to either edge, and the
+  selected tab's accent bar meets the window frame.
 - The desk window's title bar changes colour when you hover over it. Hover over a window button to see all three
   symbols and a tooltip naming the highlighted button. The buttons sit on the left on macOS and on the right
   on Windows and Linux.

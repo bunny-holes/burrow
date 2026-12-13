@@ -16,7 +16,7 @@ use saseon::ui::tip::{Tip, TipAt};
 use crate::shared::theme::accent_on_panel2;
 
 const STRIP_WIDTH: f32 = 64.;
-const TAB_SIZE: f32 = 48.;
+const TAB_HEIGHT: f32 = 48.;
 const TAB_ICON_SIZE: f32 = 22.;
 const BAR_WIDTH: f32 = 3.;
 const DOT_SIZE: f32 = 8.;
@@ -139,13 +139,10 @@ impl RenderOnce for TabsView {
             .flex()
             .flex_none()
             .flex_col()
-            .items_center()
+            .relative()
             .gap(px(4.))
             .w(px(STRIP_WIDTH))
-            .px(px(8.))
             .py(px(16.))
-            .border_r_1()
-            .border_color(theme.hair)
             .children(
                 Page::ALL
                     .into_iter()
@@ -158,6 +155,14 @@ impl RenderOnce for TabsView {
                         handle,
                         on_select: on_select.clone(),
                     }),
+            )
+            // Paint the divider over the last pixel so it takes no width from the tabs.
+            .child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .border_r_1()
+                    .border_color(theme.hair),
             )
     }
 }
@@ -227,7 +232,8 @@ impl RenderOnce for Tab {
             .flex_none()
             .items_center()
             .justify_center()
-            .size(px(TAB_SIZE))
+            .w_full()
+            .h(px(TAB_HEIGHT))
             .cursor_pointer()
             .when(open, |tab| tab.bg(theme.panel2).child(bar(theme)))
             .when(dot, |tab| tab.child(news_dot(theme)))
@@ -245,6 +251,7 @@ impl RenderOnce for Tab {
             .child(
                 div()
                     .debug_selector(|| page.icon_key().to_owned())
+                    .relative()
                     .size(px(TAB_ICON_SIZE))
                     .flex_none()
                     .child(
@@ -258,11 +265,12 @@ impl RenderOnce for Tab {
                                     style.text_color(theme.ink)
                                 })
                             }),
-                    ),
+                    )
+                    // The tab touches the frame, so put the keyboard ring around the icon inside it.
+                    .when(ring, |icon| {
+                        icon.child(focus_ring(Cut::default(), accent_on_panel2(&theme)))
+                    }),
             )
-            .when(ring, |tab| {
-                tab.child(focus_ring(Cut::default(), theme.accent))
-            })
             .when(named, |tab| {
                 tab.child(Tip::new(page.name()).at(TipAt::Right))
             })

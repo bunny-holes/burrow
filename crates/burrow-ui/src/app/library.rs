@@ -163,9 +163,8 @@ const STORIES: [Story; 54] = [
         key: "tabs-hover",
         title: "Tabs: the pointer on Settings while the Desk page is open",
         frame: StoryFrame::Own,
-        // The middle of the Settings tab: 7.5px of the strip's padding and half of the tab across; 16px of padding, the
-        // Desk tab, the gap and half of the tab down.
-        pointer: Some((7.5 + 24., 16. + 48. + 4. + 24.)),
+        // Halfway across the strip, halfway down Settings after the top padding, Desk and the gap.
+        pointer: Some((32., 16. + 48. + 4. + 24.)),
         view: tabs_desk,
     },
     Story {

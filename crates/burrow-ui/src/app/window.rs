@@ -666,22 +666,43 @@ mod tests {
     }
 
     #[gpui::test]
-    fn the_tabs_sit_where_the_draft_puts_them(cx: &mut TestAppContext) {
+    fn the_tabs_fill_the_strip_and_keep_their_icons_centred(cx: &mut TestAppContext) {
         let (_presenter, mut window) = the_desk(cx);
+        let strip = row_bounds(&mut window, "window-tabs");
+        for (key, icon, y) in [
+            ("tab-desk", "tab-desk-icon", 138.),
+            ("tab-settings", "tab-settings-icon", 190.),
+            ("tab-log", "tab-log-icon", 242.),
+        ] {
+            let tab = row_bounds(&mut window, key);
+            assert_eq!(tab, bounds_at(1., y, 64., 48.));
+            assert_eq!(tab.left(), strip.left());
+            assert_eq!(tab.right(), strip.right());
+            let icon = row_bounds(&mut window, icon);
+            assert_eq!(icon.size, size(px(22.), px(22.)));
+            assert_eq!(icon.center(), tab.center());
+        }
+        assert_eq!(
+            row_bounds(&mut window, "tab-bar"),
+            bounds_at(1., 146., 3., 32.)
+        );
+    }
 
-        let draft_boxes = [
-            ("tab-desk", 8.5, 138., 48., 48.),
-            ("tab-settings", 8.5, 190., 48., 48.),
-            ("tab-log", 8.5, 242., 48., 48.),
-            ("tab-bar", 8.5, 146., 3., 32.),
-            ("tab-desk-icon", 21.5, 151., 22., 22.),
-        ];
-        for (key, x, y, width, height) in draft_boxes {
-            let actual = row_bounds(&mut window, key);
-            assert!(
-                is_near(actual, x, y, width, height),
-                "{key} is {actual:?}, the draft has {x}, {y}, {width} by {height}"
-            );
+    #[gpui::test]
+    fn both_edges_of_the_strip_open_the_tab(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = the_desk(cx);
+        let strip = row_bounds(&mut window, "window-tabs");
+        for (key, page, x) in [
+            ("tab-settings", "Settings", strip.left() + px(1.)),
+            ("tab-log", "Log", strip.right() - px(2.)),
+        ] {
+            let tab = row_bounds(&mut window, key);
+            window.simulate_click(point(x, tab.center().y), Modifiers::none());
+            window.run_until_parked();
+            assert!(open_page_is(&mut window, page));
+            let bar = row_bounds(&mut window, "tab-bar");
+            assert_eq!(bar.left(), strip.left());
+            assert_eq!(bar.center().y, tab.center().y);
         }
     }
 
@@ -2179,7 +2200,7 @@ mod tests {
         tab_to_the_run_button(cx, &mut window);
         press_keys(cx, &mut window, "tab");
         assert!(
-            ring_is_round(&mut window, "tab-desk"),
+            ring_is_round(&mut window, "tab-desk-icon"),
             "the first tab after the run button reaches the open tab"
         );
 
@@ -2189,7 +2210,8 @@ mod tests {
             "Tab from the open tab reaches the board"
         );
         assert!(
-            !ring_is_round(&mut window, "tab-settings") && !ring_is_round(&mut window, "tab-log"),
+            !ring_is_round(&mut window, "tab-settings-icon")
+                && !ring_is_round(&mut window, "tab-log-icon"),
             "the tabs that are not open are no stop"
         );
     }
@@ -2203,7 +2225,7 @@ mod tests {
         tab_to_the_run_button(cx, &mut window);
         press_keys(cx, &mut window, "tab");
 
-        assert!(ring_is_round(&mut window, "tab-settings"));
+        assert!(ring_is_round(&mut window, "tab-settings-icon"));
     }
 
     #[gpui::test]
@@ -2213,21 +2235,21 @@ mod tests {
         tab_to_the_run_button(cx, &mut window);
         press_keys(cx, &mut window, "tab");
 
-        for (key, page, tab) in [
-            ("down", "Settings", "tab-settings"),
-            ("down", "Log", "tab-log"),
-            ("down", "Desk", "tab-desk"),
-            ("up", "Log", "tab-log"),
-            ("home", "Desk", "tab-desk"),
-            ("end", "Log", "tab-log"),
-            ("left", "Settings", "tab-settings"),
-            ("right", "Log", "tab-log"),
+        for (key, page, icon) in [
+            ("down", "Settings", "tab-settings-icon"),
+            ("down", "Log", "tab-log-icon"),
+            ("down", "Desk", "tab-desk-icon"),
+            ("up", "Log", "tab-log-icon"),
+            ("home", "Desk", "tab-desk-icon"),
+            ("end", "Log", "tab-log-icon"),
+            ("left", "Settings", "tab-settings-icon"),
+            ("right", "Log", "tab-log-icon"),
         ] {
             press_keys(cx, &mut window, key);
             assert!(open_page_is(&mut window, page), "{key} opens {page}");
             assert!(
-                ring_is_round(&mut window, tab),
-                "{key} takes the focus to {tab}"
+                ring_is_round(&mut window, icon),
+                "{key} puts the focus ring around {icon}"
             );
         }
     }
@@ -2552,14 +2574,13 @@ mod tests {
         assert!(!shelf_is_focused(cx), "the shelf has no focus");
     }
 
-    /// Whether the Desk tab's dot is drawn 32px right of and 8px under the tab's corner, 8px square: the draft's
-    /// `top-2 right-2 size-2` on its 48px tab.
+    /// The 8px dot stays 8px from the tab's top and right edges.
     fn dot_is_on_the_desk_tab(window: &mut VisualTestContext) -> bool {
         let tab = row_bounds(window, "tab-desk");
         window.debug_bounds("tab-dot").is_some_and(|dot| {
             is_near(
                 dot,
-                f32::from(tab.left()) + 32.,
+                f32::from(tab.right()) - 16.,
                 f32::from(tab.top()) + 8.,
                 8.,
                 8.,
@@ -3081,7 +3102,7 @@ mod tests {
         // is the next.
         tab_to_the_run_button(cx, &mut window);
         press_keys(cx, &mut window, "tab");
-        assert!(ring_is_round(&mut window, "tab-desk"));
+        assert!(ring_is_round(&mut window, "tab-desk-icon"));
         press_keys(cx, &mut window, "tab");
         pass(cx, Duration::from_millis(300));
         assert!(
