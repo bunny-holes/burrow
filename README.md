@@ -43,13 +43,16 @@ Use the same build on both computers. See [Install Burrow](docs/install.md) for 
 
 ## Build from source
 
+Debug and release builds share the same identity key, desk and permissions. To keep pairings from an
+older debug build, follow the [migration steps](CHANGELOG.md) before the first run.
+
 From a checkout of `main` with rustup and the [platform prerequisites](docs/build.md), run
 
 ```sh
 cargo run --locked -p burrow
 ```
 
-On macOS, use `scripts/bundle-macos.sh` for a bundle with its own permissions and notifications.
+On macOS, use `scripts/bundle-macos.sh` to [build a bundle](docs/build.md) for system notifications.
 
 ## Documentation
 

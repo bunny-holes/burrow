@@ -37,6 +37,14 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Changed
 
+- **Debug and release builds are now the same app, with the same name, identity key, desk and permissions.**
+  To keep the pairs you made with a debug build, quit Burrow and move `identity.key` and `desk.toml` together
+  before you first run the new build. Back up any files of the same name in the release folder first.
+  On macOS, move them from `~/Library/Application Support/io.github.bunny-holes.burrow.dev` to
+  `~/Library/Application Support/io.github.bunny-holes.burrow`. On Windows, move them from
+  `%APPDATA%\bunny-holes\burrow.dev\data` to `%APPDATA%\bunny-holes\burrow\data`.
+  If you leave the files where they are, pair those computers again. On macOS, turn on Accessibility and
+  Input Monitoring for **Burrow** in place of **Burrow Dev**. (#59)
 - **Computers connect with `burrow/5` and tell `v=5` nearby, so builds from before do not connect.** Keys travel as
   USB HID usages, the keyboard page's names for where a key is, instead of Linux evdev codes; mouse buttons by name
   (left, right, middle, back, forward); a wheel and smooth scrolling carry both axes at once; and a key the computer in

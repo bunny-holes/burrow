@@ -14,19 +14,10 @@ use gpui::{App, AsyncApp};
 
 use crate::clock::SystemClock;
 
-/// What the OS calls this app: the Windows AUMID, the Linux application id. macOS reads the bundle's own, which
-/// `scripts/bundle-macos.sh` sets the same way. A debug build is another app, so its notification settings and
-/// permissions stay separate from those of a release build.
-const APP_ID: &str = if cfg!(debug_assertions) {
-    "io.github.bunny-holes.burrow.dev"
-} else {
-    "io.github.bunny-holes.burrow"
-};
-pub(crate) const APP_NAME: &str = if cfg!(debug_assertions) {
-    "Burrow Dev"
-} else {
-    "Burrow"
-};
+/// The Windows AUMID and Linux application id. On macOS, `scripts/bundle-macos.sh` sets the same bundle id.
+/// Debug and release builds are the same app and share permissions and notification settings.
+const APP_ID: &str = "io.github.bunny-holes.burrow";
+pub(crate) const APP_NAME: &str = "Burrow";
 
 /// How long a panic waits for what was put in to be let go before the process ends.
 const LET_GO_ON_PANIC: Duration = Duration::from_millis(300);

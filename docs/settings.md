@@ -13,8 +13,8 @@ does not mean clipboard sharing is off**.
 ## What survives a restart
 
 Burrow keeps the desk in `desk.toml` and its private identity in `identity.key` in the app data folder.
-The startup log shows the folder. Debug builds use `burrow.dev` and release builds use `burrow`.
-Switching builds can therefore present a different desk and fingerprint.
+The startup log shows the folder. Debug and release builds share it, so switching between them
+keeps the same desk and fingerprint.
 
 Keep the identity file private. Use the shelf's [Undo action](pairing.md) to end a pairing.
 Stopping sharing keeps the saved desk.

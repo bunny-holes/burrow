@@ -2,6 +2,8 @@
 
 ## Try 2.0 from source
 
+To keep pairings from an older debug build, follow the [migration steps](../CHANGELOG.md) before the first run.
+
 Until the first preview is available for your platform, [build the same revision](build.md)
 of `main` on both computers. Connect them to the same network. With rustup and the platform
 prerequisites installed, run this from the repository root.
@@ -11,7 +13,7 @@ cargo run --locked -p burrow
 ```
 
 - **macOS** — For notifications, build with `scripts/bundle-macos.sh` and open `target/debug/Burrow.app`.
-  Allow Accessibility and Input Monitoring when asked. A debug bundle appears as **Burrow Dev** and has its own permissions.
+  Allow Accessibility and Input Monitoring for **Burrow** when asked. Debug and release bundles share these permissions.
 - **Windows** — Run the built executable. The input and text clipboard adapters are implemented.
   Testing on two real computers is still part of preview preparation.
 - **Linux** — The GPUI window targets Wayland and X11. Input capture, input emulation and

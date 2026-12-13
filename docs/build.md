@@ -15,7 +15,10 @@ cargo run --locked -p burrow
 
 Run `git rev-parse HEAD` on both computers to check that they use the same commit.
 
-To inspect the UI with sample data and no core, use the debug build's Library.
+Debug and release builds share this computer's identity key, desk and permissions. For more detailed
+[logs](diagnostics.md), set `BURROW_LOG` when you run either build.
+
+To inspect the UI with sample data, use the debug build's Library. It skips the core and leaves the identity key alone.
 
 ```sh
 cargo run --locked -p burrow -- --library
