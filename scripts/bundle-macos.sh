@@ -29,15 +29,9 @@ case "$#" in
         ;;
 esac
 
-# A debug bundle has its own permissions, notification settings and Dock entry.
-# Keep the bundle id equal to APP_ID in desk.rs.
-if [[ "$profile" == "release" ]]; then
-    app_id="io.github.bunny-holes.burrow"
-    app_name="Burrow"
-else
-    app_id="io.github.bunny-holes.burrow.dev"
-    app_name="Burrow Dev"
-fi
+# Both profiles bundle the same app. Keep equal to APP_ID in desk.rs.
+app_id="io.github.bunny-holes.burrow"
+app_name="Burrow"
 
 if [[ "$(uname -s)" != "Darwin" ]]; then
     echo "bundle-macos.sh only runs on macOS." >&2

@@ -16,15 +16,9 @@ use burrow_net::{Identity, QuicTransport};
 use burrow_store::FileStore;
 use tokio::runtime::Builder;
 
-/// The folder under the user's data folder that holds the identity key. Debug and release builds are different apps
-/// (`desk::APP_ID`) with a folder each, so a debug build never takes the key a release build trusts, or the other way
-/// round: one fingerprint is one computer, and a test run must not be able to spoil the real one. On macOS this is the
-/// last part of the bundle id.
-const DATA_FOLDER: &str = if cfg!(debug_assertions) {
-    "burrow.dev"
-} else {
-    "burrow"
-};
+/// Debug and release builds share this data folder so this computer keeps the same identity key and desk.
+/// On macOS this is the last part of the bundle id.
+const DATA_FOLDER: &str = "burrow";
 
 fn main() -> anyhow::Result<()> {
     logging::start();

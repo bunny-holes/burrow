@@ -14,7 +14,8 @@
 ## 포인터가 이 화면에 머물 때 <!-- The pointer stays on this screen -->
 
 카드가 한 변을 공유하고 둘 다 연결됐는지 확인하세요. **조종 중**에 **No access**가 뜨는지 보세요.
-macOS에서는 실행 중인 빌드에 손쉬운 사용과 입력 모니터링을 허용하세요. Burrow는 2초마다 다시 시도합니다.
+macOS에서는 **Burrow**에 손쉬운 사용과 입력 모니터링을 허용하세요. Burrow는 2초마다 다시 시도합니다.
+다시 빌드한 뒤 macOS가 권한을 또 묻는다면 [코드 서명 ID](build.md)를 확인하세요.
 Mac끼리 시험할 때는 유니버설 컨트롤도 포인터를 움직이고 있는지 확인하세요. Linux는 입력 공유를 지원하지 않습니다.
 
 ## 키가 눌린 채 남거나 두 커서가 함께 움직일 때 <!-- A key seems stuck or both cursors move -->

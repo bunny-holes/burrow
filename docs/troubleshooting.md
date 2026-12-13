@@ -16,9 +16,10 @@ with a decline message, [place it again](pairing.md) and enter the new code with
 ## The pointer stays on this screen
 
 Check that the cards share an edge and both are connected. Look for **No access** under
-**In control**. On macOS, grant Accessibility and Input Monitoring to the running build.
-Burrow retries every two seconds. When testing between Macs, check whether Universal Control
-is also moving the pointer. Linux input sharing is unavailable.
+**In control**. On macOS, grant Accessibility and Input Monitoring to **Burrow**. Burrow retries
+every two seconds. If macOS asks again after a rebuild, check the [signing identity](build.md).
+When testing between Macs, check whether Universal Control is also moving the pointer.
+Linux input sharing is unavailable.
 
 ## A key seems stuck or both cursors move
 
