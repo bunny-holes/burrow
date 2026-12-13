@@ -1,13 +1,14 @@
 use burrow_domain::Os;
 use gpui::{
-    App, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
+    App, ClickEvent, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
     SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, svg,
 };
-use saseon::a11y::disabled;
 use saseon::assets::Icon;
+use saseon::callback::Callback;
 use saseon::draw::{Corner, Cut, marks_inside_plate, plate};
 use saseon::text::NO_VALUE;
 use saseon::theme::{DISPLAY, MONO, Theme};
+use saseon::ui::button::Button;
 
 use crate::pages::desk::lib::{os_icon, os_name};
 
@@ -31,20 +32,33 @@ const WIDTH: f32 = 260.;
 const PADDING: f32 = 21.;
 const LINE_ICON: f32 = 15.;
 const LINE_SIZE: f32 = 12.;
-const REMOVE_SIZE: f32 = 44.;
-/// What the draft's disabled button looks like: `.cmd:disabled`.
-const DISABLED_OPACITY: f32 = 0.45;
+/// The draft's Remove is 44px square with a cut corner; saseon's square button is 36px, so its row keeps the draft's
+/// height and the inspector its size.
+const REMOVE_ROW: f32 = 44.;
 
 /// The computer chosen on the board, in words: its name, system and address, how the link to it is protected, and the
-/// button that takes it off the desk. Remove is drawn only: taking a computer off comes with the layout.
+/// button that takes it off the desk, which asks first.
 #[derive(IntoElement)]
 pub(crate) struct InspectorView {
     state: InspectorState,
+    on_remove: Option<Callback<ClickEvent>>,
 }
 
 impl InspectorView {
     pub(crate) fn new(state: InspectorState) -> Self {
-        Self { state }
+        Self {
+            state,
+            on_remove: None,
+        }
+    }
+
+    /// What Remove does; without it the button is drawn only.
+    pub(crate) fn on_remove(
+        mut self,
+        on_remove: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_remove = Some(Box::new(on_remove));
+        self
     }
 }
 
@@ -88,11 +102,15 @@ impl RenderOnce for InspectorView {
                     .child(encryption_line(encryption, theme))
                     .child(arranged_line(arranged_on, theme)),
             )
-            .child(div().flex().items_center().gap(px(8.)).child(remove_button(
-                removable,
-                ends_pairing,
-                theme,
-            )))
+            .child(
+                div()
+                    .flex()
+                    .h(px(REMOVE_ROW))
+                    .items_center()
+                    .justify_end()
+                    .gap(px(8.))
+                    .child(remove_button(removable, ends_pairing, self.on_remove)),
+            )
     }
 }
 
@@ -177,69 +195,43 @@ fn arranged_line(arranged_on: Option<SharedString>, theme: Theme) -> impl IntoEl
     })
 }
 
-/// Taking the computer off the desk, or for one arranged on the other computer, ending the pairing. Drawn only: no
-/// press, no focus, no hover, no tip, and reported disabled.
-fn remove_button(removable: bool, ends_pairing: bool, theme: Theme) -> impl IntoElement {
-    disabled(
-        div()
-            .id("inspector-remove")
-            .debug_selector(|| "inspector-remove".into())
-            .role(Role::Button)
-            .aria_label(if ends_pairing {
-                "End pairing"
-            } else {
-                "Remove from layout"
-            })
-            .relative()
-            .ml_auto()
-            .flex_none()
-            .size(px(REMOVE_SIZE))
-            .flex()
-            .items_center()
-            .justify_center()
-            .text_color(theme.ink)
-            .when(!removable, |button| button.opacity(DISABLED_OPACITY))
-            .child(plate(
-                Cut::bottom_right(9.),
-                Some(theme.panel),
-                Some(theme.ink),
-            ))
-            .child(
-                svg()
-                    .path(Icon::Trash.path())
-                    .size(px(20.))
-                    .text_color(theme.ink),
-            ),
-    )
+/// What Remove is called: the computer that arranges the two takes the other off, so for one arranged on the other
+/// computer it ends the pairing.
+fn remove_name(ends_pairing: bool) -> &'static str {
+    if ends_pairing {
+        "End pairing"
+    } else {
+        "Remove from layout"
+    }
+}
+
+/// Taking the computer off the desk, or for one arranged on the other computer, ending the pairing: saseon's square
+/// button with the trash glyph, its name in its tip. Dimmed for this computer, which never comes off its desk, and
+/// drawn only without an action.
+fn remove_button(
+    removable: bool,
+    ends_pairing: bool,
+    on_remove: Option<Callback<ClickEvent>>,
+) -> Button {
+    let button = Button::icon_only("inspector-remove", Icon::Trash, remove_name(ends_pairing))
+        .disabled(!removable);
+    match on_remove {
+        Some(on_remove) => button.on_click(move |event, window, cx| on_remove(event, window, cx)),
+        None => button,
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use gpui::Element;
-
     use super::*;
-    use saseon::theme::{Look, Scheme};
-
-    #[test]
-    fn remove_is_drawn_only() {
-        let mut node = accesskit::Node::new(Role::Button);
-
-        remove_button(true, false, Theme::new(&Scheme::SASEON, Look::Light))
-            .into_element()
-            .write_a11y_info(&mut node);
-
-        assert!(node.is_disabled());
-        assert_eq!(node.label(), Some("Remove from layout"));
-    }
 
     #[test]
     fn remove_ends_the_pairing_of_a_computer_arranged_on_the_other() {
-        let mut node = accesskit::Node::new(Role::Button);
-
-        remove_button(true, true, Theme::new(&Scheme::SASEON, Look::Light))
-            .into_element()
-            .write_a11y_info(&mut node);
-
-        assert_eq!(node.label(), Some("End pairing"));
+        assert_eq!(
+            remove_name(true),
+            "End pairing",
+            "the other computer arranges the two"
+        );
+        assert_eq!(remove_name(false), "Remove from layout");
     }
 }

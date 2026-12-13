@@ -18,7 +18,7 @@ pub(crate) use board_card_view::{BoardCardState, CardLook};
 #[cfg(debug_assertions)]
 pub(crate) use board_view::{BoardPicking, BoardView};
 pub(crate) use board_view::{BoardState, JoinLook, JoinState};
-pub(crate) use desk_screen::DeskScreen;
+pub(crate) use desk_screen::{DeskScreen, RemoveAsk};
 pub(crate) use inspector_view::InspectorState;
 #[cfg(debug_assertions)]
 pub(crate) use inspector_view::InspectorView;
@@ -33,7 +33,7 @@ pub(crate) use pairing_dialog_view::{PairingDialogActions, PairingDialogState, P
 pub(crate) use pairing_hint_view::PairingHintState;
 #[cfg(debug_assertions)]
 pub(crate) use pairing_hint_view::PairingHintView;
-pub(crate) use pairing_screen::{PairingAskState, PairingScreen};
+pub(crate) use pairing_screen::{Namesake, PairingAskState, PairingScreen};
 pub(crate) use shelf_card_view::{ShelfCardLook, ShelfCardState};
 pub(crate) use shelf_view::ShelfState;
 #[cfg(debug_assertions)]

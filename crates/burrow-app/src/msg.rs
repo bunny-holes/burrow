@@ -92,10 +92,12 @@ pub enum Msg {
     },
     /// The user took a computer they placed off the desk; it waits on the shelf again.
     UndoPlace(ComputerId),
-    /// The user typed the code a computer that asks to pair shows.
+    /// The user typed the code a computer that asks to pair shows. `replacing` is the computer of the same name the user
+    /// said it replaces, which comes off the desk.
     EnterPairingCode {
         computer: ComputerId,
         code: PairingCode,
+        replacing: Option<ComputerId>,
     },
     /// The user will not pair with a computer that asks.
     DeclinePairing(ComputerId),

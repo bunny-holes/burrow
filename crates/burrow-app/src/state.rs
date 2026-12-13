@@ -8,7 +8,7 @@ use crate::connections::Connections;
 use crate::control::{self, Arrival, Flood};
 use crate::dialing::Dialing;
 use crate::held::Held;
-use crate::pairing::Ask;
+use crate::pairing::{self, Ask, Unsettled};
 use crate::snapshot::{
     ComputerStatus, DeskJoin, DiscoveryStatus, InputStatus, LastClipboard, ListeningStatus, OnDesk,
     PairingAsk, Sharing, Snapshot, WindowNotice, WindowToast,
@@ -26,6 +26,8 @@ pub struct State {
     pub(crate) toast: Option<WindowToast>,
     /// Computers that placed this one and ask the user to place them too, the oldest first.
     pub(crate) asks: Vec<Ask>,
+    /// Paired computers whose desks and this one's disagree on where the two stand.
+    pub(crate) unsettled: Vec<Unsettled>,
     pub(crate) last_clipboard: Option<LastClipboard>,
     pub(crate) notices_shown: u64,
     pub(crate) toasts_shown: u64,
@@ -99,6 +101,7 @@ impl State {
             notice: None,
             toast: None,
             asks: Vec::new(),
+            unsettled: Vec::new(),
             last_clipboard: None,
             notices_shown: 0,
             toasts_shown: 0,
@@ -146,6 +149,8 @@ impl State {
             pairing: self.asks.first().map(|ask| PairingAsk {
                 computer: ask.computer.clone(),
                 wrong: ask.wrong,
+                namesake: pairing::namesake(self, &ask.computer)
+                    .map(|placed| placed.computer.clone()),
             }),
             last_clipboard: self.last_clipboard.clone(),
             discovery: self.discovery.clone(),
@@ -213,6 +218,7 @@ impl State {
             arranger: placed.arranger,
             status,
             round_trips: self.connections.round_trips_to(id),
+            disagreement: pairing::disagreement(self, placed),
         }
     }
 

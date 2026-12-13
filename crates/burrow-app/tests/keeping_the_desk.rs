@@ -158,6 +158,7 @@ fn a_recalled_desk_is_the_desk_again() {
                 cell: Cell::MIDDLE,
                 status: ComputerStatus::ThisComputer,
                 round_trips: Vec::new(),
+                disagreement: None,
                 arranger: Arranger::ThisComputer,
             },
             OnDesk {
@@ -165,6 +166,7 @@ fn a_recalled_desk_is_the_desk_again() {
                 cell: cell(3, 1),
                 status: ComputerStatus::Offline,
                 round_trips: Vec::new(),
+                disagreement: None,
                 arranger: Arranger::ThisComputer,
             },
         ]

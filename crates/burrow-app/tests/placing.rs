@@ -57,6 +57,7 @@ fn this_computer_on_desk() -> OnDesk {
         cell: Cell::MIDDLE,
         status: ComputerStatus::ThisComputer,
         round_trips: Vec::new(),
+        disagreement: None,
         arranger: Arranger::ThisComputer,
     }
 }
@@ -83,6 +84,7 @@ fn air_on_desk(cell: Cell, status: ComputerStatus) -> OnDesk {
         cell,
         status,
         round_trips: Vec::new(),
+        disagreement: None,
         arranger: Arranger::ThisComputer,
     }
 }

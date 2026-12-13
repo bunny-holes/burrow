@@ -9,8 +9,8 @@ use burrow_app::port::store::Store;
 use burrow_app::port::transport::{ConnectionId, Direction, Event, Message, Transport};
 use burrow_app::port::{discovery, input_capture, input_emulation};
 use burrow_app::{
-    ComputerStatus, DiscoveryStatus, ListeningStatus, Msg, Outbox, Ports, Sharing, Snapshot, State,
-    mailbox, run,
+    ComputerStatus, Disagreement, DiscoveryStatus, ListeningStatus, Msg, Outbox, Ports, Sharing,
+    Snapshot, State, mailbox, run,
 };
 use burrow_domain::{
     Arranger, Button, Cell, ComputerId, Edge, Input, KeyCode, Notice, NoticeKind, Placed,
@@ -845,6 +845,7 @@ fn placing_a_computer_asks_its_user_for_the_code_and_the_right_one_pairs_the_two
     air.outbox.send(Msg::EnterPairingCode {
         computer: computer_with_fingerprint(5, "studio").id,
         code,
+        replacing: None,
     });
 
     let _ = studio.fakes.presenter.wait_for(
@@ -859,6 +860,183 @@ fn placing_a_computer_asks_its_user_for_the_code_and_the_right_one_pairs_the_two
 
     studio.quit();
     air.quit();
+}
+
+/// What `number`'s card says of where the two desks disagree, on a desk with it.
+fn disagreement_of(snapshot: &Snapshot, number: u8) -> Option<Disagreement> {
+    snapshot
+        .desk
+        .iter()
+        .find(|on_desk| on_desk.computer.id == ComputerId::from_fingerprint(fingerprint(number)))
+        .and_then(|on_desk| on_desk.disagreement.clone())
+}
+
+/// The case of #66: macpro-xiyo has a new key, 5. Butterbook, 8, keeps it under the key it had before, 9, in the cell
+/// macpro-xiyo is about to ask for, and air, 7, at the top left. Macpro-xiyo places butterbook at its right, which asks
+/// its user for the code.
+fn macpro_asks_butterbook_with_its_old_key_on_the_desk() -> (Running, Running, Snapshot) {
+    let wire = Wire::new();
+    let network = NearbyNetwork::new();
+    let butterbook = run_with_desk(
+        &wire,
+        &network,
+        "butterbook",
+        8,
+        &[
+            placed_at(8, "butterbook", 2, 1),
+            Placed {
+                arranger: Arranger::Other,
+                ..placed_at(9, "macpro-xiyo", 1, 1)
+            },
+            placed_at(7, "air", 0, 0),
+        ],
+    );
+    let macpro = run_on_network(&wire, &network, "macpro-xiyo", 5);
+    let _ = macpro
+        .fakes
+        .presenter
+        .wait_for("one connection, to butterbook", one_connection_to(8));
+    macpro.outbox.send(Msg::Place {
+        computer: computer_with_fingerprint(8, "butterbook").id,
+        cell: at_cell(3, 1),
+    });
+    let asked = butterbook
+        .fakes
+        .presenter
+        .wait_for("macpro-xiyo asking", |snapshot| snapshot.pairing.is_some());
+    (macpro, butterbook, asked)
+}
+
+fn code_shown_for(running: &Running, number: u8) -> burrow_domain::PairingCode {
+    let waiting = running
+        .fakes
+        .presenter
+        .wait_for("the code on the card", |snapshot| {
+            matches!(
+                card_of(snapshot, number),
+                Some((_, ComputerStatus::Waiting(_), _))
+            )
+        });
+    let Some((_, ComputerStatus::Waiting(code), _)) = card_of(&waiting, number) else {
+        unreachable!("the snapshot was waited for with this card");
+    };
+    code
+}
+
+#[test]
+fn a_new_key_said_to_replace_the_old_one_takes_its_cell_and_both_desks_agree() {
+    let (macpro, butterbook, asked) = macpro_asks_butterbook_with_its_old_key_on_the_desk();
+    let old = computer_with_fingerprint(9, "macpro-xiyo");
+    assert_eq!(
+        asked.pairing.as_ref().and_then(|ask| ask.namesake.clone()),
+        Some(old.clone())
+    );
+
+    butterbook.outbox.send(Msg::EnterPairingCode {
+        computer: computer_with_fingerprint(5, "macpro-xiyo").id,
+        code: code_shown_for(&macpro, 8),
+        replacing: Some(old.id),
+    });
+
+    let on_macpro = macpro.fakes.presenter.wait_for(
+        "butterbook paired at macpro-xiyo's right",
+        connected_at(8, at_cell(3, 1), Arranger::ThisComputer),
+    );
+    let on_butterbook = butterbook.fakes.presenter.wait_for(
+        "macpro-xiyo paired at butterbook's left, where its old key stood",
+        connected_at(5, at_cell(1, 1), Arranger::Other),
+    );
+    assert_eq!(
+        card_of(&on_butterbook, 9),
+        None,
+        "the old key is off the desk"
+    );
+    assert_eq!(disagreement_of(&on_butterbook, 5), None);
+    assert!(
+        !macpro
+            .fakes
+            .presenter
+            .ever(|snapshot| disagreement_of(snapshot, 8).is_some()),
+        "macpro-xiyo never heard that the desks disagree"
+    );
+    assert_eq!(disagreement_of(&on_macpro, 8), None);
+    // Each watches the edge the other stands at, so the pointer crosses both ways.
+    macpro.fakes.input_capture.wait_for_watched(&[Edge::Right]);
+    butterbook
+        .fakes
+        .input_capture
+        .wait_for_watched(&[Edge::Left]);
+
+    macpro.quit();
+    butterbook.quit();
+}
+
+#[test]
+fn a_mirrored_cell_taken_shows_on_both_desks_until_the_one_in_the_way_is_taken_off() {
+    let (macpro, butterbook, _) = macpro_asks_butterbook_with_its_old_key_on_the_desk();
+
+    butterbook.outbox.send(Msg::EnterPairingCode {
+        computer: computer_with_fingerprint(5, "macpro-xiyo").id,
+        code: code_shown_for(&macpro, 8),
+        replacing: None,
+    });
+
+    let on_butterbook = butterbook.fakes.presenter.wait_for(
+        "macpro-xiyo paired, kept out of the cell its old key holds",
+        |snapshot| disagreement_of(snapshot, 5).is_some(),
+    );
+    assert_eq!(
+        disagreement_of(&on_butterbook, 5),
+        Some(Disagreement::Here {
+            by: computer_with_fingerprint(9, "macpro-xiyo")
+        })
+    );
+    assert_eq!(
+        card_of(&on_butterbook, 5),
+        Some((at_cell(1, 0), ComputerStatus::Connected, Arranger::Other)),
+        "the free cell nearest, not silently: both desks say so"
+    );
+    let _ =
+        macpro
+            .fakes
+            .presenter
+            .wait_for("butterbook paired, its desk disagreeing", |snapshot| {
+                card_of(snapshot, 8)
+                    .is_some_and(|(_, status, _)| status == ComputerStatus::Connected)
+                    && disagreement_of(snapshot, 8)
+                        == Some(Disagreement::There {
+                            by: computer_with_fingerprint(9, "macpro-xiyo").name,
+                        })
+            });
+
+    // Butterbook's user takes the old key off the desk.
+    butterbook.outbox.send(Msg::UndoPlace(
+        computer_with_fingerprint(9, "macpro-xiyo").id,
+    ));
+
+    let _ = butterbook.fakes.presenter.wait_for(
+        "macpro-xiyo moved into the cell it asks for",
+        |snapshot| {
+            card_of(snapshot, 5)
+                == Some((at_cell(1, 1), ComputerStatus::Connected, Arranger::Other))
+                && disagreement_of(snapshot, 5).is_none()
+        },
+    );
+    let _ = macpro
+        .fakes
+        .presenter
+        .wait_for("the desks agree on macpro-xiyo too", |snapshot| {
+            card_of(snapshot, 8)
+                == Some((
+                    at_cell(3, 1),
+                    ComputerStatus::Connected,
+                    Arranger::ThisComputer,
+                ))
+                && disagreement_of(snapshot, 8).is_none()
+        });
+
+    macpro.quit();
+    butterbook.quit();
 }
 
 #[test]

@@ -23,6 +23,12 @@
 
 ## 끝난 것
 
+- (#66, 이 PR) 새 키로 온 컴퓨터가 옛 키를 바꾸기, 거울 칸이 찼을 때 두 책상이 어긋난다고 말하기, 상세 패널에서 빼기. 와이어 `burrow/6`, TXT `v` 6(새 메시지 `Taken`. 2.0.0의 `burrow/5`는 모르는 프레임에 연결을 끊으므로 판을 올렸다). #62도 `burrow/6`으로 올리니 뒤에 머지되는 쪽이 `burrow/7`로 올린다.
+  - 도메인: `Desk::follow`가 `Followed`(`AsAsked`, `Taken { stands, by }`)를 돌려준다. 새 컴퓨터는 찬 칸 대신 가장 가까운 빈칸에 서되 그렇다고 말하고, 이미 있던 컴퓨터는 있던 칸에 머문다. `Desk::namesake`는 이름과 OS가 같은 다른 컴퓨터를 찾는다(이름만으로 바꾸지 않는다).
+  - 코어: 따르는 쪽이 찬 칸을 받으면 `Accepted` 대신 `Taken { cell, by }`를 보내고 `State::unsettled`에 적는다. 양쪽 `OnDesk::disagreement`(`Here { by }`, `There { by }`)로 보인다. 매 `update` 뒤 `pairing::settle`이 빈 칸을 보고 옮겨 `Accepted`를 보낸다. 짝 맺기 묻는 창에 `PairingAsk::namesake`(연결되지 않은 같은 이름)가 오고, `Msg::EnterPairingCode`의 `replacing`이 사람이 고른 옛 컴퓨터를 빼고 그 칸을 새 것에 준다. 포인터 넘기기 규칙은 그대로다(어긋난 동안에도 각 책상의 변으로 넘긴다).
+  - 화면: 짝 맺기 창에 이름이 같은 컴퓨터를 알리는 글과 saseon `Button`(`ButtonRole::Check`) "Replace the old one". 카드에 saseon `StatusMark`(Warn)와 "desks disagree", 판 아래 줄에 무엇이 막고 무엇으로 풀리는지. 카드를 누르면(또는 화살표로 옮기면) 상세 패널이 그 컴퓨터를 보이고, 패널의 빼기는 saseon `Button::icon_only`로 묻고(saseon `AskDialog`, 창의 dialog 자리) 예면 `Msg::UndoPlace`. Escape는 Cancel이다.
+  - saseon에 없는 것(이 PR은 가까운 부품을 썼다): `AskDialog`가 처음 포커스를 Cancel에 두고 Tab을 창 안에 가두는 것(지금은 포커스가 뒤에 남고 Tab이 창 밖으로 나간다), 시안의 44px 깎인 아이콘 단추(saseon은 36px 네모라 줄 높이만 44로 지킨다), 카드 글리프 크기(14px)와 잉크 색의 `StatusMark`(지금 20px, muted).
+
 - (#44, 이 PR, 이슈 #43) 입력을 jeopseon `input`으로. `burrow-input`이 mousehop 0.17.1 대신 jeopseon `main`(`cd54e4f`, jeopseon #18)의 `input` 모듈을 쓴다(사람이 정함: RustDesk를 보고 만든 우리 코드). 와이어 `burrow/5`, TXT `v` 5.
   - 도메인·와이어: 키는 USB HID 사용 코드다(`KeyCode::from_usage`. 키보드 페이지에 없는 값은 `None`이고, 와이어로 오면 그 프레임을 버린다). 버튼은 이름(`Button`: 왼·오른·가운데·뒤·앞), 휠(`Wheel { dx, dy }`, 120분의 1)과 부드러운 스크롤(`Scroll { dx, dy }`, 점)은 두 축을 함께 싣고, 오른쪽과 사용자에게서 먼 쪽이 양이다. 보내는 쪽 OS의 키 반복은 `Input::KeyRepeat`로 나르고 받는 쪽은 스스로 반복하지 않는다. `Input::Modifiers`는 지웠다: 받는 쪽이 쥔 키로 수정키를 계산한다. 어댑터 경계의 변환표가 없다(`convert.rs`는 모양만 옮긴다).
   - 잡기(`capture.rs`): jeopseon `Capture`를 변 없이 시작하고, 그 채널을 듣는 스레드 하나가 포트 이벤트로 옮겨 코어에 넘긴다. 놓기 키(`release_keys.rs`, 왼쪽 Ctrl+Shift+Alt+Meta)가 다 눌리면 그 키를 넘긴 뒤 `Capture::release`를 부른다(`PLAN.md` §0대로 코어를 거치지 않는다). 놓으면 jeopseon이 눌린 키·버튼의 뗌을 먼저 알리고 `Released`를 알린다. 듣는 스레드는 `Capture`를 약한 참조로만 쥐어, 멈출 때 포트가 쥔 것을 버리면 잡기가 끝나고 채널이 닫혀 스레드도 끝난다.
@@ -235,9 +241,8 @@
 시안대로 그렸지만 아직 동작이 없는 것. 누를 수 없고 포커스를 받지 않으며 접근성에는 비활성으로 나온다. 동작을 들이는 단계가 이어 붙이고 여기서 지운다.
 
 - 고르는 중 배치판의 찬 칸(`pages::desk` `BoardView`의 `taken_cell`): 시안은 누르면 토스트 "<칸> is taken by <이름>."를 띄운다. 시안처럼 비활성으로 보고하고 Tab에 닿지 않으며, 포인터가 오면 어두운 막과 X는 보인다. "미룬 것"의 배치판 동작에서 토스트와 함께 잇는다.
-- 상세 패널의 빼기 단추(`pages::desk` `InspectorView`): 시안은 묻고 나서 고른 컴퓨터를 선반으로 돌려보낸다. 다른 컴퓨터가 배열하는 카드면 이름이 "End pairing"이다. 카드 고르기와 함께 잇는다. 시안처럼 이 컴퓨터일 때는 흐리다(0.45). 시안은 흐린 단추에도 포인터가 오면 툴팁 "Remove"를 위에 띄우는데, 그리기만 하는 동안은 띄우지 않는다.
 - 디버그 창의 지문 복사 단추(`pages::debug` `DebugView`): 시안은 이 컴퓨터의 지문을 클립보드에 넣고 체크 아이콘을 1.5초 보인다. 지문은 2h1부터 코어가 준다. 4c에서 `Effect::WriteClipboard`가 생겼으니 `Msg` → `WriteClipboard`로 잇는다. 어댑터는 자기가 쓴 것을 알리지 않으므로 복사한 지문은 다른 컴퓨터로 가지 않는다. 그것이 맞는지 이을 때 정한다. 지금 지문은 95글자라 320px 창에서 잘려 보이니, 복사로 맞춰 본다.
-- 묻는 창(`saseon::ui::ask_dialog`): 띄우는 동작(포트 바꾸기, 빼기)을 이을 때 창의 dialog 자리(`WindowView::dialog`, 짝 맺기 창이 먼저 썼다)에 넣는다. 창을 덮는 막은 이미 있다(`window-veil`, `Theme::VEIL`을 55%로, 창의 깎인 모양을 따르고 포인터를 막는다). saseon에 막 토큰이 생기면 그것으로 바꾼다. 처음 포커스는 Cancel, Escape는 Cancel이고(`Root::cancel`을 넓힌다), Tab은 창 안에서만 돈다(`Root::move_focus`). 단추에 포인터가 오면 Cancel은 테두리가 글자색, 예 단추는 accent-hover. 그때 `shared::ui`의 `cfg(debug_assertions)`를 지운다.
+- 묻는 창(`saseon::ui::ask_dialog`): 빼기는 이었다(#66: 창의 dialog 자리, Escape는 Cancel). 포트 바꾸기는 아직이다. 처음 포커스를 Cancel에 두고 Tab을 창 안에 가두는 것은 saseon이 묻는 창의 포커스를 열어 줄 때 잇는다(`Root::move_focus`). saseon에 막 토큰이 생기면 `window-veil`을 그것으로 바꾼다.
 - 토스트(`saseon::ui::toast`): 창 안쪽 아래에서 56px 위 가운데에 자리가 생겼고(`WindowView::toast`, `ToastScreen`) 2.6초 뒤 사라지며 누를 수 없다. "<이름> declined."와 따르는 쪽 카드의 "Arranged on"이 쓴다. 시안의 200ms 스며들기는 아직 없어 바로 나타난다. 찬 칸 토스트(위)를 이을 때 함께 넣는다.
 - Log의 복사 단추(`pages::log` `LogView`): 시안은 기록을 클립보드에 넣고 체크 아이콘과 "Copied"를 1.5초 보인다. 왼쪽 툴팁(`Tip at="left"`, 아직 `TipAt`에 없다)도 단다. 코어가 기록을 내보낼 때 잇는다(`PLAN.md`의 로그 파일과 함께). 그때 Log 패널의 줄도 코어에서 받고, 줄이 많아질 때 패널을 어떻게 미는지 정하고, 시안 spec "copying the log keeps the log still"을 옮긴다.
 - Settings의 컨트롤(`pages::settings` `SettingsView`, `saseon::ui::toggle::Toggle`):

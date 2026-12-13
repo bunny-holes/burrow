@@ -78,6 +78,11 @@ pub enum Message {
     /// The sender has the receiver on its desk too, arranged by the receiver: the answer to `Pair` once the user typed
     /// the code, and said again each time a connection stands. From then on the two are paired.
     Accepted,
+    /// The sender has the receiver on its desk too, as `Accepted` says, but not in the mirror of `cell`, the cell the
+    /// receiver asked for with `Pair`: another computer, named `by`, stands there. The two desks disagree until the
+    /// person takes that computer off the sender's desk or moves the pair on the receiver; the sender says `Accepted`
+    /// once the cell is its.
+    Taken { cell: Cell, by: ComputerName },
     /// The sender will not place the receiver: its user said no, typed a wrong code too often or did not answer in time.
     Decline,
     /// The sender took the receiver off its desk and trusts it no more; the receiver takes the sender off too. The next

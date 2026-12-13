@@ -39,9 +39,10 @@ pub enum Changed {
 pub fn update(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>) -> Changed {
     let decided = decide(state, now, msg, effects);
     let expired = pairing::expire(state, now, effects);
+    let settled = pairing::settle(state, effects);
     control::watch_edges(state, effects);
     control::watch_own_input(state, effects);
-    if decided == Changed::Yes || expired == Changed::Yes {
+    if [decided, expired, settled].contains(&Changed::Yes) {
         Changed::Yes
     } else {
         Changed::No
@@ -66,9 +67,11 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
         Msg::Move { computer, cell } => move_to(state, &computer, cell, effects),
         Msg::Nudge { computer, toward } => nudge(state, &computer, toward, effects),
         Msg::UndoPlace(id) => take_off(state, now, &id, effects),
-        Msg::EnterPairingCode { computer, code } => {
-            pairing::code_entered(state, &computer, code, effects)
-        }
+        Msg::EnterPairingCode {
+            computer,
+            code,
+            replacing,
+        } => pairing::code_entered(state, now, &computer, code, replacing.as_ref(), effects),
         Msg::DeclinePairing(computer) => pairing::declined_by_user(state, &computer, effects),
         Msg::DeskRecalled(kept) => desk_recalled(state, kept),
         Msg::DeskNotKept(error) => {
@@ -521,6 +524,7 @@ fn received(
     let said = match message {
         Message::Pair { name, os, cell } => pairing::Said::Pair { name, os, cell },
         Message::Accepted => pairing::Said::Accepted,
+        Message::Taken { cell, by } => pairing::Said::Taken { cell, by },
         Message::Decline => pairing::Said::Decline,
         Message::Unpair => pairing::Said::Unpair,
         Message::Enter { .. }

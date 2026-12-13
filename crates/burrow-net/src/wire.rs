@@ -131,6 +131,10 @@ enum Wire<'a> {
     Accepted,
     Decline,
     Unpair,
+    Taken {
+        cell: WireCell,
+        by: &'a str,
+    },
 }
 
 #[derive(Serialize, Deserialize)]
@@ -213,15 +217,31 @@ impl<'a> From<&'a Message> for Wire<'a> {
             Message::Pair { name, os, cell } => Self::Pair {
                 name: name.as_str(),
                 os: (*os).into(),
-                cell: WireCell {
-                    column: cell.column(),
-                    row: cell.row(),
-                },
+                cell: (*cell).into(),
             },
             Message::Accepted => Self::Accepted,
             Message::Decline => Self::Decline,
             Message::Unpair => Self::Unpair,
+            Message::Taken { cell, by } => Self::Taken {
+                cell: (*cell).into(),
+                by: by.as_str(),
+            },
         }
+    }
+}
+
+impl From<Cell> for WireCell {
+    fn from(cell: Cell) -> Self {
+        Self {
+            column: cell.column(),
+            row: cell.row(),
+        }
+    }
+}
+
+impl WireCell {
+    fn checked(self) -> Result<Cell, WireError> {
+        Cell::new(self.column, self.row).ok_or(WireError::Value("a cell"))
     }
 }
 
@@ -342,11 +362,16 @@ impl Wire<'_> {
             Self::Pair { name, os, cell } => Message::Pair {
                 name: ComputerName::from_claim(name).ok_or(WireError::Value("a computer name"))?,
                 os: os.into(),
-                cell: Cell::new(cell.column, cell.row).ok_or(WireError::Value("a cell"))?,
+                cell: cell.checked()?,
             },
             Self::Accepted => Message::Accepted,
             Self::Decline => Message::Decline,
             Self::Unpair => Message::Unpair,
+            // The name of the computer in the way is a claim too, cleaned the same way.
+            Self::Taken { cell, by } => Message::Taken {
+                cell: cell.checked()?,
+                by: ComputerName::from_claim(by).ok_or(WireError::Value("a computer name"))?,
+            },
         })
     }
 }
@@ -444,6 +469,13 @@ mod tests {
             ("accepted", Message::Accepted),
             ("decline", Message::Decline),
             ("unpair", Message::Unpair),
+            (
+                "taken",
+                Message::Taken {
+                    cell: Cell::new(3, 1).expect("on the board"),
+                    by: ComputerName::from_claim("macpro-xiyo").expect("a name"),
+                },
+            ),
         ]
     }
 
@@ -553,8 +585,8 @@ mod tests {
 
     #[test]
     fn a_kind_of_message_nobody_knows_is_refused() {
-        // Variant 9 is one past the last of `Wire`.
-        assert!(matches!(message(&[9]), Err(WireError::Unreadable(_))));
+        // Variant 10 is one past the last of `Wire`.
+        assert!(matches!(message(&[10]), Err(WireError::Unreadable(_))));
         assert!(matches!(
             message(&[0xff, 0x01]),
             Err(WireError::Unreadable(_))
@@ -611,6 +643,30 @@ mod tests {
                 "{name:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_taken_cell_off_the_board_or_taken_by_no_name_is_refused() {
+        for (cell, by) in [
+            (WireCell { column: 5, row: 1 }, "macpro-xiyo"),
+            (WireCell { column: 1, row: 3 }, "macpro-xiyo"),
+            (WireCell { column: 1, row: 1 }, " "),
+        ] {
+            let body = postcard::to_stdvec(&Wire::Taken { cell, by }).expect("written");
+
+            assert!(matches!(message(&body), Err(WireError::Value(_))), "{by:?}");
+        }
+    }
+
+    #[test]
+    fn the_longest_taken_fits_a_frame() {
+        let sent = Message::Taken {
+            cell: Cell::new(4, 2).expect("on the board"),
+            by: ComputerName::from_claim(&"🐇".repeat(ComputerName::MAX_CHARS)).expect("a name"),
+        };
+
+        assert!(frame(&sent).len() - HEADER <= MAX_FRAME);
+        assert_eq!(read(&frame(&sent)).expect("read"), sent);
     }
 
     #[test]

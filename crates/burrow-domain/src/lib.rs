@@ -16,7 +16,7 @@ mod time;
 
 pub use clipboard::{CLIPBOARD_LIMIT, ClipboardText, Copied, TooBig};
 pub use computer::{Computer, ComputerId, ComputerName, Nearby, Os};
-pub use desk::{Arranger, Cell, DESK_COLUMNS, DESK_ROWS, Desk, Join, Placed, Toward};
+pub use desk::{Arranger, Cell, DESK_COLUMNS, DESK_ROWS, Desk, Followed, Join, Placed, Toward};
 pub use fingerprint::Fingerprint;
 pub use input::{Button, Edge, Input, KeyCode, Press};
 pub use notice::{Delivery, Notice, NoticeKind, STARTUP_QUIET, WindowFocus, is_startup_burst};

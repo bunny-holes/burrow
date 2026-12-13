@@ -23,6 +23,8 @@ hair on panel: an ignored computer's line and icon, the log's info mark         
 muted at 75% on panel: an ignored computer's ring                                                                  #5a5a5fbf  on #f5f5f3   3.57  graphic >= 3  ok
 muted at 75% on panel2: a join that is down                                                                        #5a5a5fbf  on #ebebe9   3.37  graphic >= 3  ok
 muted at 80% on panel2: a taken cell's hatching                                                                    #5a5a5fcc  on #ebebe9   3.73  graphic >= 3  ok
+muted at 80% on panel: the mark on a card whose desks disagree, connected or waiting                               #5a5a5fcc  on #f5f5f3   3.97  graphic >= 3  ok
+muted at 80% on panel2: the mark on an offline card whose desks disagree                                           #5a5a5fcc  on #ebebe9   3.73  graphic >= 3  ok
 on_veil on veil over panel2: the cross on a taken cell under the pointer                                           #ffffff    on #5e5e5d   6.48  graphic >= 3  ok
 saseon dark
 ink on panel: names, titles, values, the log's lines, a typed code                                                 #f5f5f3    on #1a1a1e  15.89  text >= 4.5   ok
@@ -45,4 +47,6 @@ hair on panel: an ignored computer's line and icon, the log's info mark         
 muted at 75% on panel: an ignored computer's ring                                                                  #a1a1a1bf  on #1a1a1e   4.36  graphic >= 3  ok
 muted at 75% on panel2: a join that is down                                                                        #a1a1a1bf  on #26262a   3.95  graphic >= 3  ok
 muted at 80% on panel2: a taken cell's hatching                                                                    #a1a1a1cc  on #26262a   4.30  graphic >= 3  ok
+muted at 80% on panel: the mark on a card whose desks disagree, connected or waiting                               #a1a1a1cc  on #1a1a1e   4.78  graphic >= 3  ok
+muted at 80% on panel2: the mark on an offline card whose desks disagree                                           #a1a1a1cc  on #26262a   4.30  graphic >= 3  ok
 on_veil on veil over panel2: the cross on a taken cell under the pointer                                           #ffffff    on #0f0f11  19.13  graphic >= 3  ok

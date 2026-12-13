@@ -250,6 +250,7 @@ mod tests {
                 cell: Cell::MIDDLE,
                 status: ComputerStatus::ThisComputer,
                 round_trips: Vec::new(),
+                disagreement: None,
                 arranger: Arranger::ThisComputer,
             }],
             joins: Vec::new(),
@@ -527,6 +528,7 @@ mod tests {
             cell: Cell::MIDDLE,
             status: ComputerStatus::ThisComputer,
             round_trips: Vec::new(),
+            disagreement: None,
             arranger: Arranger::ThisComputer,
         }];
         let mut connections = Vec::new();
@@ -536,6 +538,7 @@ mod tests {
                 cell: Cell::new(column, 1).expect("a test cell is on the desk"),
                 status: *status,
                 round_trips: Vec::new(),
+                disagreement: None,
                 arranger: Arranger::ThisComputer,
             });
             if *status == ComputerStatus::Connected {
@@ -2857,6 +2860,73 @@ mod tests {
 
         press_button(&mut window, "shelf-undo-pi");
 
+        let (snapshot, _) = core.quit(&to_core);
+        let on_desk: Vec<_> = snapshot
+            .desk
+            .iter()
+            .map(|on_desk| on_desk.computer.id.clone())
+            .collect();
+        assert_eq!(on_desk, [id("studio")], "this computer stays alone");
+        assert_eq!(snapshot.shelf, [waiting("pi", "pi-zero")]);
+    }
+
+    /// pi placed on the desk of a core that hears it, with the core's own snapshot shown.
+    fn the_desk_with_pi_placed(
+        cx: &mut TestAppContext,
+    ) -> (Outbox, RunningCore, UiPresenter, VisualTestContext) {
+        let (to_core, core, mut presenter, window) = the_desk_over_a_core_that_heard_pi(cx);
+        to_core.send(Msg::Place {
+            computer: id("pi"),
+            cell: Cell::new(3, 1).expect("on the desk"),
+        });
+        let placed = core.presenter.wait_for("pi on the desk", |snapshot| {
+            snapshot
+                .desk
+                .iter()
+                .any(|on_desk| on_desk.computer.id == id("pi"))
+        });
+        presenter.present(placed);
+        cx.run_until_parked();
+        (to_core, core, presenter, window)
+    }
+
+    #[gpui::test]
+    fn remove_in_the_inspector_asks_over_the_window_and_escape_keeps_the_computer(
+        cx: &mut TestAppContext,
+    ) {
+        let (to_core, core, _presenter, mut window) = the_desk_with_pi_placed(cx);
+        activate(cx);
+        press_button(&mut window, "board-card-pi");
+
+        press_button(&mut window, "inspector-remove");
+        let nodes = accessibility_nodes(&mut window);
+        assert!(node_named(&nodes, "Dialog", "Remove pi-zero?").is_some());
+        assert!(
+            window.debug_bounds("window-veil").is_some(),
+            "the question stands over a veil"
+        );
+        press_keys(cx, &mut window, "escape");
+
+        assert_eq!(window.debug_bounds("ask"), None);
+        let (snapshot, _) = core.quit(&to_core);
+        assert!(
+            snapshot
+                .desk
+                .iter()
+                .any(|on_desk| on_desk.computer.id == id("pi")),
+            "pi stays on the desk"
+        );
+    }
+
+    #[gpui::test]
+    fn yes_to_remove_takes_the_computer_off_the_desk(cx: &mut TestAppContext) {
+        let (to_core, core, _presenter, mut window) = the_desk_with_pi_placed(cx);
+        press_button(&mut window, "board-card-pi");
+        press_button(&mut window, "inspector-remove");
+
+        press_button(&mut window, "ask-yes");
+
+        assert_eq!(window.debug_bounds("ask"), None);
         let (snapshot, _) = core.quit(&to_core);
         let on_desk: Vec<_> = snapshot
             .desk

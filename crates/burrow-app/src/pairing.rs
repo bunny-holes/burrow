@@ -2,20 +2,24 @@
 //! computer shows, and then each trusts the other. The computer whose user placed the other arranges the two: the other
 //! shows it in the mirrored cell and cannot move it, only end the pairing. Every decision about pairing is made here.
 //!
-//! What they say: `Pair` (I placed you, in this cell; I arrange us), `Accepted` (I have you too), `Decline` (I will
-//! not) and `Unpair` (I took you off). Two computers are paired while each has the other on its desk and has heard so
-//! from it on the connection that stands.
+//! What they say: `Pair` (I placed you, in this cell; I arrange us), `Accepted` (I have you too), `Taken` (I have you
+//! too, but another computer stands where you asked), `Decline` (I will not) and `Unpair` (I took you off). Two
+//! computers are paired while each has the other on its desk and has heard so from it on the connection that stands.
+//!
+//! Neither puts a computer over another: when the cell asked for is taken, the two desks disagree, both say so, and
+//! the person settles it. Only the person can say a computer with a new key is the one on the desk under an old key,
+//! since a name proves nothing (#66).
 
 use burrow_domain::{
-    Arranger, Cell, Computer, ComputerId, ComputerName, Delivery, Fingerprint, Notice, NoticeKind,
-    Os, PAIRING_PATIENCE, PAIRING_TRIES, PairingCode, Standing, Timestamp,
+    Arranger, Cell, Computer, ComputerId, ComputerName, Delivery, Fingerprint, Followed, Notice,
+    NoticeKind, Os, PAIRING_PATIENCE, PAIRING_TRIES, PairingCode, Placed, Standing, Timestamp,
 };
 
 use crate::control;
 use crate::effect::Effect;
-use crate::logged::{Short, name_of};
+use crate::logged::{Short, name_of, name_of_id, short_id};
 use crate::port::transport::{ConnectionId, Message};
-use crate::snapshot::{Toast, WindowToast};
+use crate::snapshot::{Disagreement, Toast, WindowToast};
 use crate::state::State;
 use crate::update::{Changed, announce_on_desk, keep_desk};
 
@@ -40,8 +44,29 @@ pub(crate) enum Said {
         cell: Cell,
     },
     Accepted,
+    Taken {
+        cell: Cell,
+        by: ComputerName,
+    },
     Decline,
     Unpair,
+}
+
+/// Two paired computers whose desks disagree on where they stand, as this computer knows it. One for each such computer.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(crate) struct Unsettled {
+    pub(crate) computer: ComputerId,
+    pub(crate) side: Side,
+}
+
+/// Which desk keeps the two apart.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(crate) enum Side {
+    /// This one: the computer arranges the two and asks for `asked`, where another computer stands here.
+    Here { asked: Cell },
+    /// The other: this computer arranges the two, and the other said that where it has it in `cell`, `by` stands
+    /// there.
+    There { cell: Cell, by: ComputerName },
 }
 
 /// Whether the computer with this fingerprint is on this desk and paired: then input, the clipboard and the pointer
@@ -122,6 +147,7 @@ pub(crate) fn received(
             effects,
         ),
         Said::Accepted => received_accepted(state, now, fingerprint, effects),
+        Said::Taken { cell, by } => received_taken(state, now, fingerprint, cell, by, effects),
         Said::Decline => received_decline(state, now, fingerprint, effects),
         Said::Unpair => received_unpair(state, now, fingerprint, effects),
     }
@@ -155,7 +181,7 @@ fn received_pair(
     }
 }
 
-/// Shows the computer that arranges the two in the cell it asks for, mirrored, and says so.
+/// Shows the computer that arranges the two in the cell it asks for, mirrored, and says whether it stands there.
 fn follow(
     state: &mut State,
     now: Timestamp,
@@ -165,16 +191,18 @@ fn follow(
     effects: &mut Vec<Effect>,
 ) -> Changed {
     let name = sender.name.clone();
+    let id = sender.id.clone();
     let before = state
         .desk
         .find(&sender.id)
         .map(|placed| (placed.cell, placed.arranger));
-    let Some(stands) = state.desk.follow(sender, cell.mirrored()) else {
+    let Some(followed) = state.desk.follow(sender, cell.mirrored()) else {
         tracing::info!(%name, "it arranges the two, but no cell of the desk is free: ended");
         return end(state, now, fingerprint, effects);
     };
-    let changed = before != Some((stands, Arranger::Other));
-    if changed {
+    let stands = stands(&followed);
+    let moved = before != Some((stands, Arranger::Other));
+    if moved {
         if let Some((was, _)) = before {
             tracing::info!(%name, column = stands.column(), row = stands.row(),
                 was_column = was.column(), was_row = was.row(),
@@ -185,12 +213,86 @@ fn follow(
         }
         keep_desk(state, effects);
     }
-    say(state, fingerprint, Message::Accepted, effects);
-    if paired_now(state, now, fingerprint, effects) || changed {
+    let unsettled = answer(state, fingerprint, &id, cell, &followed, effects);
+    if paired_now(state, now, fingerprint, effects) || moved || unsettled {
         Changed::Yes
     } else {
         Changed::No
     }
+}
+
+fn stands(followed: &Followed) -> Cell {
+    match followed {
+        Followed::AsAsked(cell) | Followed::Taken { stands: cell, .. } => *cell,
+    }
+}
+
+/// Answers a computer that arranges the two and asked for `asked` of its desk: `Accepted` when it stands in the mirror
+/// here, `Taken` when another computer does. Whether what is known of their disagreeing changed.
+fn answer(
+    state: &mut State,
+    fingerprint: Fingerprint,
+    id: &ComputerId,
+    asked: Cell,
+    followed: &Followed,
+    effects: &mut Vec<Effect>,
+) -> bool {
+    match followed {
+        Followed::AsAsked(_) => {
+            say(state, fingerprint, Message::Accepted, effects);
+            settled(state, id)
+        }
+        Followed::Taken { stands, by } => {
+            let by = state
+                .desk
+                .find(by)
+                .map_or_else(ComputerName::unnamed, |placed| placed.computer.name.clone());
+            tracing::info!(name = %name_of(state, fingerprint), column = stands.column(), row = stands.row(),
+                taken_by = %by,
+                "the cell it asks for here is taken, so it stands elsewhere and the two desks disagree until the person moves one");
+            say(
+                state,
+                fingerprint,
+                Message::Taken { cell: asked, by },
+                effects,
+            );
+            unsettle(
+                state,
+                Unsettled {
+                    computer: id.clone(),
+                    side: Side::Here {
+                        asked: asked.mirrored(),
+                    },
+                },
+            )
+        }
+    }
+}
+
+/// Keeps that two desks disagree. Whether it is news.
+fn unsettle(state: &mut State, unsettled: Unsettled) -> bool {
+    match state
+        .unsettled
+        .iter_mut()
+        .find(|known| known.computer == unsettled.computer)
+    {
+        Some(known) if *known == unsettled => false,
+        Some(known) => {
+            *known = unsettled;
+            true
+        }
+        None => {
+            state.unsettled.push(unsettled);
+            true
+        }
+    }
+}
+
+/// Forgets that the desks disagree about a computer. Whether they did.
+fn settled(state: &mut State, id: &ComputerId) -> bool {
+    let before = state.unsettled.len();
+    state.unsettled.retain(|known| &known.computer != id);
+    state.unsettled.len() != before
 }
 
 /// It has this computer on its desk, arranged by this one.
@@ -203,7 +305,11 @@ fn received_accepted(
     let id = ComputerId::from_fingerprint(fingerprint);
     match state.desk.arranger_of(&id) {
         Some(Arranger::ThisComputer) => {
-            if paired_now(state, now, fingerprint, effects) {
+            let agrees = settled(state, &id);
+            if agrees {
+                tracing::info!(name = %name_of(state, fingerprint), "it stands where this desk puts it now: the two desks agree");
+            }
+            if paired_now(state, now, fingerprint, effects) || agrees {
                 Changed::Yes
             } else {
                 Changed::No
@@ -224,6 +330,37 @@ fn received_accepted(
             Changed::No
         }
     }
+}
+
+/// It has this computer on its desk, but another computer stands where this one belongs there: it is paired as by
+/// `Accepted`, and the two desks disagree while it says so of the cell this desk has it in.
+fn received_taken(
+    state: &mut State,
+    now: Timestamp,
+    fingerprint: Fingerprint,
+    cell: Cell,
+    by: ComputerName,
+    effects: &mut Vec<Effect>,
+) -> Changed {
+    let accepted = received_accepted(state, now, fingerprint, effects);
+    let id = ComputerId::from_fingerprint(fingerprint);
+    let Some(placed) = state.desk.find(&id) else {
+        return accepted;
+    };
+    if placed.arranger != Arranger::ThisComputer || placed.cell != cell {
+        tracing::debug!(name = %placed.computer.name, "a cell taken that this desk does not have it in: an answer to where it was before");
+        return accepted;
+    }
+    tracing::info!(name = %placed.computer.name, %by, column = cell.column(), row = cell.row(),
+        "on its desk another computer stands where this one belongs: the two desks disagree until the person moves one");
+    let unsettled = unsettle(
+        state,
+        Unsettled {
+            computer: id,
+            side: Side::There { cell, by },
+        },
+    );
+    if unsettled { Changed::Yes } else { accepted }
 }
 
 /// It will not place this computer, so it comes off this desk and the user is told.
@@ -276,11 +413,14 @@ fn received_unpair(
 }
 
 /// The user typed a code for a computer that asks. The right one places that computer in the mirror of the cell it has
-/// this one in; a wrong one counts, and the last allowed ends the ask.
+/// this one in, after taking off the computer of the same name the user said it replaces; a wrong one counts, and the
+/// last allowed ends the ask.
 pub(crate) fn code_entered(
     state: &mut State,
+    now: Timestamp,
     computer: &ComputerId,
     code: PairingCode,
+    replacing: Option<&ComputerId>,
     effects: &mut Vec<Effect>,
 ) -> Changed {
     let Some(at) = state
@@ -307,18 +447,60 @@ pub(crate) fn code_entered(
         return Changed::Yes;
     }
     let ask = state.asks.remove(at);
+    if let Some(old) = replacing {
+        replace(state, now, &ask.computer, old, effects);
+    }
     let name = ask.computer.name.clone();
-    let Some(cell) = state.desk.follow(ask.computer, ask.cell.mirrored()) else {
+    let id = ask.computer.id.clone();
+    let Some(followed) = state.desk.follow(ask.computer, ask.cell.mirrored()) else {
         tracing::info!(%name, "the right code, but no cell of the desk is free: declined");
+        keep_desk(state, effects);
         say(state, fingerprint, Message::Decline, effects);
         return Changed::Yes;
     };
+    let cell = stands(&followed);
     tracing::info!(%name, column = cell.column(), row = cell.row(), "the right code: placed on the desk, arranged by it, paired");
     keep_desk(state, effects);
     // The user paired them just now, so that is no news to announce.
     state.connections.pair(fingerprint);
-    say(state, fingerprint, Message::Accepted, effects);
+    let _ = answer(state, fingerprint, &id, ask.cell, &followed, effects);
     Changed::Yes
+}
+
+/// The computer on this desk that may be `computer` under a key it had before: its name and system, and no connection
+/// now, since a computer that answers with its own key is another one.
+pub(crate) fn namesake<'a>(state: &'a State, computer: &Computer) -> Option<&'a Placed> {
+    state
+        .desk
+        .namesake(computer)
+        .filter(|placed| !state.connections.is_connected_to(&placed.computer.id))
+}
+
+/// The user said `new` is the computer `old` was, under a new key: `old` comes off the desk and is trusted no more, so
+/// `new` can take its place. Only a namesake is replaced.
+fn replace(
+    state: &mut State,
+    now: Timestamp,
+    new: &Computer,
+    old: &ComputerId,
+    effects: &mut Vec<Effect>,
+) {
+    let Some(old) = namesake(state, new)
+        .filter(|placed| &placed.computer.id == old)
+        .map(|placed| placed.computer.clone())
+    else {
+        tracing::info!(name = %new.name, "not replaced: the computer to replace is no longer this one's namesake on the desk");
+        return;
+    };
+    tracing::info!(name = %new.name, old = %short_id(&old.id), new = %short_id(&new.id),
+        "the user said it is the computer on the desk under a key it had before: that one comes off the desk and is trusted no more");
+    state.desk.remove(&old.id);
+    settled(state, &old.id);
+    if let Some(fingerprint) = state.connections.fingerprint_of(&old.id) {
+        state.connections.unpair(fingerprint);
+        control::control_lost(state, now, fingerprint, effects);
+        say(state, fingerprint, Message::Unpair, effects);
+    }
 }
 
 /// The user said no to a computer that asks.
@@ -358,6 +540,62 @@ pub(crate) fn expire(state: &mut State, now: Timestamp, effects: &mut Vec<Effect
 /// The connection to a computer that asked closed, so there is nothing left to answer.
 pub(crate) fn connection_lost(state: &mut State, fingerprint: Fingerprint) {
     state.asks.retain(|ask| ask.fingerprint != fingerprint);
+}
+
+/// After every message: what is known of desks that disagree is kept only for computers still on the desk and arranged
+/// the way it says, and a computer kept out of the cell it asks for here moves there once that cell is free, which
+/// it tells the computer.
+pub(crate) fn settle(state: &mut State, effects: &mut Vec<Effect>) -> Changed {
+    if state.unsettled.is_empty() {
+        return Changed::No;
+    }
+    let before = state.unsettled.len();
+    let desk = &state.desk;
+    state.unsettled.retain(|known| {
+        matches!(
+            (desk.arranger_of(&known.computer), &known.side),
+            (Some(Arranger::Other), Side::Here { .. })
+                | (Some(Arranger::ThisComputer), Side::There { .. })
+        )
+    });
+    let mut changed = state.unsettled.len() != before;
+    while let Some((id, asked)) = state.unsettled.iter().find_map(|known| match known.side {
+        Side::Here { asked } if state.desk.at(asked).is_none() => {
+            Some((known.computer.clone(), asked))
+        }
+        Side::Here { .. } | Side::There { .. } => None,
+    }) {
+        settled(state, &id);
+        let Some(computer) = state.desk.find(&id).map(|placed| placed.computer.clone()) else {
+            continue;
+        };
+        if state.desk.follow(computer, asked) == Some(Followed::AsAsked(asked)) {
+            tracing::info!(name = %name_of_id(state, &id), column = asked.column(), row = asked.row(),
+                "the cell it asks for here is free now: it stands there, and the two desks agree");
+            keep_desk(state, effects);
+            if let Some(fingerprint) = state.connections.fingerprint_of(&id) {
+                say(state, fingerprint, Message::Accepted, effects);
+            }
+        }
+        changed = true;
+    }
+    if changed { Changed::Yes } else { Changed::No }
+}
+
+/// How the desks of this computer and `placed` disagree, for the screen.
+pub(crate) fn disagreement(state: &State, placed: &Placed) -> Option<Disagreement> {
+    let known = state
+        .unsettled
+        .iter()
+        .find(|known| known.computer == placed.computer.id)?;
+    match &known.side {
+        Side::Here { asked } => state.desk.at(*asked).map(|by| Disagreement::Here {
+            by: by.computer.clone(),
+        }),
+        Side::There { cell, by } => {
+            (*cell == placed.cell).then(|| Disagreement::There { by: by.clone() })
+        }
+    }
 }
 
 fn ask(
