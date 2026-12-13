@@ -26,10 +26,11 @@ use crate::pages::debug::{
     ComputerLink, DebugActions, DebugComputer, DebugFacts, DebugState, DebugView,
 };
 use crate::pages::desk::{
-    BoardCardState, BoardPicking, BoardState, BoardView, CardLook, InspectorState, InspectorView,
-    JoinLook, JoinState, NoticeCardActions, NoticeCardState, NoticeCardView, NoticeMotion,
-    PairingDialogActions, PairingDialogState, PairingDialogView, PairingHintState, PairingHintView,
-    ShelfActions, ShelfCardLook, ShelfCardState, ShelfState, ShelfView, ToastNews, toast as answer,
+    AccessState, AccessView, BoardCardState, BoardPicking, BoardState, BoardView, CardLook,
+    InspectorState, InspectorView, JoinLook, JoinState, NoticeCardActions, NoticeCardState,
+    NoticeCardView, NoticeMotion, PairingDialogActions, PairingDialogState, PairingDialogView,
+    PairingHintState, PairingHintView, ShelfActions, ShelfCardLook, ShelfCardState, ShelfState,
+    ShelfView, ToastNews, toast as answer,
 };
 use crate::pages::log::{LogLevel, LogLine, LogState, LogView};
 use crate::pages::settings::{PortLook, SettingsState, SettingsView};
@@ -79,7 +80,7 @@ struct Story {
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 61] = [
+const STORIES: [Story; 63] = [
     Story {
         key: "window",
         title: "Window: the frame and its rows, with the toolbar sharing and an empty panel",
@@ -245,6 +246,38 @@ const STORIES: [Story; 61] = [
         // height down, which is 36 to 80 of its width.
         pointer: Some((DRAFT_DESK_WIDTH / 2., DRAFT_DESK_WIDTH * 36. / 80. / 2.)),
         view: board_picking,
+    },
+    Story {
+        key: "access-here",
+        title: "Desk: both input permissions missing here",
+        frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
+        pointer: None,
+        view: |_| {
+            AccessView {
+                state: AccessState {
+                    other: None,
+                    status: burrow_domain::InputStatus::MissingBoth,
+                },
+                open: std::rc::Rc::new(|_, _, _| {}),
+            }
+            .into_any_element()
+        },
+    },
+    Story {
+        key: "access-there",
+        title: "Desk: Input Monitoring missing on air-13",
+        frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
+        pointer: None,
+        view: |_| {
+            AccessView {
+                state: AccessState {
+                    other: Some("air-13".into()),
+                    status: burrow_domain::InputStatus::MissingInputMonitoring,
+                },
+                open: std::rc::Rc::new(|_, _, _| {}),
+            }
+            .into_any_element()
+        },
     },
     Story {
         key: "inspector",

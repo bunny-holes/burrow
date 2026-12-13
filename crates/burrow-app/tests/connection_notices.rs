@@ -32,6 +32,7 @@ fn is_pairing(effect: &Effect) -> bool {
         Effect::Send {
             message: Message::Pair { .. }
                 | Message::Accepted
+                | Message::Access(_)
                 | Message::Taken { .. }
                 | Message::Decline
                 | Message::Unpair,

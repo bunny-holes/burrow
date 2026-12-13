@@ -44,7 +44,12 @@ pub(crate) fn sharing_state(snapshot: &Snapshot) -> SharingState {
 /// keyboard yet: nobody can be in control here without it.
 fn in_control(snapshot: &Snapshot) -> Option<SharedString> {
     match (&snapshot.sharing, &snapshot.input) {
-        (Sharing::On, InputStatus::PermissionNeeded(_)) => Some("No access".into()),
+        (
+            Sharing::On,
+            InputStatus::MissingBoth
+            | InputStatus::MissingAccessibility
+            | InputStatus::MissingInputMonitoring,
+        ) => Some("No access".into()),
         (Sharing::On | Sharing::Stopped, _) => None,
     }
 }
@@ -92,6 +97,7 @@ mod tests {
 
     fn connection(n: u8, key_exchange: KeyExchange) -> Connection {
         Connection {
+            input: InputStatus::Allowed,
             peer: Peer {
                 fingerprint: fingerprint(n),
                 key_exchange,
@@ -257,7 +263,7 @@ mod tests {
             None
         );
 
-        snapshot.input = InputStatus::PermissionNeeded("allow Burrow in Accessibility".to_owned());
+        snapshot.input = InputStatus::MissingAccessibility;
         assert_eq!(
             text(sharing_state(&snapshot).facts.in_control.as_ref()),
             Some("No access")

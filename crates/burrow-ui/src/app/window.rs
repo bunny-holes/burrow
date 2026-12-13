@@ -543,6 +543,7 @@ mod tests {
             });
             if *status == ComputerStatus::Connected {
                 connections.push(Connection {
+                    input: burrow_app::InputStatus::Allowed,
                     peer: Peer {
                         fingerprint: fingerprint(n),
                         key_exchange: KeyExchange::PostQuantum,

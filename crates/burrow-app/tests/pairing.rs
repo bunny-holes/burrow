@@ -70,7 +70,16 @@ fn connection(number: u64) -> ConnectionId {
 fn apply_at(state: &mut State, secs: u64, msg: Msg) -> (Changed, Vec<Effect>) {
     let mut effects = Vec::new();
     let changed = update(state, at(secs), msg, &mut effects);
-    effects.retain(|effect| !matches!(effect, Effect::WatchEdges(_)));
+    effects.retain(|effect| {
+        !matches!(
+            effect,
+            Effect::WatchEdges(_)
+                | Effect::Send {
+                    message: Message::Access(_),
+                    ..
+                }
+        )
+    });
     (changed, effects)
 }
 

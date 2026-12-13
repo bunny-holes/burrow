@@ -1,5 +1,6 @@
 //! The desk's views and its screen.
 
+mod access_view;
 mod board_card_view;
 mod board_view;
 mod card_face;
@@ -14,6 +15,9 @@ mod shelf_card_view;
 mod shelf_view;
 mod toast_screen;
 
+pub(crate) use access_view::AccessState;
+#[cfg(debug_assertions)]
+pub(crate) use access_view::AccessView;
 pub(crate) use board_card_view::{BoardCardState, CardLook};
 #[cfg(debug_assertions)]
 pub(crate) use board_view::{BoardPicking, BoardView};

@@ -580,6 +580,7 @@ fn a_refused_permission_does_not_stop_the_loop() {
     let capture = FakeInputCapture::new().refusing(input_capture::Error::PermissionNeeded(
         "Accessibility".to_owned(),
     ));
+    capture.set_permissions(burrow_domain::InputStatus::MissingBoth);
     let emulation =
         FakeInputEmulation::new().refusing(input_emulation::Error::Failed("no way in".to_owned()));
     ports.input_capture = Box::new(capture.clone());
@@ -593,11 +594,12 @@ fn a_refused_permission_does_not_stop_the_loop() {
         );
     });
 
-    // Both failures come back as messages, and the network side goes on.
+    // A capture error can mention just one permission. The separate OS read finds both.
     let _ = fakes
         .presenter
-        .wait_for("the port it listens on", |snapshot| {
+        .wait_for("listening without input access", |snapshot| {
             matches!(snapshot.listening, ListeningStatus::On(_))
+                && snapshot.input == burrow_domain::InputStatus::MissingBoth
         });
     outbox.send(Msg::Quit);
     core.join().expect("the core loop ends on Quit");
@@ -681,6 +683,42 @@ fn the_pointer_crosses_to_the_computer_beside_and_comes_back() {
         .input_emulation
         .wait_for_emulated(&[click(), key()]);
 
+    studio.quit();
+    air.quit();
+}
+
+#[test]
+fn loss_and_regrant_change_both_desks_without_reconnecting() {
+    use burrow_domain::InputStatus;
+
+    let (studio, air) = studio_and_air_side_by_side();
+    studio.fakes.input_capture.cross(Edge::Right);
+    studio.fakes.input_capture.input(click());
+    air.fakes.input_emulation.wait_for_emulated(&[click()]);
+
+    air.fakes
+        .input_capture
+        .set_permissions(InputStatus::MissingInputMonitoring);
+    studio.fakes.input_capture.wait_for_releases(1);
+    studio.fakes.input_capture.wait_for_watched(&[]);
+    air.fakes.input_capture.wait_for_stops(1);
+    air.fakes.input_emulation.wait_for_releases(1);
+    studio
+        .fakes
+        .presenter
+        .wait_for("air lost Input Monitoring", |snapshot| {
+            snapshot
+                .connections
+                .iter()
+                .any(|peer| peer.input == InputStatus::MissingInputMonitoring)
+        });
+    air.fakes
+        .input_capture
+        .set_permissions(InputStatus::Allowed);
+    air.fakes.clock.set(at(3));
+    air.outbox.send(Msg::Woke);
+    studio.fakes.input_capture.wait_for_watched(&[Edge::Right]);
+    air.fakes.input_capture.wait_for_watched(&[Edge::Left]);
     studio.quit();
     air.quit();
 }

@@ -8,10 +8,39 @@ use gpui::SharedString;
 use crate::shared::text::whole_milliseconds;
 
 use super::ui::{
-    BoardCardState, BoardState, CardLook, InspectorState, JoinLook, JoinState, Namesake,
-    NoticeCardState, PairingAskState, PairingHintState, RemoveAsk, ShelfCardLook, ShelfCardState,
-    ShelfState, ToastNews, ToastState,
+    AccessState, BoardCardState, BoardState, CardLook, InspectorState, JoinLook, JoinState,
+    Namesake, NoticeCardState, PairingAskState, PairingHintState, RemoveAsk, ShelfCardLook,
+    ShelfCardState, ShelfState, ToastNews, ToastState,
 };
+
+/// All blocked computers, independently of which card is selected. Never show an unpaired claim.
+pub(super) fn access_state(snapshot: &Snapshot) -> Vec<AccessState> {
+    let mut blocked = Vec::new();
+    if !matches!(
+        snapshot.input,
+        burrow_domain::InputStatus::Checking | burrow_domain::InputStatus::Allowed
+    ) {
+        blocked.push(AccessState {
+            other: None,
+            status: snapshot.input,
+        });
+    }
+    for card in &snapshot.desk {
+        if card.status == ComputerStatus::Connected
+            && let Some(connection) = snapshot
+                .connections
+                .iter()
+                .find(|c| card.computer.id.is_fingerprint(c.peer.fingerprint))
+            && !connection.input.controllable()
+        {
+            blocked.push(AccessState {
+                other: Some(card.computer.name.to_string().into()),
+                status: connection.input,
+            });
+        }
+    }
+    blocked
+}
 
 pub(super) fn shelf_state(snapshot: &Snapshot) -> ShelfState {
     ShelfState {
@@ -744,6 +773,7 @@ mod tests {
         macpro.disagreement = Some(Disagreement::Here { by: old });
         snapshot.desk.push(macpro);
         snapshot.connections = vec![Connection {
+            input: burrow_app::InputStatus::Allowed,
             peer: Peer {
                 fingerprint: fingerprint(5),
                 key_exchange: KeyExchange::PostQuantum,
@@ -752,6 +782,28 @@ mod tests {
             address: "192.168.0.33:7700".parse().expect("an address"),
         }];
         snapshot
+    }
+
+    #[test]
+    fn missing_permissions_on_both_desks_are_visible_without_selecting_a_card() {
+        use burrow_domain::InputStatus;
+        let mut snapshot = butterbook();
+        assert_eq!(access_state(&snapshot), []);
+        snapshot.input = InputStatus::MissingBoth;
+        snapshot.connections[0].input = InputStatus::MissingInputMonitoring;
+        assert_eq!(
+            access_state(&snapshot),
+            [
+                AccessState {
+                    other: None,
+                    status: InputStatus::MissingBoth
+                },
+                AccessState {
+                    other: Some("macpro-xiyo".into()),
+                    status: InputStatus::MissingInputMonitoring
+                },
+            ]
+        );
     }
 
     #[test]

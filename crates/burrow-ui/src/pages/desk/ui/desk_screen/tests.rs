@@ -394,6 +394,28 @@ fn a_card_pressed_is_the_one_the_inspector_describes(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn each_permission_button_asks_for_its_own_settings_pane(cx: &mut TestAppContext) {
+    use burrow_domain::{InputPermission, InputStatus};
+    let (screen, window, messages) = opened(cx);
+    let before = bounds(window, "board");
+    screen.update(window, |desk, cx| {
+        let mut snapshot = desk.snapshot.clone().expect("a desk is shown");
+        snapshot.input = InputStatus::MissingBoth;
+        desk.show(&snapshot, cx);
+    });
+    window.run_until_parked();
+    assert_eq!(bounds(window, "board"), before);
+    for (id, permission) in [
+        ("open-accessibility", InputPermission::Accessibility),
+        ("open-input-monitoring", InputPermission::InputMonitoring),
+    ] {
+        let button = bounds(window, id);
+        window.simulate_click(button.center(), Modifiers::none());
+        assert_eq!(messages.try_recv(), Ok(Msg::OpenInputSettings(permission)));
+    }
+}
+
+#[gpui::test]
 fn remove_asks_first_and_yes_takes_the_computer_off(cx: &mut TestAppContext) {
     let (screen, window, messages) = opened(cx);
     click_card(window, "board-card-pc");

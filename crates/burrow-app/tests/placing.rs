@@ -16,6 +16,10 @@ use burrow_testkit::build::{
 fn started() -> State {
     let mut state = State::new(computer("studio", "studio-mac"), fingerprint(5));
     apply(&mut state, Msg::Started);
+    apply(
+        &mut state,
+        Msg::InputChecked(burrow_app::InputStatus::Allowed),
+    );
     apply(&mut state, Msg::Listening(port(24800)));
     state
 }
@@ -32,7 +36,16 @@ fn apply_at(state: &mut State, secs: u64, msg: Msg) -> Vec<Effect> {
 fn apply_changing_at(state: &mut State, secs: u64, msg: Msg) -> (Changed, Vec<Effect>) {
     let mut effects = Vec::new();
     let changed = update(state, at(secs), msg, &mut effects);
-    effects.retain(|effect| !matches!(effect, Effect::WatchEdges(_)));
+    effects.retain(|effect| {
+        !matches!(
+            effect,
+            Effect::WatchEdges(_)
+                | Effect::Send {
+                    message: Message::Access(_),
+                    ..
+                }
+        )
+    });
     (changed, effects)
 }
 
@@ -368,6 +381,14 @@ fn a_computer_placed_beside_this_one_is_joined_and_live_while_connected() {
     // Connected, but not paired until the other end's user typed the code: nothing crosses yet.
     assert_eq!(joins_of(&state), [(Cell::MIDDLE, Toward::Right, false)]);
     let _ = apply(&mut state, accepted_on(ConnectionId::new(0)));
+    assert_eq!(joins_of(&state), [(Cell::MIDDLE, Toward::Right, false)]);
+    apply(
+        &mut state,
+        Msg::Received {
+            connection: ConnectionId::new(0),
+            message: Message::Access(burrow_app::InputStatus::Allowed),
+        },
+    );
     assert_eq!(joins_of(&state), [(Cell::MIDDLE, Toward::Right, true)]);
 
     let _ = apply_at(&mut state, 2, closed(0));
@@ -527,6 +548,13 @@ fn moving_a_connected_neighbour_changes_the_watched_edge() {
         },
     );
     apply(&mut state, accepted(0));
+    apply(
+        &mut state,
+        Msg::Received {
+            connection: ConnectionId::new(0),
+            message: Message::Access(burrow_app::InputStatus::Allowed),
+        },
+    );
     let mut effects = Vec::new();
 
     let changed = update(

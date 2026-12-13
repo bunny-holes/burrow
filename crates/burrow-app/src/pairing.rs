@@ -464,6 +464,7 @@ pub(crate) fn code_entered(
     // The user paired them just now, so that is no news to announce.
     state.connections.pair(fingerprint);
     let _ = answer(state, fingerprint, &id, ask.cell, &followed, effects);
+    say(state, fingerprint, Message::Access(state.input), effects);
     Changed::Yes
 }
 
@@ -653,6 +654,7 @@ fn paired_now(
         return false;
     }
     tracing::info!(name = %name_of(state, fingerprint), fingerprint = %Short(fingerprint), "paired");
+    say(state, fingerprint, Message::Access(state.input), effects);
     announce_on_desk(state, now, NoticeKind::Connected, fingerprint, effects);
     true
 }

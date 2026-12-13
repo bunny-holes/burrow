@@ -14,7 +14,6 @@ use crate::logged::{NOT_HEARD, Short, name_of, name_of_id, short_id, side};
 use crate::msg::Msg;
 use crate::port::store;
 use crate::port::transport::{self, ConnectionId, Direction, KeyExchange, Message, Peer};
-use crate::port::{input_capture, input_emulation};
 use crate::snapshot::{DiscoveryStatus, InputStatus, ListeningStatus, WindowNotice};
 use crate::state::{Control, Phase, State};
 use crate::{clipboard, control, pairing};
@@ -37,7 +36,10 @@ pub enum Changed {
 
 /// Every decision the app makes. `now` is the only time it knows; what it wants done goes into `effects`.
 pub fn update(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>) -> Changed {
+    control::check_quiet(state, now, effects);
     let decided = decide(state, now, msg, effects);
+    control::probe(state, now, effects);
+    retry_input(state, now, effects);
     let expired = pairing::expire(state, now, effects);
     let settled = pairing::settle(state, effects);
     control::watch_edges(state, effects);
@@ -101,6 +103,7 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
                 since: now,
                 round_trips: VecDeque::new(),
                 paired: false,
+                input: InputStatus::Checking,
             },
             effects,
         ),
@@ -126,7 +129,7 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
             Changed::No
         }
         Msg::Captured(input) => {
-            control::captured(state, now, input, effects);
+            control::captured(state, input, effects);
             Changed::No
         }
         Msg::CaptureReleased => {
@@ -137,29 +140,37 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
             control::own_input(state, now, effects);
             Changed::No
         }
-        Msg::Woke => {
-            control::check_quiet(state, now, effects);
-            retry_input(state, now, effects);
-            Changed::No
-        }
+        Msg::Woke => Changed::No,
         Msg::Copied(copied) => clipboard::copied(state, &copied, effects),
         Msg::ClipboardFailed(error) => {
             tracing::warn!(%error, "clipboard watching could not start");
             Changed::No
         }
-        Msg::CaptureFailed(input_capture::Error::PermissionNeeded(needed))
-        | Msg::EmulationFailed(input_emulation::Error::PermissionNeeded(needed)) => {
-            input_permission_needed(state, now, needed)
-        }
-        Msg::CaptureFailed(error) => {
-            tracing::warn!(%error, "the mouse and keyboard cannot be captured, so the pointer stays on this computer");
+        Msg::InputChecked(status) => input_checked(state, now, status, effects),
+        Msg::OpenInputSettings(permission) => {
+            if state.input.missing(permission) {
+                effects.push(Effect::OpenInputSettings(permission));
+            }
             Changed::No
         }
-        Msg::EmulationFailed(error) => {
-            tracing::warn!(%error, "the mouse and keyboard of another computer cannot be put in");
+        Msg::ProgressRead {
+            connection,
+            probe,
+            put_in,
+        } => {
+            if let Control::Receiving { from } = state.control
+                && state.connections.connection_to(from) == Some(connection)
+            {
+                effects.push(Effect::Send {
+                    connection,
+                    message: Message::Progress {
+                        probe,
+                        put_in: put_in && state.inputs > 0,
+                    },
+                });
+            }
             Changed::No
         }
-        Msg::InputReady => input_ready(state),
         Msg::WindowFocus(focus) => {
             state.window = focus;
             Changed::No
@@ -200,6 +211,8 @@ fn is_told_by_a_port(msg: &Msg) -> bool {
             | Msg::Captured(_)
             | Msg::CaptureReleased
             | Msg::OwnInput
+            | Msg::InputChecked(_)
+            | Msg::ProgressRead { .. }
     )
 }
 
@@ -225,6 +238,7 @@ fn start_sharing(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>) -
 
 fn begin_sharing(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>) {
     state.phase = Phase::Sharing { since: now };
+    state.input = InputStatus::Checking;
     control::set_control(state, now, Control::Here);
     // Computers nearby dial the port mDNS tells, so this computer is told only once it listens.
     effects.push(Effect::Listen(PortRange::AUTO));
@@ -249,6 +263,7 @@ fn stop_sharing(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>) ->
     effects.push(Effect::StopInput);
     effects.push(Effect::StopClipboard);
     state.input_retry_at = None;
+    state.input = InputStatus::Checking;
     state.connections = Connections::new();
     state.asks.clear();
     state.dialing = Dialing::new();
@@ -258,28 +273,32 @@ fn stop_sharing(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>) ->
     Changed::Yes
 }
 
-/// The OS has not allowed the mouse and keyboard yet. It is said once, shown, and tried again every `INPUT_RETRY` while
-/// sharing.
-fn input_permission_needed(state: &mut State, now: Timestamp, needed: String) -> Changed {
-    if matches!(state.phase, Phase::Sharing { .. }) {
+fn input_checked(
+    state: &mut State,
+    now: Timestamp,
+    status: InputStatus,
+    effects: &mut Vec<Effect>,
+) -> Changed {
+    if status.controllable() {
+        state.input_retry_at = None;
+    } else {
+        control::let_go(state, now, effects);
+        effects.push(Effect::StopInput);
         state.input_retry_at = Some(now + INPUT_RETRY);
     }
-    if matches!(state.input, InputStatus::PermissionNeeded(_)) {
-        tracing::debug!(%needed, "the mouse and keyboard are still not allowed");
+    if state.input == status {
         return Changed::No;
     }
-    tracing::warn!(%needed, "the mouse and keyboard need a permission: trying again every {} seconds", INPUT_RETRY.as_secs());
-    state.input = InputStatus::PermissionNeeded(needed);
-    Changed::Yes
-}
-
-fn input_ready(state: &mut State) -> Changed {
-    state.input_retry_at = None;
-    if state.input == InputStatus::Allowed {
-        return Changed::No;
+    state.input = status;
+    tracing::info!(?status, "input access changed");
+    for (connection, peer) in state.connections.peers() {
+        if pairing::is_paired(state, peer) {
+            effects.push(Effect::Send {
+                connection,
+                message: Message::Access(status),
+            });
+        }
     }
-    tracing::info!("the mouse and keyboard are allowed now");
-    state.input = InputStatus::Allowed;
     Changed::Yes
 }
 
@@ -370,6 +389,12 @@ fn connected(state: &mut State, standing: Standing, effects: &mut Vec<Effect>) -
             // Pairing survives, but an up or Leave in flight on the old stream can no longer arrive.
             control::control_lost(state, now, peer.fingerprint, effects);
             pairing::greet(state, peer.fingerprint, effects);
+            if pairing::is_paired(state, peer.fingerprint) {
+                effects.push(Effect::Send {
+                    connection: id,
+                    message: Message::Access(state.input),
+                });
+            }
             Changed::Yes
         }
         Arrival::Surplus => {
@@ -527,11 +552,26 @@ fn received(
         Message::Taken { cell, by } => pairing::Said::Taken { cell, by },
         Message::Decline => pairing::Said::Decline,
         Message::Unpair => pairing::Said::Unpair,
+        Message::Access(status) => {
+            if !state.connections.report_input(connection, status) {
+                return Changed::No;
+            }
+            if !status.controllable()
+                && state
+                    .control
+                    .peer()
+                    .is_some_and(|peer| state.connections.connection_to(peer) == Some(connection))
+            {
+                control::let_go(state, now, effects);
+            }
+            return Changed::Yes;
+        }
         Message::Enter { .. }
         | Message::Input(_)
         | Message::ReachedEdge { .. }
         | Message::Leave
-        | Message::KeepAlive => {
+        | Message::Probe(_)
+        | Message::Progress { .. } => {
             // An unpaired connection is heard only on pairing (`PLAN.md` §1).
             match state.connections.fingerprint_on(connection) {
                 Some(sender) if pairing::is_paired(state, sender) => {

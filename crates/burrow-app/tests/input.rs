@@ -1,7 +1,6 @@
 //! Starting and stopping the mouse and keyboard with sharing, and what the core does with what they tell. `update` only.
 
-use burrow_app::port::{input_capture, input_emulation};
-use burrow_app::{Changed, Effect, Msg, State, update};
+use burrow_app::{Changed, Effect, InputStatus, Msg, State, update};
 use burrow_domain::{Button, Edge, Input, Press};
 use burrow_testkit::build::{at, computer, fingerprint, port};
 
@@ -86,22 +85,40 @@ fn quitting_stops_them() {
 }
 
 #[test]
-fn a_failure_that_needs_no_permission_changes_nothing_on_the_screen() {
-    // A permission refused is shown and tried again: `input_safety.rs`.
+fn even_a_failure_that_needs_no_permission_blocks_control() {
     let mut state = started();
-    let before = state.snapshot();
-    let failed = [
-        Msg::CaptureFailed(input_capture::Error::Failed("no tap".to_owned())),
-        Msg::EmulationFailed(input_emulation::Error::Failed("no source".to_owned())),
-    ];
+    let (changed, effects) = apply_at(&mut state, 2, Msg::InputChecked(InputStatus::Unavailable));
+    assert_eq!(changed, Changed::Yes);
+    assert_eq!(effects, [Effect::StopInput]);
+    assert_eq!(state.snapshot().input, InputStatus::Unavailable);
+}
 
-    for msg in failed {
-        let (changed, effects) = apply_at(&mut state, 2, msg.clone());
-
-        assert_eq!(changed, Changed::No, "{msg:?}");
-        assert_eq!(effects, [], "{msg:?}");
-        assert_eq!(state.snapshot(), before, "{msg:?}");
-    }
+#[test]
+fn only_the_missing_permissions_open_settings() {
+    use burrow_domain::InputPermission::{Accessibility, InputMonitoring};
+    let mut state = started();
+    let _ = apply_at(
+        &mut state,
+        0,
+        Msg::InputChecked(InputStatus::MissingAccessibility),
+    );
+    assert_eq!(
+        apply_at(&mut state, 0, Msg::OpenInputSettings(Accessibility)).1,
+        [Effect::OpenInputSettings(Accessibility)]
+    );
+    assert_eq!(
+        apply_at(&mut state, 0, Msg::OpenInputSettings(InputMonitoring)).1,
+        []
+    );
+    let _ = apply_at(
+        &mut state,
+        1,
+        Msg::InputChecked(InputStatus::MissingInputMonitoring),
+    );
+    assert_eq!(
+        apply_at(&mut state, 1, Msg::OpenInputSettings(InputMonitoring)).1,
+        [Effect::OpenInputSettings(InputMonitoring)]
+    );
 }
 
 #[test]

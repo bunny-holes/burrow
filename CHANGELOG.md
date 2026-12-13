@@ -47,6 +47,8 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Changed
 
+- **Burrow now connects with `burrow/7` and advertises `v=7`. Earlier builds, including `burrow/6`,
+  cannot connect.** Install the same new build on every computer. Keep your desk and pairings. (#68)
 - Double-click the desk window's title bar to maximise or restore the window on Windows and Linux. On macOS,
   your title bar setting decides whether to fill the desktop, zoom, minimise or do nothing. Double-clicking
   never enters full screen. On macOS and Linux, you can now drag the window from either end of the title bar.
@@ -137,6 +139,11 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Fixed
 
+- The pointer no longer crosses to a computer that cannot put input in and send it back. Both desks
+  explain missing permissions; on the affected Mac, open the matching System Settings pane from Desk.
+  Burrow checks again while sharing. Losing permission, going silent or failing to put input in after
+  crossing brings the pointer home. For an immediate local return, hold the four left modifiers
+  (Control + Shift + Option + Command on a Mac). (#68)
 - The title bar's hover colour now reaches both edges inside the window frame and follows the cut at the top right.
 - A hover no longer stays after the pointer leaves the window, and a part without an ID shows its hover as soon as
   the pointer enters it. Burrow takes GPUI 0.3.0 with zed-industries/gpui#427 and saseon `449abbe`. (#52)

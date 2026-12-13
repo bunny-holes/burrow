@@ -4,7 +4,8 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use burrow_domain::{
-    Cell, ComputerName, Copied, Edge, Fingerprint, Input, Os, PairingCode, PortNumber, PortRange,
+    Cell, ComputerName, Copied, Edge, Fingerprint, Input, InputStatus, Os, PairingCode, PortNumber,
+    PortRange,
 };
 
 use super::Sink;
@@ -63,9 +64,12 @@ pub enum Message {
     /// every key and button it holds. From the computer the pointer is on: its own mouse or keyboard was used, so it took
     /// control back, and the computer in control gives its pointer and keyboard back to itself.
     Leave,
-    /// The computer in control is still there: it says so while keys or buttons are held and nothing else is sent, so the
-    /// computer the pointer is on lets go of them when it goes quiet.
-    KeepAlive,
+    /// What this computer can do, on pairing and on every change.
+    Access(InputStatus),
+    /// Keeps held keys alive and asks whether input is getting through, even when no key is down.
+    Probe(u64),
+    /// A reply to one probe. Being alive and actually putting input in are separate facts.
+    Progress { probe: u64, put_in: bool },
     /// The sender placed the receiver in `cell` of its desk, so it trusts it and arranges the two (`PLAN.md` §1). A
     /// receiver that has the sender on its desk shows it in the mirrored cell; one that has not asks its user to place
     /// it, with the code the sender shows, and the name and OS are the sender's own, for that question. Said each time a

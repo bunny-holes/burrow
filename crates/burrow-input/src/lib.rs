@@ -5,12 +5,13 @@
 //! No decision is made here (`AGENTS.md`), but one the plan gives the adapter (`PLAN.md` §0): the release keys take
 //! the captured pointer and keyboard back without the core. The rest turns jeopseon's events into the port's and back.
 
-// Only the module that calls a macOS C function itself (Universal Control) uses `unsafe`, and says so.
+// Only modules calling OS APIs directly may use `unsafe`.
 #![deny(unsafe_code)]
 
 mod capture;
 mod convert;
 mod emulation;
+mod progress;
 mod release_keys;
 #[cfg(target_os = "macos")]
 mod universal_control;

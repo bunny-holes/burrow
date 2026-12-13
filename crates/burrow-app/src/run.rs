@@ -95,13 +95,26 @@ fn perform(effect: Effect, ports: &mut Ports, outbox: &Outbox, replies: &mut Vec
         Effect::WriteClipboard(text) => ports.clipboard.write(&text),
         Effect::StartInput => {
             let capture = ports.input_capture.start(sink_to_core(outbox));
-            let emulation = ports.input_emulation.start();
-            if capture.is_ok() && emulation.is_ok() {
-                replies.push_back(Msg::InputReady);
+            // There is no use for a running emulator without a capture to see the way back.
+            let emulation = capture
+                .as_ref()
+                .ok()
+                .map(|()| ports.input_emulation.start());
+            let mut status = ports.input_capture.permissions();
+            if !matches!(emulation, Some(Ok(()))) {
+                tracing::debug!(?capture, ?emulation, "input did not start");
+                if status.controllable() {
+                    status = burrow_domain::InputStatus::Unavailable;
+                }
             }
-            replies.extend(capture.err().map(Msg::CaptureFailed));
-            replies.extend(emulation.err().map(Msg::EmulationFailed));
+            replies.push_back(Msg::InputChecked(status));
         }
+        Effect::OpenInputSettings(permission) => ports.input_capture.open_settings(permission),
+        Effect::ReadProgress { connection, probe } => replies.push_back(Msg::ProgressRead {
+            connection,
+            probe,
+            put_in: ports.input_emulation.take_progress(),
+        }),
         Effect::StopInput => {
             ports.input_capture.stop();
             ports.input_emulation.stop();

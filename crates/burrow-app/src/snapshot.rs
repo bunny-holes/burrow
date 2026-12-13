@@ -8,6 +8,7 @@ use burrow_domain::{
 
 use crate::port::discovery;
 use crate::port::transport::{self, KeyExchange, Peer};
+pub use burrow_domain::InputStatus;
 
 /// What the screen shows, as plain values. Handed over only when it changed.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -41,17 +42,6 @@ pub struct Snapshot {
     pub key_exchange: Option<KeyExchange>,
     /// Whether the OS lets Burrow use the mouse and keyboard.
     pub input: InputStatus,
-}
-
-/// Whether the OS lets Burrow capture this computer's mouse and keyboard and put another's in.
-#[derive(Clone, PartialEq, Eq, Debug, Default)]
-pub enum InputStatus {
-    /// Allowed, or not asked yet: nothing to show.
-    #[default]
-    Allowed,
-    /// The OS asks the user first, and this says where to allow it. The core tries again every few seconds, so the
-    /// app need not be started again once it is allowed.
-    PermissionNeeded(String),
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -102,7 +92,7 @@ pub enum Disagreement {
     There { by: ComputerName },
 }
 
-/// A join on the desk as the screen shows it: live when neither end is offline (the draft's `findLinks`).
+/// A join is live only when input can cross it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct DeskJoin {
     pub join: Join,
@@ -178,4 +168,5 @@ pub enum ListeningStatus {
 pub struct Connection {
     pub peer: Peer,
     pub address: SocketAddr,
+    pub input: InputStatus,
 }

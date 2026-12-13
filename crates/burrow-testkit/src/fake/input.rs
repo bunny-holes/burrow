@@ -6,7 +6,7 @@ use std::sync::Arc;
 use burrow_app::port::Sink;
 use burrow_app::port::input_capture::{self, InputCapture};
 use burrow_app::port::input_emulation::{self, InputEmulation};
-use burrow_domain::{Edge, Input};
+use burrow_domain::{Edge, Input, InputPermission, InputStatus};
 
 use super::Observed;
 
@@ -14,6 +14,8 @@ use super::Observed;
 struct CaptureRecord {
     sink: Option<Sink<input_capture::Event>>,
     refusal: Option<input_capture::Error>,
+    permissions: Option<InputStatus>,
+    opened: Vec<InputPermission>,
     starts: usize,
     stops: usize,
     watched: Vec<Edge>,
@@ -60,6 +62,13 @@ impl FakeInputCapture {
     /// The user takes the pointer and keyboard back with the release keys.
     pub fn release_keys_pressed(&self) {
         self.tell(input_capture::Event::Released);
+    }
+
+    pub fn set_permissions(&self, status: InputStatus) {
+        self.kept.change(|record| record.permissions = Some(status));
+        if !status.controllable() {
+            self.tell(input_capture::Event::AccessLost(status));
+        }
     }
 
     /// Someone uses this computer's own mouse or keyboard. Told only while watched for, and once, as by the real one.
@@ -142,6 +151,14 @@ impl Default for FakeInputCapture {
 }
 
 impl InputCapture for FakeInputCapture {
+    fn permissions(&self) -> InputStatus {
+        self.kept.lock().permissions.unwrap_or(InputStatus::Allowed)
+    }
+
+    fn open_settings(&self, permission: InputPermission) {
+        self.kept.change(|record| record.opened.push(permission));
+    }
+
     fn start(&mut self, sink: Sink<input_capture::Event>) -> Result<(), input_capture::Error> {
         if let Some(error) = self.kept.lock().refusal.clone() {
             return Err(error);
@@ -184,6 +201,7 @@ struct EmulationRecord {
     starts: usize,
     stops: usize,
     emulated: Vec<Input>,
+    progress: bool,
     releases: usize,
 }
 
@@ -256,6 +274,11 @@ impl Default for FakeInputEmulation {
 }
 
 impl InputEmulation for FakeInputEmulation {
+    fn take_progress(&mut self) -> bool {
+        self.kept
+            .change(|record| std::mem::take(&mut record.progress))
+    }
+
     fn start(&mut self) -> Result<(), input_emulation::Error> {
         if let Some(error) = self.kept.lock().refusal.clone() {
             return Err(error);
@@ -269,11 +292,17 @@ impl InputEmulation for FakeInputEmulation {
     }
 
     fn emulate(&mut self, input: Input) {
-        self.kept.change(|record| record.emulated.push(input));
+        self.kept.change(|record| {
+            record.emulated.push(input);
+            record.progress = true;
+        });
     }
 
     fn release_all(&mut self) {
-        self.kept.change(|record| record.releases += 1);
+        self.kept.change(|record| {
+            record.releases += 1;
+            record.progress = false;
+        });
     }
 
     fn stop(&mut self) {
