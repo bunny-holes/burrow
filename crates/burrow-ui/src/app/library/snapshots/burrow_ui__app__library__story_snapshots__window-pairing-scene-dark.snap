@@ -67,7 +67,7 @@ path    #f5f5f3    456,283.5 400x274         edges 21
 text    #f5f5f3    541,318 288x14            glyphs 24
 text    #f5f5f3    541,343 276x14            glyphs 23
 text    #a1a1a1    541,372 243.5x10          glyphs 29
-icon    #f5f5f3    743,518.5 16x16
+icon    #f5f5f3    745,518.5 16x16
 text    #f5f5f3    767,525.5 58.5x10         glyphs 7
 quad    #fd7f44    477,304.5 48x48
 quad    #1a1a1e    541,399.5 294x48

@@ -26,7 +26,7 @@ Window
     Heading "thinkpad wants to share this keyboard and mouse"  level=2
     Label  value="Type the code thinkpad shows."
     TextInput "Pairing code"  placeholder="000 000" value=""
-    Button "Decline"  on_action=Click
+    Button "Decline"  on_action=Click,Focus
 
 story                0,0 1312x841
 window-panel         65,122 1246x682
@@ -64,4 +64,4 @@ pairing-icon         477,304.5 48x48
 pairing-title        541,306.5 294x50
 pairing-line         541,362.5 294x21
 pairing-code         541,399.5 294x48
-pairing-decline      726,508.5 117x36
+pairing-decline      728,508.5 115x36
