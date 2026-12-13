@@ -54,7 +54,7 @@ pub enum Effect {
     WatchOwnInput(bool),
     /// Put the input of the computer in control into this computer.
     Emulate(Input),
-    /// Let go of every key and button the input put in still holds down.
+    /// Cancel any open gesture and release every key and button still down.
     ReleaseEmulated,
     /// Read the desk kept at an earlier start.
     RecallDesk,

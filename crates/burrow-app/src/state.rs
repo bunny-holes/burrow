@@ -38,7 +38,7 @@ pub struct State {
     pub(crate) inputs: u64,
     /// Which edges are watched now, in the order of `Edge::ALL`.
     pub(crate) watched: [bool; Edge::ALL.len()],
-    /// The keys and buttons held down in the input sent, or put in, since `control` last changed.
+    /// Keys, buttons and gestures held since `control` last changed.
     pub(crate) held: Held,
     /// When input, or a keep-alive, last went to or came from the other computer of `control`.
     pub(crate) last_input: Timestamp,

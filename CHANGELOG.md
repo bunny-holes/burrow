@@ -11,6 +11,9 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Added
 
+- A Mac in control sends trackpad swipes, pinches and rotations as the fingers move, plus smart zoom.
+  The receiving computer cancels an open gesture if control moves or the connection drops. (#61)
+
 - Read the website and guides in English or Korean and switch languages on the same page. (#57)
 - Explore three desk states, the interface concept and downloads from GitHub Releases on the Burrow website. (#56)
 - A homepage, user and developer guides, and the changelog build locally with the interactive draft at `/draft/`. (#54)
@@ -36,6 +39,9 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
   [build from source](docs/build.md) at the same commit on both computers. (#58)
 
 ### Changed
+
+- **Burrow now connects with `burrow/6` and advertises `v=6` nearby. Earlier builds cannot connect.**
+  Update both computers together. (#61)
 
 - **Debug and release builds are now the same app, with the same name, identity key, desk and permissions.**
   To keep the pairs you made with a debug build, quit Burrow and move `identity.key` and `desk.toml` together

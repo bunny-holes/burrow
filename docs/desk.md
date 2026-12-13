@@ -14,6 +14,18 @@ move back through the facing edge. The computer supplying the keyboard and mouse
 while the pointer is away. The toolbar's **In control** field currently shows **No access**
 when a permission is missing and a dash otherwise.
 
+## Use a Mac trackpad
+
+Move the pointer onto the other computer before you start the gesture. Swipe up, down, left or right
+with three or four fingers, according to the Mac's trackpad settings. You can also pinch or spread
+your fingers, rotate in an app or use smart zoom. Burrow sends the movement as it happens, including
+the final swipe speed. It sends no keyboard shortcuts.
+
+A Mac receives system and app gestures. Windows receives swipes, app pinches and rotation
+as touch input. System pinches and smart zoom only work on a receiving Mac.
+The receiving system and app decide how to respond. If control moves or the connection drops
+mid-gesture, Burrow cancels the gesture on the receiving computer.
+
 ## Take control back
 
 Use the receiving computer's own mouse or keyboard to take control there. To release captured

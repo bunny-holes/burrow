@@ -1,0 +1,5 @@
+---
+source: crates/burrow-net/src/wire.rs
+expression: hex(&frame(&sent))
+---
+00150106000002000000000000e8bf00000000000004c0

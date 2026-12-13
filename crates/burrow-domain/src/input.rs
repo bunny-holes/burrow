@@ -1,4 +1,6 @@
-//! What the user does with the mouse and keyboard, and where the pointer crosses between computers.
+//! What the user does with the mouse, trackpad and keyboard, and where the pointer crosses between computers.
+
+use crate::Gesture;
 
 /// A side of a computer's screen. The pointer leaves a screen over one of its sides for the computer placed next to it
 /// on that side of the desk.
@@ -74,7 +76,7 @@ pub enum Press {
     Up,
 }
 
-/// What the user did with the mouse or keyboard of the computer in control, for the computer the pointer is on.
+/// What the user did with the mouse, trackpad or keyboard of the computer in control, for the computer the pointer is on.
 /// Scrolling is positive to the right and away from the user.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Input {
@@ -107,6 +109,7 @@ pub enum Input {
         dx: f64,
         dy: f64,
     },
+    Gesture(Gesture),
 }
 
 #[cfg(test)]

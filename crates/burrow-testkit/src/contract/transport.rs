@@ -15,8 +15,8 @@ use burrow_app::port::transport::{
     ConnectionId, Direction, Event, KeyExchange, Message, Peer, Transport,
 };
 use burrow_domain::{
-    CLIPBOARD_LIMIT, Cell, ComputerName, Copied, Edge, Fingerprint, Input, KeyCode, Os, PortNumber,
-    PortRange, Press,
+    CLIPBOARD_LIMIT, Cell, ComputerName, Copied, Edge, Fingerprint, Gesture, GesturePhase, Input,
+    KeyCode, Os, PortNumber, PortRange, Press,
 };
 
 use super::{ears, wait_for};
@@ -214,6 +214,18 @@ pub fn messages_reach_the_other_computer_in_the_order_sent(mut join: impl FnMut(
             key,
             press: Press::Up,
         }),
+        Message::Input(Input::Gesture(Gesture::Magnify {
+            phase: GesturePhase::Began,
+            delta: 0.0,
+        })),
+        Message::Input(Input::Gesture(Gesture::Magnify {
+            phase: GesturePhase::Changed,
+            delta: -0.125,
+        })),
+        Message::Input(Input::Gesture(Gesture::Magnify {
+            phase: GesturePhase::Cancelled,
+            delta: 0.0,
+        })),
         Message::ReachedEdge { edge: Edge::Right },
         Message::Leave,
     ];

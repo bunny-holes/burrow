@@ -6,8 +6,8 @@
 
 use burrow_app::port::transport::Message;
 use burrow_domain::{
-    Button, CLIPBOARD_LIMIT, Cell, ClipboardText, ComputerName, Copied, Edge, Input, KeyCode, Os,
-    Press,
+    Button, CLIPBOARD_LIMIT, Cell, ClipboardText, ComputerName, Copied, Edge, Gesture,
+    GesturePhase, Input, KeyCode, Os, Press, SystemMotion,
 };
 use serde::{Deserialize, Serialize};
 
@@ -181,6 +181,49 @@ enum WireInput {
         dx: f64,
         dy: f64,
     },
+    Gesture(#[serde(with = "WireGesture")] Gesture),
+}
+
+// Pin the gesture tags and field order here without adding serde to the input types.
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Gesture")]
+enum WireGesture {
+    System {
+        #[serde(with = "WireSystemMotion")]
+        motion: SystemMotion,
+        #[serde(with = "WireGesturePhase")]
+        phase: GesturePhase,
+        progress: f64,
+        velocity: f64,
+    },
+    Magnify {
+        #[serde(with = "WireGesturePhase")]
+        phase: GesturePhase,
+        delta: f64,
+    },
+    Rotate {
+        #[serde(with = "WireGesturePhase")]
+        phase: GesturePhase,
+        degrees: f64,
+    },
+    SmartZoom,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "SystemMotion")]
+enum WireSystemMotion {
+    Horizontal,
+    Vertical,
+    Pinch,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "GesturePhase")]
+enum WireGesturePhase {
+    Began,
+    Changed,
+    Ended,
+    Cancelled,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -326,6 +369,7 @@ impl From<Input> for WireInput {
             Input::KeyRepeat { key } => Self::KeyRepeat { key: key.usage() },
             Input::Wheel { dx, dy } => Self::Wheel { dx, dy },
             Input::Scroll { dx, dy } => Self::Scroll { dx, dy },
+            Input::Gesture(step) => Self::Gesture(step),
         }
     }
 }
@@ -368,6 +412,8 @@ impl WireInput {
             },
             Self::KeyRepeat { key } => Input::KeyRepeat { key: key_of(key)? },
             Self::Wheel { dx, dy } => Input::Wheel { dx, dy },
+            Self::Gesture(step) if step.is_valid() => Input::Gesture(step),
+            Self::Gesture(_) => return Err(WireError::Value("a gesture")),
             Self::Scroll { dx, dy } => Input::Scroll {
                 dx: finite(dx, "a scroll")?,
                 dy: finite(dy, "a scroll")?,
@@ -429,6 +475,51 @@ mod tests {
             (
                 "scroll",
                 Message::Input(Input::Scroll { dx: 0.0, dy: -12.5 }),
+            ),
+            (
+                "swipe_horizontal",
+                Message::Input(Input::Gesture(Gesture::System {
+                    motion: SystemMotion::Horizontal,
+                    phase: GesturePhase::Ended,
+                    progress: -0.75,
+                    velocity: -2.5,
+                })),
+            ),
+            (
+                "swipe_vertical",
+                Message::Input(Input::Gesture(Gesture::System {
+                    motion: SystemMotion::Vertical,
+                    phase: GesturePhase::Changed,
+                    progress: 0.25,
+                    velocity: 0.0,
+                })),
+            ),
+            (
+                "system_pinch",
+                Message::Input(Input::Gesture(Gesture::System {
+                    motion: SystemMotion::Pinch,
+                    phase: GesturePhase::Cancelled,
+                    progress: -0.25,
+                    velocity: 0.0,
+                })),
+            ),
+            (
+                "magnify",
+                Message::Input(Input::Gesture(Gesture::Magnify {
+                    phase: GesturePhase::Began,
+                    delta: 0.125,
+                })),
+            ),
+            (
+                "rotate",
+                Message::Input(Input::Gesture(Gesture::Rotate {
+                    phase: GesturePhase::Changed,
+                    degrees: -4.5,
+                })),
+            ),
+            (
+                "smart_zoom",
+                Message::Input(Input::Gesture(Gesture::SmartZoom)),
             ),
             ("reached_edge", Message::ReachedEdge { edge: Edge::Bottom }),
             ("leave", Message::Leave),
@@ -529,6 +620,33 @@ mod tests {
         }))
         .expect("written");
         assert!(matches!(message(&scroll), Err(WireError::Value(_))));
+    }
+
+    #[test]
+    fn a_gesture_outside_its_range_is_refused() {
+        let phase = GesturePhase::Changed;
+        for step in [
+            Gesture::System {
+                motion: SystemMotion::Pinch,
+                phase,
+                progress: f64::NAN,
+                velocity: 0.0,
+            },
+            Gesture::System {
+                motion: SystemMotion::Vertical,
+                phase,
+                progress: 0.25,
+                velocity: 101.0,
+            },
+            Gesture::Magnify { phase, delta: -1.0 },
+            Gesture::Rotate {
+                phase,
+                degrees: f64::INFINITY,
+            },
+        ] {
+            let bytes = frame(&Message::Input(Input::Gesture(step)));
+            assert!(matches!(read(&bytes), Err(WireError::Value("a gesture"))));
+        }
     }
 
     #[test]

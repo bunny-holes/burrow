@@ -59,12 +59,10 @@ pub enum Message {
     /// The pointer, moved by the computer in control, reached the sender's `edge`. The computer in control decides where
     /// it goes next.
     ReachedEdge { edge: Edge },
-    /// Control between the two ends. From the computer in control: it sends no more input, and the receiver lets go of
-    /// every key and button it holds. From the computer the pointer is on: its own mouse or keyboard was used, so it took
-    /// control back, and the computer in control gives its pointer and keyboard back to itself.
+    /// The computer in control stops sending input, or the receiving computer takes control back.
+    /// The receiver releases its keys and buttons and cancels any open gesture.
     Leave,
-    /// The computer in control is still there: it says so while keys or buttons are held and nothing else is sent, so the
-    /// computer the pointer is on lets go of them when it goes quiet.
+    /// The computer in control is still there. Sent during pauses with a key or button held or a gesture open.
     KeepAlive,
     /// The sender placed the receiver in `cell` of its desk, so it trusts it and arranges the two (`PLAN.md` §1). A
     /// receiver that has the sender on its desk shows it in the mirrored cell; one that has not asks its user to place

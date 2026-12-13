@@ -132,8 +132,15 @@ fn a_computer_without_post_quantum_is_marked_classic() {
 
 #[test]
 fn an_older_protocol_does_not_connect() {
-    // 1 had no stream tags, 2 no keep-alive and 3 no pairing code.
-    for older in [b"burrow/1", b"burrow/2", b"burrow/3"] {
+    assert_eq!(ALPN, b"burrow/6");
+    // 1 had no stream tags, 2 no keep-alive and 3 no pairing code. 4 predates HID keys and 5 predates gestures.
+    for older in [
+        b"burrow/1",
+        b"burrow/2",
+        b"burrow/3",
+        b"burrow/4",
+        b"burrow/5",
+    ] {
         let (ours, theirs) = (identity(), identity());
         let mut client = client_config(&ours).expect("client config");
         client.alpn_protocols = vec![older.to_vec()];

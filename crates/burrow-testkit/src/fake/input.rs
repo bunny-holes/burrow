@@ -212,7 +212,7 @@ impl FakeInputEmulation {
         self.kept.lock().emulated.clone()
     }
 
-    /// How many times every key and button was let go.
+    /// How many times the core asked to release all input.
     pub fn releases(&self) -> usize {
         self.kept.lock().releases
     }
@@ -242,10 +242,9 @@ impl FakeInputEmulation {
     }
 
     pub fn wait_for_releases(&self, releases: usize) {
-        self.kept
-            .wait_until("every key and button being let go", |record| {
-                record.releases >= releases
-            });
+        self.kept.wait_until("all input being released", |record| {
+            record.releases >= releases
+        });
     }
 }
 

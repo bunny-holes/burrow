@@ -6,7 +6,7 @@ Put the computer to your right on the right side of your desk in Burrow. Move th
 of your screen and keep working on the other computer. Move back across the same edge to return. Either
 computer can take control with its own keyboard or mouse.
 
-[Visit burrow.xiyo.dev](https://burrow.xiyo.dev) for the desk, the [interface concept](design/CONCEPT.md)
+[한국어](README.ko.md) · [Visit burrow.xiyo.dev](https://burrow.xiyo.dev) for the desk, the [interface concept](design/CONCEPT.md)
 and [downloads](https://burrow.xiyo.dev/download/).
 
 **See it locally** with [`scripts/site.sh`](scripts/site.sh). Serve `target/site` with a static HTTP server
@@ -21,7 +21,7 @@ Burrow 2.0 is a new app built from scratch with Rust and GPUI on `main`.
 | --- | --- |
 | [Desk](docs/desk.md) | Find nearby computers on the shelf and arrange them around this computer. |
 | [Pairing](docs/pairing.md) | Put a computer on the desk and type the six-digit code on that computer. Burrow remembers the pair. |
-| [Input](docs/desk.md) | Cross a shared edge with the pointer and type on the other computer. |
+| [Input](docs/desk.md) | Cross a shared edge to type, click and scroll. From a Mac, swipe, pinch or rotate on the trackpad. |
 | [Clipboard](docs/clipboard.md) | Copy text to all paired, connected computers. |
 | [Debug](docs/diagnostics.md) | Check latency, the listening port and the last clipboard size. |
 
@@ -32,7 +32,7 @@ but lack those two features. Some controls are still disabled. See [Settings](do
 
 [Build from source](#build-from-source) until the first 2.0 preview is available for your platform.
 The [download page](https://burrow.xiyo.dev/download/) lists published preview files.
-Use the same build on both computers. See [Install Burrow](docs/install.md) for platform details.
+Update both computers together. This build uses `burrow/6` and cannot connect to older builds. See [Install Burrow](docs/install.md) for platform details.
 
 ## Use the development build
 

@@ -8,7 +8,10 @@ use std::time::Duration;
 use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Message, Peer};
 use burrow_app::port::{input_capture, input_emulation};
 use burrow_app::{Changed, Effect, InputStatus, Msg, State, update};
-use burrow_domain::{Arranger, Button, Cell, Edge, Input, KeyCode, Placed, Press, Timestamp};
+use burrow_domain::{
+    Arranger, Button, Cell, Edge, Gesture, GesturePhase, Input, KeyCode, Placed, Press,
+    SystemMotion, Timestamp,
+};
 use burrow_testkit::build::{
     accepted_on, computer_with_fingerprint, fingerprint, pairing_code, port,
 };
@@ -148,6 +151,104 @@ fn sending_to_air() -> State {
     let mut state = with_air();
     let _ = apply(&mut state, 1000, Msg::Crossed(Edge::Right));
     state
+}
+
+fn swipe(phase: GesturePhase, progress: f64) -> Input {
+    Input::Gesture(Gesture::System {
+        motion: SystemMotion::Vertical,
+        phase,
+        progress,
+        velocity: 0.0,
+    })
+}
+
+#[test]
+fn a_swipe_keeps_its_steps_and_stays_alive_while_the_fingers_pause() {
+    let mut state = sending_to_air();
+    let began = swipe(GesturePhase::Began, 0.0);
+    let changed = swipe(GesturePhase::Changed, -0.25);
+    let ended = swipe(GesturePhase::Ended, -0.75);
+    assert_eq!(apply(&mut state, 1000, Msg::Captured(changed)), []);
+    for step in [began, changed] {
+        assert_eq!(
+            apply(&mut state, 1000, Msg::Captured(step)),
+            [send(Message::Input(step))]
+        );
+    }
+    assert_eq!(
+        apply(&mut state, 1100, Msg::Woke),
+        [send(Message::KeepAlive)]
+    );
+    assert_eq!(
+        apply(&mut state, 1110, Msg::Captured(ended)),
+        [send(Message::Input(ended))]
+    );
+    assert_eq!(state.wake_at(), None);
+}
+
+#[test]
+fn losing_control_cancels_an_open_swipe_through_the_same_release_as_a_key() {
+    for loss in [
+        received(Message::Leave),
+        Msg::ConnectionClosed(connection()),
+        received(Message::Unpair),
+        Msg::OwnInput,
+        Msg::StopSharing,
+    ] {
+        let mut state = receiving_from_air();
+        for step in [
+            swipe(GesturePhase::Began, 0.0),
+            swipe(GesturePhase::Changed, 0.25),
+        ] {
+            assert_eq!(
+                apply(&mut state, 1000, from_air(step)),
+                [Effect::Emulate(step)]
+            );
+        }
+        assert_eq!(state.wake_at(), Some(at(1400)));
+        let effects = apply(&mut state, 1100, loss);
+        assert_eq!(
+            effects
+                .iter()
+                .filter(|effect| **effect == Effect::ReleaseEmulated)
+                .count(),
+            1,
+            "{effects:?}"
+        );
+        assert_eq!(state.wake_at(), None);
+        assert_eq!(
+            apply(&mut state, 1200, from_air(swipe(GesturePhase::Ended, 1.0))),
+            []
+        );
+    }
+}
+
+#[test]
+fn a_late_gesture_cannot_resume_after_silence() {
+    let mut state = receiving_from_air();
+    let began = swipe(GesturePhase::Began, 0.0);
+    let changed = swipe(GesturePhase::Changed, 0.5);
+    let cancelled = swipe(GesturePhase::Cancelled, 0.5);
+    assert_eq!(
+        apply(&mut state, 1000, from_air(began)),
+        [Effect::Emulate(began)]
+    );
+    assert_eq!(apply(&mut state, 1100, received(Message::KeepAlive)), []);
+    assert_eq!(state.wake_at(), Some(at(1500)));
+    assert_eq!(
+        apply(&mut state, 1500, from_air(changed)),
+        [Effect::ReleaseEmulated]
+    );
+    assert_eq!(apply(&mut state, 1510, from_air(cancelled)), []);
+    assert_eq!(
+        apply(&mut state, 1520, from_air(began)),
+        [Effect::Emulate(began)]
+    );
+    assert_eq!(
+        apply(&mut state, 1530, from_air(cancelled)),
+        [Effect::Emulate(cancelled)]
+    );
+    assert_eq!(state.wake_at(), None);
 }
 
 #[test]

@@ -14,12 +14,11 @@ use crate::logged::{Beyond, Short, name_of, side};
 use crate::port::transport::{ConnectionId, Message};
 use crate::state::{Control, Phase, State};
 
-/// How long the computer in control may say nothing while keys or buttons it pressed are held down here, before they
-/// are let go: a key whose up was lost, or a computer that went away without a word, must not type on for ever.
+/// How long to wait for the computer in control before releasing keys and buttons and cancelling its gesture.
 /// Longer than a hiccup of a LAN, short enough that a stuck key types little.
 const QUIET: Duration = Duration::from_millis(400);
 
-/// How often the computer in control says it is still there while keys or buttons are held and nothing else is sent.
+/// How often the computer in control says it is still there while it holds input here.
 /// Several fit in `QUIET`, so one late keep-alive does not let go of a key the user is holding.
 const KEEP_ALIVE: Duration = Duration::from_millis(100);
 
@@ -163,6 +162,10 @@ pub(crate) fn captured(state: &mut State, now: Timestamp, input: Input, effects:
         tracing::debug!("captured input while not sending: dropped");
         return;
     };
+    // A crossing to a third computer can leave the rest of a gesture without its beginning.
+    if !state.held.note(input) && matches!(input, Input::Gesture(_)) {
+        return;
+    }
     state.inputs += 1;
     if state.inputs == 1 {
         tracing::info!(
@@ -171,7 +174,6 @@ pub(crate) fn captured(state: &mut State, now: Timestamp, input: Input, effects:
             name_of(state, to)
         );
     }
-    state.held.note(input);
     state.last_input = now;
     tell(state, to, Message::Input(input), effects);
 }
@@ -230,7 +232,7 @@ pub(crate) fn check_quiet(state: &mut State, now: Timestamp, effects: &mut Vec<E
             tracing::info!(
                 fingerprint = %Short(from),
                 milliseconds = quiet.as_millis(),
-                "{} went quiet while keys or buttons it pressed were down: every key and button here was let go",
+                "{} went quiet while holding input here: released all input",
                 name_of(state, from)
             );
             effects.push(Effect::ReleaseEmulated);
@@ -299,7 +301,7 @@ fn put_in(
         tracing::warn!(
             fingerprint = %Short(sender),
             limit = FLOOD,
-            "{} sent more input in a second than a person makes: every key and button here was let go and control came back",
+            "{} sent more input in a second than a person makes: all input here was released and control came back",
             name_of(state, sender)
         );
         effects.push(Effect::ReleaseEmulated);
@@ -523,7 +525,7 @@ pub(crate) fn control_lost(
         Control::Receiving { from } if from == gone => {
             tracing::info!(
                 fingerprint = %Short(from),
-                "{}, which was in control, is gone: every key and button here was let go",
+                "{}, which was in control, is gone: all input here was released",
                 name_of(state, from)
             );
             effects.push(Effect::ReleaseEmulated);

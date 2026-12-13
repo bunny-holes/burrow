@@ -40,7 +40,7 @@ impl Default for SystemInputEmulation {
     }
 }
 
-/// Lets go of every key and button put in, from any thread.
+/// Releases keys and buttons and cancels the open gesture from any thread.
 #[derive(Clone)]
 pub struct LetGo {
     current: Current,
@@ -80,7 +80,7 @@ impl port::InputEmulation for SystemInputEmulation {
     fn release_all(&mut self) {
         if let Some(emulator) = &self.emulator {
             emulator.release_all();
-            tracing::info!("every key and button put in is let go");
+            tracing::info!("asked to release keys and buttons and cancel any open gesture");
         }
     }
 

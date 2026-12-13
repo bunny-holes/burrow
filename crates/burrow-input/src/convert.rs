@@ -2,7 +2,7 @@
 //! as it is; what is left is the shape of the events.
 
 use burrow_app::port::{input_capture, input_emulation};
-use burrow_domain::{Button, Edge, Input, KeyCode, Press};
+use burrow_domain::{Button, Edge, Gesture, GesturePhase, Input, KeyCode, Press, SystemMotion};
 use jeopseon::input::{self as jeop, Permission};
 
 /// What the capture told, as the port's event. `None` for what the port has no word for.
@@ -24,6 +24,7 @@ pub(crate) fn told(event: jeop::Event) -> Option<input_capture::Event> {
 /// What the user did, as the domain has it. `None` for what the domain has no word for.
 fn captured(input: jeop::Input) -> Option<Input> {
     Some(match input {
+        jeop::Input::Gesture(step) => Input::Gesture(gesture_of(step)?),
         jeop::Input::Motion { dx, dy } => Input::Motion { dx, dy },
         jeop::Input::ButtonDown(button) => Input::Button {
             button: button_of(button)?,
@@ -50,6 +51,7 @@ fn captured(input: jeop::Input) -> Option<Input> {
 /// `input` as jeopseon's emulator takes it. `None` for a key jeopseon has no usage for, which the domain never makes.
 pub(crate) fn to_put_in(input: Input) -> Option<jeop::Input> {
     Some(match input {
+        Input::Gesture(step) => jeop::Input::Gesture(gesture_to(step)),
         Input::Motion { dx, dy } => jeop::Input::Motion { dx, dy },
         Input::Button {
             button,
@@ -77,6 +79,85 @@ pub(crate) fn to_put_in(input: Input) -> Option<jeop::Input> {
         Input::Wheel { dx, dy } => jeop::Input::Wheel { dx, dy },
         Input::Scroll { dx, dy } => jeop::Input::Scroll { dx, dy },
     })
+}
+
+fn phase_of(phase: jeop::Phase) -> Option<GesturePhase> {
+    Some(match phase {
+        jeop::Phase::Began => GesturePhase::Began,
+        jeop::Phase::Changed => GesturePhase::Changed,
+        jeop::Phase::Ended => GesturePhase::Ended,
+        jeop::Phase::Cancelled => GesturePhase::Cancelled,
+        _ => return None,
+    })
+}
+
+fn phase_to(phase: GesturePhase) -> jeop::Phase {
+    match phase {
+        GesturePhase::Began => jeop::Phase::Began,
+        GesturePhase::Changed => jeop::Phase::Changed,
+        GesturePhase::Ended => jeop::Phase::Ended,
+        GesturePhase::Cancelled => jeop::Phase::Cancelled,
+    }
+}
+
+fn gesture_of(step: jeop::Gesture) -> Option<Gesture> {
+    Some(match step {
+        jeop::Gesture::System {
+            motion,
+            phase,
+            progress,
+            velocity,
+        } => Gesture::System {
+            motion: match motion {
+                jeop::SystemMotion::Horizontal => SystemMotion::Horizontal,
+                jeop::SystemMotion::Vertical => SystemMotion::Vertical,
+                jeop::SystemMotion::Pinch => SystemMotion::Pinch,
+                _ => return None,
+            },
+            phase: phase_of(phase)?,
+            progress,
+            velocity,
+        },
+        jeop::Gesture::Magnify { phase, delta } => Gesture::Magnify {
+            phase: phase_of(phase)?,
+            delta,
+        },
+        jeop::Gesture::Rotate { phase, degrees } => Gesture::Rotate {
+            phase: phase_of(phase)?,
+            degrees,
+        },
+        jeop::Gesture::SmartZoom => Gesture::SmartZoom,
+        _ => return None,
+    })
+}
+
+fn gesture_to(step: Gesture) -> jeop::Gesture {
+    match step {
+        Gesture::System {
+            motion,
+            phase,
+            progress,
+            velocity,
+        } => jeop::Gesture::System {
+            motion: match motion {
+                SystemMotion::Horizontal => jeop::SystemMotion::Horizontal,
+                SystemMotion::Vertical => jeop::SystemMotion::Vertical,
+                SystemMotion::Pinch => jeop::SystemMotion::Pinch,
+            },
+            phase: phase_to(phase),
+            progress,
+            velocity,
+        },
+        Gesture::Magnify { phase, delta } => jeop::Gesture::Magnify {
+            phase: phase_to(phase),
+            delta,
+        },
+        Gesture::Rotate { phase, degrees } => jeop::Gesture::Rotate {
+            phase: phase_to(phase),
+            degrees,
+        },
+        Gesture::SmartZoom => jeop::Gesture::SmartZoom,
+    }
 }
 
 fn key_of(key: jeop::Key) -> Option<KeyCode> {
@@ -179,6 +260,34 @@ mod tests {
             Input::Wheel { dx: 0, dy: -120 },
             Input::Scroll { dx: 4.0, dy: -12.5 },
         ];
+        inputs.push(Input::Gesture(Gesture::SmartZoom));
+        for phase in [
+            GesturePhase::Began,
+            GesturePhase::Changed,
+            GesturePhase::Ended,
+            GesturePhase::Cancelled,
+        ] {
+            for motion in [
+                SystemMotion::Horizontal,
+                SystemMotion::Vertical,
+                SystemMotion::Pinch,
+            ] {
+                inputs.push(Input::Gesture(Gesture::System {
+                    motion,
+                    phase,
+                    progress: -0.75,
+                    velocity: 2.25,
+                }));
+            }
+            inputs.push(Input::Gesture(Gesture::Magnify {
+                phase,
+                delta: -0.125,
+            }));
+            inputs.push(Input::Gesture(Gesture::Rotate {
+                phase,
+                degrees: 12.5,
+            }));
+        }
         for button in [
             Button::Left,
             Button::Right,
@@ -211,6 +320,27 @@ mod tests {
 
             assert_eq!(captured(put_in), Some(input), "{input:?}");
         }
+    }
+
+    #[test]
+    fn a_swipe_keeps_its_direction_progress_and_release_speed() {
+        let swipe = jeop::Input::Gesture(jeop::Gesture::System {
+            motion: jeop::SystemMotion::Vertical,
+            phase: jeop::Phase::Ended,
+            progress: -0.5,
+            velocity: -2.75,
+        });
+        let input = Input::Gesture(Gesture::System {
+            motion: SystemMotion::Vertical,
+            phase: GesturePhase::Ended,
+            progress: -0.5,
+            velocity: -2.75,
+        });
+        assert_eq!(
+            told(jeop::Event::Input(swipe)),
+            Some(input_capture::Event::Input(input))
+        );
+        assert_eq!(to_put_in(input), Some(swipe));
     }
 
     #[test]
