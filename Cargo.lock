@@ -5241,7 +5241,7 @@ dependencies = [
 [[package]]
 name = "saseon"
 version = "0.4.0"
-source = "git+https://github.com/bunny-holes/saseon?branch=main#a0e81a0f87f8305d8a7abd5d84030933a0c1276a"
+source = "git+https://github.com/bunny-holes/saseon?branch=main#05bef91850b3b5dec20115c009c960730b218b91"
 dependencies = [
  "accesskit",
  "gpui",
