@@ -16,7 +16,7 @@ use crate::clock::SystemClock;
 
 /// What the OS calls this app: the Windows AUMID, the Linux application id. macOS reads the bundle's own, which
 /// `scripts/bundle-macos.sh` sets the same way. A debug build is another app, so its notification settings and
-/// permissions never mix with a release's or with Burrow 1.x's, which used the release id.
+/// permissions stay separate from those of a release build.
 const APP_ID: &str = if cfg!(debug_assertions) {
     "io.github.bunny-holes.burrow.dev"
 } else {

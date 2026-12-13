@@ -1,0 +1,9 @@
+// Burrow's public homepage serves target/site from scripts/site.sh as static assets with no Worker code.
+{
+  "name": "bunny-holes-burrow",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": { "directory": "./target/site" },
+  "routes": [{ "pattern": "burrow.xiyo.dev", "custom_domain": true }]
+}

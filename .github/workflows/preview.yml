@@ -1,0 +1,42 @@
+name: Burrow 2.0 preview
+
+on:
+  push:
+    tags: ['v2.0.0-next.*']
+
+permissions:
+  contents: write
+
+jobs:
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the tag, branch and architecture
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v2\.0\.0-next\.[0-9]+$ ]]
+          git merge-base --is-ancestor HEAD origin/main
+          [[ "$(uname -m)" == arm64 ]]
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+      - name: Bundle Burrow for Apple silicon
+        run: |
+          pkgid=$(cargo pkgid --locked -p burrow)
+          [[ "${pkgid##*[#@]}" == "${GITHUB_REF_NAME#v}" ]]
+          bundle=$(scripts/bundle-macos.sh --release)
+          cd target/release
+          archive="burrow-${GITHUB_REF_NAME#v}-macos-arm64.zip"
+          ditto -c -k --keepParent "$bundle" "$archive"
+          shasum -a 256 "$archive" > sums.txt
+      - name: Publish a pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: target/release
+        run: |
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --prerelease --latest=false --title "Burrow $GITHUB_REF_NAME" \
+            --notes "Unsigned macOS preview for Apple silicon (ad hoc signature only, no Apple notarization). Check sums.txt before opening the ZIP. Use the same preview on both computers." \
+            "burrow-${GITHUB_REF_NAME#v}-macos-arm64.zip" sums.txt

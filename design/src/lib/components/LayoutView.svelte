@@ -14,8 +14,12 @@
 	const secured = $derived(desk.running && desk.selected?.status === 'connected');
 
 	let board = $state<HTMLDivElement>();
-	let bw = $state(0);
-	let bh = $state(0);
+	// The site can draw the same 80:36 board before the browser measures it.
+	let { staticWidth = 0 }: { staticWidth?: number } = $props();
+	let width = $state(0);
+	let height = $state(0);
+	const bw = $derived(width || staticWidth);
+	const bh = $derived(height || staticWidth * 36 / 80);
 	// While dragging, the card snaps from cell to cell under the pointer; dropping it on a computer swaps the two.
 	// A computer dragged up from the shelf has tray set; it shows as a ghost in the cell under the pointer.
 	let drag = $state<{ id: string; col: number; row: number; tray?: boolean } | null>(null);
@@ -145,9 +149,9 @@
 	<div class="flex min-w-0 flex-col gap-5">
 		<div class="overflow-x-auto pb-2">
 			<div class="grid min-w-[620px]">
-				<div bind:this={board} bind:clientWidth={bw} bind:clientHeight={bh} class="relative grid aspect-[80/36] grid-cols-5 grid-rows-3 border border-hair bg-panel2" data-anchor="board">
+				<div bind:this={board} bind:clientWidth={width} bind:clientHeight={height} class="relative grid aspect-[80/36] grid-cols-5 grid-rows-3 border border-hair bg-panel2" data-anchor="board">
 					{#if bw}
-						<svg class="absolute inset-0" width={bw} height={bh} aria-hidden="true">
+						<svg class="absolute inset-0" viewBox="0 0 {bw} {bh}" width={width || '100%'} height={height || '100%'} aria-hidden="true">
 							<!-- The cells, as dashed lines; the crosses mark where they meet. -->
 							{#each Array(COLS - 1) as _, c (c)}
 								<line x1={(c + 1) * cw} y1="0" x2={(c + 1) * cw} y2={bh} class="stroke-hair opacity-70" stroke-dasharray="3 5" />

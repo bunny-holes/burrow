@@ -7,10 +7,13 @@ to move.
 
 ## [Unreleased]
 
-Burrow 2.0, the new Rust app on the `next` branch, has not been released yet.
+Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Added
 
+- Read the website and guides in English or Korean and switch languages on the same page. (#57)
+- Explore three desk states, the interface concept and downloads from GitHub Releases on the Burrow website. (#56)
+- A homepage, user and developer guides, and the changelog build locally with the interactive draft at `/draft/`. (#54)
 - Placing a computer on one desk is enough to pair the two. The computer placed asks its user in a dialog over the
   window, "<name> wants to share this keyboard and mouse", for the six-digit code the other computer shows on its card
   and under the board ("Enter 482 913 on <name> to pair."). The right code places the asking computer on this desk too,
@@ -26,6 +29,11 @@ Burrow 2.0, the new Rust app on the `next` branch, has not been released yet.
 - Two new notices: a computer asks to pair, and a computer ended the pairing. While the window is active the dialog
   stands for the first; while it is not, the OS notification brings the window to the dialog. The second shows like
   the others and leads to the shelf. (#42)
+
+### Removed
+
+- **The Burrow 1.x releases, tags and Homebrew cask are gone.** Until a 2.0 preview is available for your platform,
+  [build from source](docs/build.md) at the same commit on both computers. (#58)
 
 ### Changed
 
@@ -140,4 +148,4 @@ Burrow 2.0, the new Rust app on the `next` branch, has not been released yet.
   Burrow takes saseon's `main` at `3348cc0`, where the ask dialog reads its detail under its title too. Nothing is
   drawn differently. (#30)
 
-[Unreleased]: https://github.com/bunny-holes/burrow/commits/next
+[Unreleased]: https://github.com/bunny-holes/burrow/commits/main

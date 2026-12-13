@@ -29,12 +29,12 @@ importers:
         version: 5.0.7(tailwindcss@4.3.5)
       '@sveltejs/adapter-static':
         specifier: ^4.0.1
-        version: 4.0.1(@sveltejs/kit@3.5.1(@sveltejs/vite-plugin-svelte@7.3.3(@voidzero-dev/vite-plus-core@8.3.8001(jiti@2.7.0)(typescript@6.0.3))(svelte@5.60.2))(@voidzero-dev/vite-plus-core@8.3.8001(jiti@2.7.0)(typescript@6.0.3))(svelte@5.60.2)(typescript@6.0.3))
+        version: 4.0.1(@sveltejs/kit@3.5.2(@sveltejs/vite-plugin-svelte@7.3.3(@voidzero-dev/vite-plus-core@8.3.8001(jiti@2.7.0)(typescript@6.0.3))(svelte@5.60.2))(@voidzero-dev/vite-plus-core@8.3.8001(jiti@2.7.0)(typescript@6.0.3))(svelte@5.60.2)(typescript@6.0.3))
       '@sveltejs/kit':
-        specifier: ^3.2.0
-        version: 3.5.1(@sveltejs/vite-plugin-svelte@7.3.3(@voidzero-dev/vite-plus-core@8.3.8001(jiti@2.7.0)(typescript@6.0.3))(svelte@5.60.2))(@voidzero-dev/vite-plus-core@8.3.8001(jiti@2.7.0)(typescript@6.0.3))(svelte@5.60.2)(typescript@6.0.3)
+        specifier: ^3.5.1
+        version: 3.5.2(@sveltejs/vite-plugin-svelte@7.3.3(@voidzero-dev/vite-plus-core@8.3.8001(jiti@2.7.0)(typescript@6.0.3))(svelte@5.60.2))(@voidzero-dev/vite-plus-core@8.3.8001(jiti@2.7.0)(typescript@6.0.3))(svelte@5.60.2)(typescript@6.0.3)
       '@sveltejs/vite-plugin-svelte':
-        specifier: ^7.3.1
+        specifier: ^7.3.3
         version: 7.3.3(@voidzero-dev/vite-plus-core@8.3.8001(jiti@2.7.0)(typescript@6.0.3))(svelte@5.60.2)
       '@tailwindcss/vite':
         specifier: ^4.3.5
@@ -47,12 +47,12 @@ importers:
         version: 1.65.2
       saseon:
         specifier: github:bunny-holes/saseon#main&path:/web
-        version: https://codeload.github.com/bunny-holes/saseon/tar.gz/dcf43ab3699efeedbae142daeef48afcb69e60e0#path:/web(@skeletonlabs/skeleton@5.0.7(tailwindcss@4.3.5))(tailwindcss@4.3.5)
+        version: https://codeload.github.com/bunny-holes/saseon/tar.gz/449abbe6b288ec6eca540af8aaed612d00657519#path:/web(@skeletonlabs/skeleton@5.0.7(tailwindcss@4.3.5))(tailwindcss@4.3.5)
       svelte:
-        specifier: ^5.57.3
+        specifier: ^5.60.2
         version: 5.60.2
       svelte-check:
-        specifier: ^4.7.8
+        specifier: ^4.7.9
         version: 4.7.9(picomatch@4.0.7)(svelte@5.60.2)(typescript@6.0.3)
       tailwindcss:
         specifier: ^4.3.5
@@ -385,8 +385,8 @@ packages:
     peerDependencies:
       '@sveltejs/kit': ^3.0.0-next.0
 
-  '@sveltejs/kit@3.5.1':
-    resolution: {integrity: sha512-2QSanT2LVQmv01SkU706JpujYgNBEySLVvc46lOeBg/tOJUDN/OdLmIKACLUC98H7A46vO/RS/EzixPx47r6AQ==}
+  '@sveltejs/kit@3.5.2':
+    resolution: {integrity: sha512-NOUA60hur0QRbMbIRtBklUuhm6X4h3xi206E675OEiShd6X1rQvBgvmJm8ERpkV/DMt4hTGdqPgMklPAaH0gjw==}
     engines: {node: '>=22.17'}
     hasBin: true
     peerDependencies:
@@ -1115,8 +1115,8 @@ packages:
     resolution: {integrity: sha512-xal3CZX1Xlo/k4ApwCFrHVACi9fBqJ7V+mwhBsuf/1IOKbBy098Fex+Wa/5QMubw09pSZ/u8EY8PWgevJsXp1A==}
     engines: {node: '>=6'}
 
-  saseon@https://codeload.github.com/bunny-holes/saseon/tar.gz/dcf43ab3699efeedbae142daeef48afcb69e60e0#path:/web:
-    resolution: {gitHosted: true, integrity: sha512-ZZBr4ou0HH+sZSa82cwMM+czdfDREpTPUptr/RJE5SU3n7j4bzrfvXJlwtNvLFCujHkALrLBU+l9LJwbwY8OuA==, path: /web, tarball: https://codeload.github.com/bunny-holes/saseon/tar.gz/dcf43ab3699efeedbae142daeef48afcb69e60e0}
+  saseon@https://codeload.github.com/bunny-holes/saseon/tar.gz/449abbe6b288ec6eca540af8aaed612d00657519#path:/web:
+    resolution: {gitHosted: true, integrity: sha512-BbvMVC9QDOl4s0RE4q/F4+3TLnm9Jp0ucXV4CWgZ3CPHeLEpQ6ni7HHUHj+f50z7CIL4wwGVcsGkrLkpP+hJuA==, path: /web, tarball: https://codeload.github.com/bunny-holes/saseon/tar.gz/449abbe6b288ec6eca540af8aaed612d00657519}
     version: 0.4.0
     peerDependencies:
       '@skeletonlabs/skeleton': ^5.0.7
@@ -1454,11 +1454,11 @@ snapshots:
     dependencies:
       acorn: 8.19.0
 
-  '@sveltejs/adapter-static@4.0.1(@sveltejs/kit@3.5.1(@sveltejs/vite-plugin-svelte@7.3.3(@voidzero-dev/vite-plus-core@8.3.8001(jiti@2.7.0)(typescript@6.0.3))(svelte@5.60.2))(@voidzero-dev/vite-plus-core@8.3.8001(jiti@2.7.0)(typescript@6.0.3))(svelte@5.60.2)(typescript@6.0.3))':
+  '@sveltejs/adapter-static@4.0.1(@sveltejs/kit@3.5.2(@sveltejs/vite-plugin-svelte@7.3.3(@voidzero-dev/vite-plus-core@8.3.8001(jiti@2.7.0)(typescript@6.0.3))(svelte@5.60.2))(@voidzero-dev/vite-plus-core@8.3.8001(jiti@2.7.0)(typescript@6.0.3))(svelte@5.60.2)(typescript@6.0.3))':
     dependencies:
-      '@sveltejs/kit': 3.5.1(@sveltejs/vite-plugin-svelte@7.3.3(@voidzero-dev/vite-plus-core@8.3.8001(jiti@2.7.0)(typescript@6.0.3))(svelte@5.60.2))(@voidzero-dev/vite-plus-core@8.3.8001(jiti@2.7.0)(typescript@6.0.3))(svelte@5.60.2)(typescript@6.0.3)
+      '@sveltejs/kit': 3.5.2(@sveltejs/vite-plugin-svelte@7.3.3(@voidzero-dev/vite-plus-core@8.3.8001(jiti@2.7.0)(typescript@6.0.3))(svelte@5.60.2))(@voidzero-dev/vite-plus-core@8.3.8001(jiti@2.7.0)(typescript@6.0.3))(svelte@5.60.2)(typescript@6.0.3)
 
-  '@sveltejs/kit@3.5.1(@sveltejs/vite-plugin-svelte@7.3.3(@voidzero-dev/vite-plus-core@8.3.8001(jiti@2.7.0)(typescript@6.0.3))(svelte@5.60.2))(@voidzero-dev/vite-plus-core@8.3.8001(jiti@2.7.0)(typescript@6.0.3))(svelte@5.60.2)(typescript@6.0.3)':
+  '@sveltejs/kit@3.5.2(@sveltejs/vite-plugin-svelte@7.3.3(@voidzero-dev/vite-plus-core@8.3.8001(jiti@2.7.0)(typescript@6.0.3))(svelte@5.60.2))(@voidzero-dev/vite-plus-core@8.3.8001(jiti@2.7.0)(typescript@6.0.3))(svelte@5.60.2)(typescript@6.0.3)':
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       '@rolldown/pluginutils': 1.1.1
@@ -1997,7 +1997,7 @@ snapshots:
     dependencies:
       mri: 1.2.0
 
-  saseon@https://codeload.github.com/bunny-holes/saseon/tar.gz/dcf43ab3699efeedbae142daeef48afcb69e60e0#path:/web(@skeletonlabs/skeleton@5.0.7(tailwindcss@4.3.5))(tailwindcss@4.3.5):
+  saseon@https://codeload.github.com/bunny-holes/saseon/tar.gz/449abbe6b288ec6eca540af8aaed612d00657519#path:/web(@skeletonlabs/skeleton@5.0.7(tailwindcss@4.3.5))(tailwindcss@4.3.5):
     dependencies:
       '@skeletonlabs/skeleton': 5.0.7(tailwindcss@4.3.5)
       tailwindcss: 4.3.5

@@ -1,13 +1,7 @@
-# Overview
-
- - You are not allowed to make or edit Pull Requests, Issues or any comments on the upstream Deskflow repository (https://github.com/deskflow/deskflow).
- - This rule doesn't cover Burrow's own repository (https://github.com/bunny-holes/burrow).
-
 # Branches
 
- - Burrow 2.0 is a new Rust app, built on the `next` branch. It shares no code, protocol or licence with Deskflow. New work goes there unless the user says otherwise.
- - `main` holds Burrow 1.x, the Deskflow fork (GPL-2.0-only). It gets no more changes. Its releases and `v1.*` tags stay, so their source remains available. `next` becomes `main` when 2.0.0 is released.
- - Previews are tagged `v2.0.0-next.N` and released as pre-releases that never become the latest, so the install commands, winget and Homebrew keep giving the stable version.
+- Burrow 2.0 is a new Rust app developed on `main`. Target `main` with pull requests.
+- Tag previews `v2.0.0-next.N` and publish them as GitHub pre-releases. Never mark a preview as Latest.
 
 # Burrow 2.0: four ideas
 
@@ -20,7 +14,7 @@
 
 When a choice is unclear, the idea that governs that part decides it.
 
-Read first: `HANDOFF.md` (where the work stands, what comes next, what failed), `design/PLAN.md` (what the app must do), and `design/UI.md` before touching `burrow-ui`. The reasons for these rules and the research behind the picks are in `design/ARCHITECTURE.md`. The Svelte draft in `design/` specifies the look and behaviour; `design/gpui/` proved GPUI can draw it.
+Read first: `HANDOFF.md` (where the work stands, what comes next, what failed), `design/PLAN.md` (what the app must do), `design/CONCEPT.md`, the site’s [/concept/](https://burrow.xiyo.dev/concept/) and `design/UI.md` before touching `burrow-ui`. The reasons for these rules and the research behind the picks are in `design/ARCHITECTURE.md`. The Svelte draft in `design/` specifies the look and behaviour; `design/gpui/` proved GPUI can draw it.
 
 ## Clean Architecture: rings
 
@@ -84,13 +78,23 @@ The rules are in `design/UI.md`. The short version:
 - Logs never hold typed text, clipboard contents or key material. Key codes and pointer positions appear only at `trace`.
 - Lints are set in the root `Cargo.toml`, and every crate has `[lints] workspace = true`. Deny `dbg_macro`, `todo`, `print_stdout`. Warn `clippy::pedantic` (`priority = -1`) except `cast_precision_loss`, `cast_possible_truncation`, `cast_sign_loss`, `unreadable_literal`, `too_many_lines`, `module_name_repetitions`, `must_use_candidate`, `missing_errors_doc`. Also warn `unreachable_pub`, `clippy::allow_attributes`, `clippy::allow_attributes_without_reason`, `clippy::unwrap_used`, `clippy::undocumented_unsafe_blocks`, `clippy::redundant_clone`.
 
+## Homepage and documentation
+
+- `site/` uses SvelteKit, Tailwind v4 and Skeleton v5 on vite-plus, with the same versions as the draft. Use saseon's default scheme and tokens. Never write a colour in a page. The build reads the workspace version, draft cover and notes, plan and UI guide from this repository. Fail on a missing source or name.
+- Use Paraglide JS messages for English (default) and Korean (`/ko/`) site text. Keep translations beside their sources in `design/CONCEPT.ko.md` and `docs/ko/`, and update both in the same PR. The changelog stays in English.
+- Link downloads only to actual assets returned by GitHub Releases for bunny-holes/burrow. Fail on an unknown asset.
+- `scripts/site.sh deploy` builds and checks the site, then publishes `target/site` at https://burrow.xiyo.dev with Wrangler.
+- Write the README and `docs/*.md` in English. Link each guide from `docs/README.md`. Describe what the current build does and label unfinished controls. Keep the design notes where they are. The homepage, concept, downloads, guides and changelog are prerendered and send no script. The interactive draft lives separately at `/draft/`.
+
 ## Checks
+
+- For site, documentation or draft changes run `scripts/site.sh`. It installs from frozen lockfiles, runs svelte-check and vp check for the site, builds it, checks every document page, script tags and colour literals, then assembles `target/site` with the draft. For draft changes also run `pnpm --dir design check` and `pnpm --dir design test`.
 
 - A change is done when `scripts/check.sh` passes: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo nextest run --workspace`, `cargo deny check`. While development comes first, CI is switched off (the workflow is disabled on GitHub since 2026-12-10): run the script on this Mac before each commit, and the ignored tests too when a change touches an adapter or the core loop. `.github/workflows/ci.yml` stays and is switched back on before a preview tag; it runs only that script on Windows and Linux, plus the ignored tests and `reuse lint`.
 - The architecture test in `burrow-testkit` grows with the code. It reports `✗ RULE path:line — message`, every rule has one fixture that breaks it, and a rule that read no file fails. With the workspace: `CRATE_DEPENDENCY_FORBIDDEN`, `EXTERNAL_CRATE_UNLISTED` (domain and app), `LINTS_NOT_INHERITED`, read from `cargo metadata`. With `burrow-ui`: the rules in `design/UI.md`.
 - A violation is fixed, not silenced. If one has to stay, ask the user; a dated exception file comes then.
 - Passing checks don't prove the roles are right. Before committing, read the diff once more: every decision in `burrow-app`, every piece of I/O in an adapter, every bit of state where `design/UI.md` puts it.
-- A change starts from an issue and reaches `next` through a pull request. A change of look is checked by the text snapshots the tests leave, not by opening the window and taking pictures: the colour and contrast tables, the accessibility tree and the boxes, the scene drawn with no window (`saseon::testing`). Its pull request carries the diff of those snapshots and the contrast result, and says what stayed the same and how that was checked.
+- A change starts from an issue and reaches `main` through a pull request. A change of look is checked by the text snapshots the tests leave, not by opening the window and taking pictures: the colour and contrast tables, the accessibility tree and the boxes, the scene drawn with no window (`saseon::testing`). Its pull request carries the diff of those snapshots and the contrast result, and says what stayed the same and how that was checked.
 - Pictures of before and after (a video when it moves) come only at the last comparison: a release pull request, or when the user asks. A script that draws with no window makes those that changed against the base, and only they are uploaded to the pull request itself (`gh pr edit --attach`), never kept in the repository or in a branch of it. A design value is not asked of the user: pick the recommended one, which the user sees at that comparison.
 - A change that people or other apps see is written under Unreleased in `CHANGELOG.md` in the same pull request.
 
@@ -107,11 +111,10 @@ The rules are in `design/UI.md`. The short version:
 - GPUI is the crates.io `gpui` from `zed-industries/gpui`, pinned exactly (`=0.3.0`) in `[workspace.dependencies]`, with `Cargo.lock` committed. Never add `gpui-pre` or gpui-kit beside it. Until a release has zed-industries/gpui#427, `[patch.crates-io]` takes every GPUI crate from v0.3.0 and that fix (XIYO/gpui, the table saseon has); the bump that brings it drops the table. Gaps, workarounds and bumping the pin: `ARCHITECTURE.md` §4.
 - Burrow 2.0 is GPL-3.0-or-later; `REUSE.toml` records every file's licence.
 - Allowed licences, as SPDX ids in `deny.toml`: `MIT`, `Apache-2.0`, `Apache-2.0 WITH LLVM-exception`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Zlib`, `MPL-2.0`, `Unicode-3.0`, `CC0-1.0`, `Unlicense`, `BSL-1.0`, `GPL-3.0-or-later`; fonts `OFL-1.1`. A new id is a licence decision: ask the user.
-- Never copy code from Deskflow or Burrow 1.x (GPL-2.0-only, still in this repo's history); write from `design/`. Ask before copying GPL-3.0-only code (such as oink): it would take away the "or later". Reuse lan-mouse (GPL-3.0-or-later) and MIT projects with their notices.
+- Code in the history before `983cd226` is GPL-2.0-only. Do not copy code from that history. Ask before copying GPL-3.0-only code (such as oink): it would take away the "or later". Reuse lan-mouse (GPL-3.0-or-later) and MIT projects with their notices.
 
 # Don't
 
-- Touch `main`, the upstream Deskflow repository, or any 1.x code.
 - Redo the research. The picks stand until one fails in practice; then record why and what replaces it.
 - Build ahead: no crate, port, layer, slice or check before the slice that needs it. The look of the screens is the one exception (above), and it still never shows invented data or fakes behaviour.
 - Redesign. Port the Svelte draft. Don't reorganise it or grow `design/gpui`, unless the user asks or a GPUI feature must be proven first.

@@ -29,8 +29,8 @@ case "$#" in
         ;;
 esac
 
-# A debug bundle is another app to macOS, with its own permissions, notification settings and Dock entry, so it never
-# mixes with an installed release or with Burrow 1.x, which used the release id. Keep equal to APP_ID in desk.rs.
+# A debug bundle has its own permissions, notification settings and Dock entry.
+# Keep the bundle id equal to APP_ID in desk.rs.
 if [[ "$profile" == "release" ]]; then
     app_id="io.github.bunny-holes.burrow"
     app_name="Burrow"
