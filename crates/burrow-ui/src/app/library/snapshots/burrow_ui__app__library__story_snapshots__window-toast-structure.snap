@@ -31,7 +31,7 @@ app-version          1188.5,815.5 102.5x14
 debug-window         41,808.5 28x28
 title-bar-logo       95,10.5 20x20
 window-bar           1,1 1310x40
-window-bar-strip     17,1 1262x39
+window-bar-strip     1,1 1310x39
 window-bar-handle    95,1 1160x39
 window-bar-close     21,13.5 14x14
 window-bar-minimize  43,13.5 14x14

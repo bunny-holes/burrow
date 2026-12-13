@@ -119,6 +119,7 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Fixed
 
+- The title bar's hover colour now reaches both edges inside the window frame and follows the cut at the top right.
 - A hover no longer stays after the pointer leaves the window, and a part without an ID shows its hover as soon as
   the pointer enters it. Burrow takes GPUI 0.3.0 with zed-industries/gpui#427 and saseon `449abbe`. (#52)
 - On macOS both cursors could move together during remote control. If the local cursor drifts, Burrow now
