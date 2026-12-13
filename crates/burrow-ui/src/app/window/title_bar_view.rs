@@ -29,8 +29,9 @@ impl RenderOnce for TitleBarView {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.global::<Theme>();
         let bar = WindowBar::new(self.on_close);
+        // The strip reads the window and draws the sign that restores by itself; the names are Burrow's words.
         let bar = if !cfg!(target_os = "macos") && window.is_maximized() {
-            bar.maximized(true).labels("Close", "Minimize", "Restore")
+            bar.labels("Close", "Minimize", "Restore")
         } else {
             bar
         };

@@ -4,8 +4,8 @@ use std::rc::Rc;
 
 use gpui::{
     App, AppContext as _, Bounds, Context, Entity, IntoElement, Pixels, PlatformDisplay, Render,
-    Size, Subscription, Task, Window, WindowBackgroundAppearance, WindowBounds, WindowDecorations,
-    WindowHandle, WindowKind, WindowOptions, point, px,
+    Size, Subscription, Task, Window, WindowBounds, WindowHandle, WindowKind, WindowOptions, point,
+    px,
 };
 
 use super::chrome;
@@ -47,8 +47,9 @@ impl Render for DebugWindow {
     }
 }
 
-/// The window has no system frame, like the desk window, and floats over the others without taking the keyboard focus:
-/// the footer's button, which opened it, keeps it. It starts at the bottom right of `display`.
+/// The window floats over the others without taking the keyboard focus: the footer's button, which opened it, keeps
+/// it. It starts at the bottom right of `display`. `saseon::window::open` takes its system frame off, as the desk
+/// window's.
 fn debug_window_options(
     display: Option<Rc<dyn PlatformDisplay>>,
     size: Size<Pixels>,
@@ -60,16 +61,10 @@ fn debug_window_options(
     };
     WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
-        titlebar: None,
         focus: false,
-        show: chrome::SHOWN_AS_IT_OPENS,
         kind: WindowKind::Floating,
         is_resizable: false,
         is_minimizable: false,
-        window_background: WindowBackgroundAppearance::Transparent,
-        // The window's head calls `start_window_move` from its own handle, so the system must not claim the drag.
-        app_owns_titlebar_drag: true,
-        window_decorations: Some(WindowDecorations::Client),
         ..WindowOptions::default()
     }
 }
@@ -93,8 +88,8 @@ pub(crate) fn open_debug(
     cx: &mut App,
 ) -> Task<gpui::Result<WindowHandle<DebugWindow>>> {
     let options = debug_window_options(display, screen.read(cx).window_size(), cx);
-    cx.open_window(options, |window, cx| {
-        chrome::floating(window, cx);
+    saseon::window::open(cx, options, |window, cx| {
+        chrome::stays_when_app_leaves(window, cx);
         cx.new(|cx| DebugWindow::new(screen, window, cx))
     })
 }
