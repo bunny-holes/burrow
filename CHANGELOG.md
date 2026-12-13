@@ -37,6 +37,9 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Changed
 
+- The desk window's title bar changes colour when you hover over it. Hover over a window button to see all three
+  symbols and a tooltip naming the highlighted button. The buttons sit on the left on macOS and on the right
+  on Windows and Linux.
 - **Debug and release builds are now the same app, with the same name, identity key, desk and permissions.**
   To keep the pairs you made with a debug build, quit Burrow and move `identity.key` and `desk.toml` together
   before you first run the new build. Back up any files of the same name in the release folder first.

@@ -15,7 +15,7 @@ use crate::shared::theme::{accent_on_panel2, accent_text};
 const LOOKS: [(Look, &str); 2] = [(Look::Light, "light"), (Look::Dark, "dark")];
 
 const INK_TEXT: &str = "ink on panel: names, titles, values, the log's lines, a typed code";
-const INK_HEAD: &str = "ink on panel2: the debug window's head";
+const INK_HEAD: &str = "ink on panel2: the debug window's head, the desk window's title on hover";
 const MUTED_TEXT: &str = "muted on panel: details, micro lines, a log line's time, a name offline, placed or ignored, a code to type";
 const MUTED_ON_PANEL2: &str = "muted on panel2: a number field's unit, a join's latency";
 const ACCENT_TEXT: &str = "accent text on panel, 700 in light: the log's count of warnings";

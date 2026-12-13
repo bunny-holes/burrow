@@ -79,12 +79,27 @@ struct Story {
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 53] = [
+const STORIES: [Story; 54] = [
     Story {
         key: "window",
         title: "Window: the frame and its rows, with the toolbar sharing and an empty panel",
         frame: StoryFrame::Window,
         pointer: None,
+        view: window,
+    },
+    Story {
+        key: "window-minimize-hover",
+        title: "Window: the pointer on Minimize shows the three symbols and the button's name",
+        frame: StoryFrame::Window,
+        // The centre of Minimize, second from the left on macOS and first of the three at the right elsewhere.
+        pointer: Some((
+            if cfg!(target_os = "macos") {
+                50.
+            } else {
+                1204.
+            },
+            20.5,
+        )),
         view: window,
     },
     Story {

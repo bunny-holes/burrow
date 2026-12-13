@@ -347,12 +347,6 @@ mod tests {
             .expect("the window is open")
     }
 
-    fn title_bar_button(window: &mut VisualTestContext, key: &'static str) -> Bounds<Pixels> {
-        window
-            .debug_bounds(key)
-            .unwrap_or_else(|| panic!("the title bar draws {key}"))
-    }
-
     #[gpui::test]
     fn the_desk_window_opens_at_its_size(cx: &mut TestAppContext) {
         let (_presenter, mut window) = the_desk(cx);
@@ -1285,44 +1279,52 @@ mod tests {
     }
 
     #[gpui::test]
-    fn the_title_bar_has_close_minimize_and_zoom_from_the_left(cx: &mut TestAppContext) {
+    fn the_title_and_controls_follow_the_system_order(cx: &mut TestAppContext) {
         let (_presenter, mut window) = the_desk(cx);
+        let logo = row_bounds(&mut window, "title-bar-logo");
+        let close = row_bounds(&mut window, "window-bar-close");
+        let minimize = row_bounds(&mut window, "window-bar-minimize");
+        let zoom = row_bounds(&mut window, "window-bar-zoom");
+        let order = if cfg!(target_os = "macos") {
+            [close, minimize, zoom, logo]
+        } else {
+            [logo, minimize, zoom, close]
+        };
 
-        let buttons = [
-            title_bar_button(&mut window, "title-bar-close"),
-            title_bar_button(&mut window, "title-bar-minimize"),
-            title_bar_button(&mut window, "title-bar-zoom"),
-        ];
-
-        assert!(
-            buttons[0].right() <= buttons[1].left(),
-            "Close, then Minimize"
-        );
-        assert!(
-            buttons[1].right() <= buttons[2].left(),
-            "Minimize, then Zoom"
-        );
-        for button in buttons {
+        assert_eq!(logo.size, size(px(20.), px(20.)));
+        for pair in order.windows(2) {
+            assert!(pair[0].right() <= pair[1].left(), "{order:?}");
+        }
+        for item in order {
             assert!(
-                button.top() >= px(0.) && button.bottom() <= px(40.),
-                "{button:?} is in the top 40px line"
+                item.top() >= px(0.) && item.bottom() <= px(40.),
+                "{item:?} is in the title bar"
             );
         }
     }
 
     #[gpui::test]
-    fn the_title_bar_shows_the_logo_after_the_window_controls(cx: &mut TestAppContext) {
+    fn each_window_control_shows_its_tip_without_moving_the_title(cx: &mut TestAppContext) {
         let (_presenter, mut window) = the_desk(cx);
+        let logo = row_bounds(&mut window, "title-bar-logo");
+        for key in ["window-bar-close", "window-bar-minimize", "window-bar-zoom"] {
+            let ring = row_bounds(&mut window, key);
+            window.simulate_mouse_move(ring.center(), None, Modifiers::none());
+            window.run_until_parked();
+            pass(cx, Duration::from_millis(300));
 
-        let zoom = title_bar_button(&mut window, "title-bar-zoom");
-        let logo = title_bar_button(&mut window, "title-bar-logo");
+            let tip = row_bounds(&mut window, "tip");
+            assert!(tip.top() > ring.bottom(), "{key} shows its tip below");
+            assert!(
+                f32::from(tip.center().x - ring.center().x).abs() <= 0.5,
+                "{key}"
+            );
+            assert_eq!(row_bounds(&mut window, "title-bar-logo"), logo);
+        }
 
-        assert_eq!(logo.size, gpui::size(px(20.), px(20.)));
-        assert!(zoom.right() <= logo.left(), "the logo is after Zoom");
-        assert!(
-            logo.top() >= px(0.) && logo.bottom() <= px(40.),
-            "{logo:?} is in the top 40px line"
-        );
+        window.simulate_mouse_move(logo.center(), None, Modifiers::none());
+        window.run_until_parked();
+        assert_eq!(window.debug_bounds("tip"), None);
     }
 
     #[gpui::test]
@@ -1332,7 +1334,7 @@ mod tests {
         let _ui = cx.update(|cx| open_desk(cx, to_core));
         cx.run_until_parked();
         let mut window = VisualTestContext::from_window(the_desk_window(cx).into(), cx);
-        let close = title_bar_button(&mut window, "title-bar-close");
+        let close = row_bounds(&mut window, "window-bar-close");
 
         window.simulate_click(close.center(), Modifiers::none());
 

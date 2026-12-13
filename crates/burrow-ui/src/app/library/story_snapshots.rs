@@ -8,14 +8,15 @@ use std::time::Duration;
 
 use burrow_domain::{Cell, DESK_COLUMNS, DESK_ROWS};
 use gpui::{
-    AppContext as _, Context, InteractiveElement as _, IntoElement, Modifiers, ParentElement as _,
-    Render, Styled as _, TestAppContext, VisualTestContext, Window, div, point, px, size,
+    AppContext as _, Context, InteractiveElement as _, IntoElement, Modifiers, MouseMoveEvent,
+    ParentElement as _, PlatformInput, Render, Styled as _, TestAppContext, VisualTestContext,
+    Window, div, point, px, size,
 };
 use saseon::assets::{self, Assets};
 use saseon::testing::{self, SceneTest};
 use saseon::theme::{Look, Theme};
 
-use super::{PLACED, SEVEN, STORIES, Story, THREE, framed};
+use super::{PLACED, SEVEN, STORIES, Story, StoryFrame, THREE, framed};
 use crate::app::theme::SCHEME;
 
 const LOOKS: [(Look, &str); 2] = [(Look::Light, "light"), (Look::Dark, "dark")];
@@ -65,9 +66,12 @@ fn selectors() -> Vec<String> {
         "app-version",
         "debug-window",
         "title-bar-logo",
-        "title-bar-close",
-        "title-bar-minimize",
-        "title-bar-zoom",
+        "window-bar",
+        "window-bar-strip",
+        "window-bar-handle",
+        "window-bar-close",
+        "window-bar-minimize",
+        "window-bar-zoom",
     ]);
     add(&[
         "window-toolbar",
@@ -206,6 +210,15 @@ fn structure(cx: &mut TestAppContext, story: &'static Story, look: Look) -> Stri
     )
 }
 
+/// The desk window's controls follow the OS. Their side changes the drawing and the reading order.
+fn snapshot_key(story: &Story) -> String {
+    if matches!(story.frame, StoryFrame::Window) && !cfg!(target_os = "macos") {
+        format!("{}-controls-right", story.key)
+    } else {
+        story.key.to_owned()
+    }
+}
+
 #[gpui::test]
 fn every_story_keeps_its_tree_and_boxes(cx: &mut TestAppContext) {
     cx.update(assets::load_fonts);
@@ -217,12 +230,12 @@ fn every_story_keeps_its_tree_and_boxes(cx: &mut TestAppContext) {
             "{}: dark changes the colours only",
             story.key
         );
-        insta::assert_snapshot!(format!("{}-structure", story.key), light);
+        insta::assert_snapshot!(format!("{}-structure", snapshot_key(story)), light);
     }
 }
 
-/// A scene is drawn with no pointer, so a story that only puts the pointer on another has none of its own: its tree and
-/// boxes keep what the pointer shows.
+/// The window controls change fill and show symbols immediately. Other hover stories keep just the tree and boxes
+/// after the clock runs, since a scene captures the first frame.
 #[test]
 fn every_story_keeps_its_scene_in_each_look() {
     let (width, height) = WINDOW;
@@ -234,12 +247,27 @@ fn every_story_keeps_its_scene_in_each_look() {
             // A new ring's outer circle then stands whole, as in the pictures, instead of at some point of its sweep.
             cx.set_reduce_motion(true);
         });
-        for story in STORIES.iter().filter(|story| story.pointer.is_none()) {
-            insta::assert_snapshot!(
-                format!("{}-scene-{look_name}", story.key),
-                scene.draw(size(px(width), px(height)), |_, cx| cx
-                    .new(|_| Alone(story)))
-            );
+        for story in &STORIES {
+            let frame = match (story.frame, story.pointer) {
+                (_, None) => scene.draw(size(px(width), px(height)), |_, cx| {
+                    cx.new(|_| Alone(story))
+                }),
+                (StoryFrame::Window, Some((x, y))) => scene.draw_after(
+                    size(px(width), px(height)),
+                    |_, cx| cx.new(|_| Alone(story)),
+                    |window, cx| {
+                        window.dispatch_event(
+                            PlatformInput::MouseMove(MouseMoveEvent {
+                                position: point(px(x), px(y)),
+                                ..Default::default()
+                            }),
+                            cx,
+                        );
+                    },
+                ),
+                (_, Some(_)) => continue,
+            };
+            insta::assert_snapshot!(format!("{}-scene-{look_name}", snapshot_key(story)), frame);
         }
     }
 }
