@@ -14,7 +14,7 @@ use gpui::{App, AsyncApp};
 
 use crate::clock::SystemClock;
 
-/// The Windows AUMID and Linux application id. On macOS, `scripts/bundle-macos.sh` sets the same bundle id.
+/// The Windows AUMID and Linux application id. On macOS, `cargo xtask bundle` sets the same bundle id.
 /// Debug and release builds are the same app and share permissions and notification settings.
 const APP_ID: &str = "io.github.bunny-holes.burrow";
 pub(crate) const APP_NAME: &str = "Burrow";

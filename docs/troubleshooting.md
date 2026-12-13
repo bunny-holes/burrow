@@ -17,7 +17,9 @@ with a decline message, [place it again](pairing.md) and enter the new code with
 
 Check that the cards share an edge and both are connected. Look for **No access** under
 **In control**. On macOS, grant Accessibility and Input Monitoring to **Burrow**. Burrow retries
-every two seconds. If macOS asks again after a rebuild, check the [signing identity](build.md).
+every two seconds. If macOS asks again after a rebuild, or System Settings lists more than one Burrow,
+install with [`cargo xtask try`](build.md). It keeps one signed copy and says which
+permissions are on. Add `--reset-permissions` to start over.
 When testing between Macs, check whether Universal Control is also moving the pointer.
 Linux input sharing is unavailable.
 

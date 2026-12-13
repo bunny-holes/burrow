@@ -36,9 +36,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libfontconfig-dev
-      - name: scripts/check.sh
-        shell: bash
-        run: scripts/check.sh
+      - name: cargo xtask check
+        run: cargo xtask check
       - name: Tests that need an OS or a network
         shell: bash
         run: cargo nextest run --workspace --locked --run-ignored only --no-tests=pass

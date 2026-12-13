@@ -4,9 +4,12 @@
 
 #![forbid(unsafe_code)]
 
+mod app_bundle;
 mod clock;
 mod desk;
 mod logging;
+#[cfg(target_os = "macos")]
+mod permissions;
 mod this_computer;
 
 use anyhow::{Context, anyhow};
@@ -21,6 +24,11 @@ use tokio::runtime::Builder;
 const DATA_FOLDER: &str = "burrow";
 
 fn main() -> anyhow::Result<()> {
+    // Before the log starts: starting it would set aside the log of the Burrow that runs.
+    #[cfg(target_os = "macos")]
+    if std::env::args().any(|arg| arg == "--check-permissions") {
+        return permissions::print();
+    }
     logging::start();
     let app = gpui_platform::application().with_assets(burrow_ui::Assets);
 
@@ -32,6 +40,9 @@ fn main() -> anyhow::Result<()> {
             return Ok(());
         }
     }
+
+    #[cfg(target_os = "macos")]
+    permissions::warn_outside_the_app();
 
     // The runtime lives until the window is closed: the connections run on it.
     let runtime = Builder::new_multi_thread()

@@ -23,6 +23,8 @@
 
 ## 끝난 것
 
+- (이 PR, 이슈 #70) Mac에서 빌드를 써 보는 길을 하나로. `scripts/bundle-macos.sh`와 `scripts/check.sh`를 `crates/xtask`(`cargo xtask bundle|try|check`, anyhow만 씀)로 옮기고 지웠다. `bundle`은 `BURROW_SIGN_IDENTITY`나 키체인에 하나 있는 팀 `FN2KZ2J47B`의 Developer ID Application으로 서명하고 `codesign --verify --strict`와 요구(번들 ID, Developer ID 잎, 팀)로 확인한다. 신원이 없으면 멈추고, 임시 서명은 미리 보기 워크플로의 `--ad-hoc`뿐이다. `try [host…] [--release] [--reset-permissions] [--dry-run]`은 Mac마다 사실(이름, 홈, 임시 폴더, 실행 중인지, `/Applications/Burrow.app`의 서명, Spotlight가 아는 사본)을 읽고, 계획(`install::plan`, 순수)을 세워 실행한다: 올림(호스트는 이 Mac의 zip을 scp), 서명 확인, `NSRunningApplication.terminate`로 종료하고 20초까지 기다림, `target` 밖의 다른 사본은 `~/BurrowBackup/`에 zip으로 남기고 lsregister -u·삭제, `target` 안은 lsregister -u만, 설치(`ditto`), 다시 확인, `lsregister -f`, `--reset-permissions`면 `tccutil reset Accessibility|ListenEvent`, `open -n -W --stdout … --args --check-permissions`로 권한 읽기, `open`으로 열기(`BURROW_LOG`를 전함). 앱 쪽: `burrow --check-permissions`(macOS, 로그를 시작하기 전에 답하고 끝남), `Burrow.app` 안에서 돌 때만 `~/Library/Logs/Burrow/burrow.log`(tracing-appender, 시작마다 새 파일, 전 것은 `burrow.previous.log`. 맨 `burrow`는 stderr만 써서 앱의 기록을 밀어내지 않는다), 번들 밖에서 돈 `burrow`는 시작할 때 경고. 시험: xtask 26(계획, 명령 줄, 따옴표, 신원 고르기, 서명 읽기, 인자), bin 4(로그 파일 2, 번들 안팎 2), burrow-input 2. 이 Mac에서 `cargo xtask bundle`의 서명이 설치된 앱과 같은 지정 요구를 내고, `open`으로 연 `--check-permissions`가 두 권한을 켜짐으로 읽었다(터미널에서 바로 돌리면 터미널의 권한이라 꺼짐). `try --dry-run`을 이 Mac과 호스트 하나에 돌려 계획을 확인했다. 실제 설치는 아직 돌리지 않았다(사람이 앱을 쓰는 중이었다).
+
 - (#44, 이 PR, 이슈 #43) 입력을 jeopseon `input`으로. `burrow-input`이 mousehop 0.17.1 대신 jeopseon `main`(`cd54e4f`, jeopseon #18)의 `input` 모듈을 쓴다(사람이 정함: RustDesk를 보고 만든 우리 코드). 와이어 `burrow/5`, TXT `v` 5.
   - 도메인·와이어: 키는 USB HID 사용 코드다(`KeyCode::from_usage`. 키보드 페이지에 없는 값은 `None`이고, 와이어로 오면 그 프레임을 버린다). 버튼은 이름(`Button`: 왼·오른·가운데·뒤·앞), 휠(`Wheel { dx, dy }`, 120분의 1)과 부드러운 스크롤(`Scroll { dx, dy }`, 점)은 두 축을 함께 싣고, 오른쪽과 사용자에게서 먼 쪽이 양이다. 보내는 쪽 OS의 키 반복은 `Input::KeyRepeat`로 나르고 받는 쪽은 스스로 반복하지 않는다. `Input::Modifiers`는 지웠다: 받는 쪽이 쥔 키로 수정키를 계산한다. 어댑터 경계의 변환표가 없다(`convert.rs`는 모양만 옮긴다).
   - 잡기(`capture.rs`): jeopseon `Capture`를 변 없이 시작하고, 그 채널을 듣는 스레드 하나가 포트 이벤트로 옮겨 코어에 넘긴다. 놓기 키(`release_keys.rs`, 왼쪽 Ctrl+Shift+Alt+Meta)가 다 눌리면 그 키를 넘긴 뒤 `Capture::release`를 부른다(`PLAN.md` §0대로 코어를 거치지 않는다). 놓으면 jeopseon이 눌린 키·버튼의 뗌을 먼저 알리고 `Released`를 알린다. 듣는 스레드는 `Capture`를 약한 참조로만 쥐어, 멈출 때 포트가 쥔 것을 버리면 잡기가 끝나고 채널이 닫혀 스레드도 끝난다.
@@ -251,7 +253,7 @@
 
 ## 사람이 정할 것
 
-- 배포용 macOS 서명과 공증. 개발 번들은 키체인의 Apple Development 신원으로 서명한다(`security find-identity -v -p codesigning`에서 골라 `BURROW_SIGN_IDENTITY`에 준다. 이름과 해시는 저장소에 적지 않는다).
+- 배포용 macOS 서명과 공증. 미리 보기는 아직 임시 서명이다. Mac에서 써 보는 빌드는 `cargo xtask try`가 팀의 Developer ID로 서명한다(신원 이름과 해시는 저장소에 적지 않는다).
 - Dock 아이콘은 로고 그대로라서 macOS가 둥근 사각 회색 판 안에 넣어 보인다. 판까지 채운 아이콘을 따로 그릴지. Windows 작업 표시줄 아이콘을 언제 넣을지.
 - 셋 이상의 컴퓨터. 짝 맺기는 둘씩이라, A가 B와 C를 배열하면 B와 C는 서로를 모른다(서로 놓으면 그 둘의 짝이 따로 생긴다). 한 컴퓨터의 배치판에서 다른 둘의 자리가 서로 맞는지, 셋이 다 보는 배치판을 어떻게 할지는 셋으로 써 본 뒤 정한다.
 - OS 권한이 막혔을 때의 화면, Linux 트레이 아이콘.
@@ -270,7 +272,7 @@
 - `plate`는 선을 자리 없이 상자 가장자리에 그린다. 시안에서 `border` 상자 안의 십자(Marks)는 바깥에서 7px이니 `saseon::draw::marks_inside_plate`로 둔다. `mark`를 그 상자에 바로 두면 1px 바깥이다.
 - saseon의 `Theme`은 `Hsla` 13개(로고 색 셋은 Burrow에 남았다), 208바이트로 값으로 넘기는 clippy 한도(`large_types_passed_by_value`, 256) 안이다. 밝음·어둠이 같은 색은 필드가 아니라 연관 상수(`Theme::VEIL`)로 둔다. 모양마다 다른 토큰이 더 필요하면 clippy 한도를 넓히지 말고 `Theme`을 참조로 넘기게 바꾼다.
 - 앱에 묶은 글꼴은 쓰는 굵기만 있다: Chakra Petch 600, JetBrains Mono 400·500, Inter Tight 500. 다른 굵기를 쓰면 GPUI가 조용히 다른 글꼴로 그린다. 그때는 saseon에 파일을 더하고 그곳의 `FONTS` 테스트에 넣는다.
-- saseon 부품(그리기만 한 Toggle 같은 것)에 동작을 붙이거나 모양을 고치는 일은 saseon 저장소에서 한다. 고치고 그곳의 `scripts/check.sh` → 태그 `vX.Y.Z` → Burrow `Cargo.toml`과 `design/package.json`의 태그 → 빌드와 `pnpm --dir design install`(두 lock은 도구가 고친다. `cargo update -p saseon`은 2026-12-11에 상관없는 의존까지 다시 골라 쓰지 않는다) → Burrow `scripts/check.sh`, `story_pictures`, 시안 그림. 둘을 함께 고치는 동안은 Burrow 루트 `Cargo.toml`에 `[patch."https://github.com/bunny-holes/saseon"] saseon = { path = "../saseon" }`를, 시안에는 `"saseon": "link:../../saseon/web"`을 두고, 커밋 전에 되돌린다.
+- saseon 부품(그리기만 한 Toggle 같은 것)에 동작을 붙이거나 모양을 고치는 일은 saseon 저장소에서 한다. 고치고 그곳의 `scripts/check.sh` → 태그 `vX.Y.Z` → Burrow `Cargo.toml`과 `design/package.json`의 태그 → 빌드와 `pnpm --dir design install`(두 lock은 도구가 고친다. `cargo update -p saseon`은 2026-12-11에 상관없는 의존까지 다시 골라 쓰지 않는다) → Burrow `cargo xtask check`, `story_pictures`, 시안 그림. 둘을 함께 고치는 동안은 Burrow 루트 `Cargo.toml`에 `[patch."https://github.com/bunny-holes/saseon"] saseon = { path = "../saseon" }`를, 시안에는 `"saseon": "link:../../saseon/web"`을 두고, 커밋 전에 되돌린다.
 - GPUI 테스트 플랫폼의 `start_window_move`는 구현되지 않아 패닉한다. 끌기 손잡이를 누르는 테스트는 쓰지 않는다. 손잡이와 단추가 형제인지는 자리로 본다.
 - `plate`를 깐 상자에 `border_1()`을 쓰면 plate는 테두리 안쪽 상자를 채워 1px씩 줄어든다. 시안의 1px 테두리는 그 몫을 padding으로 두고 plate가 선을 그리게 한다.
 - jeopseon `input`의 로그(target `jeopseon::input`)에는 떨군 입력의 키 코드가 debug·warn에 있다. bin의 로그 필터가 그것을 error만 듣게 한 것을 풀지 않는다. 한 프로세스에 `Capture`는 하나만 돈다: `burrow-input`의 `start`는 앞의 것을 먼저 멈춘다.
@@ -288,12 +290,12 @@
 - 시안은 https://saseon.xiyo.dev/draft/ 에 올라 있다(첫 화면은 saseon 소개). 시안을 고쳤으면 saseon 저장소에서 `scripts/site.sh deploy`로 다시 올린다. 이 Burrow 저장소가 옆(`../burrow`)에 있어야 하고, 스크립트가 `design/`을 빌드해 함께 올린다. wrangler는 이 Mac의 OAuth 로그인(계정 XIYO)을 쓰고, 설정 파일에 계정 id를 적지 않는다.
 - 의존은 쓰는 단계에 넣는다. cargo 1.100은 쓰지 않는 의존과 쓰지 않는 `[workspace.dependencies]` 항목을 경고하고, `cargo deny`는 쓰지 않는 git 허용을 경고한다.
 - GPUI를 들이면 `cargo deny`가 중복 버전 경고를 길게 낸다(gpui 아래의 `thiserror` 1·2 등). 경고일 뿐 실패가 아니다.
-- 디버그 빌드에만 쓰는 것(Library와 그것이 쓰는 다시 내보내기)은 `#[cfg(debug_assertions)]`로 감싼다. 안 그러면 릴리스 빌드만 경고를 내는데, `check.sh`는 릴리스를 빌드하지 않아 모른다. 그런 것을 고쳤으면 `cargo build -p burrow-ui --release`로 확인한다.
+- 디버그 빌드에만 쓰는 것(Library와 그것이 쓰는 다시 내보내기)은 `#[cfg(debug_assertions)]`로 감싼다. 안 그러면 릴리스 빌드만 경고를 내는데, `cargo xtask check`는 릴리스를 빌드하지 않아 모른다. 그런 것을 고쳤으면 `cargo build -p burrow-ui --release`로 확인한다.
 - `#[gpui::test]`의 애셋 소스는 `()`라서 아이콘이 그려지는지는 테스트가 보지 못한다. 아이콘 파일은 `Assets.load` 테스트로, 모습은 Library에서 눈으로 본다.
 - gpui의 `debug_selector`는 테스트(debug + `test-support`)에서만 기록된다. `aria_label`은 `.id(...)`가 있는 요소에만 붙는다.
-- CI에는 macOS가 없다. 푸시 전에 이 Mac에서 `scripts/check.sh`와 `cargo nextest run --workspace --locked --run-ignored only --no-tests=pass`를 돌린다. 건너뛰면 macOS는 아무도 확인하지 않는다.
+- CI에는 macOS가 없다. 푸시 전에 이 Mac에서 `cargo xtask check`와 `cargo nextest run --workspace --locked --run-ignored only --no-tests=pass`를 돌린다. 건너뛰면 macOS는 아무도 확인하지 않는다.
 - `gh run list` 같은 명령에는 늘 `-R bunny-holes/burrow`를 붙인다.
-- CI는 꺼 두었다(2026-12-10, GitHub에서 워크플로 `CI`를 disable). 지금은 빌드·배포 준비보다 개발이 먼저라, 커밋마다 이 Mac에서 `scripts/check.sh`만 돌린다. 어댑터나 코어 루프를 건드렸으면 ignore 테스트도 돌린다. Windows는 3d에서 Windows PC로 직접 본다. 푸시는 백업으로 계속한다.
+- CI는 꺼 두었다(2026-12-10, GitHub에서 워크플로 `CI`를 disable). 지금은 빌드·배포 준비보다 개발이 먼저라, 커밋마다 이 Mac에서 `cargo xtask check`만 돌린다. 어댑터나 코어 루프를 건드렸으면 ignore 테스트도 돌린다. Windows는 3d에서 Windows PC로 직접 본다. 푸시는 백업으로 계속한다.
 - mDNS로 들은 IPv6 링크 로컬 주소는 jeopseon이 들은 인터페이스를 범위(scope id)로 붙여 넘기고, Burrow는 그것을 다른 주소 뒤에 건다(#24). 범위 없이 들은 것은 걸 수 없어 뺀다. 다만 jeopseon의 `Advertiser`는 이 컴퓨터의 링크 로컬 IPv6를 알리지 않는다(mdns-sd 0.22가 그것을 제 인터페이스만이 아니라 모든 인터페이스에 알려서). 그래서 링크 로컬 IPv6로만 답하는 Burrow는 다른 Burrow에게 아직 들리지 않고, Burrow끼리는 IPv4나 링크 로컬이 아닌 IPv6로 만난다. 그것이 필요해지면 jeopseon이 인터페이스마다 제 링크 로컬 주소만 알리게 고친다. Burrow에서 우회하지 않는다.
 - 아키텍처 픽스처를 새로 만들 때는 깨끗한 domain·app·`burrow-ui`를 함께 둔다. 빠지면 그것을 읽는 규칙이 "읽은 것 없음"으로 끼어들어, 픽스처가 제 규칙 하나로만 깨지지 않는다.
 - UI 규칙은 문법이 아니라 글자를 줄마다 훑는다. 코드 뒤 주석이나 문자열 속 `crate::app`·`rgb(`도 위반으로 잡히고, `super::` 경로는 보지 않는다. 오탐이 나면 코드를 돌려 쓰지 말고 `ui_rules.rs`를 고친다.
@@ -313,7 +315,7 @@
 - 시안의 표본(studio-mac, desk-pc, 3 ms, 192.168.0.21 같은 것)을 앱 화면에 넣지 않는다. 표본은 Library 이야기에만 쓴다.
 - `gpui_platform`의 기본 기능 `multithreaded`는 wasm용이라 껐다.
 - `deny.toml`은 git 출처로 bunny-holes/saseon과 bunny-holes/jeopseon만 허용한다(`unknown-git = "deny"`와 `allow-git`). 다른 git 의존을 들이면 `cargo deny`가 막는다.
-- macOS의 bash는 3.2다. `set -u`에서 빈 배열을 펼치면 오류라서 `${a[@]+"${a[@]}"}` 꼴로 쓴다. `scripts/bundle-macos.sh`는 CI가 돌리지 않으니 고쳤으면 이 Mac에서 `shellcheck`와 한 번 돌리기로 확인한다.
+- Mac에서 빌드를 써 보는 것은 `cargo xtask try`로만 한다. `target/*/burrow`나 다른 사본에 권한을 주면 시스템 설정에 Burrow가 여럿 생기고 권한이 붙지 않는 것처럼 보인다. `try`의 설치 부분은 macOS 도구를 부르니 시험이 다 못 본다. 고쳤으면 `--dry-run`의 출력을 읽고, 사람이 보고 있을 때 한 번 돌린다.
 - Only launch the bundle when someone is watching for local network and notification permission prompts. Stop the development instance by PID to avoid closing another copy.
 - macOS에서 창의 style mask를 바꾸면 first responder가 창으로 간다. GPUI 뷰로 되돌리지 않으면 키 누름은 key equivalent로만 오고 뗌은 오지 않는다. gpui 테스트는 AppKit을 거치지 않아 못 잡으니, 창 틀을 고쳤으면 번들에서 Enter·Space로 확인한다.
 - System Events의 `keystroke`는 한글 입력 상태에서 다른 키를 보낸다(Cmd-Q가 안 되는 것처럼 보였다). `key code`로 보낸다.

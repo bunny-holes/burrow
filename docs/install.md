@@ -12,8 +12,9 @@ prerequisites installed, run this from the repository root.
 cargo run --locked -p burrow
 ```
 
-- **macOS** — For notifications, build with `scripts/bundle-macos.sh` and open `target/debug/Burrow.app`.
-  Allow Accessibility and Input Monitoring for **Burrow** when asked. Debug and release bundles share these permissions.
+- **macOS** — Install and open the build with [`cargo xtask try`](build.md) instead. It
+  keeps one signed `/Applications/Burrow.app` and says which permissions are on. Allow Accessibility and Input
+  Monitoring for **Burrow** when asked. Debug and release builds share these permissions.
 - **Windows** — Run the built executable. The input and text clipboard adapters are implemented.
   Testing on two real computers is still part of preview preparation.
 - **Linux** — The GPUI window targets Wayland and X11. Input capture, input emulation and

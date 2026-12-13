@@ -11,9 +11,11 @@
 mod capture;
 mod convert;
 mod emulation;
+mod permissions;
 mod release_keys;
 #[cfg(target_os = "macos")]
 mod universal_control;
 
 pub use capture::SystemInputCapture;
 pub use emulation::{LetGo, SystemInputEmulation};
+pub use permissions::permissions_report;

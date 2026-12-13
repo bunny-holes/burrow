@@ -89,7 +89,8 @@ const CORE: &[&str] = &["burrow-app", "burrow-domain"];
 
 fn ring(name: &str) -> Option<Ring> {
     match name {
-        "burrow-domain" => Some(Ring::Uses(&[])),
+        // The entities, and the developer commands, which build and check the app from outside, use no workspace crate.
+        "burrow-domain" | "xtask" => Some(Ring::Uses(&[])),
         "burrow-app" => Some(Ring::Uses(&["burrow-domain"])),
         "burrow-discovery" | "burrow-net" | "burrow-input" | "burrow-clipboard"
         | "burrow-store" | "burrow-ui" | "burrow-testkit" => Some(Ring::Uses(CORE)),

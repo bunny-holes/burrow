@@ -11,6 +11,17 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Added
 
+- On macOS, Burrow.app writes its log to `~/Library/Logs/Burrow/burrow.log` as well as standard error, so the log of
+  an app opened from Finder or the Dock can be read; Console lists it. Each start begins a new file and keeps the one
+  before as `burrow.previous.log`. A bare `burrow` run from a terminal keeps to standard error. (#70)
+- `burrow --check-permissions` on macOS prints whether Burrow has Accessibility and Input Monitoring, and where to
+  allow each that is off. macOS answers for whatever started it, a terminal or ssh, so start it through `open`. (#70)
+- A `burrow` started on macOS outside `Burrow.app`, as `target/debug/burrow` is, warns in its log that macOS would give
+  the permissions to that one file, and points to `cargo xtask try`. (#70)
+- `cargo xtask try [host…]` is the one way to try a build on real Macs. It signs the bundle with the team's Developer
+  ID, installs it as the only `/Applications/Burrow.app` on this Mac and on each host over ssh, opens it with `open`,
+  and says per Mac which permissions are on. `--reset-permissions` starts the permissions over; `--dry-run` builds,
+  signs and prints what it would do. (#70)
 - Read the website and guides in English or Korean and switch languages on the same page. (#57)
 - Explore three desk states, the interface concept and downloads from GitHub Releases on the Burrow website. (#56)
 - A homepage, user and developer guides, and the changelog build locally with the interactive draft at `/draft/`. (#54)
@@ -32,6 +43,11 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Removed
 
+- **`scripts/bundle-macos.sh` and `scripts/check.sh` are gone.** Run `cargo xtask check` for the checks. To try a
+  build on a Mac, run `cargo xtask try`: its first run zips every other copy of Burrow outside a `target` folder
+  into `~/BurrowBackup/` and removes it. `cargo xtask bundle` makes the bundle alone and signs it with the team's
+  Developer ID from `BURROW_SIGN_IDENTITY` or the keychain; without one it stops. `--ad-hoc` signs ad hoc, for the
+  preview workflow. (#70)
 - **The Burrow 1.x releases, tags and Homebrew cask are gone.** Until a 2.0 preview is available for your platform,
   [build from source](docs/build.md) at the same commit on both computers. (#58)
 
