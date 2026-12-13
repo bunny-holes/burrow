@@ -9,7 +9,7 @@ path  #0d0d0f    0,0 1312x841              edges 25
 path  #ebebe9    1,1 1310x39               corners 1,1 1281.59,1 1311,30.41 1311,40 1,40
 path  #f5f5f3    21,9 94x24                corners 21,9 109,9 115,15 115,33 27,33 21,27
 path  #0d0d0f    21,9 94x24                edges 25
-path  #0d0d0f    22,10 30x22               corners 22,10 52,10 52,32 27.41,32 22,26.59
+path  #0d0d0f00  22,10 30x22               corners 22,10 52,10 52,32 27.41,32 22,26.59
 path  #0d0d0f    131,10.5 20x20            edges 21
 path  #ed5f1e    131.31,10.81 19.38x19.38  corners 131.31,10.81 146.63,10.81 150.69,14.88 150.69,30.19 131.31,30.19
 path  #1a0b06    136.16,14.16 4.68x10.8    edges 27 curved
@@ -20,7 +20,7 @@ path  #f6a5bb    137.45,16.01 2.1x7.1      edges 13 curved
 path  #f6a5bb    142.45,16.01 2.1x7.1      edges 13 curved
 path  #2a1a12    134.75,23.38 12.5x4.25    edges 8 curved
 path  #2a1a12    134.75,25.5 12.5x2.13     edges 5 curved
-icon  #f5f5f3    29,13 16x16
+icon  #0d0d0f    29,13 16x16
 text  #0d0d0f    159,20 49.5x8             glyphs 6
 icon  #0d0d0f    21,67 28x28
 icon  #5a5a5f    822,73 16x16
@@ -41,14 +41,14 @@ text  #5a5a5f    1188.5,822 100.5x8        glyphs 12
 quad  #88888e    11,7 1x9
 quad  #0d0d0f    52,10 1x22
 quad  #88888e    7,11 9x1
-quad  #0d0d0f    9.5,38 54.5x21
-quad  #0d0d0f    9.5,38 54.5x1
-quad  #0d0d0f    9.5,39 1x19
-quad  #0d0d0f    63,39 1x19
+quad  #0d0d0f    29.5,38 76.5x21
+quad  #0d0d0f    29.5,38 76.5x1
+quad  #0d0d0f    29.5,39 1x19
+quad  #0d0d0f    105,39 1x19
 quad  #88888e    1,40 1310x1
 quad  #ed5f1e    1243,57 48x48
 quad  #ed5f1e    1243,57 48x1
-quad  #0d0d0f    9.5,58 54.5x1
+quad  #0d0d0f    29.5,58 76.5x1
 quad  #ed5f1e    1243,58 1x46
 quad  #ed5f1e    1290,58 1x46
 quad  #ed5f1e    1243,104 48x1
@@ -59,9 +59,9 @@ quad  #d54e19    1,146 3x32
 quad  #88888e    1,804 1310x1
 quad  #88888e    1300,825 1x9
 quad  #88888e    1296,829 9x1
-path  #0d0d0f00  53,10 30x22               corners 53,10 83,10 83,32 53,32
-icon  #0d0d0f    60,13 16x16
-text  #f5f5f3    18.5,48 35.5x7.5          glyphs 5
+path  #0d0d0f    53,10 30x22               corners 53,10 83,10 83,32 53,32
+icon  #f5f5f3    60,13 16x16
+text  #f5f5f3    38.5,48 57x7.5            glyphs 8
 icon  #1a0b06    1256,70 22x22
 icon  #0d0d0f    22,151 22x22
 quad  #0d0d0f    83,10 1x22

@@ -89,16 +89,17 @@ const STORIES: [Story; 54] = [
     },
     Story {
         key: "window-minimize-hover",
-        title: "Window: the pointer on Minimize shows the three symbols and the button's name",
+        title: "Window: the pointer on Minimize lights its key and shows its name",
         frame: StoryFrame::Window,
-        // The centre of Minimize, second from the left on macOS and first of the three at the right elsewhere.
+        // The centre of saseon's Minimize key, second from the left on macOS and first of the three at the right
+        // elsewhere.
         pointer: Some((
             if cfg!(target_os = "macos") {
-                50.
+                68.
             } else {
-                1204.
+                1177.
             },
-            20.5,
+            21.,
         )),
         view: window,
     },
