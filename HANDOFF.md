@@ -23,6 +23,7 @@
 
 ## 끝난 것
 
+- (이 PR, 이슈 #64 첫 단계) saseon이 가진 것으로 바꿨다. saseon `main`을 `89da69e`로 올렸다(lock에는 saseon과 새 `saseon-os`만, `cargo update -p saseon`이 함께 내리려던 windows-sys 다섯 줄은 그대로 둠). 창 단추가 saseon의 열쇠(판 하나에 30×22 셋)가 되고 macOS 셋째 단추는 Zoom 대신 전체 화면이다. 데스크 창과 디버그 창은 `saseon::window::open`으로 연다: Burrow의 `app::window::chrome`이 objc2로 하던 틀 떼기·그림자·first responder·뗀 뒤 보이기를 saseon이 한다. saseon에 없는 "앱이 뒤로 가도 떠 있는 창 남기기"(`setHidesOnDeactivate: NO`)만 `chrome::stays_when_app_leaves`로 남았다. 제목 줄은 `maximized`를 넘기지 않는다(saseon이 창을 읽는다). 짝 맺기 창의 Decline은 saseon `Button`(ghost, Close 아이콘), 툴바의 대시는 `saseon::text::NO_VALUE`. 아키텍처 규칙 `WINDOW_FRAME_OUTSIDE_SASEON`을 더했다(창 틀을 손으로 차리면 실패, fixture 하나). 화면마다 스스로 그리는 것, 바꿀 saseon API, saseon이 더할 것의 표는 #64의 댓글에 있다. 텍스트 스냅숏: saseon을 올린 것으로 창 이야기 5개(구조·밝음·어둠 15개), Decline으로 짝 맺기 이야기 4개(12개)만 바뀌었고 대비 표는 그대로다. 창을 띄워 Enter·Space를 눌러 보지는 않았다: saseon도 틀을 뗀 뒤 `makeFirstResponder:`를 부른다. 미리 보기 전 손 확인에 넣는다.
 - (#44, 이 PR, 이슈 #43) 입력을 jeopseon `input`으로. `burrow-input`이 mousehop 0.17.1 대신 jeopseon `main`(`cd54e4f`, jeopseon #18)의 `input` 모듈을 쓴다(사람이 정함: RustDesk를 보고 만든 우리 코드). 와이어 `burrow/5`, TXT `v` 5.
   - 도메인·와이어: 키는 USB HID 사용 코드다(`KeyCode::from_usage`. 키보드 페이지에 없는 값은 `None`이고, 와이어로 오면 그 프레임을 버린다). 버튼은 이름(`Button`: 왼·오른·가운데·뒤·앞), 휠(`Wheel { dx, dy }`, 120분의 1)과 부드러운 스크롤(`Scroll { dx, dy }`, 점)은 두 축을 함께 싣고, 오른쪽과 사용자에게서 먼 쪽이 양이다. 보내는 쪽 OS의 키 반복은 `Input::KeyRepeat`로 나르고 받는 쪽은 스스로 반복하지 않는다. `Input::Modifiers`는 지웠다: 받는 쪽이 쥔 키로 수정키를 계산한다. 어댑터 경계의 변환표가 없다(`convert.rs`는 모양만 옮긴다).
   - 잡기(`capture.rs`): jeopseon `Capture`를 변 없이 시작하고, 그 채널을 듣는 스레드 하나가 포트 이벤트로 옮겨 코어에 넘긴다. 놓기 키(`release_keys.rs`, 왼쪽 Ctrl+Shift+Alt+Meta)가 다 눌리면 그 키를 넘긴 뒤 `Capture::release`를 부른다(`PLAN.md` §0대로 코어를 거치지 않는다). 놓으면 jeopseon이 눌린 키·버튼의 뗌을 먼저 알리고 `Released`를 알린다. 듣는 스레드는 `Capture`를 약한 참조로만 쥐어, 멈출 때 포트가 쥔 것을 버리면 잡기가 끝나고 채널이 닫혀 스레드도 끝난다.
@@ -150,7 +151,7 @@
 
 ## 진행 중
 
-- 없음.
+- #64: Burrow의 UI를 saseon으로만 짓기. 첫 단계(위)가 끝났다. 남은 것은 saseon이 부품을 더한 뒤 하나씩 옮기는 것(#64 댓글의 표: 글자 역할, 작은 아이콘 단추, 탭 줄, 꾹 누르기 단추, 알림, 대화상자 틀, 입력 칸, 설정 부품, 카드와 배치판 그림, 디버그 창의 틀과 머리, 떠 있는 창 남기기, 동작 줄이기 따르기, accent 토큰 둘), saseon#34 뒤에 `gpui` 의존 빼기, 그리고 saseon을 거치지 않는 글꼴·컨트롤 검사(지금 넣으면 글꼴 24곳 등이 걸려 날짜 붙은 예외 파일이 필요하고, 그것은 사람이 정한다).
 
 ## 다음: 2단계 연결, 3단계 마우스·키보드, 4단계 클립보드
 
