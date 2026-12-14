@@ -1,4 +1,5 @@
-//! Opening the window: its size, its options and the frame it draws itself.
+//! Opening the window: its size and its options. saseon's `window::open` takes the system's frame off and the
+//! window draws saseon's (`WindowView`).
 
 mod api;
 mod chrome;
@@ -15,8 +16,7 @@ mod window_view;
 use burrow_app::{Msg, Outbox};
 use burrow_domain::WindowFocus;
 use gpui::{
-    App, AppContext, Bounds, Context, Pixels, Size, Window, WindowBounds, WindowDecorations,
-    WindowOptions, px, size,
+    App, AppContext, Bounds, Context, Pixels, Size, Window, WindowBounds, WindowOptions, px, size,
 };
 use saseon::assets;
 use saseon::theme::follow_look;
@@ -48,20 +48,12 @@ pub(crate) use window_view::{WindowActions, WindowView};
 /// The desk window's size: the draft's window, measured on a 1600px-wide page.
 pub(crate) const DESK_SIZE: Size<Pixels> = size(px(1312.), px(841.));
 
-/// The window has no system frame and its corners are cut, so what lies outside the cut shows what is behind the
-/// window. The app draws the frame (`WindowView`) and moves the window itself.
+/// The desk window stands in the middle of the screen. `saseon::window::open` takes its system frame off.
 fn desk_window_options(cx: &App) -> WindowOptions {
     WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
             None, DESK_SIZE, cx,
         ))),
-        titlebar: None,
-        window_background: gpui::WindowBackgroundAppearance::Transparent,
-        // On macOS the app calls `start_window_move` from its own handle, so the system must not claim the drag.
-        app_owns_titlebar_drag: true,
-        // On X11 and Wayland, the app draws the frame.
-        window_decorations: Some(WindowDecorations::Client),
-        show: chrome::SHOWN_AS_IT_OPENS,
         ..WindowOptions::default()
     }
 }
@@ -69,15 +61,14 @@ fn desk_window_options(cx: &App) -> WindowOptions {
 /// Registers the fonts, opens the desk window and returns the `Presenter` and `Notifier` to give the core. A notice
 /// the core leaves to the OS goes out as a banner, with or without the window. The window tells the core
 /// through `to_core` whenever it gains or loses the OS focus, so the core can choose where a notice shows. The window
-/// has no system frame: it draws the title bar and the cut-corner plate itself. Pressing a banner brings the window
+/// has no system frame: it draws saseon's, the title bar and the cut-corner plate. Pressing a banner brings the window
 /// forward and puts the keyboard focus where the news is (`notifier::answer_presses`).
 pub fn open_desk(cx: &mut App, to_core: Outbox) -> UiAdapters {
     assets::load_fonts(cx);
     let keys_outbox = to_core.clone();
     keymap::bind(cx, move |msg| keys_outbox.send(msg));
     let (adapters, from_core) = notifier::channel();
-    cx.open_window(desk_window_options(cx), move |window, cx| {
-        chrome::frameless(window, cx);
+    saseon::window::open(cx, desk_window_options(cx), move |window, cx| {
         follow_look(theme::SCHEME, None, window, cx);
         let desk_outbox = to_core.clone();
         let desk = cx.new(|cx| DeskScreen::new(move |msg| desk_outbox.send(msg), window, cx));

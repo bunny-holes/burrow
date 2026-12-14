@@ -39,7 +39,8 @@ saseon = { git = "https://github.com/bunny-holes/saseon", branch = "main" }
 async-channel = "2"
 # Reads accessibility properties GPUI's div has no method for (disabled, toggled); saseon uses it too. The version GPUI uses.
 accesskit = "0.24"
-# GPUI gives every macOS window a titled frame; the window module takes it off through the AppKit window.
+# The AppKit calls neither GPUI nor saseon makes yet: keeping the debug window shown when the app leaves (`app::window`)
+# and reading the reduced-motion setting (`app::motion`). saseon's `window::open` takes the system frame off.
 objc2 = "=0.6.5"
 # The macOS pasteboard for burrow-clipboard: its change count, types, access behaviour and text. The versions in the lock.
 objc2-app-kit = { version = "=0.3.2", default-features = false }

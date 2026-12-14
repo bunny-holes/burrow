@@ -3,8 +3,7 @@
 
 use gpui::{
     App, AppContext as _, Bounds, Context, Entity, IntoElement, Pixels, Render, Size, Task, Window,
-    WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowHandle, WindowKind,
-    WindowOptions, point, px,
+    WindowBounds, WindowHandle, WindowKind, WindowOptions, point, px,
 };
 
 use super::chrome;
@@ -25,9 +24,10 @@ impl Render for PointerWindow {
     }
 }
 
-/// Above every window, every app's, as GPUI's pop-up is: the system's own menus are the only thing over it. It has no
-/// system frame, takes no keyboard focus as it opens, and stays when another app is in front, which it always is on the
-/// computer the pointer went to. It starts at the top middle of the main screen.
+/// Above every window, every app's, as GPUI's pop-up is: the system's own menus are the only thing over it. It takes no
+/// keyboard focus as it opens; saseon's `window::open` takes the system frame off, and `chrome` keeps it shown when
+/// another app is in front, which it always is on the computer the pointer went to. It starts at the top middle of the
+/// main screen.
 fn pointer_window_options(cx: &App) -> WindowOptions {
     let bounds = cx.primary_display().map_or_else(
         || Bounds::centered(None, POINTER_WINDOW_SIZE, cx),
@@ -35,15 +35,10 @@ fn pointer_window_options(cx: &App) -> WindowOptions {
     );
     WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
-        titlebar: None,
         focus: false,
-        show: chrome::SHOWN_AS_IT_OPENS,
         kind: WindowKind::PopUp,
         is_resizable: false,
         is_minimizable: false,
-        window_background: WindowBackgroundAppearance::Transparent,
-        app_owns_titlebar_drag: true,
-        window_decorations: Some(WindowDecorations::Client),
         ..WindowOptions::default()
     }
 }
@@ -66,8 +61,8 @@ pub(crate) fn open_pointer(
     cx: &mut App,
 ) -> Task<gpui::Result<WindowHandle<PointerWindow>>> {
     let options = pointer_window_options(cx);
-    cx.open_window(options, |window, cx| {
-        chrome::floating(window, cx);
+    saseon::window::open(cx, options, |window, cx| {
+        chrome::stays_when_app_leaves(window, cx);
         cx.new(|_| PointerWindow { screen })
     })
 }

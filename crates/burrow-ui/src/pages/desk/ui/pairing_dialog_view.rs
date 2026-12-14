@@ -9,7 +9,7 @@ use gpui::{
 use saseon::a11y::static_text;
 use saseon::assets::Icon;
 use saseon::callback::Callback;
-use saseon::draw::{Cut, focus_ring, focus_visible, plate};
+use saseon::draw::{Cut, focus_ring, plate};
 use saseon::text::spaced_line;
 use saseon::theme::{DISPLAY, MONO, SANS, Theme};
 use saseon::ui::button::{Button, ButtonRole};
@@ -75,12 +75,6 @@ const STATUS_SIZE: f32 = 13.;
 const REPLACE_TOP: f32 = 8.;
 const REPLACE_GAP: f32 = 12.;
 const FOOTER_PADDING: f32 = 12.;
-/// The draft's `.cmd`: 36px high, 16px at the sides and a 1px border, 14px text, an icon of 16px.
-const COMMAND_HEIGHT: f32 = 36.;
-const COMMAND_PADDING: f32 = 16.;
-const COMMAND_GAP: f32 = 8.;
-const COMMAND_TEXT: f32 = 14.;
-const COMMAND_ICON: f32 = 16.;
 
 /// The dialog itself; the window puts it over a veil in its middle. It asks nothing of the core: what a key means is
 /// the screen's to say.
@@ -144,11 +138,10 @@ impl RenderOnce for PairingDialogView {
         if let Some(focus) = &self.code_focus {
             code = code.track_focus(&focus.clone().tab_stop(true));
         }
-        let decline_ring = self
-            .decline_focus
-            .as_ref()
-            .is_some_and(|focus| focus_visible(focus, window));
-        let mut decline = decline_button(decline_ring, theme)
+        // The draft's ghost `.cmd`, saseon's button.
+        let mut decline = Button::new("pairing-decline", "Decline")
+            .ghost()
+            .icon(Icon::Close)
             .on_click(move |event, window, cx| on_decline(event, window, cx));
         if let Some(focus) = &self.decline_focus {
             decline = decline.track_focus(&focus.clone().tab_stop(true));
@@ -381,54 +374,6 @@ fn replace_offer(name: &SharedString, button: Button, theme: Theme) -> impl Into
         .gap(px(REPLACE_GAP))
         .child(static_text("pairing-namesake", said, text))
         .child(button)
-}
-
-/// The draft's ghost `.cmd`: its text and icon, and a border in the text's colour under the pointer.
-fn decline_button(ring: bool, theme: Theme) -> gpui::Stateful<gpui::Div> {
-    let ink = theme.ink;
-    div()
-        .id("pairing-decline")
-        .role(Role::Button)
-        .aria_label("Decline")
-        .debug_selector(|| "pairing-decline".to_owned())
-        .relative()
-        .flex_none()
-        .flex()
-        .items_center()
-        .justify_center()
-        .gap(px(COMMAND_GAP))
-        .h(px(COMMAND_HEIGHT))
-        .px(px(COMMAND_PADDING))
-        // The border takes its room unseen until the pointer is on the button.
-        .border_1()
-        .hover(move |style| style.border_color(ink))
-        .cursor_pointer()
-        .whitespace_nowrap()
-        .font_family(SANS)
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_size(px(COMMAND_TEXT))
-        .line_height(px(COMMAND_TEXT))
-        .text_color(ink)
-        .child(
-            svg()
-                .path(Icon::Close.path())
-                .size(px(COMMAND_ICON))
-                .flex_none()
-                .text_color(ink),
-        )
-        .child("Decline")
-        .when(ring, |button| {
-            // The ring stands off the border box, and an absolute child is placed from inside the border.
-            button.child(
-                div()
-                    .absolute()
-                    .top(px(-1.))
-                    .left(px(-1.))
-                    .right(px(-1.))
-                    .bottom(px(-1.))
-                    .child(focus_ring(Cut::default(), theme.accent)),
-            )
-        })
 }
 
 #[cfg(test)]
