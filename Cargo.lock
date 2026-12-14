@@ -3216,7 +3216,7 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 [[package]]
 name = "jeopseon"
 version = "0.2.0"
-source = "git+https://github.com/bunny-holes/jeopseon?branch=main#97e7127606cd0571cac91e7310a06490ec73f510"
+source = "git+https://github.com/bunny-holes/jeopseon?branch=XIYO%2Fissue-40-gesture-meaning#741bb1e48a4defdb41e3e5eddded9ae8087dd82c"
 dependencies = [
  "astro-dnssd",
  "core-foundation",

@@ -83,7 +83,7 @@
   - Each `Input::Gesture` carries one step. A continuous gesture begins, changes zero or more times, then ends or is cancelled. Only one can be open. Smart zoom stands alone.
   - System swipes and pinches carry signed cumulative progress in transitions (±8) and release velocity in transitions per second (±100). Positive means fingers moving left toward the next desktop, up toward the window overview, or spreading apart.
   - App magnification carries a fractional change per step (greater than −1 and at most 4). Rotation carries degrees per step (±180, positive counterclockwise). Reject non-finite or out-of-range values.
-  - Keep an open gesture alive like a held key. The receiver cancels it on release, loss of control, disconnect or silence. The input adapter sends gesture events without synthesizing keystrokes.
+  - Keep an open gesture alive like a held key. The receiver cancels it on release, loss of control, disconnect or silence. The input adapter hands each step to jeopseon: a Mac posts gesture events, and Windows, which takes no touchpad input from a program, gets each gesture as the keys and the wheel that do the same there (#105).
 - [ ] 키는 물리 키 자리(USB HID 사용 코드, 키보드 페이지)로 보내고, 글자는 받는 쪽 자판 배열이 정한다. 수정키 상태는 따로 보내지 않는다: 받는 쪽이 쥔 키로 계산한다. 보내는 쪽 OS가 내는 키 반복은 반복으로 나르고, 받는 쪽은 스스로 반복하지 않는다. 버튼은 이름(왼·오른·가운데·뒤·앞)으로, 휠(120분의 1 눈금)과 부드러운 스크롤(점)은 두 축을 함께 보낸다(2026-12-11 바꿈, #43. 처음은 Linux evdev 코드와 XKB 수정키 마스크, 받는 쪽 반복이었다).
 - [ ] 한글 키: 한국어 Windows에서 오른쪽 Alt(맥 키보드의 오른쪽 Option)를 한/영 키로 보낸다.
 - [ ] 커서가 다른 컴퓨터로 넘어가 있는 동안 이 컴퓨터의 커서는 숨긴 채로 둔다. macOS에서 다시 나타나지 않게 한다.

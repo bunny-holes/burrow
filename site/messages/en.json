@@ -31,7 +31,7 @@
   "mac": "macOS",
   "macFeatures": "Share a keyboard, mouse, trackpad gestures and clipboard text. Allow Accessibility and Input Monitoring when prompted.",
   "windows": "Windows",
-  "winFeatures": "Share a keyboard, mouse and clipboard text. Receive Mac gestures as touch input. Testing on two computers is pending.",
+  "winFeatures": "Share a keyboard, mouse and clipboard text. Mac gestures act as they do on a Windows touchpad. Testing on two computers is pending.",
   "linux": "Linux",
   "linuxFeatures": "The GPUI window targets X11 and Wayland. Input and clipboard sharing are still unavailable.",
   "findTitle": "Find nearby computers",

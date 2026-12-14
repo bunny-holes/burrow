@@ -45,8 +45,10 @@ when you need it. A Mac connected by Ethernet is not affected.
 
 Start on a Mac with the pointer already across the shared edge. Check **System Settings › Trackpad**
 for the gesture and finger count. If macOS does not deliver system swipes to Burrow, they stay on the Mac.
-Try pinching over content that supports zoom. On Windows, enable touch gestures and try an app
-that handles touch. Windows can receive gestures from a Mac but cannot send them.
+Try pinching over content that zooms with Ctrl and the mouse wheel. On Windows a swipe acts when you
+lift your fingers, a short swipe drawn back does nothing, and switching desktops needs a second
+virtual desktop. If Windows refuses what Burrow puts in, the log says `the OS refused input put in
+here` with the kind of input. Windows can receive gestures from a Mac but cannot send them.
 
 ## A key seems stuck or both cursors move
 
