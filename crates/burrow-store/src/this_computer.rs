@@ -8,7 +8,7 @@ use std::os::windows::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::{env, fs};
 
-use windows::Win32::Foundation::{HLOCAL, LocalFree};
+use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, HLOCAL, LocalFree};
 use windows::Win32::Security::Authorization::{
     ConvertStringSecurityDescriptorToSecurityDescriptorW, GetNamedSecurityInfoW, SDDL_REVISION_1,
     SE_FILE_OBJECT, SetNamedSecurityInfoW,
@@ -56,7 +56,8 @@ fn make_computer_folder(folder: &Path) -> io::Result<()> {
     // SAFETY: path ends with a nul; attributes holds a descriptor that `access` keeps alive for the call.
     match unsafe { CreateDirectoryW(PCWSTR(path.as_ptr()), Some(&raw const attributes)) } {
         Ok(()) => return Ok(()),
-        Err(error) if io::Error::from(error.clone()).kind() == io::ErrorKind::AlreadyExists => {}
+        // windows-core keeps the HRESULT, so an io::Error made from it never has the kind AlreadyExists.
+        Err(error) if error.code() == ERROR_ALREADY_EXISTS.to_hresult() => {}
         Err(error) => return Err(error.into()),
     }
     // A link would lead the access list, and the key, to wherever it points.
@@ -169,5 +170,24 @@ impl Drop for Descriptor {
     fn drop(&mut self) {
         // SAFETY: the descriptor ConvertStringSecurityDescriptorToSecurityDescriptorW allocated, freed once.
         unsafe { LocalFree(Some(HLOCAL(self.0.0))) };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The service makes the folder and its core opens it a moment later: a folder already there is kept, or refused
+    /// for its owner when the test does not run as an administrator, and never fails to be made.
+    #[test]
+    fn a_folder_already_there_is_kept() {
+        let folder = env::temp_dir().join(format!("burrow-this-computer-{}", std::process::id()));
+        make_computer_folder(&folder).expect("the folder is made");
+        let again = make_computer_folder(&folder);
+        fs::remove_dir(&folder).ok();
+        match again {
+            Ok(()) => {}
+            Err(error) => assert_eq!(error.kind(), io::ErrorKind::PermissionDenied, "{error}"),
+        }
     }
 }
