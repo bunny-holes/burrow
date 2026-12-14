@@ -81,7 +81,7 @@ struct Story {
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 70] = [
+const STORIES: [Story; 71] = [
     Story {
         key: "window",
         title: "Window: the frame and its rows, with the toolbar sharing and an empty panel",
@@ -447,6 +447,17 @@ const STORIES: [Story; 70] = [
         frame: StoryFrame::Own,
         pointer: None,
         view: |_| pointer("macbook-air is in control of this computer."),
+    },
+    Story {
+        key: "pointer-long-name",
+        title: "Pointer window: a computer name too long for two lines ends in an ellipsis",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: |_| {
+            pointer(
+                "This computer’s mouse and keyboard are on the-design-studio-workstation-on-the-third-floor.",
+            )
+        },
     },
     Story {
         key: "switches",

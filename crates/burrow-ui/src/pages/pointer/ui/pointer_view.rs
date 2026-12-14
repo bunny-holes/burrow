@@ -19,8 +19,13 @@ const PADDING: f32 = 16.;
 /// The edge the plate draws without taking room.
 const LINE: f32 = 1.;
 
-/// Two lines of the body text, at its line height.
-const TEXT_HEIGHT: f32 = 2. * 14. * 1.5;
+/// The line's text, as the pairing dialog's line under its title.
+const LINE_SIZE: f32 = 14.;
+const LINE_HEIGHT: f32 = 21.;
+
+/// The line takes two lines at most: a longer computer name ends in an ellipsis.
+const LINES: usize = 2;
+const TEXT_HEIGHT: f32 = LINES as f32 * LINE_HEIGHT;
 
 /// saseon's button, as tall as a row the hand reaches.
 const BUTTON_HEIGHT: f32 = 36.;
@@ -76,7 +81,14 @@ impl RenderOnce for PointerView {
             .child(static_text(
                 "pointer-line",
                 state.line.clone(),
-                div().h(px(TEXT_HEIGHT)).font_family(SANS).child(state.line),
+                div()
+                    .h(px(TEXT_HEIGHT))
+                    .font_family(SANS)
+                    .text_size(px(LINE_SIZE))
+                    .line_height(px(LINE_HEIGHT))
+                    .line_clamp(LINES)
+                    .text_ellipsis()
+                    .child(state.line),
             ))
             .child(
                 Button::new("bring-pointer-back", "Bring the pointer back")
