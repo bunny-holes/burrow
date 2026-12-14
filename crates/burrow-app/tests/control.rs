@@ -148,8 +148,8 @@ fn send(number: u64, message: Message) -> Effect {
     }
 }
 
-/// The put-in pointer, from air on connection 1, reaches `edge` at 2 s and is pushed out against it for a third of a
-/// second. Returns what was said meanwhile, but for the motions put in.
+/// Right after the crossing at 1 s, air says the pointer reached its `edge`, and the hand here pushes on against that
+/// edge for a third of a second. Returns what came of it, but for the motions sent on and the probes that keep the capture.
 fn pushed_past(state: &mut State, edge: Edge) -> Vec<Effect> {
     let mut effects = Vec::new();
     let mut apply_at = |millis: u64, msg: Msg| {
@@ -160,20 +160,26 @@ fn pushed_past(state: &mut State, edge: Edge) -> Vec<Effect> {
             &mut effects,
         );
     };
-    apply_at(2000, Msg::Reached(edge));
+    apply_at(1000, received(1, Message::ReachedEdge { edge }));
     let (dx, dy) = match edge {
         Edge::Left => (-8.0, 0.0),
         Edge::Right => (8.0, 0.0),
         Edge::Top => (0.0, -8.0),
         Edge::Bottom => (0.0, 8.0),
     };
-    for millis in (2000..=2340).step_by(20) {
-        apply_at(
-            millis,
-            received(1, Message::Input(Input::Motion { dx, dy })),
-        );
+    for millis in (1000..=1340).step_by(20) {
+        apply_at(millis, Msg::Captured(Input::Motion { dx, dy }));
     }
-    effects.retain(|effect| !matches!(effect, Effect::Emulate(_)));
+    effects.retain(|effect| {
+        !matches!(
+            effect,
+            Effect::KeepCapture
+                | Effect::Send {
+                    message: Message::Input(_) | Message::Probe(_),
+                    ..
+                }
+        )
+    });
     effects
 }
 
@@ -400,7 +406,7 @@ fn a_handoff_watches_the_return_edge_even_if_the_two_desks_differ() {
     let mut state = with_air();
     let entered = apply(&mut state, received(1, Message::Enter { edge: Edge::Left }));
     assert!(entered.contains(&Effect::WatchEdges(vec![Edge::Left, Edge::Right])));
-    let reached = pushed_past(&mut state, Edge::Left);
+    let (_, reached) = apply_changing_at(&mut state, 2, Msg::Reached(Edge::Left));
     assert_eq!(
         reached,
         [send(1, Message::ReachedEdge { edge: Edge::Left })]
@@ -469,7 +475,7 @@ fn leave_lets_go_of_every_key_and_button() {
 }
 
 #[test]
-fn the_put_in_pointer_pushed_past_an_edge_tells_the_computer_in_control() {
+fn the_put_in_pointer_reaching_an_edge_tells_the_computer_in_control() {
     let mut state = with_air();
     let _ = apply(
         &mut state,
@@ -477,25 +483,12 @@ fn the_put_in_pointer_pushed_past_an_edge_tells_the_computer_in_control() {
     );
 
     // Past the grace after coming in over that edge.
-    let effects = pushed_past(&mut state, Edge::Right);
+    let (_, effects) = apply_changing_at(&mut state, 2, Msg::Reached(Edge::Right));
 
     assert_eq!(
         effects,
         [send(1, Message::ReachedEdge { edge: Edge::Right })]
     );
-}
-
-#[test]
-fn the_put_in_pointer_only_touching_an_edge_says_nothing() {
-    let mut state = with_air();
-    let _ = apply(
-        &mut state,
-        received(1, Message::Enter { edge: Edge::Right }),
-    );
-
-    let (_, effects) = apply_changing_at(&mut state, 2, Msg::Reached(Edge::Right));
-
-    assert_eq!(effects, []);
 }
 
 #[test]
@@ -526,7 +519,18 @@ fn this_computers_own_pointer_crossing_while_receiving_is_given_back() {
 }
 
 #[test]
-fn reached_edge_back_toward_this_computer_brings_the_pointer_home() {
+fn reached_edge_back_toward_this_computer_brings_the_pointer_home_once_pushed_past() {
+    let mut state = sending_to_air();
+
+    let effects = pushed_past(&mut state, Edge::Left);
+    let after = apply(&mut state, Msg::Captured(click()));
+
+    assert_eq!(effects, [Effect::ReleaseCapture, send(1, Message::Leave)]);
+    assert_eq!(after, []);
+}
+
+#[test]
+fn reached_edge_alone_keeps_the_pointer_there() {
     let mut state = sending_to_air();
 
     let effects = apply(
@@ -535,19 +539,16 @@ fn reached_edge_back_toward_this_computer_brings_the_pointer_home() {
     );
     let after = apply(&mut state, Msg::Captured(click()));
 
-    assert_eq!(effects, [Effect::ReleaseCapture, send(1, Message::Leave)]);
-    assert_eq!(after, []);
+    assert_eq!(effects, []);
+    assert_eq!(after, [send(1, Message::Input(click()))]);
 }
 
 #[test]
-fn reached_edge_toward_a_third_computer_hands_the_pointer_on() {
+fn reached_edge_toward_a_third_computer_hands_the_pointer_on_once_pushed_past() {
     let mut state = with_air_and_mini();
     let _ = apply(&mut state, Msg::Crossed(Edge::Right));
 
-    let effects = apply(
-        &mut state,
-        received(1, Message::ReachedEdge { edge: Edge::Right }),
-    );
+    let effects = pushed_past(&mut state, Edge::Right);
     let after = apply(&mut state, Msg::Captured(click()));
 
     assert_eq!(
@@ -700,8 +701,9 @@ fn the_screen_hears_only_which_way_control_went() {
         (
             received(1, Message::ReachedEdge { edge: Edge::Left }),
             true,
-            InControl::Here,
+            sent(),
         ),
+        (Msg::CaptureReleased, true, InControl::Here),
         (
             received(1, Message::Enter { edge: Edge::Left }),
             false,

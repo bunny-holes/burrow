@@ -59,7 +59,7 @@ pub struct State {
     pub(crate) flood: Flood,
     /// Where and when the pointer last came onto this computer, so a wobble at that edge does not send it straight back.
     pub(crate) arrived: Option<Arrival>,
-    /// The put-in pointer at an edge, while it is there, and how it was pushed out against it.
+    /// While sending: the pointer at an edge of the computer it was sent to, and how it was pushed out against it.
     pub(crate) push: Option<Push>,
     /// Whether this computer's own mouse and keyboard are watched now.
     pub(crate) watching_own_input: bool,
