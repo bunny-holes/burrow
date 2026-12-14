@@ -1,8 +1,12 @@
-//! Where the log goes: stderr, and the panics too.
+//! Where the log goes: stderr and, on Windows, a file; the panics too.
 
-use std::{env, panic, thread};
+use std::path::{Path, PathBuf};
+use std::{env, fs, io, panic, thread};
 
-use tracing_subscriber::EnvFilter;
+use tracing_appender::rolling::{RollingFileAppender, Rotation};
+use tracing_subscriber::layer::SubscriberExt as _;
+use tracing_subscriber::util::SubscriberInitExt as _;
+use tracing_subscriber::{EnvFilter, fmt};
 
 /// jeopseon's input module writes the inputs it drops, key codes among them, at `debug` and `warn`, where Burrow writes
 /// them only at `trace` (`AGENTS.md`). So it says only its errors, unless `BURROW_LOG` names it. The one line that says
@@ -10,15 +14,56 @@ use tracing_subscriber::EnvFilter;
 /// module is left as it is.
 const INPUT_QUIET: &str = "jeopseon::input=error,jeopseon::input::capture=info";
 
+/// The log of this run, and of the run before it, in the log folder.
+const LOG_FILE: &str = "burrow.log";
+const PREVIOUS_LOG_FILE: &str = "burrow.previous.log";
+
 /// Starts the log. The level is `BURROW_LOG` (`debug`, `burrow_net=trace,info`, ...); `info` when it is not set or
 /// not understood. `init` also takes the lines GPUI and mdns-sd (under jeopseon's discovery) write through `log`;
 /// jeopseon itself writes through tracing.
 pub(crate) fn start() {
-    tracing_subscriber::fmt()
-        .with_env_filter(filter(env::var("BURROW_LOG").ok().as_deref()))
-        .with_writer(std::io::stderr)
+    let (file, no_file) = match log_folder().map(|folder| open_file(&folder)) {
+        Some(Ok(file)) => (Some(file), None),
+        Some(Err(error)) => (None, Some(error)),
+        None => (None, None),
+    };
+    tracing_subscriber::registry()
+        .with(filter(env::var("BURROW_LOG").ok().as_deref()))
+        .with(fmt::layer().with_writer(io::stderr))
+        .with(file.map(|file| fmt::layer().with_ansi(false).with_writer(file)))
         .init();
+    if let Some(error) = no_file {
+        tracing::warn!(%error, "no log file: the log goes to stderr only");
+    }
     log_panics();
+}
+
+/// `%LOCALAPPDATA%\Burrow\logs` on Windows. Burrow is a GUI program there, so it opens no console: started from the
+/// Start menu or Explorer it has no stderr anyone can read. Elsewhere the log keeps to stderr.
+fn log_folder() -> Option<PathBuf> {
+    if cfg!(windows) {
+        env::var_os("LOCALAPPDATA")
+            .filter(|local| !local.is_empty())
+            .map(|local| PathBuf::from(local).join("Burrow").join("logs"))
+    } else {
+        None
+    }
+}
+
+/// Starts a new log file in `folder` and keeps the one before it, so a run that ended badly can still be read after
+/// the next start. The lines are written as they come, with no thread between, so a panic's line is not lost.
+fn open_file(folder: &Path) -> io::Result<RollingFileAppender> {
+    fs::create_dir_all(folder)?;
+    match fs::rename(folder.join(LOG_FILE), folder.join(PREVIOUS_LOG_FILE)) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    RollingFileAppender::builder()
+        .rotation(Rotation::NEVER)
+        .filename_prefix("burrow")
+        .filename_suffix("log")
+        .build(folder)
+        .map_err(io::Error::other)
 }
 
 /// `info` with the input module quiet, then what was `asked`: a directive for a target replaces the one before it for the
@@ -42,9 +87,39 @@ fn log_panics() {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+    use std::io::Write as _;
+
     use tracing::Level;
 
-    use super::filter;
+    use super::{LOG_FILE, PREVIOUS_LOG_FILE, filter, open_file};
+
+    #[test]
+    fn a_new_run_keeps_the_log_of_the_run_before() -> anyhow::Result<()> {
+        let folder = tempfile::tempdir()?;
+        fs::write(folder.path().join(LOG_FILE), "the run before\n")?;
+        let mut file = open_file(folder.path())?;
+        file.write_all(b"this run\n")?;
+        assert_eq!(
+            fs::read_to_string(folder.path().join(PREVIOUS_LOG_FILE))?,
+            "the run before\n"
+        );
+        assert_eq!(
+            fs::read_to_string(folder.path().join(LOG_FILE))?,
+            "this run\n"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn the_first_run_makes_the_log_folder() -> anyhow::Result<()> {
+        let local = tempfile::tempdir()?;
+        let folder = local.path().join("Burrow").join("logs");
+        open_file(&folder)?.write_all(b"first\n")?;
+        assert_eq!(fs::read_to_string(folder.join(LOG_FILE))?, "first\n");
+        assert!(!folder.join(PREVIOUS_LOG_FILE).exists());
+        Ok(())
+    }
 
     /// Runs `check` under the log the app would start with `BURROW_LOG` set to `asked`.
     fn under(asked: Option<&str>, check: impl FnOnce()) {

@@ -161,6 +161,9 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
   the list follows without a restart. Losing permission, going silent or failing to put input in after
   crossing brings the pointer home. For an immediate local return, hold the four left modifiers
   (Control + Shift + Option + Command on a Mac). (#68)
+- Burrow no longer opens a console window on Windows: it is a GUI program there, in debug and release builds alike.
+  The log also goes to `%LOCALAPPDATA%\Burrow\logs\burrow.log`, and the previous run's stays beside it as
+  `burrow.previous.log`. An error that stops Burrow at start is in the log too. (#76)
 - The title bar's hover colour now reaches both edges inside the window frame and follows the cut at the top right.
 - A hover no longer stays after the pointer leaves the window, and a part without an ID shows its hover as soon as
   the pointer enters it. Burrow takes GPUI 0.3.0 with zed-industries/gpui#427 and saseon `449abbe`. (#52)

@@ -99,6 +99,8 @@ serde = { version = "1", features = ["derive"] }
 gethostname = "1"
 # Prints the tracing lines to stderr; its `log` bridge also takes the lines GPUI and mdns-sd (under jeopseon) write.
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+# Keeps the same lines in %LOCALAPPDATA%\Burrow\logs on Windows, where a GUI program has no console to print to.
+tracing-appender = "0.2.5"
 cargo_metadata = "0.23"
 proptest = "1"
 # Pins the shape of the desk file to a snapshot, so a change to what is kept on disk is seen in review.

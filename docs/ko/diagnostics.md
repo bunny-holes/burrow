@@ -24,4 +24,14 @@ Burrow는 근처 컴퓨터 발견, 연결과 연결 끊김, 클립보드 용량 
 BURROW_LOG=burrow_net=debug,info cargo run --locked -p burrow
 ```
 
+Windows에서 Burrow는 콘솔 창을 열지 않습니다. 기록은 `%LOCALAPPDATA%\Burrow\logs\burrow.log`에도 쓰고,
+직전 실행의 기록은 같은 곳에 `burrow.previous.log`로 남깁니다. 시작하다 멈춘 오류도 이 파일에 있습니다.
+Burrow가 도는 동안 기록을 따라 보려면 PowerShell을 쓰세요.
+
+```powershell
+Get-Content -Wait "$env:LOCALAPPDATA\Burrow\logs\burrow.log"
+```
+
+수준을 정하려면 Burrow를 시작하기 전에 `BURROW_LOG`를 설정하세요. 예: `$env:BURROW_LOG = "burrow_net=debug,info"`.
+
 발췌한 기록은 공유하기 전에 검토하세요. 컴퓨터 이름, 주소, 로컬 경로를 지우고 신원 파일은 보고서에 넣지 마세요.
