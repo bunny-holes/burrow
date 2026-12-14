@@ -6,19 +6,26 @@ use gpui::{
 use saseon::assets::Icon;
 use saseon::theme::{MONO, SANS, Theme};
 
-/// A computer placed here that waits for its user to type this computer's code there.
+/// What the line under the board says of pairing.
 #[derive(Clone, PartialEq, Debug)]
-pub(crate) struct PairingHintState {
-    pub(crate) name: SharedString,
-    pub(crate) code: PairingCode,
+pub(crate) enum PairingHintState {
+    /// A computer placed here waits for its user to type this computer's code there.
+    Code {
+        name: SharedString,
+        code: PairingCode,
+    },
+    /// The desks of a pair disagree on where the two stand: what is wrong and what settles it.
+    Disagreeing { said: SharedString },
 }
 
-/// The draft's `h-7` line under the board, kept while empty so nothing moves when it fills.
+/// The draft's `h-7` line under the board, kept while empty so nothing moves when it fills. A sentence of desks that
+/// disagree may wrap, and the line grows with it.
 const HEIGHT: f32 = 28.;
 const TEXT_SIZE: f32 = 14.;
 const ICON: f32 = 18.;
 
-/// The line under the board: the other half of pairing is at the other computer, so it says what to type there.
+/// The line under the board: the other half of pairing is at the other computer, so it says what to type there, or
+/// what keeps the two desks apart.
 #[derive(IntoElement)]
 pub(crate) struct PairingHintView {
     state: Option<PairingHintState>,
@@ -35,16 +42,20 @@ impl RenderOnce for PairingHintView {
         let theme = *cx.global::<Theme>();
         div()
             .debug_selector(|| "desk-hint".to_owned())
-            .h(px(HEIGHT))
+            .min_h(px(HEIGHT))
             .flex()
             .items_center()
-            .when_some(self.state, |line, state| line.child(hint(state, theme)))
+            .when_some(self.state, |line, state| {
+                line.child(match state {
+                    PairingHintState::Code { name, code } => code_hint(&name, code, theme),
+                    PairingHintState::Disagreeing { said } => disagreeing_hint(said, theme),
+                })
+            })
     }
 }
 
-fn hint(PairingHintState { name, code }: PairingHintState, theme: Theme) -> impl IntoElement {
-    // The icon and the words are what the eye reads; a screen reader hears the sentence.
-    let said = SharedString::from(format!("Enter {code} on {name} to pair."));
+/// The line's icon and words, read by the eye; a screen reader hears `said`.
+fn hint(icon: Icon, said: SharedString, theme: Theme) -> gpui::Stateful<gpui::Div> {
     div()
         .id("pairing-hint")
         .role(Role::Status)
@@ -53,6 +64,7 @@ fn hint(PairingHintState { name, code }: PairingHintState, theme: Theme) -> impl
         .flex()
         .items_center()
         .gap(px(8.))
+        .min_w_0()
         .font_family(SANS)
         .font_weight(FontWeight::MEDIUM)
         .text_size(px(TEXT_SIZE))
@@ -60,12 +72,27 @@ fn hint(PairingHintState { name, code }: PairingHintState, theme: Theme) -> impl
         .text_color(theme.ink)
         .child(
             svg()
-                .path(Icon::Link.path())
+                .path(icon.path())
                 .size(px(ICON))
                 .flex_none()
                 .text_color(theme.ink),
         )
-        .child("Enter")
-        .child(div().font_family(MONO).child(code.to_string()))
-        .child(SharedString::from(format!("on {name}")))
+}
+
+fn code_hint(name: &SharedString, code: PairingCode, theme: Theme) -> gpui::Stateful<gpui::Div> {
+    hint(
+        Icon::Link,
+        SharedString::from(format!("Enter {code} on {name} to pair.")),
+        theme,
+    )
+    .child("Enter")
+    .child(div().font_family(MONO).child(code.to_string()))
+    .child(SharedString::from(format!("on {name}")))
+}
+
+/// The whole sentence, wrapped rather than cut, since what settles it comes last; the icon stays by its first line.
+fn disagreeing_hint(said: SharedString, theme: Theme) -> gpui::Stateful<gpui::Div> {
+    hint(Icon::Warn, said.clone(), theme)
+        .items_start()
+        .child(div().flex_1().min_w_0().child(said))
 }

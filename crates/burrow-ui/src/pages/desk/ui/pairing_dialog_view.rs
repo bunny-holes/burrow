@@ -12,7 +12,7 @@ use saseon::callback::Callback;
 use saseon::draw::{Cut, focus_ring, plate};
 use saseon::text::spaced_line;
 use saseon::theme::{DISPLAY, MONO, SANS, Theme};
-use saseon::ui::button::Button;
+use saseon::ui::button::{Button, ButtonRole};
 
 #[derive(Clone, PartialEq, Debug)]
 pub(crate) struct PairingDialogState {
@@ -22,11 +22,20 @@ pub(crate) struct PairingDialogState {
     pub(crate) typed: SharedString,
     /// What is said of the wrong codes so far; none before the first.
     pub(crate) wrong: Option<SharedString>,
+    /// When the desk holds another computer of the same name and system, whether the user said the one that asks
+    /// replaces it; none when the desk holds none.
+    pub(crate) replace: Option<bool>,
 }
 
+#[expect(
+    clippy::struct_field_names,
+    reason = "every View's callbacks are named `on_…`, as the others' are"
+)]
 pub(crate) struct PairingDialogActions {
     /// A key went down in the code.
     pub(crate) on_key: Callback<KeyDownEvent>,
+    /// The user checked or cleared replacing the computer of the same name.
+    pub(crate) on_replace: Callback<ClickEvent>,
     pub(crate) on_decline: Callback<ClickEvent>,
 }
 
@@ -62,6 +71,9 @@ const CARET_WIDTH: f32 = 1.5;
 const STATUS_TOP: f32 = 8.;
 const STATUS_HEIGHT: f32 = 20.;
 const STATUS_SIZE: f32 = 13.;
+/// The offer to replace a computer of the same name: under the wrong-code line, its words above its button.
+const REPLACE_TOP: f32 = 8.;
+const REPLACE_GAP: f32 = 12.;
 const FOOTER_PADDING: f32 = 12.;
 
 /// The dialog itself; the window puts it over a veil in its middle. It asks nothing of the core: what a key means is
@@ -71,6 +83,7 @@ pub(crate) struct PairingDialogView {
     state: PairingDialogState,
     actions: PairingDialogActions,
     code_focus: Option<FocusHandle>,
+    replace_focus: Option<FocusHandle>,
     decline_focus: Option<FocusHandle>,
 }
 
@@ -80,13 +93,20 @@ impl PairingDialogView {
             state,
             actions,
             code_focus: None,
+            replace_focus: None,
             decline_focus: None,
         }
     }
 
-    /// The focus the code and the Decline button take: two stops, so the keyboard reaches both.
-    pub(crate) fn focus(mut self, code: &FocusHandle, decline: &FocusHandle) -> Self {
+    /// The focus the code, the offer to replace and the Decline button take, so the keyboard reaches each.
+    pub(crate) fn focus(
+        mut self,
+        code: &FocusHandle,
+        replace: &FocusHandle,
+        decline: &FocusHandle,
+    ) -> Self {
         self.code_focus = Some(code.clone());
+        self.replace_focus = Some(replace.clone());
         self.decline_focus = Some(decline.clone());
         self
     }
@@ -95,8 +115,17 @@ impl PairingDialogView {
 impl RenderOnce for PairingDialogView {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
-        let PairingDialogState { name, typed, wrong } = self.state;
-        let PairingDialogActions { on_key, on_decline } = self.actions;
+        let PairingDialogState {
+            name,
+            typed,
+            wrong,
+            replace,
+        } = self.state;
+        let PairingDialogActions {
+            on_key,
+            on_replace,
+            on_decline,
+        } = self.actions;
         let title = SharedString::from(format!("{name} wants to share this keyboard and mouse"));
         let code_focused = self
             .code_focus
@@ -117,6 +146,17 @@ impl RenderOnce for PairingDialogView {
         if let Some(focus) = &self.decline_focus {
             decline = decline.track_focus(&focus.clone().tab_stop(true));
         }
+        let offer = replace.map(|replacing| {
+            let mut button = Button::new("pairing-replace", "Replace the old one")
+                .role(ButtonRole::Check)
+                .selected(replacing)
+                .icon(Icon::Trash)
+                .on_click(move |event, window, cx| on_replace(event, window, cx));
+            if let Some(focus) = &self.replace_focus {
+                button = button.track_focus(focus);
+            }
+            replace_offer(&name, button, theme)
+        });
         div()
             .id("pairing")
             .role(Role::Dialog)
@@ -156,7 +196,8 @@ impl RenderOnce for PairingDialogView {
                             .child(heading(title))
                             .child(line(&name, theme))
                             .child(code)
-                            .child(status(wrong)),
+                            .child(status(wrong))
+                            .children(offer),
                     ),
             )
             .child(
@@ -307,6 +348,32 @@ fn status(wrong: Option<SharedString>) -> impl IntoElement {
                     .child(wrong),
             )
         })
+}
+
+/// A computer of the same name and system stands on the desk with another key: the same computer with a new key, or
+/// another computer. Only the user can say which, so this says what replacing does and offers it; checked, the right
+/// code replaces the old one.
+fn replace_offer(name: &SharedString, button: Button, theme: Theme) -> impl IntoElement {
+    let said = SharedString::from(format!(
+        "This desk already has a {name} with another key. If it is this computer, replace the old one: \
+         it leaves the desk and is trusted no more."
+    ));
+    let text = div()
+        .debug_selector(|| "pairing-namesake".to_owned())
+        .font_family(SANS)
+        .font_weight(FontWeight::NORMAL)
+        .text_size(px(LINE_SIZE))
+        .line_height(px(LINE_HEIGHT))
+        .text_color(theme.muted)
+        .child(said.clone());
+    div()
+        .mt(px(REPLACE_TOP))
+        .flex()
+        .flex_col()
+        .items_start()
+        .gap(px(REPLACE_GAP))
+        .child(static_text("pairing-namesake", said, text))
+        .child(button)
 }
 
 #[cfg(test)]

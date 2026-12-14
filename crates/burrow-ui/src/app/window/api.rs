@@ -85,6 +85,7 @@ mod tests {
             cell: Cell::new(column, 1).expect("a test cell is on the desk"),
             status,
             round_trips: Vec::new(),
+            disagreement: None,
             arranger: Arranger::ThisComputer,
         }
     }

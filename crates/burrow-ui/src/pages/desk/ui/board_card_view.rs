@@ -9,6 +9,7 @@ use gpui::{
 use saseon::assets::Icon;
 use saseon::draw::{Border, Cut, edged_plate, focus_ring, focus_visible, hatch};
 use saseon::theme::{MONO, Theme};
+use saseon::ui::StatusMark;
 
 use super::board_view::{BoardInput, OnBoardInput};
 use super::card_face::{PLATE_CUT, brackets, glyph, icon_row, name_label, name_text};
@@ -51,6 +52,8 @@ pub(crate) struct BoardCardState {
     pub(crate) arranged_on: Option<SharedString>,
     /// Whether the user may pick it up: not this computer, which stays in the middle, and not one arranged on the other.
     pub(crate) movable: bool,
+    /// How this desk and the computer's disagree on where the two stand, in a sentence; none while they agree.
+    pub(crate) disagrees: Option<SharedString>,
 }
 
 /// The stand under the screen: a 9px stem and a 30px foot.
@@ -139,6 +142,7 @@ fn card(state: BoardCardState, theme: Theme) -> Stateful<Div> {
         selected,
         arranged_on,
         movable: _,
+        disagrees,
     } = state;
     let (foreground, plate_fill, border) = match look {
         CardLook::ThisComputer => (theme.onaccent, Some(theme.accent), Border::Solid(theme.ink)),
@@ -155,12 +159,18 @@ fn card(state: BoardCardState, theme: Theme) -> Stateful<Div> {
         .as_ref()
         .map_or_else(String::new, |on| format!(", arranged on {on}"));
     let label = SharedString::from(format!(
-        "{name}, column {}, row {}, {}{code}{arranged}{}",
+        "{name}, column {}, row {}, {}{code}{arranged}{}{}",
         char::from(b'A' + cell.column()),
         cell.row() + 1,
         look.said(),
         if in_control { ", in control" } else { "" },
+        if disagrees.is_some() {
+            ", desks disagree"
+        } else {
+            ""
+        },
     ));
+    let mark_key = SharedString::from(format!("board-card-disagrees-{}", id.as_str()));
     div()
         .id(key.clone())
         .debug_selector(|| key.to_string())
@@ -190,7 +200,11 @@ fn card(state: BoardCardState, theme: Theme) -> Stateful<Div> {
         .child(
             icon_row(os, foreground)
                 .opacity(0.8)
-                .when(in_control, |row| row.child(glyph(Icon::Cursor, foreground))),
+                .when(in_control, |row| row.child(glyph(Icon::Cursor, foreground)))
+                // saseon's mark of a state: a warning glyph whose tip and name say how the desks disagree.
+                .when_some(disagrees, |row, said| {
+                    row.child(StatusMark::new(mark_key, Icon::Warn, said))
+                }),
         )
         .map(|card| match look {
             CardLook::Waiting(code) => card.child(waiting_label(name, code, theme)),
@@ -274,6 +288,7 @@ mod tests {
             selected: true,
             arranged_on: None,
             movable: false,
+            disagrees: None,
         }
     }
 
@@ -350,6 +365,33 @@ mod tests {
         assert_eq!(
             label(arranged).as_deref(),
             Some("thinkpad, column B, row 2, connected, arranged on thinkpad")
+        );
+    }
+
+    #[test]
+    fn a_card_whose_desks_disagree_says_so() {
+        let state = BoardCardState {
+            name: "macpro-xiyo".into(),
+            look: CardLook::Connected,
+            cell: Cell::new(1, 0).expect("on the board"),
+            selected: false,
+            arranged_on: Some("macpro-xiyo".into()),
+            disagrees: Some(
+                "Desks disagree: macpro-xiyo belongs where another macpro-xiyo stands".into(),
+            ),
+            ..this_computer()
+        };
+        let mut node = accesskit::Node::new(Role::Button);
+
+        card(state, Theme::new(&Scheme::SASEON, Look::Light))
+            .into_element()
+            .write_a11y_info(&mut node);
+
+        assert_eq!(
+            node.label(),
+            Some(
+                "macpro-xiyo, column B, row 1, connected, arranged on macpro-xiyo, desks disagree"
+            )
         );
     }
 }

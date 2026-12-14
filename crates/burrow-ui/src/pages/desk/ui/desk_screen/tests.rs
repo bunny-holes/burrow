@@ -5,7 +5,7 @@ use burrow_app::{ComputerStatus, Msg, OnDesk, State};
 use burrow_domain::{Arranger, Cell, DESK_COLUMNS, DESK_ROWS, Edge};
 use burrow_testkit::build::{computer, fingerprint, id, ignored, placed, waiting};
 use gpui::{
-    Bounds, Modifiers, MouseButton, Pixels, Point, TestAppContext, VisualTestContext, point,
+    Bounds, Entity, Modifiers, MouseButton, Pixels, Point, TestAppContext, VisualTestContext, point,
 };
 use saseon::theme::{Look, Scheme, Theme};
 
@@ -19,12 +19,19 @@ fn cell(column: u8, row: u8) -> Cell {
 /// Studio in the middle, desk-pc placed here and offline, and thinkpad, which placed studio on its own desk and so
 /// arranges the two.
 fn desk(cx: &mut TestAppContext) -> (&mut VisualTestContext, Receiver<Msg>) {
+    let (_, window, messages) = opened(cx);
+    (window, messages)
+}
+
+/// The desk of [`desk`], with the screen itself.
+fn opened(cx: &mut TestAppContext) -> (Entity<DeskScreen>, &mut VisualTestContext, Receiver<Msg>) {
     let mut snapshot = State::new(computer("studio", "studio-mac"), fingerprint(1)).snapshot();
     snapshot.desk.push(OnDesk {
         computer: computer("pc", "desk-pc"),
         cell: cell(3, 1),
         status: ComputerStatus::Offline,
         round_trips: Vec::new(),
+        disagreement: None,
         arranger: Arranger::ThisComputer,
     });
     snapshot.desk.push(OnDesk {
@@ -32,6 +39,7 @@ fn desk(cx: &mut TestAppContext) -> (&mut VisualTestContext, Receiver<Msg>) {
         cell: cell(1, 1),
         status: ComputerStatus::Connected,
         round_trips: Vec::new(),
+        disagreement: None,
         arranger: Arranger::Other,
     });
     snapshot.shelf = vec![
@@ -41,7 +49,7 @@ fn desk(cx: &mut TestAppContext) -> (&mut VisualTestContext, Receiver<Msg>) {
     ];
     let (sent, messages) = mpsc::channel();
     cx.update(|cx| cx.set_global(Theme::new(&Scheme::SASEON, Look::Light)));
-    let (_, window) = cx.add_window_view(|window, cx| {
+    let (screen, window) = cx.add_window_view(|window, cx| {
         let mut screen = DeskScreen::new(
             move |msg| sent.send(msg).expect("the test is listening"),
             window,
@@ -50,7 +58,7 @@ fn desk(cx: &mut TestAppContext) -> (&mut VisualTestContext, Receiver<Msg>) {
         screen.show(&snapshot, cx);
         screen
     });
-    (window, messages)
+    (screen, window, messages)
 }
 
 fn bounds(window: &mut VisualTestContext, key: &'static str) -> Bounds<Pixels> {
@@ -335,4 +343,112 @@ fn the_toast_goes_after_a_moment(cx: &mut TestAppContext) {
     window.run_until_parked();
 
     assert_eq!(toast_shown(window), None);
+}
+
+/// Presses the card and lets it go where it was, as a click.
+fn click_card(window: &mut VisualTestContext, key: &'static str) {
+    let at = bounds(window, key).center();
+    window.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+    window.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+}
+
+fn inspected(screen: &Entity<DeskScreen>, window: &mut VisualTestContext) -> String {
+    screen.read_with(window, |screen, _| {
+        screen
+            .inspector
+            .as_ref()
+            .map_or_else(String::new, |inspector| inspector.name.to_string())
+    })
+}
+
+fn asked(screen: &Entity<DeskScreen>, window: &mut VisualTestContext) -> Option<String> {
+    screen.read_with(window, |screen, _| {
+        screen.asking.as_ref().map(|ask| ask.title.to_string())
+    })
+}
+
+#[gpui::test]
+fn a_card_pressed_is_the_one_the_inspector_describes(cx: &mut TestAppContext) {
+    let (screen, window, messages) = opened(cx);
+    assert_eq!(inspected(&screen, window), "studio-mac");
+
+    click_card(window, "board-card-pc");
+    assert_eq!(inspected(&screen, window), "desk-pc");
+    click_card(window, "board-card-tp");
+
+    assert_eq!(inspected(&screen, window), "thinkpad");
+    let selected = screen.read_with(window, |screen, _| {
+        screen
+            .board
+            .cards
+            .iter()
+            .filter(|card| card.selected)
+            .map(|card| card.name.to_string())
+            .collect::<Vec<_>>()
+    });
+    assert_eq!(selected, ["thinkpad"]);
+    assert!(
+        messages.try_iter().next().is_none(),
+        "choosing is the screen's own"
+    );
+}
+
+#[gpui::test]
+fn remove_asks_first_and_yes_takes_the_computer_off(cx: &mut TestAppContext) {
+    let (screen, window, messages) = opened(cx);
+    click_card(window, "board-card-pc");
+
+    let remove = bounds(window, "inspector-remove");
+    window.simulate_click(remove.center(), Modifiers::none());
+    assert_eq!(asked(&screen, window).as_deref(), Some("Remove desk-pc?"));
+    assert!(screen.update(window, |screen, cx| screen.ask_dialog(cx).is_some()));
+    assert!(
+        messages.try_iter().next().is_none(),
+        "nothing comes off before the answer"
+    );
+    screen.update(window, |screen, cx| screen.answer(true, cx));
+
+    assert_eq!(
+        messages.try_iter().collect::<Vec<_>>(),
+        [Msg::UndoPlace(id("pc"))]
+    );
+    assert_eq!(asked(&screen, window), None);
+}
+
+#[gpui::test]
+fn remove_of_a_computer_arranged_on_the_other_ends_the_pairing(cx: &mut TestAppContext) {
+    let (screen, window, _) = opened(cx);
+    click_card(window, "board-card-tp");
+
+    let remove = bounds(window, "inspector-remove");
+    window.simulate_click(remove.center(), Modifiers::none());
+
+    assert_eq!(
+        asked(&screen, window).as_deref(),
+        Some("End pairing with thinkpad?")
+    );
+}
+
+#[gpui::test]
+fn cancel_takes_nothing_off(cx: &mut TestAppContext) {
+    let (screen, window, messages) = opened(cx);
+    click_card(window, "board-card-pc");
+    let remove = bounds(window, "inspector-remove");
+    window.simulate_click(remove.center(), Modifiers::none());
+
+    screen.update(window, DeskScreen::stop_asking);
+
+    assert_eq!(asked(&screen, window), None);
+    assert!(messages.try_iter().next().is_none());
+}
+
+#[gpui::test]
+fn this_computer_cannot_be_removed(cx: &mut TestAppContext) {
+    let (screen, window, messages) = opened(cx);
+
+    let remove = bounds(window, "inspector-remove");
+    window.simulate_click(remove.center(), Modifiers::none());
+
+    assert_eq!(asked(&screen, window), None);
+    assert!(messages.try_iter().next().is_none());
 }

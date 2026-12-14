@@ -3,9 +3,11 @@ use std::rc::Rc;
 use burrow_app::{Msg, Snapshot};
 use burrow_domain::{Cell, ComputerId};
 use gpui::{
-    AppContext as _, Context, Entity, FocusHandle, IntoElement, Render, Subscription, Window, div,
-    prelude::*, px,
+    AppContext as _, ClickEvent, Context, Entity, FocusHandle, IntoElement, Render, SharedString,
+    Subscription, Window, div, prelude::*, px,
 };
+use saseon::assets::Icon;
+use saseon::ui::ask_dialog::{AskDialog, Question};
 
 use super::board_card_view::BoardCardState;
 use super::board_view::{BoardInput, BoardPicking, BoardState, BoardView};
@@ -31,9 +33,25 @@ enum Drag {
     },
 }
 
+/// What the user is asked before a computer comes off the desk.
+#[derive(Clone, PartialEq, Debug)]
+pub(crate) struct RemoveAsk {
+    pub(crate) computer: ComputerId,
+    pub(crate) title: SharedString,
+    pub(crate) detail: SharedString,
+    pub(crate) yes: SharedString,
+}
+
 /// The desk page's content. It draws the last snapshot's board, shelf and chosen computer and holds no rule: that a
 /// computer is on the shelf or in a cell was decided by the core.
 pub(crate) struct DeskScreen {
+    /// The last snapshot, so choosing another card redraws the board and the inspector without the core.
+    snapshot: Option<Snapshot>,
+    /// The card the user chose last; the board and the inspector fall back to this computer while it is not on the
+    /// desk. How the desk looks, so never sent to the core.
+    chosen: Option<ComputerId>,
+    /// The question Remove asks, while it stands over the window.
+    asking: Option<RemoveAsk>,
     board: BoardState,
     shelf: ShelfState,
     /// None until the first snapshot, so that no name is made up.
@@ -74,6 +92,9 @@ impl DeskScreen {
             to_core: Box::new(to_core),
             shelf_focus,
             _focus_watch: focus_watch,
+            snapshot: None,
+            chosen: None,
+            asking: None,
             board: BoardState::default(),
             shelf: ShelfState::default(),
             inspector: None,
@@ -85,10 +106,15 @@ impl DeskScreen {
     }
 
     pub(crate) fn show(&mut self, snapshot: &Snapshot, cx: &mut Context<Self>) {
-        self.board = api::board_state(snapshot);
+        self.snapshot = Some(snapshot.clone());
+        self.draw_chosen();
         self.shelf = api::shelf_state(snapshot);
-        self.inspector = Some(api::inspector_state(snapshot));
         self.pairing_hint = api::pairing_hint_state(snapshot);
+        // The question goes with the computer it is about, and says what is true now: connected or not, heard or not.
+        self.asking = self
+            .asking
+            .take()
+            .and_then(|asking| api::remove_ask(snapshot, &asking.computer));
         self.toast.update(cx, |toast, cx| toast.show(snapshot, cx));
         // A computer that is no longer new on the shelf (gone, ignored or placed) is not being placed any more.
         if self
@@ -105,6 +131,77 @@ impl DeskScreen {
             self.drag = None;
         }
         cx.notify();
+    }
+
+    /// The board and the inspector, with the chosen computer in brackets and described.
+    fn draw_chosen(&mut self) {
+        let Some(snapshot) = &self.snapshot else {
+            return;
+        };
+        self.board = api::board_state(snapshot, self.chosen.as_ref());
+        self.inspector = Some(api::inspector_state(snapshot, self.chosen.as_ref()));
+    }
+
+    /// A card pressed or moved by the keyboard is the one the inspector describes.
+    fn choose(&mut self, computer: &ComputerId, cx: &mut Context<Self>) {
+        if self.chosen.as_ref() == Some(computer) {
+            return;
+        }
+        self.chosen = Some(computer.clone());
+        self.draw_chosen();
+        cx.notify();
+    }
+
+    /// The inspector's Remove: asks before the chosen computer comes off the desk.
+    fn ask_to_remove(&mut self, cx: &mut Context<Self>) {
+        let Some(snapshot) = &self.snapshot else {
+            return;
+        };
+        let shown = self
+            .board
+            .cards
+            .iter()
+            .find(|card| card.selected)
+            .map(|card| card.id.clone());
+        self.asking = shown.and_then(|computer| api::remove_ask(snapshot, &computer));
+        cx.notify();
+    }
+
+    /// The answer to Remove's question: yes takes the computer off, which the core decides; either way the question
+    /// goes.
+    fn answer(&mut self, yes: bool, cx: &mut Context<Self>) {
+        let Some(asking) = self.asking.take() else {
+            return;
+        };
+        if yes {
+            (self.to_core)(Msg::UndoPlace(asking.computer));
+        }
+        cx.notify();
+    }
+
+    /// Whether Remove's question stands over the window.
+    pub(crate) fn is_asking(&self) -> bool {
+        self.asking.is_some()
+    }
+
+    /// Escape while Remove asks: as Cancel, nothing comes off.
+    pub(crate) fn stop_asking(&mut self, cx: &mut Context<Self>) {
+        self.answer(false, cx);
+    }
+
+    /// Remove's question as saseon's ask dialog, for the window to stand over everything; none while nothing is asked.
+    pub(crate) fn ask_dialog(&self, cx: &mut Context<Self>) -> Option<AskDialog> {
+        let asking = self.asking.clone()?;
+        let answer = cx.listener(|desk, yes: &bool, _, cx| desk.answer(*yes, cx));
+        Some(
+            AskDialog::new(Question {
+                icon: Icon::Trash,
+                title: asking.title,
+                detail: Some(asking.detail),
+                yes: asking.yes,
+            })
+            .on_answer(answer),
+        )
     }
 
     fn new_on_shelf(&self, id: &ComputerId) -> bool {
@@ -157,6 +254,7 @@ impl DeskScreen {
     fn board_input(&mut self, input: &BoardInput, _: &mut Window, cx: &mut Context<Self>) {
         match input {
             BoardInput::Pressed(computer) => {
+                self.choose(computer, cx);
                 if let Some(from) = self.movable_card(computer, cx) {
                     self.drag = Some(Drag::Board {
                         computer: computer.clone(),
@@ -180,6 +278,7 @@ impl DeskScreen {
             BoardInput::Released(cell) => self.release_drag(*cell, cx),
             BoardInput::Cancelled => self.cancel_drag(cx),
             BoardInput::Nudged(id, toward) => {
+                self.choose(id, cx);
                 if self.movable_card(id, cx).is_some() {
                     (self.to_core)(Msg::Nudge {
                         computer: id.clone(),
@@ -340,6 +439,9 @@ impl Render for DeskScreen {
                     // here too once taking one off comes (slice 3).
                     .child(PairingHintView::new(self.pairing_hint.clone())),
             )
-            .children(self.inspector.clone().map(InspectorView::new))
+            .children(self.inspector.clone().map(|inspector| {
+                InspectorView::new(inspector)
+                    .on_remove(cx.listener(|desk, _: &ClickEvent, _, cx| desk.ask_to_remove(cx)))
+            }))
     }
 }

@@ -114,6 +114,16 @@ pub enum Arranger {
     Other,
 }
 
+/// Where a computer that arranges the two stands once it asked for a cell of this desk.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Followed {
+    /// In the cell it asked for: the two desks agree.
+    AsAsked(Cell),
+    /// The cell it asked for holds another computer, `by`, so it stands in `stands`: the two desks disagree until
+    /// the person takes `by` off, or moves the pair on the computer that arranges it.
+    Taken { stands: Cell, by: ComputerId },
+}
+
 /// The layout every computer shares: which computer stands in which cell. A new desk holds only this computer, in
 /// the middle of the board.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -256,29 +266,55 @@ impl Desk {
     }
 
     /// Shows a computer that arranges the two in the cell it asks for, `cell`, which is the mirror of where it has this
-    /// one; or, when that cell is taken, in the free cell nearest to it. It is placed when it is not on the desk yet,
-    /// and moved when it is. Where it stands now; none when no cell is free.
-    pub fn follow(&mut self, computer: Computer, cell: Cell) -> Option<Cell> {
+    /// one. It is placed when it is not on the desk yet, and moved when it is. When another computer stands in that cell,
+    /// it is not put there, and the answer says so, since the two desks then disagree: one already on the desk stays
+    /// where it stood, and one new to it, whose user has just trusted it, goes to the free cell nearest the one asked.
+    /// None for this computer, or for a new one when no cell is free.
+    pub fn follow(&mut self, computer: Computer, cell: Cell) -> Option<Followed> {
         if computer.id == self.this_computer {
             return None;
         }
+        let taken_by = self
+            .at(cell)
+            .filter(|placed| placed.computer.id != computer.id)
+            .map(|placed| placed.computer.id.clone());
         if let Some(at) = self
             .placed
             .iter()
             .position(|placed| placed.computer.id == computer.id)
         {
-            let from = self.placed[at].cell;
-            let to = if from == cell {
-                cell
-            } else {
-                self.nearest_free(cell, Some(from))?
-            };
-            self.placed[at].cell = to;
-            self.placed[at].arranger = Arranger::Other;
-            return Some(to);
+            let placed = &mut self.placed[at];
+            placed.arranger = Arranger::Other;
+            if let Some(by) = taken_by {
+                return Some(Followed::Taken {
+                    stands: placed.cell,
+                    by,
+                });
+            }
+            placed.cell = cell;
+            return Some(Followed::AsAsked(cell));
         }
-        let to = self.nearest_free(cell, None)?;
-        self.place_as(computer, to, Arranger::Other).then_some(to)
+        match taken_by {
+            Some(by) => {
+                let stands = self.nearest_free(cell)?;
+                self.place_as(computer, stands, Arranger::Other)
+                    .then_some(Followed::Taken { stands, by })
+            }
+            None => self
+                .place_as(computer, cell, Arranger::Other)
+                .then_some(Followed::AsAsked(cell)),
+        }
+    }
+
+    /// Another computer on the desk with the name and the system `computer` has: maybe the same computer under a key it
+    /// had before, maybe not, as a name proves nothing. Never this computer, nor `computer` itself.
+    pub fn namesake(&self, computer: &Computer) -> Option<&Placed> {
+        self.placed.iter().find(|placed| {
+            placed.computer.id != self.this_computer
+                && placed.computer.id != computer.id
+                && placed.computer.name == computer.name
+                && placed.computer.os == computer.os
+        })
     }
 
     /// Places a computer in the free cell nearest to `wanted`, which may be past the board. Where it went.
@@ -288,21 +324,20 @@ impl Desk {
         wanted: (i16, i16),
         arranger: Arranger,
     ) -> Option<Cell> {
-        let cell = self.nearest_free_to(wanted, None)?;
+        let cell = self.nearest_free_to(wanted)?;
         self.place_as(computer, cell, arranger).then_some(cell)
     }
 
-    /// The free cell nearest to `wanted` (`also_free` counts as free: the cell of the computer that moves), and of
-    /// those, the one nearest this computer, then the first in reading order.
-    fn nearest_free(&self, wanted: Cell, also_free: Option<Cell>) -> Option<Cell> {
-        self.nearest_free_to((i16::from(wanted.column), i16::from(wanted.row)), also_free)
+    /// The free cell nearest to `wanted`, and of those, the one nearest this computer, then the first in reading order.
+    fn nearest_free(&self, wanted: Cell) -> Option<Cell> {
+        self.nearest_free_to((i16::from(wanted.column), i16::from(wanted.row)))
     }
 
-    fn nearest_free_to(&self, wanted: (i16, i16), also_free: Option<Cell>) -> Option<Cell> {
+    fn nearest_free_to(&self, wanted: (i16, i16)) -> Option<Cell> {
         let middle = (i16::from(Cell::MIDDLE.column), i16::from(Cell::MIDDLE.row));
         (0..DESK_ROWS)
             .flat_map(|row| (0..DESK_COLUMNS).map(move |column| Cell { column, row }))
-            .filter(|cell| Some(*cell) == also_free || self.at(*cell).is_none())
+            .filter(|cell| self.at(*cell).is_none())
             .min_by_key(|cell| {
                 let at = (i16::from(cell.column), i16::from(cell.row));
                 (steps(at, wanted), steps(at, middle))
@@ -678,7 +713,10 @@ mod tests {
     fn a_computer_that_arranges_is_shown_where_it_asks() {
         let mut desk = Desk::new(computer("me"));
 
-        assert_eq!(desk.follow(computer("air"), cell(1, 1)), Some(cell(1, 1)));
+        assert_eq!(
+            desk.follow(computer("air"), cell(1, 1)),
+            Some(Followed::AsAsked(cell(1, 1)))
+        );
         assert_eq!(
             desk.placed(),
             [kept("me", 2, 1), kept_arranged_there("air", 1, 1)]
@@ -686,7 +724,7 @@ mod tests {
 
         assert_eq!(
             desk.follow(computer("air"), cell(2, 0)),
-            Some(cell(2, 0)),
+            Some(Followed::AsAsked(cell(2, 0))),
             "moved"
         );
         assert_eq!(
@@ -696,22 +734,70 @@ mod tests {
     }
 
     #[test]
-    fn a_computer_that_arranges_takes_the_free_cell_nearest_a_taken_one() {
+    fn a_new_computer_that_asks_for_a_taken_cell_goes_to_the_nearest_free_one_and_says_whose_it_is()
+    {
         let mut desk = Desk::restore(computer("me"), vec![kept("pi", 1, 1)]);
 
-        let went = desk.follow(computer("air"), cell(1, 1));
+        let followed = desk.follow(computer("air"), cell(1, 1));
 
         // (0, 1), (1, 0) and (1, 2) are a step from (1, 1); (1, 0) and (1, 2) are nearer the middle, and (1, 0) is read
         // first.
-        assert_eq!(went, Some(cell(1, 0)));
+        assert_eq!(
+            followed,
+            Some(Followed::Taken {
+                stands: cell(1, 0),
+                by: computer("pi").id,
+            })
+        );
         assert_eq!(desk.arranger_of(&computer("air").id), Some(Arranger::Other));
+        assert_eq!(
+            desk.find(&computer("pi").id).map(|placed| placed.cell),
+            Some(cell(1, 1)),
+            "the computer in the way stays"
+        );
+    }
+
+    #[test]
+    fn a_computer_on_the_desk_that_asks_for_a_taken_cell_stays_where_it_stood() {
+        let mut desk = Desk::restore(
+            computer("me"),
+            vec![kept_arranged_there("air", 3, 1), kept("pi", 2, 0)],
+        );
+        let before = desk.clone();
+
+        let followed = desk.follow(computer("air"), cell(2, 0));
+
+        assert_eq!(
+            followed,
+            Some(Followed::Taken {
+                stands: cell(3, 1),
+                by: computer("pi").id,
+            })
+        );
+        assert_eq!(desk, before, "nothing moved");
+    }
+
+    #[test]
+    fn a_computer_that_asks_for_the_middle_is_told_this_computer_stands_there() {
+        let mut desk = Desk::restore(computer("me"), vec![kept_arranged_there("air", 3, 1)]);
+
+        assert_eq!(
+            desk.follow(computer("air"), Cell::MIDDLE),
+            Some(Followed::Taken {
+                stands: cell(3, 1),
+                by: computer("me").id,
+            })
+        );
     }
 
     #[test]
     fn a_computer_already_placed_here_hands_its_arranging_over_when_it_arranges() {
         let mut desk = Desk::restore(computer("me"), vec![kept("air", 3, 1)]);
 
-        assert_eq!(desk.follow(computer("air"), cell(3, 1)), Some(cell(3, 1)));
+        assert_eq!(
+            desk.follow(computer("air"), cell(3, 1)),
+            Some(Followed::AsAsked(cell(3, 1)))
+        );
         assert_eq!(desk.arranger_of(&computer("air").id), Some(Arranger::Other));
         assert!(desk.set_arranger(&computer("air").id, Arranger::ThisComputer));
         assert!(
@@ -734,6 +820,102 @@ mod tests {
         }
 
         assert_eq!(desk.follow(computer("late"), cell(0, 0)), None);
+    }
+
+    fn named(key: &str, name: &str, os: Os) -> Computer {
+        Computer {
+            id: ComputerId::from_claim(key).expect("a test id is valid"),
+            name: ComputerName::from_claim(name).expect("a test name is valid"),
+            os,
+        }
+    }
+
+    fn on_desk(computer: Computer, column: u8, row: u8, arranger: Arranger) -> Placed {
+        Placed {
+            computer,
+            cell: cell(column, row),
+            arranger,
+        }
+    }
+
+    #[test]
+    fn a_namesake_has_the_same_name_and_system_and_another_id() {
+        let new_key = named("new", "macpro-xiyo", Os::Mac);
+        let desk = Desk::restore(
+            named("me", "butterbook", Os::Mac),
+            vec![
+                on_desk(named("air", "air", Os::Mac), 0, 0, Arranger::ThisComputer),
+                on_desk(
+                    named("pc", "macpro-xiyo", Os::Windows),
+                    4,
+                    2,
+                    Arranger::ThisComputer,
+                ),
+                on_desk(
+                    named("old", "macpro-xiyo", Os::Mac),
+                    1,
+                    1,
+                    Arranger::ThisComputer,
+                ),
+            ],
+        );
+
+        assert_eq!(
+            desk.namesake(&new_key)
+                .map(|placed| placed.computer.id.as_str()),
+            Some("old"),
+            "a name on another system is another computer"
+        );
+        assert_eq!(
+            desk.namesake(&named("old", "macpro-xiyo", Os::Mac))
+                .map(|placed| placed.computer.id.as_str()),
+            None,
+            "a computer is not its own namesake"
+        );
+        assert_eq!(
+            desk.namesake(&named("twin", "butterbook", Os::Mac)),
+            None,
+            "this computer is nobody's namesake"
+        );
+        assert_eq!(desk.namesake(&named("new", "mini", Os::Mac)), None);
+    }
+
+    /// Two Macs paired with desks that disagreed (#66). macpro-xiyo has butterbook at its right, so butterbook is asked
+    /// to show it at its left, (1, 1); there stands macpro-xiyo under the key it had before.
+    #[test]
+    fn an_old_key_in_the_mirrored_cell_keeps_the_new_key_out_until_it_is_taken_off() {
+        let old = named("old", "macpro-xiyo", Os::Mac);
+        let new = named("new", "macpro-xiyo", Os::Mac);
+        let mut desk = Desk::restore(
+            named("me", "butterbook", Os::Mac),
+            vec![
+                on_desk(old.clone(), 1, 1, Arranger::Other),
+                on_desk(named("air", "air", Os::Mac), 0, 0, Arranger::ThisComputer),
+            ],
+        );
+
+        assert_eq!(
+            desk.follow(new.clone(), cell(3, 1).mirrored()),
+            Some(Followed::Taken {
+                stands: cell(1, 0),
+                by: old.id.clone(),
+            })
+        );
+        assert_eq!(
+            desk.namesake(&new).map(|placed| &placed.computer.id),
+            Some(&old.id)
+        );
+
+        assert!(desk.remove(&old.id));
+        assert_eq!(
+            desk.follow(new.clone(), cell(3, 1).mirrored()),
+            Some(Followed::AsAsked(cell(1, 1)))
+        );
+        assert_eq!(
+            desk.neighbour(&named("me", "butterbook", Os::Mac).id, Edge::Left)
+                .map(|placed| &placed.computer.id),
+            Some(&new.id)
+        );
     }
 
     fn kept_air() -> Placed {
@@ -898,6 +1080,41 @@ mod tests {
             prop_assert_eq!(joins.len(), neighbours, "every pair once");
             for (at, join) in joins.iter().enumerate() {
                 prop_assert!(!joins[..at].contains(join), "a join twice");
+            }
+        }
+
+        #[test]
+        fn following_never_puts_two_computers_in_one_cell_nor_moves_one_that_is_in_the_way(
+            kept_cells in proptest::collection::vec((0u8..6, 0u8..5, 0u8..3), 0..12),
+            asks in proptest::collection::vec((0u8..3, 0u8..5, 0u8..3), 1..10)
+        ) {
+            let on_file: Vec<Placed> = kept_cells
+                .into_iter()
+                .map(|(key, column, row)| kept(&format!("c{key}"), column, row))
+                .collect();
+            let mut desk = Desk::restore(computer("me"), on_file);
+
+            for (key, column, row) in asks {
+                let Some(asked) = Cell::new(column, row) else { continue };
+                let before = desk.clone();
+                let followed = desk.follow(computer(&format!("a{key}")), asked);
+
+                let cells: Vec<_> = desk.placed().iter().map(|placed| placed.cell).collect();
+                for (at, cell) in cells.iter().enumerate() {
+                    prop_assert!(!cells[..at].contains(cell), "one cell, two computers");
+                }
+                prop_assert_eq!(desk.find(&computer("me").id).map(|placed| placed.cell), Some(Cell::MIDDLE));
+                for placed in before.placed().iter().filter(|placed| placed.computer.id != computer(&format!("a{key}")).id) {
+                    prop_assert_eq!(desk.find(&placed.computer.id).map(|now| now.cell), Some(placed.cell), "only the one that follows moves");
+                }
+                match followed {
+                    Some(Followed::AsAsked(cell)) => prop_assert_eq!(cell, asked),
+                    Some(Followed::Taken { stands, by }) => {
+                        prop_assert_ne!(stands, asked);
+                        prop_assert_eq!(before.at(asked).map(|placed| &placed.computer.id), Some(&by));
+                    }
+                    None => prop_assert!(before.at(asked).is_some()),
+                }
             }
         }
 

@@ -1,15 +1,16 @@
 //! Presentation transforms: what the core presented, as what the desk draws.
 
-use burrow_app::{ComputerStatus, DeskJoin, OnDesk, Snapshot, Toast};
-use burrow_domain::{Arranger, OnShelf, PAIRING_TRIES, Standing};
+use burrow_app::port::transport::KeyExchange;
+use burrow_app::{ComputerStatus, DeskJoin, Disagreement, OnDesk, Snapshot, Toast};
+use burrow_domain::{Arranger, ComputerId, ComputerName, OnShelf, PAIRING_TRIES, Standing};
 use gpui::SharedString;
 
 use crate::shared::text::whole_milliseconds;
 
 use super::ui::{
-    BoardCardState, BoardState, CardLook, InspectorState, JoinLook, JoinState, NoticeCardState,
-    PairingAskState, PairingHintState, ShelfCardLook, ShelfCardState, ShelfState, ToastNews,
-    ToastState,
+    BoardCardState, BoardState, CardLook, InspectorState, JoinLook, JoinState, Namesake,
+    NoticeCardState, PairingAskState, PairingHintState, RemoveAsk, ShelfCardLook, ShelfCardState,
+    ShelfState, ToastNews, ToastState,
 };
 
 pub(super) fn shelf_state(snapshot: &Snapshot) -> ShelfState {
@@ -18,11 +19,36 @@ pub(super) fn shelf_state(snapshot: &Snapshot) -> ShelfState {
     }
 }
 
-pub(super) fn board_state(snapshot: &Snapshot) -> BoardState {
+/// The board, with `chosen` in brackets: the computer the user chose, or this computer when none is chosen or the one
+/// chosen left the desk.
+pub(super) fn board_state(snapshot: &Snapshot, chosen: Option<&ComputerId>) -> BoardState {
+    let chosen = chosen_on_desk(snapshot, chosen).map(|on_desk| &on_desk.computer.id);
     BoardState {
-        cards: snapshot.desk.iter().map(board_card_state).collect(),
+        cards: snapshot
+            .desk
+            .iter()
+            .map(|on_desk| board_card_state(snapshot, on_desk, chosen))
+            .collect(),
         joins: snapshot.joins.iter().copied().map(join_state).collect(),
     }
+}
+
+/// The computer the inspector describes and the board brackets: the one chosen while it is on the desk, else this
+/// computer, which always is.
+fn chosen_on_desk<'a>(snapshot: &'a Snapshot, chosen: Option<&ComputerId>) -> Option<&'a OnDesk> {
+    chosen
+        .and_then(|chosen| {
+            snapshot
+                .desk
+                .iter()
+                .find(|on_desk| &on_desk.computer.id == chosen)
+        })
+        .or_else(|| {
+            snapshot
+                .desk
+                .iter()
+                .find(|on_desk| on_desk.computer.id == snapshot.this_computer.id)
+        })
 }
 
 fn join_state(desk_join: DeskJoin) -> JoinState {
@@ -39,10 +65,20 @@ fn join_state(desk_join: DeskJoin) -> JoinState {
     }
 }
 
-fn board_card_state(on_desk: &OnDesk) -> BoardCardState {
+fn board_card_state(
+    snapshot: &Snapshot,
+    on_desk: &OnDesk,
+    chosen: Option<&ComputerId>,
+) -> BoardCardState {
     let computer = &on_desk.computer;
     let name = SharedString::from(computer.name.to_string());
     let arranged_here = on_desk.arranger == Arranger::ThisComputer;
+    let disagrees = on_desk.disagreement.as_ref().map(|disagreement| {
+        SharedString::from(format!(
+            "Desks disagree: {}",
+            disagreeing(snapshot, on_desk, disagreement).what
+        ))
+    });
     BoardCardState {
         id: computer.id.clone(),
         os: computer.os,
@@ -55,30 +91,78 @@ fn board_card_state(on_desk: &OnDesk) -> BoardCardState {
         },
         // Who is in control comes with the mouse and keyboard (slice 3); until then no card has the cursor.
         in_control: false,
-        // Only this computer is chosen until the desk takes clicks.
-        selected: on_desk.status == ComputerStatus::ThisComputer,
+        selected: Some(&computer.id) == chosen,
         // Of a pair, the computer that arranges is the one that placed the other: here, or the computer itself.
         arranged_on: (!arranged_here).then(|| name.clone()),
         // This computer stays in the middle of its own desk.
         movable: on_desk.status != ComputerStatus::ThisComputer && arranged_here,
+        disagrees,
         name,
     }
 }
 
-/// The first computer placed here that waits for its code, and the code its user types there.
+/// How two desks disagree, in words: what is wrong, and what the person can do about it.
+struct Disagreeing {
+    what: String,
+    fix: String,
+}
+
+/// The computer in the way, named so it is told from one of the same name it stands for: "another" at first, "the
+/// other" after.
+fn in_the_way(by: &ComputerName, like: &ComputerName) -> (String, String) {
+    if by == like {
+        (format!("another {by}"), format!("the other {by}"))
+    } else {
+        (by.to_string(), by.to_string())
+    }
+}
+
+fn disagreeing(snapshot: &Snapshot, on_desk: &OnDesk, disagreement: &Disagreement) -> Disagreeing {
+    let name = &on_desk.computer.name;
+    match disagreement {
+        // It arranges the two and puts this computer where, mirrored, another computer stands here.
+        Disagreement::Here { by } => {
+            let (first, again) = in_the_way(&by.name, name);
+            Disagreeing {
+                what: format!("{name} belongs where {first} stands"),
+                fix: format!("Move or remove {again}, or move the two on {name}."),
+            }
+        }
+        // This computer arranges the two, and on the other desk another computer stands where this one belongs.
+        Disagreement::There { by } => {
+            let (first, again) = in_the_way(by, &snapshot.this_computer.name);
+            Disagreeing {
+                what: format!("on {name}, {first} stands where this computer belongs"),
+                fix: format!("Move or remove {again} there, or move {name} here."),
+            }
+        }
+    }
+}
+
+/// The line under the board: the first computer placed here that waits for its code, and the code its user types
+/// there; while none waits, the first pair whose desks disagree, and what settles it.
 pub(super) fn pairing_hint_state(snapshot: &Snapshot) -> Option<PairingHintState> {
-    snapshot
+    let waiting = snapshot
         .desk
         .iter()
         .find_map(|on_desk| match on_desk.status {
-            ComputerStatus::Waiting(code) => Some(PairingHintState {
+            ComputerStatus::Waiting(code) => Some(PairingHintState::Code {
                 name: SharedString::from(on_desk.computer.name.to_string()),
                 code,
             }),
             ComputerStatus::ThisComputer | ComputerStatus::Connected | ComputerStatus::Offline => {
                 None
             }
+        });
+    waiting.or_else(|| {
+        snapshot.desk.iter().find_map(|on_desk| {
+            let Disagreeing { what, fix } =
+                disagreeing(snapshot, on_desk, on_desk.disagreement.as_ref()?);
+            Some(PairingHintState::Disagreeing {
+                said: SharedString::from(format!("Desks disagree: {what}. {fix}")),
+            })
         })
+    })
 }
 
 /// The computer that asks to pair, if one does, and what is said of the codes typed wrong for it.
@@ -87,6 +171,10 @@ pub(super) fn pairing_ask_state(snapshot: &Snapshot) -> Option<PairingAskState> 
     Some(PairingAskState {
         computer: ask.computer.id.clone(),
         name: SharedString::from(ask.computer.name.to_string()),
+        namesake: ask.namesake.as_ref().map(|namesake| Namesake {
+            computer: namesake.id.clone(),
+            name: SharedString::from(namesake.name.to_string()),
+        }),
         wrong: (ask.wrong > 0).then(|| {
             let left = PAIRING_TRIES.saturating_sub(ask.wrong);
             let tries = if left == 1 { "try" } else { "tries" };
@@ -108,20 +196,84 @@ pub(super) fn toast_state(snapshot: &Snapshot) -> Option<ToastState> {
     })
 }
 
-/// The inspector describes the chosen computer, which is this computer until a second one comes to the desk.
-pub(super) fn inspector_state(snapshot: &Snapshot) -> InspectorState {
-    let computer = &snapshot.this_computer;
+/// The inspector describes the chosen computer: where its connection reaches it, and how that is protected. This
+/// computer does not know its own address, and never comes off its desk.
+pub(super) fn inspector_state(snapshot: &Snapshot, chosen: Option<&ComputerId>) -> InspectorState {
+    let Some(on_desk) = chosen_on_desk(snapshot, chosen) else {
+        let computer = &snapshot.this_computer;
+        return InspectorState {
+            name: SharedString::from(computer.name.to_string()),
+            os: computer.os,
+            address: None,
+            encryption: None,
+            arranged_on: None,
+            removable: false,
+        };
+    };
+    let computer = &on_desk.computer;
+    let connection = snapshot
+        .connections
+        .iter()
+        .find(|connection| computer.id.is_fingerprint(connection.peer.fingerprint));
+    let paired = on_desk.status == ComputerStatus::Connected;
     InspectorState {
         name: SharedString::from(computer.name.to_string()),
         os: computer.os,
-        // The core does not know this computer's address yet.
-        address: None,
-        encryption: None,
-        // This computer is arranged by none but itself.
-        arranged_on: None,
-        // Nothing comes off the desk before slice 3; the draft does not take this computer off either.
-        removable: false,
+        address: connection
+            .map(|connection| SharedString::from(connection.address.ip().to_string())),
+        // Only a paired computer's link is secured for what crosses it; TLS is always 1.3.
+        encryption: connection.filter(|_| paired).map(|connection| {
+            SharedString::from(match connection.peer.key_exchange {
+                KeyExchange::PostQuantum => "TLS 1.3 \u{b7} ML-KEM",
+                KeyExchange::Classic => "TLS 1.3 \u{b7} X25519",
+            })
+        }),
+        arranged_on: (on_desk.arranger == Arranger::Other)
+            .then(|| SharedString::from(computer.name.to_string())),
+        removable: on_desk.status != ComputerStatus::ThisComputer,
     }
+}
+
+/// What the user is asked before a computer comes off the desk, as the draft asks it: one that arranges the two ends
+/// the pairing on both, and one not heard nearby is trusted no more and does not wait on the shelf. None for this
+/// computer, or one not on the desk.
+pub(super) fn remove_ask(snapshot: &Snapshot, computer: &ComputerId) -> Option<RemoveAsk> {
+    let on_desk = snapshot
+        .desk
+        .iter()
+        .find(|on_desk| &on_desk.computer.id == computer)
+        .filter(|on_desk| on_desk.status != ComputerStatus::ThisComputer)?;
+    let name = &on_desk.computer.name;
+    let ends_pairing = on_desk.arranger == Arranger::Other;
+    let connected = matches!(
+        on_desk.status,
+        ComputerStatus::Connected | ComputerStatus::Waiting(_)
+    );
+    let heard = snapshot
+        .shelf
+        .iter()
+        .any(|on_shelf| &on_shelf.nearby.computer.id == computer);
+    let detail = if ends_pairing && connected {
+        format!("It comes off the desk here and on {name}. Pairing again starts with a new code.")
+    } else if heard {
+        "It goes back to the shelf, where it can be placed again.".to_owned()
+    } else {
+        "It is not heard nearby, so it leaves the desk and is trusted no more.".to_owned()
+    };
+    Some(RemoveAsk {
+        computer: computer.clone(),
+        title: SharedString::from(if ends_pairing {
+            format!("End pairing with {name}?")
+        } else {
+            format!("Remove {name}?")
+        }),
+        detail: SharedString::from(detail),
+        yes: SharedString::from(if ends_pairing {
+            "End pairing"
+        } else {
+            "Remove"
+        }),
+    })
 }
 
 pub(super) fn notice_state(snapshot: &Snapshot) -> Option<NoticeCardState> {
@@ -151,12 +303,15 @@ fn card_state(on_shelf: &OnShelf) -> ShelfCardState {
 mod tests {
     use std::time::Duration;
 
+    use burrow_app::port::transport::Peer;
     use burrow_app::{
-        DiscoveryStatus, ListeningStatus, PairingAsk, Sharing, WindowNotice, WindowToast,
+        Connection, DiscoveryStatus, ListeningStatus, PairingAsk, Sharing, WindowNotice,
+        WindowToast,
     };
-    use burrow_domain::{Cell, Desk, Notice, NoticeKind, Os, PairingCode, Toward};
+    use burrow_domain::{Cell, Computer, Desk, Notice, NoticeKind, Os, PairingCode, Toward};
     use burrow_testkit::build::{
-        computer, fingerprint, id, ignored, pairing_code, placed, waiting,
+        computer, computer_with_fingerprint, fingerprint, id, ignored, pairing_code, placed,
+        waiting,
     };
 
     use super::*;
@@ -171,6 +326,7 @@ mod tests {
                 cell: Cell::MIDDLE,
                 status: ComputerStatus::ThisComputer,
                 round_trips: Vec::new(),
+                disagreement: None,
                 arranger: Arranger::ThisComputer,
             }],
             joins: Vec::new(),
@@ -233,7 +389,7 @@ mod tests {
         let snapshot = snapshot_with(Vec::new());
         let this_computer = snapshot.this_computer.clone();
 
-        let board = board_state(&snapshot);
+        let board = board_state(&snapshot, None);
 
         assert_eq!(
             board.cards,
@@ -247,6 +403,7 @@ mod tests {
                 selected: true,
                 arranged_on: None,
                 movable: false,
+                disagrees: None,
             }]
         );
     }
@@ -262,6 +419,7 @@ mod tests {
             cell: Cell::new(3, 1).expect("on the board"),
             status,
             round_trips: Vec::new(),
+            disagreement: None,
             arranger,
         });
         snapshot
@@ -269,9 +427,13 @@ mod tests {
 
     #[test]
     fn a_computer_placed_here_moves_here_and_one_arranged_there_does_not() {
-        let here =
-            &board_state(&with_air(ComputerStatus::Connected, Arranger::ThisComputer)).cards[1];
-        let there = &board_state(&with_air(ComputerStatus::Connected, Arranger::Other)).cards[1];
+        let here = &board_state(
+            &with_air(ComputerStatus::Connected, Arranger::ThisComputer),
+            None,
+        )
+        .cards[1];
+        let there =
+            &board_state(&with_air(ComputerStatus::Connected, Arranger::Other), None).cards[1];
 
         assert!(here.movable);
         assert_eq!(here.arranged_on, None);
@@ -281,7 +443,7 @@ mod tests {
 
     #[test]
     fn this_computer_does_not_move() {
-        let board = board_state(&snapshot_with(Vec::new()));
+        let board = board_state(&snapshot_with(Vec::new()), None);
 
         assert!(!board.cards[0].movable);
         assert_eq!(board.cards[0].arranged_on, None);
@@ -292,12 +454,12 @@ mod tests {
         let snapshot = with_air(ComputerStatus::Waiting(the_code()), Arranger::ThisComputer);
 
         assert_eq!(
-            board_state(&snapshot).cards[1].look,
+            board_state(&snapshot, None).cards[1].look,
             CardLook::Waiting(the_code())
         );
         assert_eq!(
             pairing_hint_state(&snapshot),
-            Some(PairingHintState {
+            Some(PairingHintState::Code {
                 name: "air-13".into(),
                 code: the_code(),
             })
@@ -311,6 +473,7 @@ mod tests {
         let ask = |wrong| PairingAsk {
             computer: computer("air", "air-13"),
             wrong,
+            namesake: None,
         };
         let said = |snapshot: &Snapshot| {
             pairing_ask_state(snapshot)
@@ -326,6 +489,7 @@ mod tests {
             Some(PairingAskState {
                 computer: id("air"),
                 name: "air-13".into(),
+                namesake: None,
                 wrong: None,
             })
         );
@@ -360,7 +524,7 @@ mod tests {
 
     #[test]
     fn the_board_has_no_joins_while_this_computer_is_alone() {
-        let board = board_state(&snapshot_with(Vec::new()));
+        let board = board_state(&snapshot_with(Vec::new()), None);
 
         assert_eq!(board.joins, Vec::new());
     }
@@ -390,7 +554,7 @@ mod tests {
             },
         ];
 
-        let board = board_state(&snapshot);
+        let board = board_state(&snapshot, None);
 
         assert_eq!(
             board.joins,
@@ -424,13 +588,13 @@ mod tests {
             live: true,
             round_trip: Some(Duration::from_micros(2400)),
         }];
-        let live = board_state(&snapshot).joins[0].look;
+        let live = board_state(&snapshot, None).joins[0].look;
         snapshot.joins = vec![DeskJoin {
             join,
             live: false,
             round_trip: None,
         }];
-        let down = board_state(&snapshot).joins[0].look;
+        let down = board_state(&snapshot, None).joins[0].look;
 
         assert_eq!(
             live,
@@ -449,10 +613,11 @@ mod tests {
             cell: Cell::new(3, 1).expect("on the board"),
             status: ComputerStatus::Offline,
             round_trips: Vec::new(),
+            disagreement: None,
             arranger: Arranger::ThisComputer,
         });
 
-        let board = board_state(&snapshot);
+        let board = board_state(&snapshot, None);
 
         let air = &board.cards[1];
         assert_eq!(air.look, CardLook::Offline);
@@ -468,10 +633,11 @@ mod tests {
             cell: Cell::new(3, 1).expect("on the board"),
             status: ComputerStatus::Connected,
             round_trips: Vec::new(),
+            disagreement: None,
             arranger: Arranger::ThisComputer,
         });
 
-        let board = board_state(&snapshot);
+        let board = board_state(&snapshot, None);
 
         assert_eq!(board.cards[1].look, CardLook::Connected);
         assert!(!board.cards[1].selected);
@@ -492,7 +658,7 @@ mod tests {
 
     #[test]
     fn the_inspector_shows_this_computer_with_no_address_and_no_secured_link() {
-        let inspector = inspector_state(&snapshot_with(Vec::new()));
+        let inspector = inspector_state(&snapshot_with(Vec::new()), None);
 
         assert_eq!(
             inspector,
@@ -539,5 +705,257 @@ mod tests {
             shelf_state(&snapshot_with(Vec::new())),
             ShelfState::default()
         );
+    }
+
+    fn cell(column: u8, row: u8) -> Cell {
+        Cell::new(column, row).expect("on the board")
+    }
+
+    fn on_desk(computer: Computer, at: Cell, status: ComputerStatus, arranger: Arranger) -> OnDesk {
+        OnDesk {
+            computer,
+            cell: at,
+            status,
+            round_trips: Vec::new(),
+            disagreement: None,
+            arranger,
+        }
+    }
+
+    /// butterbook's desk of burrow#66: macpro-xiyo's new key, connected, stands above its old key, which holds the cell
+    /// where macpro-xiyo puts butterbook.
+    fn butterbook() -> Snapshot {
+        let mut snapshot = snapshot_with(Vec::new());
+        snapshot.this_computer = computer("butterbook", "butterbook");
+        snapshot.desk[0].computer = snapshot.this_computer.clone();
+        let old = computer("old-macpro", "macpro-xiyo");
+        snapshot.desk.push(on_desk(
+            old.clone(),
+            cell(1, 1),
+            ComputerStatus::Offline,
+            Arranger::Other,
+        ));
+        let mut macpro = on_desk(
+            computer_with_fingerprint(5, "macpro-xiyo"),
+            cell(1, 0),
+            ComputerStatus::Connected,
+            Arranger::Other,
+        );
+        macpro.disagreement = Some(Disagreement::Here { by: old });
+        snapshot.desk.push(macpro);
+        snapshot.connections = vec![Connection {
+            peer: Peer {
+                fingerprint: fingerprint(5),
+                key_exchange: KeyExchange::PostQuantum,
+                code: pairing_code(482_913),
+            },
+            address: "192.168.0.33:7700".parse().expect("an address"),
+        }];
+        snapshot
+    }
+
+    #[test]
+    fn a_disagreement_here_is_marked_on_the_card_and_said_under_the_board() {
+        let snapshot = butterbook();
+
+        let cards = board_state(&snapshot, None).cards;
+
+        assert_eq!(
+            cards
+                .iter()
+                .map(|card| card.disagrees.as_deref())
+                .collect::<Vec<_>>(),
+            [
+                None,
+                None,
+                Some("Desks disagree: macpro-xiyo belongs where another macpro-xiyo stands"),
+            ]
+        );
+        assert_eq!(
+            pairing_hint_state(&snapshot),
+            Some(PairingHintState::Disagreeing {
+                said: "Desks disagree: macpro-xiyo belongs where another macpro-xiyo stands. Move or remove the \
+                       other macpro-xiyo, or move the two on macpro-xiyo."
+                    .into(),
+            })
+        );
+    }
+
+    #[test]
+    fn a_disagreement_there_names_the_computer_in_the_way_there() {
+        let mut snapshot = snapshot_with(Vec::new());
+        snapshot.this_computer = computer("macpro", "macpro-xiyo");
+        let mut butterbook = on_desk(
+            computer("butterbook", "butterbook"),
+            cell(3, 1),
+            ComputerStatus::Connected,
+            Arranger::ThisComputer,
+        );
+        butterbook.disagreement = Some(Disagreement::There {
+            by: ComputerName::from_claim("macpro-xiyo").expect("a name"),
+        });
+        snapshot.desk.push(butterbook);
+
+        assert_eq!(
+            pairing_hint_state(&snapshot),
+            Some(PairingHintState::Disagreeing {
+                said: "Desks disagree: on butterbook, another macpro-xiyo stands where this computer belongs. \
+                       Move or remove the other macpro-xiyo there, or move butterbook here."
+                    .into(),
+            })
+        );
+        snapshot.desk[1].disagreement = Some(Disagreement::There {
+            by: ComputerName::from_claim("air").expect("a name"),
+        });
+        assert_eq!(
+            board_state(&snapshot, None).cards[1].disagrees.as_deref(),
+            Some("Desks disagree: on butterbook, air stands where this computer belongs")
+        );
+    }
+
+    #[test]
+    fn a_code_to_type_comes_before_a_disagreement() {
+        let mut snapshot = butterbook();
+        snapshot.desk.push(on_desk(
+            computer("air", "air-13"),
+            cell(3, 1),
+            ComputerStatus::Waiting(the_code()),
+            Arranger::ThisComputer,
+        ));
+
+        assert_eq!(
+            pairing_hint_state(&snapshot),
+            Some(PairingHintState::Code {
+                name: "air-13".into(),
+                code: the_code(),
+            })
+        );
+    }
+
+    #[test]
+    fn the_chosen_computer_is_bracketed_and_described() {
+        let snapshot = butterbook();
+        let macpro = snapshot.desk[2].computer.id.clone();
+
+        let board = board_state(&snapshot, Some(&macpro));
+        let inspector = inspector_state(&snapshot, Some(&macpro));
+
+        assert_eq!(
+            board
+                .cards
+                .iter()
+                .map(|card| card.selected)
+                .collect::<Vec<_>>(),
+            [false, false, true]
+        );
+        assert_eq!(
+            inspector,
+            InspectorState {
+                name: "macpro-xiyo".into(),
+                os: Os::Mac,
+                address: Some("192.168.0.33".into()),
+                encryption: Some("TLS 1.3 \u{b7} ML-KEM".into()),
+                arranged_on: Some("macpro-xiyo".into()),
+                removable: true,
+            }
+        );
+    }
+
+    #[test]
+    fn a_computer_not_heard_has_no_address_and_can_be_removed() {
+        let snapshot = butterbook();
+
+        let inspector = inspector_state(&snapshot, Some(&id("old-macpro")));
+
+        assert_eq!(inspector.address, None);
+        assert_eq!(inspector.encryption, None);
+        assert!(inspector.removable);
+    }
+
+    #[test]
+    fn a_chosen_computer_that_left_the_desk_hands_the_choice_back_to_this_computer() {
+        let snapshot = butterbook();
+
+        let board = board_state(&snapshot, Some(&id("gone")));
+
+        assert_eq!(
+            board
+                .cards
+                .iter()
+                .map(|card| card.selected)
+                .collect::<Vec<_>>(),
+            [true, false, false]
+        );
+        assert_eq!(
+            inspector_state(&snapshot, Some(&id("gone"))).name.as_ref(),
+            "butterbook"
+        );
+    }
+
+    #[test]
+    fn an_ask_to_pair_names_the_computer_of_the_same_name_on_the_desk() {
+        let mut snapshot = butterbook();
+        snapshot.pairing = Some(PairingAsk {
+            computer: computer_with_fingerprint(6, "macpro-xiyo"),
+            wrong: 0,
+            namesake: Some(computer("old-macpro", "macpro-xiyo")),
+        });
+
+        assert_eq!(
+            pairing_ask_state(&snapshot).and_then(|ask| ask.namesake),
+            Some(Namesake {
+                computer: id("old-macpro"),
+                name: "macpro-xiyo".into(),
+            })
+        );
+    }
+
+    #[test]
+    fn remove_asks_what_taking_the_computer_off_does() {
+        let mut snapshot = butterbook();
+        snapshot.shelf = vec![placed("air", "air-13")];
+        snapshot.desk.push(on_desk(
+            computer("air", "air-13"),
+            cell(3, 1),
+            ComputerStatus::Offline,
+            Arranger::ThisComputer,
+        ));
+        let asked = |computer: &str| {
+            remove_ask(&snapshot, &id(computer)).map(|ask| {
+                (
+                    ask.title.to_string(),
+                    ask.detail.to_string(),
+                    ask.yes.to_string(),
+                )
+            })
+        };
+        let macpro = snapshot.desk[2].computer.id.clone();
+
+        assert_eq!(
+            remove_ask(&snapshot, &macpro).map(|ask| (ask.title, ask.detail, ask.yes)),
+            Some((
+                "End pairing with macpro-xiyo?".into(),
+                "It comes off the desk here and on macpro-xiyo. Pairing again starts with a new code.".into(),
+                "End pairing".into(),
+            ))
+        );
+        assert_eq!(
+            asked("old-macpro"),
+            Some((
+                "End pairing with macpro-xiyo?".to_owned(),
+                "It is not heard nearby, so it leaves the desk and is trusted no more.".to_owned(),
+                "End pairing".to_owned(),
+            ))
+        );
+        assert_eq!(
+            asked("air"),
+            Some((
+                "Remove air-13?".to_owned(),
+                "It goes back to the shelf, where it can be placed again.".to_owned(),
+                "Remove".to_owned(),
+            ))
+        );
+        assert_eq!(asked("butterbook"), None, "this computer stays on its desk");
+        assert_eq!(asked("gone"), None);
     }
 }

@@ -52,6 +52,7 @@ fn the_snapshot_puts_this_computer_in_the_middle_of_the_desk() {
             cell: Cell::MIDDLE,
             status: ComputerStatus::ThisComputer,
             round_trips: Vec::new(),
+            disagreement: None,
             arranger: Arranger::ThisComputer,
         }]
     );

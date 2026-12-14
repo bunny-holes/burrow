@@ -149,11 +149,15 @@ impl Root {
         cx.notify();
     }
 
-    /// Escape declines a computer that asks to pair, as the dialog's Decline does; with no dialog it ends a drag or
-    /// choosing a cell with the Place button.
+    /// Escape declines a computer that asks to pair, as the dialog's Decline does, and answers Remove's question as
+    /// Cancel does; with no dialog it ends a drag or choosing a cell with the Place button.
     pub(crate) fn cancel(&mut self, cx: &mut Context<Self>) {
         if self.pairing.read(cx).is_open() {
             self.pairing.update(cx, PairingScreen::decline);
+            return;
+        }
+        if self.desk.read(cx).is_asking() {
+            self.desk.update(cx, DeskScreen::stop_asking);
             return;
         }
         self.desk.update(cx, DeskScreen::stop_picking);
@@ -168,7 +172,7 @@ impl Root {
     ) {
         if self.pairing.read(cx).is_open() {
             self.pairing
-                .update(cx, |pairing, cx| pairing.move_focus(window, cx));
+                .update(cx, |pairing, cx| pairing.move_focus(forward, window, cx));
         } else if forward {
             window.focus_next(cx);
         } else {
@@ -377,9 +381,11 @@ impl Render for Root {
             .shelf_waiting(desk.shelf_waiting())
             .debug_open(self.debug.is_pressed());
         if self.pairing.read(cx).is_open() {
-            view.dialog(self.pairing.clone())
-        } else {
-            view
+            return view.dialog(self.pairing.clone());
+        }
+        match self.desk.update(cx, |desk, cx| desk.ask_dialog(cx)) {
+            Some(ask) => view.dialog(ask),
+            None => view,
         }
     }
 }

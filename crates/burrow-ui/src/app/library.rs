@@ -79,7 +79,7 @@ struct Story {
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 54] = [
+const STORIES: [Story; 61] = [
     Story {
         key: "window",
         title: "Window: the frame and its rows, with the toolbar sharing and an empty panel",
@@ -204,11 +204,32 @@ const STORIES: [Story; 54] = [
         view: board_pairing,
     },
     Story {
+        key: "board-disagree",
+        title: "Board: the desks disagree, since an old key holds the cell the new one asks for",
+        frame: StoryFrame::Draft(DRAFT_DESK_WIDTH),
+        pointer: None,
+        view: board_disagree,
+    },
+    Story {
         key: "desk-hint-pairing",
         title: "Hint: the code to type on the computer that waits",
         frame: StoryFrame::Draft(DRAFT_DESK_WIDTH),
         pointer: None,
         view: desk_hint_pairing,
+    },
+    Story {
+        key: "desk-hint-disagree",
+        title: "Desk hint: another computer stands where the one that arranges the two puts this one",
+        frame: StoryFrame::Draft(DRAFT_DESK_WIDTH),
+        pointer: None,
+        view: desk_hint_disagree,
+    },
+    Story {
+        key: "desk-hint-disagree-there",
+        title: "Desk hint: on the computer this one arranges, another stands where this one belongs",
+        frame: StoryFrame::Draft(DRAFT_DESK_WIDTH),
+        pointer: None,
+        view: desk_hint_disagree_there,
     },
     Story {
         key: "board-picking",
@@ -246,6 +267,13 @@ const STORIES: [Story; 54] = [
         frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
         pointer: None,
         view: inspector_arranged,
+    },
+    Story {
+        key: "inspector-unheard",
+        title: "Inspector: a computer not heard any more, which Remove takes off",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: inspector_unheard,
     },
     Story {
         key: "shelf-empty",
@@ -447,6 +475,13 @@ const STORIES: [Story; 54] = [
         view: ask_remove,
     },
     Story {
+        key: "ask-remove-unheard",
+        title: "Ask: removing a computer not heard any more",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: ask_remove_unheard,
+    },
+    Story {
         key: "pairing",
         title: "Pairing: a computer asks, nothing typed yet",
         frame: StoryFrame::Own,
@@ -466,6 +501,20 @@ const STORIES: [Story; 54] = [
         frame: StoryFrame::Own,
         pointer: None,
         view: pairing_wrong,
+    },
+    Story {
+        key: "pairing-namesake",
+        title: "Pairing: a computer of the same name stands on the desk with another key",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: pairing_namesake,
+    },
+    Story {
+        key: "pairing-namesake-replacing",
+        title: "Pairing: the user said the one that asks replaces the old one",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: pairing_namesake_replacing,
     },
     Story {
         key: "logo",
@@ -712,6 +761,7 @@ fn sample_card(
         selected,
         arranged_on: None,
         movable: look != CardLook::ThisComputer,
+        disagrees: None,
     }
 }
 
@@ -838,6 +888,7 @@ fn inspector(_: Theme) -> AnyElement {
         arranged_on: None,
         removable: true,
     })
+    .on_remove(|_, _, _| {})
     .into_any_element()
 }
 
@@ -1220,10 +1271,99 @@ fn board_pairing(_: Theme) -> AnyElement {
 }
 
 fn desk_hint_pairing(_: Theme) -> AnyElement {
-    PairingHintView::new(Some(PairingHintState {
+    PairingHintView::new(Some(PairingHintState::Code {
         name: "air-13".into(),
         code: sample_code(),
     }))
+    .into_any_element()
+}
+
+/// A card that macpro-xiyo arranges, on butterbook's desk.
+fn arranged_by_macpro(id: &str, cell: (u8, u8), look: CardLook) -> BoardCardState {
+    let mut card = sample_card(id, "macpro-xiyo", Os::Mac, cell, look, false, false);
+    card.arranged_on = Some("macpro-xiyo".into());
+    card.movable = false;
+    card
+}
+
+/// butterbook's desk of burrow#66: macpro-xiyo put butterbook at its right, but its old key still stands left of
+/// butterbook, so its new key stands above that, and the two desks disagree until the old one comes off.
+fn board_disagree(_: Theme) -> AnyElement {
+    let mut macpro = arranged_by_macpro("macpro", (1, 0), CardLook::Connected);
+    macpro.disagrees =
+        Some("Desks disagree: macpro-xiyo belongs where another macpro-xiyo stands".into());
+    BoardView::new(BoardState {
+        cards: vec![
+            sample_card(
+                "butterbook",
+                "butterbook",
+                Os::Mac,
+                (2, 1),
+                CardLook::ThisComputer,
+                false,
+                true,
+            ),
+            arranged_by_macpro("old-macpro", (1, 1), CardLook::Offline),
+            macpro,
+            sample_card(
+                "air",
+                "air",
+                Os::Mac,
+                (0, 0),
+                CardLook::Offline,
+                false,
+                false,
+            ),
+        ],
+        joins: vec![sample_join((1, 1), Toward::Right, JoinLook::Down)],
+    })
+    .into_any_element()
+}
+
+/// The line under butterbook's board in burrow#66.
+fn desk_hint_disagree(_: Theme) -> AnyElement {
+    PairingHintView::new(Some(PairingHintState::Disagreeing {
+        said: "Desks disagree: macpro-xiyo belongs where another macpro-xiyo stands. Move or remove the other \
+               macpro-xiyo, or move the two on macpro-xiyo."
+            .into(),
+    }))
+    .into_any_element()
+}
+
+/// The line under macpro-xiyo's board in burrow#66.
+fn desk_hint_disagree_there(_: Theme) -> AnyElement {
+    PairingHintView::new(Some(PairingHintState::Disagreeing {
+        said: "Desks disagree: on butterbook, another macpro-xiyo stands where this computer belongs. Move or \
+               remove the other macpro-xiyo there, or move butterbook here."
+            .into(),
+    }))
+    .into_any_element()
+}
+
+/// macpro-xiyo's old key, chosen on butterbook's desk: nothing answers for it, and Remove takes it off.
+fn inspector_unheard(_: Theme) -> AnyElement {
+    InspectorView::new(InspectorState {
+        name: "macpro-xiyo".into(),
+        os: Os::Mac,
+        address: None,
+        encryption: None,
+        arranged_on: Some("macpro-xiyo".into()),
+        removable: true,
+    })
+    .on_remove(|_, _, _| {})
+    .into_any_element()
+}
+
+/// What Remove asks of a computer nothing answers for: it is not on the shelf to go back to.
+fn ask_remove_unheard(_: Theme) -> AnyElement {
+    AskDialog::new(Question {
+        icon: Icon::Trash,
+        title: "End pairing with macpro-xiyo?".into(),
+        detail: Some(
+            "It is not heard nearby, so it leaves the desk and is trusted no more.".into(),
+        ),
+        yes: "End pairing".into(),
+    })
     .into_any_element()
 }
 
@@ -1237,6 +1377,7 @@ fn inspector_arranged(_: Theme) -> AnyElement {
         arranged_on: Some("thinkpad".into()),
         removable: true,
     })
+    .on_remove(|_, _, _| {})
     .into_any_element()
 }
 
@@ -1264,17 +1405,39 @@ fn toast_arranged(_: Theme) -> AnyElement {
 
 /// The dialog of thinkpad's ask, with `typed` in the code and `wrong` under it.
 fn pairing_dialog(typed: &'static str, wrong: Option<&'static str>) -> PairingDialogView {
+    asked_by("thinkpad", typed, wrong, None)
+}
+
+/// The dialog of `name`'s ask; `replace` says whether a computer of that name stands on the desk already, and whether
+/// the user said the one that asks replaces it.
+fn asked_by(
+    name: &'static str,
+    typed: &'static str,
+    wrong: Option<&'static str>,
+    replace: Option<bool>,
+) -> PairingDialogView {
     PairingDialogView::new(
         PairingDialogState {
-            name: "thinkpad".into(),
+            name: name.into(),
             typed: typed.into(),
             wrong: wrong.map(Into::into),
+            replace,
         },
         PairingDialogActions {
             on_key: Box::new(|_, _, _| {}),
+            on_replace: Box::new(|_, _, _| {}),
             on_decline: Box::new(|_, _, _| {}),
         },
     )
+}
+
+/// macpro-xiyo asks butterbook with its new key, and its old key stands on butterbook's desk: burrow#66.
+fn pairing_namesake(_: Theme) -> AnyElement {
+    asked_by("macpro-xiyo", "", None, Some(false)).into_any_element()
+}
+
+fn pairing_namesake_replacing(_: Theme) -> AnyElement {
+    asked_by("macpro-xiyo", "4829", None, Some(true)).into_any_element()
 }
 
 fn pairing(_: Theme) -> AnyElement {

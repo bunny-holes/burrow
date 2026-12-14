@@ -2,7 +2,8 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use burrow_domain::{
-    Arranger, Cell, Computer, Fingerprint, Join, Notice, OnShelf, PairingCode, PortNumber,
+    Arranger, Cell, Computer, ComputerName, Fingerprint, Join, Notice, OnShelf, PairingCode,
+    PortNumber,
 };
 
 use crate::port::discovery;
@@ -85,6 +86,20 @@ pub struct OnDesk {
     pub status: ComputerStatus,
     /// The round trips measured on its connection, oldest first, at most 40. Empty unless it is connected and measured.
     pub round_trips: Vec<Duration>,
+    /// Where this desk and the other computer's disagree on where the two stand; none while they agree.
+    pub disagreement: Option<Disagreement>,
+}
+
+/// How the desks of two paired computers disagree on where they stand. Neither puts a computer over another, so only
+/// the person settles it: by taking the computer in the way off its desk, or by moving the pair on the computer that
+/// arranges it.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Disagreement {
+    /// It arranges the two and has this computer where, mirrored, `by` stands on this desk; so it stands elsewhere
+    /// here, and moves to that cell once it is free.
+    Here { by: Computer },
+    /// This computer arranges the two, and on the other computer's desk `by` stands where this one belongs.
+    There { by: ComputerName },
 }
 
 /// A join on the desk as the screen shows it: live when neither end is offline (the draft's `findLinks`).
@@ -116,6 +131,9 @@ pub struct PairingAsk {
     pub computer: Computer,
     /// How many wrong codes were typed for it so far.
     pub wrong: u8,
+    /// A computer on this desk with its name and system, and no connection now: maybe the same computer under a key it
+    /// had before. Only the user can say it is; then the code replaces it.
+    pub namesake: Option<Computer>,
 }
 
 /// A toast for the window, numbered so that the same news again starts it over.

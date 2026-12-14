@@ -17,7 +17,7 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 - Placing a computer on one desk is enough to pair the two. The computer placed asks its user in a dialog over the
   window, "<name> wants to share this keyboard and mouse", for the six-digit code the other computer shows on its card
   and under the board ("Enter 482 913 on <name> to pair."). The right code places the asking computer on this desk too,
-  in the mirrored cell or the free cell nearest it, and keeps the desk. A wrong code says so and how many tries are
+  in the mirrored cell, and keeps the desk. A wrong code says so and how many tries are
   left; three wrong codes or two minutes decline. Escape and the Decline button decline at once. A computer the user
   ignored is declined without asking. (#42)
 - When a computer is declined, the computer that asked shows the toast "<name> declined." and puts its card back on the
@@ -26,6 +26,16 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
   of their own, the dialer promising its number by its SHA-256 before it hears the other's, and each reads the code
   from the two fingerprints and the two numbers. A computer in the middle has one chance in a million of making the
   two codes match. Until the code is typed, a connection carries only the pairing: no input, desk or clipboard. (#42)
+- When a computer asks to pair and the desk already has another computer with the same name and system, the dialog
+  says so and offers "Replace the old one". Checked, the right code takes the old one off the desk, so it is trusted no
+  more, and puts the new one in its cell. Burrow never replaces a computer by its name alone: a computer that got a new
+  identity key, such as after #60, is replaced only when its user says it is the same computer. (#66)
+- When the cell a pairing asks for is taken, both desks show that they disagree, instead of one desk quietly using
+  another cell. The card gets a warning mark ("Desks disagree: …"), and the line under the board says what is in the
+  way and what settles it, on both computers. Once the cell is free, the card moves into it and the desks agree. (#66)
+- Choose a card on the board to see it in the inspector, and use the inspector's trash button to take it off the desk
+  after a question. This removes a computer that is no longer heard nearby: it leaves the desk and is trusted no more.
+  For a computer still connected, it ends the pairing on both desks. Escape or Cancel keeps it. (#66)
 - Two new notices: a computer asks to pair, and a computer ended the pairing. While the window is active the dialog
   stands for the first; while it is not, the OS notification brings the window to the dialog. The second shows like
   the others and leads to the shelf. (#42)
@@ -57,6 +67,11 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
   `%APPDATA%\bunny-holes\burrow.dev\data` to `%APPDATA%\bunny-holes\burrow\data`.
   If you leave the files where they are, pair those computers again. On macOS, turn on Accessibility and
   Input Monitoring for **Burrow** in place of **Burrow Dev**. (#59)
+- **Computers connect with `burrow/6` and tell `v=6` nearby, so builds from before, including the 2.0.0 builds that
+  speak `burrow/5`, do not connect.** A computer that cannot use the cell a pairing asks for now says so with a new
+  pairing message, which a `burrow/5` peer would take as a broken connection. To move: put the same build on every
+  computer. On a desk that shows a computer twice (an old key and a new one), remove the old card from the inspector
+  after updating. (#66)
 - **Computers connect with `burrow/5` and tell `v=5` nearby, so builds from before do not connect.** Keys travel as
   USB HID usages, the keyboard page's names for where a key is, instead of Linux evdev codes; mouse buttons by name
   (left, right, middle, back, forward); a wheel and smooth scrolling carry both axes at once; and a key the computer in

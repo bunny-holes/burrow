@@ -275,7 +275,11 @@ pub(crate) fn received(
         Message::ReachedEdge { edge } => reached_edge(state, now, sender, edge, effects),
         Message::KeepAlive => kept_alive(state, now, sender, effects),
         // Pairing is `pairing`'s, which `update` hands them to.
-        Message::Pair { .. } | Message::Accepted | Message::Decline | Message::Unpair => {}
+        Message::Pair { .. }
+        | Message::Accepted
+        | Message::Taken { .. }
+        | Message::Decline
+        | Message::Unpair => {}
     }
 }
 
