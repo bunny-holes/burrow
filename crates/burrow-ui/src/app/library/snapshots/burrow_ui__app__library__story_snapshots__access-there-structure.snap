@@ -1,0 +1,10 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Label  value="air-13 can’t be controlled"
+  Label  value="On air-13, in System Settings → Privacy & Security, turn on Burrow under Input Monitoring."
+
+story         0,0 260x160
+input-access  0,0 260x160

@@ -1,7 +1,8 @@
 use std::time::Duration;
 
 use burrow_domain::{
-    Arranger, Cell, Computer, Desk, Edge, Fingerprint, Join, Placed, Shelf, Timestamp, WindowFocus,
+    Arranger, Cell, Computer, Desk, Edge, Fingerprint, Join, Placed, ReturnHome, Shelf, Timestamp,
+    WindowFocus,
 };
 
 use crate::connections::Connections;
@@ -36,13 +37,14 @@ pub struct State {
     pub(crate) connections: Connections,
     pub(crate) dialing: Dialing,
     pub(crate) control: Control,
-    /// How many inputs were sent, or put in, since `control` last changed. Only for the log.
+    pub(crate) return_home: ReturnHome,
+    /// How many inputs were sent or handed to emulation since `control` last changed.
     pub(crate) inputs: u64,
     /// Which edges are watched now, in the order of `Edge::ALL`.
     pub(crate) watched: [bool; Edge::ALL.len()],
-    /// The keys and buttons held down in the input sent, or put in, since `control` last changed.
+    /// Keys and buttons held down here since `control` last changed.
     pub(crate) held: Held,
-    /// When input, or a keep-alive, last went to or came from the other computer of `control`.
+    /// When input or a probe last came from the computer in control.
     pub(crate) last_input: Timestamp,
     /// The inputs put in during the current second, to tell a person from a flood.
     pub(crate) flood: Flood,
@@ -110,6 +112,7 @@ impl State {
             connections: Connections::new(),
             dialing: Dialing::new(),
             control: Control::Here,
+            return_home: ReturnHome::default(),
             inputs: 0,
             watched: [false; Edge::ALL.len()],
             held: Held::default(),
@@ -117,7 +120,7 @@ impl State {
             flood: Flood::default(),
             arrived: None,
             watching_own_input: false,
-            input: InputStatus::Allowed,
+            input: InputStatus::Checking,
             input_retry_at: None,
         }
     }
@@ -157,7 +160,7 @@ impl State {
             listening: self.listening.clone(),
             connections: self.connections.snapshot(),
             key_exchange: self.connections.weakest_key_exchange(),
-            input: self.input.clone(),
+            input: self.input,
         }
     }
 
@@ -172,12 +175,13 @@ impl State {
         let reachable = |cell| {
             desk.iter()
                 .find(|on_desk| on_desk.cell == cell)
-                // The pointer crosses only between paired computers: one waiting for its code is not trusted yet.
-                .is_some_and(|on_desk| {
-                    matches!(
-                        on_desk.status,
-                        ComputerStatus::ThisComputer | ComputerStatus::Connected
-                    )
+                .is_some_and(|on_desk| match on_desk.status {
+                    ComputerStatus::ThisComputer => self.input.controllable(),
+                    ComputerStatus::Connected => self
+                        .connections
+                        .controllable(&on_desk.computer.id)
+                        .is_some(),
+                    _ => false,
                 })
         };
         self.desk

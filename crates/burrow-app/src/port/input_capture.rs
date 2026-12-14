@@ -1,7 +1,7 @@
 //! Capturing this computer's mouse and keyboard: once the pointer crosses an edge that leads to another computer, what
 //! the user does goes there instead.
 
-use burrow_domain::{Edge, Input};
+use burrow_domain::{Edge, Input, InputPermission, InputStatus};
 
 use super::Sink;
 
@@ -22,6 +22,8 @@ pub enum Event {
     /// This computer's own mouse or keyboard was used while `watch_own_input` asked for it: a person here, not input
     /// another computer had put in. Told once for each asking.
     OwnInput,
+    /// A permission was revoked while capture was running.
+    AccessLost(InputStatus),
 }
 
 #[derive(Clone, PartialEq, Eq, Debug, thiserror::Error)]
@@ -34,6 +36,11 @@ pub enum Error {
 }
 
 pub trait InputCapture: Send {
+    /// Check both permissions with the OS, even if starting failed at the first one.
+    fn permissions(&self) -> InputStatus;
+
+    fn open_settings(&self, permission: InputPermission);
+
     /// Starts, watching no edge. What happens goes to `sink`. Starting again stops first.
     fn start(&mut self, sink: Sink<Event>) -> Result<(), Error>;
 

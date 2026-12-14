@@ -2,7 +2,7 @@ use std::collections::VecDeque;
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use burrow_domain::{ComputerId, Fingerprint, PairingCode, Timestamp};
+use burrow_domain::{ComputerId, Fingerprint, InputStatus, PairingCode, Timestamp};
 
 use crate::port::transport::{ConnectionId, Direction, KeyExchange, Peer};
 use crate::snapshot::Connection;
@@ -29,6 +29,8 @@ pub(crate) struct Standing {
     /// `Message::Pair` when it arranges the two, with `Message::Accepted` when this one does. From then on the two are
     /// paired.
     pub(crate) paired: bool,
+    /// Never carried across connections, even when the pairing survives.
+    pub(crate) input: InputStatus,
 }
 
 /// A kept connection that closed: who was at the other end, and when it stood.
@@ -125,11 +127,21 @@ impl Connections {
             .find(|kept| computer.is_fingerprint(kept.peer.fingerprint))
     }
 
-    /// The fingerprint of `computer` when a connection stands to it and the two are paired on it.
-    pub(crate) fn fingerprint_of_paired(&self, computer: &ComputerId) -> Option<Fingerprint> {
+    pub(crate) fn controllable(&self, computer: &ComputerId) -> Option<Fingerprint> {
         self.standing_to(computer)
-            .filter(|kept| kept.paired)
+            .filter(|kept| kept.paired && kept.input.controllable())
             .map(|kept| kept.peer.fingerprint)
+    }
+
+    pub(crate) fn report_input(&mut self, connection: ConnectionId, input: InputStatus) -> bool {
+        let Some(kept) = self
+            .standing
+            .iter_mut()
+            .find(|kept| kept.id == connection && kept.paired)
+        else {
+            return false;
+        };
+        std::mem::replace(&mut kept.input, input) != input
     }
 
     /// The code proved on the connection to the computer with this fingerprint.
@@ -164,6 +176,7 @@ impl Connections {
             .find(|kept| kept.peer.fingerprint == fingerprint)
         {
             kept.paired = false;
+            kept.input = InputStatus::Checking;
         }
     }
 
@@ -221,6 +234,7 @@ impl Connections {
             .map(|kept| Connection {
                 peer: kept.peer,
                 address: kept.address,
+                input: kept.input,
             })
             .collect()
     }

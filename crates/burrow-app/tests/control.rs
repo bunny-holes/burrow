@@ -4,7 +4,7 @@
 use std::net::SocketAddr;
 
 use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Message, Peer};
-use burrow_app::{Changed, Effect, Msg, State, update};
+use burrow_app::{Changed, Effect, InputStatus, Msg, State, update};
 use burrow_domain::{Arranger, Button, Cell, ComputerId, Edge, Input, KeyCode, Placed, Press};
 use burrow_testkit::build::{
     accepted_on, at, computer_with_fingerprint, fingerprint, pairing_code, port,
@@ -68,6 +68,7 @@ fn with_desk(placed: &[Placed]) -> State {
         fingerprint(STUDIO),
     );
     let _ = apply(&mut state, Msg::Started);
+    let _ = apply(&mut state, Msg::InputChecked(InputStatus::Allowed));
     let _ = apply(&mut state, Msg::Listening(port(24800)));
     let mut desk = vec![studio_placed()];
     desk.extend(placed.iter().cloned());
@@ -108,6 +109,10 @@ fn stood(number: u64, other: u8) -> Msg {
 fn connect(state: &mut State, number: u64, other: u8) -> Vec<Effect> {
     let mut effects = apply(state, stood(number, other));
     effects.extend(apply(state, accepted_on(connection(number))));
+    effects.extend(apply(
+        state,
+        received(number, Message::Access(InputStatus::Allowed)),
+    ));
     effects
 }
 
@@ -150,12 +155,15 @@ fn sending_to_air() -> State {
 /// Air is in control of studio.
 fn receiving_from_air() -> State {
     let mut state = with_air();
-    let _ = apply(&mut state, received(1, Message::Enter { edge: Edge::Left }));
+    let _ = apply(
+        &mut state,
+        received(1, Message::Enter { edge: Edge::Right }),
+    );
     state
 }
 
 #[test]
-fn a_connected_computer_beside_this_one_has_its_edge_watched_once_it_is_paired() {
+fn a_connected_computer_must_be_paired_and_report_both_permissions() {
     let mut state = with_desk(&[air_placed()]);
 
     let effects = apply(&mut state, stood(1, AIR));
@@ -166,8 +174,86 @@ fn a_connected_computer_beside_this_one_has_its_edge_watched_once_it_is_paired()
         "{effects:?}"
     );
 
-    let effects = apply(&mut state, accepted_on(connection(1)));
+    let ready = Message::Access(InputStatus::Allowed);
+    assert_eq!(
+        apply(&mut state, received(1, ready.clone())),
+        [],
+        "untrusted"
+    );
+    assert_eq!(
+        apply(&mut state, accepted_on(connection(1))),
+        [send(1, ready.clone())]
+    );
+    for status in [
+        InputStatus::Checking,
+        InputStatus::MissingAccessibility,
+        InputStatus::MissingInputMonitoring,
+        InputStatus::MissingBoth,
+        InputStatus::Unavailable,
+    ] {
+        assert_eq!(apply(&mut state, received(1, Message::Access(status))), []);
+        assert!(!state.snapshot().joins[0].live);
+        assert_eq!(
+            apply(&mut state, Msg::Crossed(Edge::Right)),
+            [Effect::ReleaseCapture]
+        );
+    }
+    let effects = apply(&mut state, received(1, ready));
     assert_eq!(effects, [Effect::WatchEdges(vec![Edge::Right])]);
+}
+
+#[test]
+fn a_blocked_third_computer_cannot_take_a_handoff() {
+    let mut state = with_air_and_mini();
+    apply(
+        &mut state,
+        received(2, Message::Access(InputStatus::MissingInputMonitoring)),
+    );
+    apply(&mut state, Msg::Crossed(Edge::Right));
+    assert_eq!(
+        apply(
+            &mut state,
+            received(1, Message::ReachedEdge { edge: Edge::Right })
+        ),
+        []
+    );
+    assert_eq!(
+        apply(&mut state, Msg::Captured(click())),
+        [send(1, Message::Input(click()))]
+    );
+}
+
+#[test]
+fn losing_either_permission_ends_control_and_unwatches_the_edge() {
+    for status in [
+        InputStatus::MissingAccessibility,
+        InputStatus::MissingInputMonitoring,
+    ] {
+        let mut state = sending_to_air();
+        let lost = apply(&mut state, received(1, Message::Access(status)));
+        assert_eq!(
+            lost,
+            [
+                Effect::ReleaseCapture,
+                send(1, Message::Leave),
+                Effect::WatchEdges(vec![])
+            ]
+        );
+        assert_eq!(apply(&mut state, Msg::Captured(click())), []);
+        let mut state = receiving_from_air();
+        let lost = apply(&mut state, Msg::InputChecked(status));
+        assert!(lost.contains(&Effect::ReleaseEmulated));
+        assert!(lost.contains(&send(1, Message::Leave)));
+        assert!(lost.contains(&send(1, Message::Access(status))));
+        assert_eq!(
+            apply(
+                &mut state,
+                received(1, Message::Enter { edge: Edge::Right })
+            ),
+            [send(1, Message::Leave)]
+        );
+        assert_eq!(apply(&mut state, received(1, Message::Input(click()))), []);
+    }
 }
 
 #[test]
@@ -278,10 +364,27 @@ fn the_capture_ending_while_sending_says_leave_and_keeps_the_pointer_here() {
 }
 
 #[test]
+fn a_handoff_watches_the_return_edge_even_if_the_two_desks_differ() {
+    let mut state = with_air();
+    let entered = apply(&mut state, received(1, Message::Enter { edge: Edge::Left }));
+    assert!(entered.contains(&Effect::WatchEdges(vec![Edge::Left, Edge::Right])));
+    let (_, reached) = apply_changing_at(&mut state, 2, Msg::Reached(Edge::Left));
+    assert_eq!(
+        reached,
+        [send(1, Message::ReachedEdge { edge: Edge::Left })]
+    );
+    let left = apply(&mut state, received(1, Message::Leave));
+    assert!(left.contains(&Effect::WatchEdges(vec![Edge::Right])));
+}
+
+#[test]
 fn enter_from_a_computer_on_the_desk_lets_its_input_in() {
     let mut state = with_air();
 
-    let entered = apply(&mut state, received(1, Message::Enter { edge: Edge::Left }));
+    let entered = apply(
+        &mut state,
+        received(1, Message::Enter { edge: Edge::Right }),
+    );
     let input = apply(&mut state, received(1, Message::Input(click())));
 
     assert_eq!(entered, [Effect::WatchOwnInput(true)]);
@@ -492,7 +595,10 @@ fn taking_the_computer_off_the_desk_while_sending_tells_it_to_leave() {
 fn enter_while_sending_gives_way() {
     let mut state = sending_to_air();
 
-    let entered = apply(&mut state, received(1, Message::Enter { edge: Edge::Left }));
+    let entered = apply(
+        &mut state,
+        received(1, Message::Enter { edge: Edge::Right }),
+    );
     let input = apply(&mut state, received(1, Message::Input(click())));
 
     assert_eq!(

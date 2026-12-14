@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use burrow_app::{Msg, Snapshot};
-use burrow_domain::{Cell, ComputerId};
+use burrow_domain::{Cell, ComputerId, InputPermission};
 use gpui::{
     AppContext as _, ClickEvent, Context, Entity, FocusHandle, IntoElement, Render, SharedString,
     Subscription, Window, div, prelude::*, px,
@@ -9,10 +9,12 @@ use gpui::{
 use saseon::assets::Icon;
 use saseon::ui::ask_dialog::{AskDialog, Question};
 
+use super::access_view::AccessView;
 use super::board_card_view::BoardCardState;
 use super::board_view::{BoardInput, BoardPicking, BoardState, BoardView};
 use super::inspector_view::{InspectorState, InspectorView};
 use super::pairing_hint_view::{PairingHintState, PairingHintView};
+use super::permissions_view::PermissionsView;
 use super::shelf_card_view::ShelfCardLook;
 use super::shelf_view::{ShelfActions, ShelfState, ShelfView};
 use super::toast_screen::{ToastNews, ToastScreen};
@@ -439,9 +441,53 @@ impl Render for DeskScreen {
                     // here too once taking one off comes (slice 3).
                     .child(PairingHintView::new(self.pairing_hint.clone())),
             )
-            .children(self.inspector.clone().map(|inspector| {
-                InspectorView::new(inspector)
-                    .on_remove(cx.listener(|desk, _: &ClickEvent, _, cx| desk.ask_to_remove(cx)))
-            }))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_none()
+                    .gap(px(20.))
+                    .children(self.inspector.clone().map(|inspector| {
+                        InspectorView::new(inspector).on_remove(
+                            cx.listener(|desk, _: &ClickEvent, _, cx| desk.ask_to_remove(cx)),
+                        )
+                    }))
+                    .child(
+                        div()
+                            .id("access-list")
+                            .flex_1()
+                            .min_h_0()
+                            .overflow_y_scroll()
+                            .w(px(super::inspector_view::WIDTH))
+                            .flex()
+                            .flex_col()
+                            .gap(px(20.))
+                            // Only macOS asks for these permissions, and only it has their panes.
+                            .when(cfg!(target_os = "macos"), |list| {
+                                list.children(self.snapshot.as_ref().map(|snapshot| {
+                                    PermissionsView {
+                                        state: api::permissions_state(snapshot),
+                                        open: Rc::new(cx.listener(
+                                            |desk, permission: &InputPermission, _, _| {
+                                                (desk.to_core)(Msg::OpenInputSettings(*permission));
+                                            },
+                                        )),
+                                    }
+                                }))
+                            })
+                            .children(
+                                self.snapshot
+                                    .iter()
+                                    .flat_map(api::access_state)
+                                    .enumerate()
+                                    .map(|(index, state)| {
+                                        div()
+                                            .id(("access", index))
+                                            .flex_none()
+                                            .child(AccessView { state })
+                                    }),
+                            ),
+                    ),
+            )
     }
 }

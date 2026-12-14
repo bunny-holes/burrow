@@ -6,8 +6,8 @@
 
 use burrow_app::port::transport::Message;
 use burrow_domain::{
-    Button, CLIPBOARD_LIMIT, Cell, ClipboardText, ComputerName, Copied, Edge, Input, KeyCode, Os,
-    Press,
+    Button, CLIPBOARD_LIMIT, Cell, ClipboardText, ComputerName, Copied, Edge, Input, InputStatus,
+    KeyCode, Os, Press,
 };
 use serde::{Deserialize, Serialize};
 
@@ -122,7 +122,7 @@ enum Wire<'a> {
         edge: WireEdge,
     },
     Leave,
-    KeepAlive,
+    Probe(u64),
     Pair {
         name: &'a str,
         os: WireOs,
@@ -135,6 +135,21 @@ enum Wire<'a> {
         cell: WireCell,
         by: &'a str,
     },
+    Progress {
+        probe: u64,
+        put_in: bool,
+    },
+    Access(WireAccess),
+}
+
+#[derive(Serialize, Deserialize)]
+enum WireAccess {
+    Checking,
+    Allowed,
+    MissingAccessibility,
+    MissingInputMonitoring,
+    MissingBoth,
+    Unavailable,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -213,7 +228,19 @@ impl<'a> From<&'a Message> for Wire<'a> {
                 edge: (*edge).into(),
             },
             Message::Leave => Self::Leave,
-            Message::KeepAlive => Self::KeepAlive,
+            Message::Probe(number) => Self::Probe(*number),
+            Message::Progress { probe, put_in } => Self::Progress {
+                probe: *probe,
+                put_in: *put_in,
+            },
+            Message::Access(status) => Self::Access(match status {
+                InputStatus::Checking => WireAccess::Checking,
+                InputStatus::Allowed => WireAccess::Allowed,
+                InputStatus::MissingAccessibility => WireAccess::MissingAccessibility,
+                InputStatus::MissingInputMonitoring => WireAccess::MissingInputMonitoring,
+                InputStatus::MissingBoth => WireAccess::MissingBoth,
+                InputStatus::Unavailable => WireAccess::Unavailable,
+            }),
             Message::Pair { name, os, cell } => Self::Pair {
                 name: name.as_str(),
                 os: (*os).into(),
@@ -357,7 +384,16 @@ impl Wire<'_> {
             Self::Input(input) => Message::Input(input.checked()?),
             Self::ReachedEdge { edge } => Message::ReachedEdge { edge: edge.into() },
             Self::Leave => Message::Leave,
-            Self::KeepAlive => Message::KeepAlive,
+            Self::Probe(number) => Message::Probe(number),
+            Self::Progress { probe, put_in } => Message::Progress { probe, put_in },
+            Self::Access(status) => Message::Access(match status {
+                WireAccess::Checking => InputStatus::Checking,
+                WireAccess::Allowed => InputStatus::Allowed,
+                WireAccess::MissingAccessibility => InputStatus::MissingAccessibility,
+                WireAccess::MissingInputMonitoring => InputStatus::MissingInputMonitoring,
+                WireAccess::MissingBoth => InputStatus::MissingBoth,
+                WireAccess::Unavailable => InputStatus::Unavailable,
+            }),
             // The name is what the other computer says it is called, cleaned like one heard nearby.
             Self::Pair { name, os, cell } => Message::Pair {
                 name: ComputerName::from_claim(name).ok_or(WireError::Value("a computer name"))?,
@@ -457,7 +493,18 @@ mod tests {
             ),
             ("reached_edge", Message::ReachedEdge { edge: Edge::Bottom }),
             ("leave", Message::Leave),
-            ("keep_alive", Message::KeepAlive),
+            ("probe", Message::Probe(17)),
+            (
+                "progress",
+                Message::Progress {
+                    probe: 17,
+                    put_in: true,
+                },
+            ),
+            (
+                "access",
+                Message::Access(InputStatus::MissingInputMonitoring),
+            ),
             (
                 "pair",
                 Message::Pair {
@@ -585,8 +632,8 @@ mod tests {
 
     #[test]
     fn a_kind_of_message_nobody_knows_is_refused() {
-        // Variant 10 is one past the last of `Wire`.
-        assert!(matches!(message(&[10]), Err(WireError::Unreadable(_))));
+        // Variant 12 is one past the last of `Wire`.
+        assert!(matches!(message(&[12]), Err(WireError::Unreadable(_))));
         assert!(matches!(
             message(&[0xff, 0x01]),
             Err(WireError::Unreadable(_))

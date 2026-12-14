@@ -63,7 +63,8 @@ fn desk_window_options(cx: &App) -> WindowOptions {
 /// forward and puts the keyboard focus where the news is (`notifier::answer_presses`).
 pub fn open_desk(cx: &mut App, to_core: Outbox) -> UiAdapters {
     assets::load_fonts(cx);
-    keymap::bind(cx, to_core.clone());
+    let keys_outbox = to_core.clone();
+    keymap::bind(cx, move |msg| keys_outbox.send(msg));
     let (adapters, from_core) = notifier::channel();
     saseon::window::open(cx, desk_window_options(cx), move |window, cx| {
         follow_look(theme::SCHEME, None, window, cx);
@@ -534,6 +535,7 @@ mod tests {
             });
             if *status == ComputerStatus::Connected {
                 connections.push(Connection {
+                    input: burrow_app::InputStatus::Allowed,
                     peer: Peer {
                         fingerprint: fingerprint(n),
                         key_exchange: KeyExchange::PostQuantum,
@@ -2043,6 +2045,29 @@ mod tests {
         );
     }
 
+    /// On a Mac this computer's permissions stand below the inspector, so Tab from the shelf passes their two buttons
+    /// before it leaves the desk. The other systems have no such permissions to show.
+    fn tab_past_the_permissions(cx: &mut TestAppContext, window: &mut VisualTestContext) {
+        if cfg!(target_os = "macos") {
+            for button in ["open-accessibility", "open-input-monitoring"] {
+                press_keys(cx, window, "tab");
+                assert!(
+                    ring_is_round_by(window, button, LABELLED_RING),
+                    "Tab reaches {button}"
+                );
+            }
+        }
+    }
+
+    /// Whether the focus ring stands round the last stop on the desk, the one Shift-Tab from the notice comes back to.
+    fn ring_is_on_the_last_desk_stop(window: &mut VisualTestContext) -> bool {
+        if cfg!(target_os = "macos") {
+            ring_is_round_by(window, "open-input-monitoring", LABELLED_RING)
+        } else {
+            ring_is_round(window, "shelf-place-pi")
+        }
+    }
+
     /// Lets go of a key that `press_keys` pressed, which is what a press on a focused control waits for.
     fn release_key(cx: &mut TestAppContext, window: &mut VisualTestContext, key: &'static str) {
         let keystroke = Keystroke::parse(key).expect("a key GPUI knows");
@@ -2075,14 +2100,18 @@ mod tests {
         );
         assert!(!ring_is_round(&mut window, "shelf-ignore-pi"));
 
+        tab_past_the_permissions(cx, &mut window);
         press_keys(cx, &mut window, "tab");
-        assert!(notice_is_focused(cx), "Tab from Place reaches the notice");
-        assert!(!ring_is_round(&mut window, "shelf-place-pi"));
+        assert!(
+            notice_is_focused(cx),
+            "Tab from the desk reaches the notice"
+        );
+        assert!(!ring_is_on_the_last_desk_stop(&mut window));
 
         press_keys(cx, &mut window, "shift-tab");
         assert!(
-            ring_is_round(&mut window, "shelf-place-pi"),
-            "shift-tab comes back to the place button"
+            ring_is_on_the_last_desk_stop(&mut window),
+            "shift-tab comes back to the last stop on the desk"
         );
         assert!(!shelf_is_focused(cx));
     }
@@ -2093,6 +2122,7 @@ mod tests {
         tab_to_the_board_card(cx, &mut window);
         press_keys(cx, &mut window, "tab");
         press_keys(cx, &mut window, "tab");
+        tab_past_the_permissions(cx, &mut window);
         press_keys(cx, &mut window, "tab");
 
         pass(cx, secs(4.1));
@@ -2102,7 +2132,7 @@ mod tests {
             "it stays under the focus"
         );
 
-        // The place button has the focus now, so the notice is left to its four seconds.
+        // The last stop on the desk has the focus now, so the notice is left to its four seconds.
         press_keys(cx, &mut window, "shift-tab");
         pass(cx, secs(4.1));
         pass(cx, NOTICE_FADE);
@@ -2115,6 +2145,7 @@ mod tests {
         tab_to_the_board_card(cx, &mut window);
         press_keys(cx, &mut window, "tab");
         press_keys(cx, &mut window, "tab");
+        tab_past_the_permissions(cx, &mut window);
         press_keys(cx, &mut window, "tab");
 
         press_keys(cx, &mut window, "enter");
@@ -2169,14 +2200,22 @@ mod tests {
 
     /// Whether the focus ring stands round the box with this key: 4.5px out on every side, the ring's reach.
     fn ring_is_round(window: &mut VisualTestContext, key: &'static str) -> bool {
+        ring_is_round_by(window, key, 4.5)
+    }
+
+    /// How far out the ring of a button with a visible label stands.
+    const LABELLED_RING: f32 = 3.5;
+
+    /// Whether the focus ring stands round the box with this key, `reach` out on every side.
+    fn ring_is_round_by(window: &mut VisualTestContext, key: &'static str, reach: f32) -> bool {
         let element = row_bounds(window, key);
         window.debug_bounds("focus-ring").is_some_and(|ring| {
             is_near(
                 ring,
-                f32::from(element.left()) - 4.5,
-                f32::from(element.top()) - 4.5,
-                f32::from(element.size.width) + 9.,
-                f32::from(element.size.height) + 9.,
+                f32::from(element.left()) - reach,
+                f32::from(element.top()) - reach,
+                f32::from(element.size.width) + 2. * reach,
+                f32::from(element.size.height) + 2. * reach,
             )
         })
     }

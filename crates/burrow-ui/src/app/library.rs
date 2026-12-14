@@ -1,7 +1,7 @@
 //! The stories of this app, in one window. Debug builds only; the bin reads `--library` and opens it. A `shared` View
 //! shows in every state it has, a slice View in the states it can be placed in.
 
-use burrow_domain::{Cell, ComputerId, NoticeKind, Os, PairingCode, Toward};
+use burrow_domain::{Cell, ComputerId, InputStatus, NoticeKind, Os, PairingCode, Toward};
 use gpui::{
     AnyElement, App, AppContext, Bounds, Context, InteractiveElement, IntoElement, ParentElement,
     Pixels, Render, Size, StatefulInteractiveElement, Styled, Window, WindowBounds, WindowOptions,
@@ -26,10 +26,11 @@ use crate::pages::debug::{
     ComputerLink, DebugActions, DebugComputer, DebugFacts, DebugState, DebugView,
 };
 use crate::pages::desk::{
-    BoardCardState, BoardPicking, BoardState, BoardView, CardLook, InspectorState, InspectorView,
-    JoinLook, JoinState, NoticeCardActions, NoticeCardState, NoticeCardView, NoticeMotion,
-    PairingDialogActions, PairingDialogState, PairingDialogView, PairingHintState, PairingHintView,
-    ShelfActions, ShelfCardLook, ShelfCardState, ShelfState, ShelfView, ToastNews, toast as answer,
+    AccessState, AccessView, BoardCardState, BoardPicking, BoardState, BoardView, CardLook,
+    InspectorState, InspectorView, JoinLook, JoinState, NoticeCardActions, NoticeCardState,
+    NoticeCardView, NoticeMotion, PairingDialogActions, PairingDialogState, PairingDialogView,
+    PairingHintState, PairingHintView, PermissionsState, PermissionsView, ShelfActions,
+    ShelfCardLook, ShelfCardState, ShelfState, ShelfView, ToastNews, toast as answer,
 };
 use crate::pages::log::{LogLevel, LogLine, LogState, LogView};
 use crate::pages::settings::{PortLook, SettingsState, SettingsView};
@@ -79,7 +80,7 @@ struct Story {
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 61] = [
+const STORIES: [Story; 68] = [
     Story {
         key: "window",
         title: "Window: the frame and its rows, with the toolbar sharing and an empty panel",
@@ -246,6 +247,63 @@ const STORIES: [Story; 61] = [
         // height down, which is 36 to 80 of its width.
         pointer: Some((DRAFT_DESK_WIDTH / 2., DRAFT_DESK_WIDTH * 36. / 80. / 2.)),
         view: board_picking,
+    },
+    Story {
+        key: "permissions-on",
+        title: "Desk: both input permissions on here, a quiet row",
+        frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
+        pointer: None,
+        view: |_| permissions(Some(InputStatus::Allowed)),
+    },
+    Story {
+        key: "permissions-checking",
+        title: "Desk: sharing has just started and the system has not answered yet",
+        frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
+        pointer: None,
+        view: |_| permissions(Some(InputStatus::Checking)),
+    },
+    Story {
+        key: "permissions-stopped",
+        title: "Desk: sharing is stopped, so nothing is checked",
+        frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
+        pointer: None,
+        view: |_| permissions(None),
+    },
+    Story {
+        key: "permissions-missing-both",
+        title: "Desk: both input permissions missing here",
+        frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
+        pointer: None,
+        view: |_| permissions(Some(InputStatus::MissingBoth)),
+    },
+    Story {
+        key: "permissions-missing-input-monitoring",
+        title: "Desk: Input Monitoring missing here, Accessibility on",
+        frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
+        pointer: None,
+        view: |_| permissions(Some(InputStatus::MissingInputMonitoring)),
+    },
+    Story {
+        key: "permissions-unavailable",
+        title: "Desk: both permissions on, but input could not start here",
+        frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
+        pointer: None,
+        view: |_| permissions(Some(InputStatus::Unavailable)),
+    },
+    Story {
+        key: "access-there",
+        title: "Desk: Input Monitoring missing on air-13",
+        frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
+        pointer: None,
+        view: |_| {
+            AccessView {
+                state: AccessState {
+                    computer: "air-13".into(),
+                    status: InputStatus::MissingInputMonitoring,
+                },
+            }
+            .into_any_element()
+        },
     },
     Story {
         key: "inspector",
@@ -787,6 +845,15 @@ fn board_dragging(_: Theme) -> AnyElement {
             Cell::new(1, 1).expect("B2 is on the board"),
         )
         .into_any_element()
+}
+
+/// This computer's two permissions as the system last told them, `None` while sharing is stopped.
+fn permissions(input: Option<InputStatus>) -> AnyElement {
+    PermissionsView {
+        state: PermissionsState { input },
+        open: std::rc::Rc::new(|_, _, _| {}),
+    }
+    .into_any_element()
 }
 
 /// The draft's board while air-13 is being placed: its free cells take it and its filled ones are hatched.

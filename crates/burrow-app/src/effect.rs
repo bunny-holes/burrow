@@ -1,7 +1,8 @@
 use std::net::SocketAddr;
 
 use burrow_domain::{
-    ClipboardText, Computer, Copied, Edge, Input, Notice, Placed, PortNumber, PortRange,
+    ClipboardText, Computer, Copied, Edge, Input, InputPermission, Notice, Placed, PortNumber,
+    PortRange,
 };
 
 use crate::port::transport::{ConnectionId, Message};
@@ -28,6 +29,11 @@ pub enum Effect {
     Notify(Notice),
     /// Ready the mouse and keyboard of this computer: capturing them and putting in those of another.
     StartInput,
+    OpenInputSettings(InputPermission),
+    ReadProgress {
+        connection: ConnectionId,
+        probe: u64,
+    },
     /// Let go of the mouse and keyboard and stop.
     StopInput,
     /// Watch this computer's clipboard for copies.

@@ -3,7 +3,7 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Peer};
+use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Message, Peer};
 use burrow_app::{Changed, Effect, Msg, State, update};
 use burrow_domain::{Cell, ComputerId, Nearby};
 use burrow_testkit::build::{
@@ -14,6 +14,10 @@ use burrow_testkit::build::{
 fn started() -> State {
     let mut state = State::new(computer("studio", "studio-mac"), fingerprint(5));
     let _ = apply(&mut state, Msg::Started);
+    let _ = apply(
+        &mut state,
+        Msg::InputChecked(burrow_app::InputStatus::Allowed),
+    );
     let _ = apply(&mut state, Msg::Listening(port(24800)));
     state
 }
@@ -223,6 +227,7 @@ fn a_live_join_shows_the_round_trip_to_the_end_that_is_not_this_computer() {
     for (connection, other, host) in [(0, 8, 40), (1, 9, 41)] {
         let _ = apply(&mut state, stood(connection, other, host));
         let _ = apply(&mut state, accepted(connection));
+        let _ = apply(&mut state, ready(connection));
     }
     let _ = apply(&mut state, measured(0, 3));
     let _ = apply(&mut state, measured(1, 7));
@@ -242,6 +247,7 @@ fn a_join_that_is_down_has_no_round_trip() {
     let mut state = with_air_and_pi_in_a_row();
     let _ = apply(&mut state, stood(0, 8, 40));
     let _ = apply(&mut state, accepted(0));
+    let _ = apply(&mut state, ready(0));
     let _ = apply(&mut state, measured(0, 3));
 
     // Air is measured, but pi is out of reach, so the join between them is down.
@@ -272,4 +278,11 @@ fn a_live_join_with_nothing_measured_yet_has_no_round_trip() {
         join_round_trips(&state)[0],
         (Cell::MIDDLE, cell(3, 1), None)
     );
+}
+
+fn ready(connection: u64) -> Msg {
+    Msg::Received {
+        connection: ConnectionId::new(connection),
+        message: Message::Access(burrow_app::InputStatus::Allowed),
+    }
 }

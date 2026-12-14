@@ -835,8 +835,10 @@ dependencies = [
  "burrow-app",
  "burrow-domain",
  "core-foundation",
+ "core-graphics 0.25.0",
  "jeopseon",
  "tracing",
+ "windows 0.62.2",
 ]
 
 [[package]]

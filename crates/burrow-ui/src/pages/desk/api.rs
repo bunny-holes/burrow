@@ -1,17 +1,45 @@
 //! Presentation transforms: what the core presented, as what the desk draws.
 
 use burrow_app::port::transport::KeyExchange;
-use burrow_app::{ComputerStatus, DeskJoin, Disagreement, OnDesk, Snapshot, Toast};
+use burrow_app::{ComputerStatus, DeskJoin, Disagreement, OnDesk, Sharing, Snapshot, Toast};
 use burrow_domain::{Arranger, ComputerId, ComputerName, OnShelf, PAIRING_TRIES, Standing};
 use gpui::SharedString;
 
 use crate::shared::text::whole_milliseconds;
 
 use super::ui::{
-    BoardCardState, BoardState, CardLook, InspectorState, JoinLook, JoinState, Namesake,
-    NoticeCardState, PairingAskState, PairingHintState, RemoveAsk, ShelfCardLook, ShelfCardState,
-    ShelfState, ToastNews, ToastState,
+    AccessState, BoardCardState, BoardState, CardLook, InspectorState, JoinLook, JoinState,
+    Namesake, NoticeCardState, PairingAskState, PairingHintState, PermissionsState, RemoveAsk,
+    ShelfCardLook, ShelfCardState, ShelfState, ToastNews, ToastState,
 };
+
+/// This computer's permissions, whatever they are. While sharing is stopped nothing asks the system, so no answer stands.
+pub(super) fn permissions_state(snapshot: &Snapshot) -> PermissionsState {
+    PermissionsState {
+        input: (snapshot.sharing == Sharing::On).then_some(snapshot.input),
+    }
+}
+
+/// The other computers that can't be controlled, independently of which card is selected. Never show an unpaired
+/// claim.
+pub(super) fn access_state(snapshot: &Snapshot) -> Vec<AccessState> {
+    let mut blocked = Vec::new();
+    for card in &snapshot.desk {
+        if card.status == ComputerStatus::Connected
+            && let Some(connection) = snapshot
+                .connections
+                .iter()
+                .find(|c| card.computer.id.is_fingerprint(c.peer.fingerprint))
+            && !connection.input.controllable()
+        {
+            blocked.push(AccessState {
+                computer: card.computer.name.to_string().into(),
+                status: connection.input,
+            });
+        }
+    }
+    blocked
+}
 
 pub(super) fn shelf_state(snapshot: &Snapshot) -> ShelfState {
     ShelfState {
@@ -305,8 +333,7 @@ mod tests {
 
     use burrow_app::port::transport::Peer;
     use burrow_app::{
-        Connection, DiscoveryStatus, ListeningStatus, PairingAsk, Sharing, WindowNotice,
-        WindowToast,
+        Connection, DiscoveryStatus, ListeningStatus, PairingAsk, WindowNotice, WindowToast,
     };
     use burrow_domain::{Cell, Computer, Desk, Notice, NoticeKind, Os, PairingCode, Toward};
     use burrow_testkit::build::{
@@ -744,6 +771,7 @@ mod tests {
         macpro.disagreement = Some(Disagreement::Here { by: old });
         snapshot.desk.push(macpro);
         snapshot.connections = vec![Connection {
+            input: burrow_app::InputStatus::Allowed,
             peer: Peer {
                 fingerprint: fingerprint(5),
                 key_exchange: KeyExchange::PostQuantum,
@@ -752,6 +780,51 @@ mod tests {
             address: "192.168.0.33:7700".parse().expect("an address"),
         }];
         snapshot
+    }
+
+    #[test]
+    fn another_computer_that_cannot_be_controlled_is_said_without_selecting_its_card() {
+        use burrow_domain::InputStatus;
+        let mut snapshot = butterbook();
+        assert_eq!(access_state(&snapshot), []);
+        snapshot.input = InputStatus::MissingBoth;
+        assert_eq!(access_state(&snapshot), [], "this computer has its own row");
+        snapshot.connections[0].input = InputStatus::MissingInputMonitoring;
+        assert_eq!(
+            access_state(&snapshot),
+            [AccessState {
+                computer: "macpro-xiyo".into(),
+                status: InputStatus::MissingInputMonitoring
+            }]
+        );
+    }
+
+    #[test]
+    fn this_computers_permissions_are_shown_in_every_state_and_unknown_while_stopped() {
+        use burrow_domain::InputStatus;
+        let mut snapshot = butterbook();
+        for status in [
+            InputStatus::Checking,
+            InputStatus::Allowed,
+            InputStatus::MissingAccessibility,
+            InputStatus::MissingInputMonitoring,
+            InputStatus::MissingBoth,
+            InputStatus::Unavailable,
+        ] {
+            snapshot.input = status;
+            assert_eq!(
+                permissions_state(&snapshot),
+                PermissionsState {
+                    input: Some(status)
+                }
+            );
+        }
+        snapshot.sharing = Sharing::Stopped;
+        snapshot.input = InputStatus::Checking;
+        assert_eq!(
+            permissions_state(&snapshot),
+            PermissionsState { input: None }
+        );
     }
 
     #[test]

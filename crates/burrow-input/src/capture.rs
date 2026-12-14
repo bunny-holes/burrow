@@ -1,13 +1,14 @@
 //! The `InputCapture` port over jeopseon's `Capture`, which runs on a thread of its own. A thread here hears what it
 //! tells, hands it to the core and watches for the release keys.
 
-use std::sync::mpsc::Receiver;
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
 
 use burrow_app::port::Sink;
 use burrow_app::port::input_capture as port;
-use burrow_domain::Edge;
+use burrow_domain::{Edge, InputPermission, InputStatus};
 use jeopseon::input::{self, Capture, Permission};
 
 use crate::convert;
@@ -52,6 +53,24 @@ impl Default for SystemInputCapture {
 }
 
 impl port::InputCapture for SystemInputCapture {
+    fn permissions(&self) -> InputStatus {
+        permissions()
+    }
+
+    fn open_settings(&self, permission: InputPermission) {
+        #[cfg(target_os = "macos")]
+        thread::spawn(move || {
+            let result = std::process::Command::new("/usr/bin/open")
+                .arg(settings_url(permission))
+                .status();
+            if !matches!(result, Ok(status) if status.success()) {
+                tracing::warn!(?permission, ?result, "could not open System Settings");
+            }
+        });
+        #[cfg(not(target_os = "macos"))]
+        let _ = permission;
+    }
+
     fn start(&mut self, sink: Sink<port::Event>) -> Result<(), port::Error> {
         self.stop();
         if !std::mem::replace(&mut self.asked, true) {
@@ -123,33 +142,78 @@ fn ask_for_permissions() {
     for permission in [Permission::Accessibility, Permission::InputMonitoring] {
         input::ask(permission);
     }
-    tracing::info!(
-        accessibility = input::permitted(Permission::Accessibility),
-        input_monitoring = input::permitted(Permission::InputMonitoring),
-        "asked the OS for the mouse and keyboard"
-    );
     #[cfg(target_os = "macos")]
     crate::universal_control::warn_when_on();
+}
+
+fn permissions() -> InputStatus {
+    InputStatus::from_permissions(
+        input::permitted(Permission::Accessibility),
+        input::permitted(Permission::InputMonitoring),
+    )
+}
+
+#[cfg(target_os = "macos")]
+fn settings_url(permission: InputPermission) -> &'static str {
+    match permission {
+        InputPermission::Accessibility => {
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+        }
+        InputPermission::InputMonitoring => {
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"
+        }
+    }
 }
 
 /// Hands what the capture tells to the core until the capture is dropped, and releases it when the release keys are
 /// down. The keys are told first: the capture then tells the ups of everything down, and `Released`.
 fn hear(events: &Receiver<input::Event>, capture: &Weak<Mutex<Capture>>, sink: &SharedSink) {
     let mut release_keys = ReleaseKeys::default();
-    for event in events {
-        let Some(told) = convert::told(event) else {
-            tracing::trace!(?event, "captured, and left out");
-            continue;
+    let mut check = Instant::now();
+    loop {
+        // Check on a deadline, not just when the mouse is still. On loss the core stops both
+        // mechanisms and retries them together, including when no tap could start at all.
+        if Instant::now() >= check {
+            let status = permissions();
+            if !status.controllable() {
+                if let Some(sink) = lock(sink).as_ref() {
+                    sink.send(port::Event::AccessLost(status));
+                }
+                return;
+            }
+            check = Instant::now() + Duration::from_millis(250);
+        }
+        let event = match events.recv_timeout(check.saturating_duration_since(Instant::now())) {
+            Ok(event) => event,
+            Err(RecvTimeoutError::Timeout) => continue,
+            Err(RecvTimeoutError::Disconnected) => {
+                if let Some(sink) = lock(sink).as_ref() {
+                    sink.send(port::Event::AccessLost(InputStatus::Unavailable));
+                }
+                return;
+            }
         };
-        log(&told);
-        let release = release_keys.completed_by(&told);
-        if let Some(sink) = lock(sink).as_ref() {
-            sink.send(told);
-        }
-        if release && let Some(capture) = capture.upgrade() {
-            tracing::info!("the release keys take the pointer and keyboard back");
-            lock(&capture).release();
-        }
+        deliver(event, &mut release_keys, sink, || {
+            if let Some(capture) = capture.upgrade() {
+                lock(&capture).release();
+            }
+        });
+    }
+}
+
+fn deliver(event: input::Event, keys: &mut ReleaseKeys, sink: &SharedSink, release: impl FnOnce()) {
+    let Some(told) = convert::told(event) else {
+        tracing::trace!(?event, "captured, and left out");
+        return;
+    };
+    log(&told);
+    if keys.completed_by(&told) {
+        tracing::info!("the release keys take the pointer and keyboard back");
+        // No core or network round trip. The ups and Released queue behind this event.
+        release();
+    }
+    if let Some(sink) = lock(sink).as_ref() {
+        sink.send(told);
     }
 }
 
@@ -162,9 +226,35 @@ fn log(told: &port::Event) {
         port::Event::Input(input) => tracing::trace!(?input, "captured"),
         port::Event::Released => tracing::info!("the capture ended"),
         port::Event::OwnInput => tracing::debug!("this computer's own mouse or keyboard was used"),
+        port::Event::AccessLost(status) => tracing::warn!(?status, "capture stopped"),
     }
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn four_left_modifiers_release_even_when_nobody_is_listening() {
+        let mut keys = ReleaseKeys::default();
+        let sink = Arc::new(Mutex::new(None));
+        let mut released = 0;
+        for usage in [0xe0, 0xe1, 0xe2, 0xe3] {
+            let key = input::Key::from_usage(usage).expect("a left modifier");
+            let event = input::Event::Input(input::Input::KeyDown { key, repeat: false });
+            deliver(event, &mut keys, &sink, || released += 1);
+            assert_eq!(released, i32::from(usage == 0xe3));
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn settings_targets_the_two_privacy_panes() {
+        assert!(settings_url(InputPermission::Accessibility).ends_with("?Privacy_Accessibility"));
+        assert!(settings_url(InputPermission::InputMonitoring).ends_with("?Privacy_ListenEvent"));
+    }
 }

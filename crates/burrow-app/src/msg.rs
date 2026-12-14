@@ -2,11 +2,12 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use burrow_domain::{
-    Cell, ComputerId, Copied, Edge, Input, Nearby, PairingCode, Placed, PortNumber, WindowFocus,
+    Cell, ComputerId, Copied, Edge, Input, InputPermission, InputStatus, Nearby, PairingCode,
+    Placed, PortNumber, WindowFocus,
 };
 
 use crate::port::transport::{self, ConnectionId, Direction, Message, Peer};
-use crate::port::{clipboard, discovery, input_capture, input_emulation, store};
+use crate::port::{clipboard, discovery, input_capture, store};
 
 /// Everything that happens to the app.
 #[derive(Clone, PartialEq, Debug)]
@@ -59,16 +60,18 @@ pub enum Msg {
     CaptureReleased,
     /// This computer's own mouse or keyboard was used while it was watched for.
     OwnInput,
-    /// The mouse and keyboard could not be captured.
-    CaptureFailed(input_capture::Error),
-    /// Capturing the mouse and keyboard and putting another's in both started.
-    InputReady,
+    InputChecked(InputStatus),
+    /// The user asked to see `permission` in the system's settings, whether it is on or not.
+    OpenInputSettings(InputPermission),
+    ProgressRead {
+        connection: ConnectionId,
+        probe: u64,
+        put_in: bool,
+    },
     /// Something was copied on this computer, its size already held against the limit.
     Copied(Copied),
     /// Watching the clipboard could not start.
     ClipboardFailed(clipboard::Error),
-    /// The mouse and keyboard of another computer could not be put in.
-    EmulationFailed(input_emulation::Error),
     /// The window gained or lost the OS focus.
     WindowFocus(WindowFocus),
     /// The user set a computer on the shelf aside.
@@ -176,6 +179,7 @@ impl From<input_capture::Event> for Msg {
             input_capture::Event::Input(input) => Self::Captured(input),
             input_capture::Event::Released => Self::CaptureReleased,
             input_capture::Event::OwnInput => Self::OwnInput,
+            input_capture::Event::AccessLost(status) => Self::InputChecked(status),
         }
     }
 }

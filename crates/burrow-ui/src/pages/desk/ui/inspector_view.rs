@@ -27,7 +27,7 @@ pub(crate) struct InspectorState {
     pub(crate) removable: bool,
 }
 
-const WIDTH: f32 = 260.;
+pub(super) const WIDTH: f32 = 260.;
 /// The border's 1px and the draft's 20px of padding.
 const PADDING: f32 = 21.;
 const LINE_ICON: f32 = 15.;

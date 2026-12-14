@@ -47,6 +47,8 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Changed
 
+- **Burrow now connects with `burrow/7` and advertises `v=7`. Earlier builds, including `burrow/6`,
+  cannot connect.** Install the same new build on every computer. Keep your desk and pairings. (#68)
 - The desk window's three buttons are now keys in one plate, cut like the window, with every symbol always shown.
   The key under the pointer lights up, the key you hold turns orange, and its name shows below it. On macOS the third
   key takes the window to full screen and back, as the green button does, in place of Zoom. (#64)
@@ -141,6 +143,13 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Fixed
 
+- The pointer no longer crosses to a computer that cannot put input in and send it back. Both desks
+  explain missing permissions. On a Mac, Desk always lists Accessibility and Input Monitoring as on,
+  off or checking, each with a button to its System Settings pane, and the Burrow menu has Open
+  Accessibility Settings… and Open Input Monitoring Settings…. Burrow checks again while sharing, and
+  the list follows without a restart. Losing permission, going silent or failing to put input in after
+  crossing brings the pointer home. For an immediate local return, hold the four left modifiers
+  (Control + Shift + Option + Command on a Mac). (#68)
 - The title bar's hover colour now reaches both edges inside the window frame and follows the cut at the top right.
 - A hover no longer stays after the pointer leaves the window, and a part without an ID shows its hover as soon as
   the pointer enters it. Burrow takes GPUI 0.3.0 with zed-industries/gpui#427 and saseon `449abbe`. (#52)

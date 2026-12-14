@@ -148,6 +148,7 @@ mod tests {
             listening,
             connections: key_exchange
                 .map(|exchange| Connection {
+                    input: burrow_app::InputStatus::Allowed,
                     peer: Peer {
                         fingerprint: fingerprint(2),
                         key_exchange: exchange,
