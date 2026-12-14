@@ -24,11 +24,11 @@ pub(super) struct DebugButton {
 }
 
 impl DebugButton {
-    pub(super) fn new(open: bool, on_toggle: Callback<ClickEvent>, theme: Theme) -> Self {
+    pub(super) fn new(open: bool, on_toggle: Callback<ClickEvent>, theme: &Theme) -> Self {
         Self {
             open,
             on_toggle,
-            theme,
+            theme: *theme,
         }
     }
 }

@@ -150,11 +150,11 @@ impl RenderOnce for InspectorView {
                 div()
                     .flex()
                     .flex_col()
-                    .child(heading(name, theme))
-                    .child(address_line(os, address, theme))
-                    .child(encryption_line(encryption, theme))
-                    .child(key_lines(key, theme))
-                    .child(arranged_line(arranged_on, theme)),
+                    .child(heading(name, &theme))
+                    .child(address_line(os, address, &theme))
+                    .child(encryption_line(encryption, &theme))
+                    .child(key_lines(key, &theme))
+                    .child(arranged_line(arranged_on, &theme)),
             )
             .child(
                 div()
@@ -186,7 +186,7 @@ impl RenderOnce for InspectorView {
     }
 }
 
-fn heading(name: SharedString, theme: Theme) -> impl IntoElement {
+fn heading(name: SharedString, theme: &Theme) -> impl IntoElement {
     div()
         .id("inspector-name")
         .role(Role::Heading)
@@ -223,7 +223,7 @@ fn line(icon: Icon, text: SharedString, color: gpui::Hsla) -> gpui::Div {
         .child(div().truncate().child(text))
 }
 
-fn address_line(os: Os, address: Option<SharedString>, theme: Theme) -> impl IntoElement {
+fn address_line(os: Os, address: Option<SharedString>, theme: &Theme) -> impl IntoElement {
     let address = address.unwrap_or_else(|| NO_VALUE.into());
     line(os_icon(os), address.clone(), theme.muted)
         .id("inspector-address")
@@ -232,7 +232,7 @@ fn address_line(os: Os, address: Option<SharedString>, theme: Theme) -> impl Int
 }
 
 /// Ink when a link is secured, muted when none is.
-fn encryption_line(encryption: Option<SharedString>, theme: Theme) -> impl IntoElement {
+fn encryption_line(encryption: Option<SharedString>, theme: &Theme) -> impl IntoElement {
     let color = if encryption.is_some() {
         theme.ink
     } else {
@@ -246,7 +246,7 @@ fn encryption_line(encryption: Option<SharedString>, theme: Theme) -> impl IntoE
 }
 
 /// The key: its icon, then the fingerprint in four lines, read out whole.
-fn key_lines(key: [SharedString; 4], theme: Theme) -> impl IntoElement {
+fn key_lines(key: [SharedString; 4], theme: &Theme) -> impl IntoElement {
     let said = SharedString::from(format!("Key: {}", key.join(" ")));
     div()
         .id("inspector-key")
@@ -277,7 +277,7 @@ fn key_lines(key: [SharedString; 4], theme: Theme) -> impl IntoElement {
 
 /// Why the card does not move here: the other computer arranges the two. The line is kept for every computer, hidden
 /// when none arranges it elsewhere, so choosing another moves nothing.
-fn arranged_line(arranged_on: Option<SharedString>, theme: Theme) -> impl IntoElement {
+fn arranged_line(arranged_on: Option<SharedString>, theme: &Theme) -> impl IntoElement {
     let shown = arranged_on.is_some();
     let on = arranged_on.unwrap_or_default();
     line(

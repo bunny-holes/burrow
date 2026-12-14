@@ -2,7 +2,6 @@
 //! window draws saseon's (`WindowView`).
 
 mod api;
-mod chrome;
 mod debug_button;
 mod debug_window;
 mod hold_cursor_view;

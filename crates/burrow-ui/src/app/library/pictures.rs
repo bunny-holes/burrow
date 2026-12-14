@@ -40,7 +40,7 @@ struct StoryPicture {
 impl Render for StoryPicture {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
-        let story = framed(self.story, theme);
+        let story = framed(self.story, &theme);
         let Some(measured) = self.measured.clone() else {
             return div().size_full().child(story).into_any_element();
         };

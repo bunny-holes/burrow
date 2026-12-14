@@ -107,6 +107,9 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
   (#74)
 - **Burrow now connects with `burrow/7` and advertises `v=7`. Earlier builds, including `burrow/6`,
   cannot connect.** Install the same new build on every computer. Keep your desk and pairings. (#68)
+- Burrow takes saseon's `main` at `efbb2a0`. saseon now keeps the debug and pointer windows shown while another app
+  is in front, so Burrow no longer does it itself, and its window keys no longer paint three see-through plates;
+  nothing Burrow draws changes. (#84)
 - The desk window's three buttons are now keys in one plate, cut like the window, with every symbol always shown.
   The key under the pointer lights up, the key you hold turns orange, and its name shows below it. On macOS the third
   key takes the window to full screen and back, as the green button does, in place of Zoom. (#64)

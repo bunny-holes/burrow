@@ -8,7 +8,6 @@ use gpui::{
     px,
 };
 
-use super::chrome;
 use crate::pages::debug::DebugScreen;
 
 /// How far the window stands from the bottom right corner of the screen's usable area, as the draft's `right-6
@@ -89,7 +88,6 @@ pub(crate) fn open_debug(
 ) -> Task<gpui::Result<WindowHandle<DebugWindow>>> {
     let options = debug_window_options(display, screen.read(cx).window_size(), cx);
     saseon::window::open(cx, options, |window, cx| {
-        chrome::stays_when_app_leaves(window, cx);
         cx.new(|cx| DebugWindow::new(screen, window, cx))
     })
 }

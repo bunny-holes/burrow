@@ -154,7 +154,7 @@ impl RenderOnce for BoardView {
         let mut cards = self.state.cards;
         let targets = self
             .picking
-            .map(|picking| answering_cells(picking, &cards, theme));
+            .map(|picking| answering_cells(picking, &cards, &theme));
         // Later grid children paint on top, including when two cards share a cell during a drag.
         if let Some((computer, _)) = &self.dragging {
             cards.sort_by_key(|card| card.id == *computer);
@@ -170,7 +170,7 @@ impl RenderOnce for BoardView {
             .border_1()
             .border_color(theme.hair)
             .bg(theme.panel2)
-            .child(cells(theme, self.state.joins.clone()))
+            .child(cells(&theme, self.state.joins.clone()))
             .children(
                 self.on_input
                     .clone()
@@ -180,7 +180,7 @@ impl RenderOnce for BoardView {
                 self.state
                     .joins
                     .iter()
-                    .filter_map(|join| latency(join, theme)),
+                    .filter_map(|join| latency(join, &theme)),
             )
             .children(cards.into_iter().map(|card| {
                 let at = self
@@ -285,7 +285,7 @@ fn every_cell() -> impl Iterator<Item = Cell> {
 fn answering_cells(
     picking: BoardPicking,
     cards: &[BoardCardState],
-    theme: Theme,
+    theme: &Theme,
 ) -> Vec<AnyElement> {
     let (name, over, on_put) = match picking {
         BoardPicking::Choosing { name, on_put } => (name, None, Some(Rc::new(on_put))),
@@ -301,7 +301,7 @@ fn answering_cells(
                 computer: name.clone(),
                 on_put: on_put.clone(),
                 over: over == Some(cell),
-                theme,
+                theme: *theme,
             }
             .into_any_element(),
         })
@@ -396,7 +396,7 @@ impl RenderOnce for FreeCell {
 
 /// A cell a computer stands in: hatched, and under the pointer a veil with a cross over it. It takes nothing, as the
 /// draft's `aria-disabled` button, and is no stop of the Tab key.
-fn taken_cell(cell: Cell, who: &str, dragged_over: bool, theme: Theme) -> impl IntoElement {
+fn taken_cell(cell: Cell, who: &str, dragged_over: bool, theme: &Theme) -> impl IntoElement {
     let key = SharedString::from(format!("board-taken-{}", cell_name(cell)));
     let over = |element: Div| element.absolute().top_0().left_0().size_full();
     disabled(
@@ -469,7 +469,8 @@ fn veil() -> impl IntoElement {
 
 /// The cells as dashed lines, and a cross where four of them meet, at the edge too; over them, the joins. Fills the
 /// board inside its border.
-fn cells(theme: Theme, joins: Vec<JoinState>) -> impl IntoElement {
+fn cells(theme: &Theme, joins: Vec<JoinState>) -> impl IntoElement {
+    let theme = *theme;
     canvas(
         |_, _, _| (),
         move |bounds, (), window: &mut Window, _: &mut App| {
@@ -522,7 +523,7 @@ fn cells(theme: Theme, joins: Vec<JoinState>) -> impl IntoElement {
             });
             let cell = size(cell_width, cell_height);
             for join in &joins {
-                paint_join(window, theme, join, cell, bounds.origin);
+                paint_join(window, &theme, join, cell, bounds.origin);
             }
         },
     )
@@ -536,7 +537,7 @@ fn cells(theme: Theme, joins: Vec<JoinState>) -> impl IntoElement {
 /// is down is dotted in the faded muted colour.
 fn paint_join(
     window: &mut Window,
-    theme: Theme,
+    theme: &Theme,
     join: &JoinState,
     cell: Size<f32>,
     origin: Point<Pixels>,
@@ -546,7 +547,7 @@ fn paint_join(
     let middle = to_window(middle_of([start, end]));
     let (color, line, ring) = match join.look {
         JoinLook::Live { .. } => (
-            accent_on_panel2(&theme),
+            accent_on_panel2(theme),
             PathBuilder::stroke(px(1.)),
             PathBuilder::stroke(px(1.)),
         ),
@@ -573,7 +574,7 @@ fn paint_join(
 /// The round trip of a live join, in small mono type: over a join across, centred on its ring; right of a join down.
 /// Only the draft's text stands in an element, since the board's size is only known when it is drawn: it is placed by
 /// shares of the board.
-fn latency(join: &JoinState, theme: Theme) -> Option<impl IntoElement + use<>> {
+fn latency(join: &JoinState, theme: &Theme) -> Option<impl IntoElement + use<>> {
     let JoinLook::Live {
         latency_ms: Some(ms),
     } = join.look
@@ -734,7 +735,7 @@ mod tests {
             cell(2, 1),
             "studio-mac",
             false,
-            Theme::new(&Scheme::SASEON, Look::Light),
+            &Theme::new(&Scheme::SASEON, Look::Light),
         )
         .into_element()
         .write_a11y_info(&mut node);

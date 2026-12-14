@@ -113,12 +113,12 @@ impl RenderOnce for ShelfView {
             .when(ring, |frame| {
                 frame.child(focus_ring(Cut::default(), theme.accent))
             })
-            .child(self.scrolling_shelf(theme))
+            .child(self.scrolling_shelf(&theme))
     }
 }
 
 impl ShelfView {
-    fn scrolling_shelf(self, theme: Theme) -> impl IntoElement {
+    fn scrolling_shelf(self, theme: &Theme) -> impl IntoElement {
         let cells = self.state.cards.len().max(MIN_CELLS);
         let waiting = self.state.waiting();
         let mut cards = self.state.cards.into_iter();

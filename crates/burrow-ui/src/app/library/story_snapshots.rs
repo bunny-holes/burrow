@@ -40,7 +40,7 @@ impl Render for Alone {
                 .top_0()
                 .left_0()
                 .debug_selector(|| "story".to_owned())
-                .child(framed(self.0, theme)),
+                .child(framed(self.0, &theme)),
         )
     }
 }

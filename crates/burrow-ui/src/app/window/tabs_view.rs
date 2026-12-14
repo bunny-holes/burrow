@@ -235,8 +235,8 @@ impl RenderOnce for Tab {
             .w_full()
             .h(px(TAB_HEIGHT))
             .cursor_pointer()
-            .when(open, |tab| tab.bg(theme.panel2).child(bar(theme)))
-            .when(dot, |tab| tab.child(news_dot(theme)))
+            .when(open, |tab| tab.bg(theme.panel2).child(bar(&theme)))
+            .when(dot, |tab| tab.child(news_dot(&theme)))
             // A press does not move the focus by itself, as the draft's button does.
             .on_click(move |_: &ClickEvent, window, cx| {
                 on_select(&page, window, cx);
@@ -278,7 +278,7 @@ impl RenderOnce for Tab {
 }
 
 /// The accent bar down the open tab's left edge, 8px short of its top and bottom. The open tab is `panel2`.
-fn bar(theme: Theme) -> impl IntoElement {
+fn bar(theme: &Theme) -> impl IntoElement {
     div()
         .debug_selector(|| "tab-bar".to_owned())
         .absolute()
@@ -286,11 +286,11 @@ fn bar(theme: Theme) -> impl IntoElement {
         .top(px(8.))
         .bottom(px(8.))
         .w(px(BAR_WIDTH))
-        .bg(accent_on_panel2(&theme))
+        .bg(accent_on_panel2(theme))
 }
 
 /// The accent square in a tab's top right corner.
-fn news_dot(theme: Theme) -> impl IntoElement {
+fn news_dot(theme: &Theme) -> impl IntoElement {
     div()
         .debug_selector(|| "tab-dot".to_owned())
         .absolute()

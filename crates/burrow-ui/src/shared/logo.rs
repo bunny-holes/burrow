@@ -123,7 +123,7 @@ fn stroke(
     }
 }
 
-fn paint(frame: Frame, theme: Theme, window: &mut Window) {
+fn paint(frame: Frame, theme: &Theme, window: &mut Window) {
     let logo = logo_colors();
     fill(window, theme.accent, |builder| {
         polygon(&plate_corners(frame), builder)
@@ -169,7 +169,7 @@ pub(crate) fn logo(size: f32, theme: &Theme) -> impl IntoElement {
     canvas(
         |_, _, _| (),
         move |bounds, (), window: &mut Window, _: &mut App| {
-            paint(Frame::new(bounds.origin, size), theme, window);
+            paint(Frame::new(bounds.origin, size), &theme, window);
         },
     )
     .size(px(size))
