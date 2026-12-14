@@ -1,10 +1,12 @@
 use std::time::Duration;
 
+use serde::{Deserialize, Serialize};
+
 use crate::computer::Computer;
 use crate::time::Timestamp;
 
 /// News from outside that Burrow announces. Control moving and what the user did on this computer are never news.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum NoticeKind {
     FoundNearby,
     /// A computer on the desk connected.
@@ -19,7 +21,7 @@ pub enum NoticeKind {
     PairingEnded,
 }
 
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct Notice {
     pub kind: NoticeKind,
     /// The computer it is about.
@@ -27,7 +29,7 @@ pub struct Notice {
 }
 
 /// Whether Burrow's window has the OS focus. Only the window knows, so it says so in a message.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 pub enum WindowFocus {
     Active,
     /// Another app is in front, or the window is minimised or only in the tray.

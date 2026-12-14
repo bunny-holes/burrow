@@ -1,5 +1,7 @@
 use std::fmt;
 
+use serde::{Deserialize, Serialize};
+
 use crate::computer::{Computer, ComputerId, ComputerName, Os};
 use crate::fingerprint::Fingerprint;
 
@@ -9,7 +11,7 @@ use crate::fingerprint::Fingerprint;
 /// very fingerprint. The name and system are what the computer says of itself. It holds nothing secret.
 ///
 /// Written as one line, `burrow-key <64 hex digits> <system> <name>`, so it survives a terminal, a chat and a clipboard.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct ComputerKey {
     pub fingerprint: Fingerprint,
     pub name: ComputerName,

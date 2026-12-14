@@ -21,6 +21,8 @@ burrow-discovery = { path = "crates/burrow-discovery" }
 burrow-input = { path = "crates/burrow-input" }
 burrow-net = { path = "crates/burrow-net" }
 burrow-store = { path = "crates/burrow-store" }
+burrow-pipe = { path = "crates/burrow-pipe" }
+burrow-service = { path = "crates/burrow-service" }
 burrow-ui = { path = "crates/burrow-ui" }
 burrow-testkit = { path = "crates/burrow-testkit" }
 
@@ -51,6 +53,8 @@ clipboard-win = { version = "=5.5.0", default-features = false }
 raw-window-handle = "0.6"
 # GPUI does not read the Windows animation setting; the app layer does (`app::motion`). The version GPUI already builds.
 windows = { version = "0.62", default-features = false }
+# The Windows service's end of the Service Control Manager, and installing the service (`burrow-service`).
+windows-service = "=0.8.1"
 
 thiserror = "2"
 tracing = { version = "0.1", default-features = false, features = ["std"] }
@@ -59,7 +63,8 @@ tracing = { version = "0.1", default-features = false, features = ["std"] }
 # one over mDNS, wrapping mdns-sd) for `burrow-discovery`, `input` (captures this computer's mouse and keyboard and puts
 # another's in, on macOS and Windows) for `burrow-input`. It follows jeopseon's main branch; Cargo.lock holds the
 # commit. mdns-sd writes `log` lines, which the bin routes into tracing. For now its branch of bunny-holes/jeopseon#32,
-# the macOS capture that keeps its hold: back to `main` once that is merged, before this is.
+# the macOS capture that keeps its hold. Back to `main`, which also has bunny-holes/jeopseon#31 (input that follows the
+# desktop taking it, for the core the Windows service runs), together with Burrow taking jeopseon's gestures (#62).
 jeopseon = { git = "https://github.com/bunny-holes/jeopseon", branch = "XIYO/issue-30" }
 # Core Foundation on macOS, for `burrow-input` to read whether Universal Control is on. The version jeopseon builds.
 core-foundation = "=0.10.1"

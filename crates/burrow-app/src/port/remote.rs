@@ -4,13 +4,30 @@
 use std::fmt;
 
 use burrow_domain::{Cell, ComputerKey};
+use serde::{Deserialize, Serialize};
 
 use super::Sink;
 
 /// A host as SSH takes it: a `Host` of the user's SSH config, a host name or an address, maybe with `user@`. It never
 /// starts with `-`, so SSH cannot take it for an option, and it has no spaces or control characters.
-#[derive(Clone, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
 pub struct Host(String);
+
+/// Read back only as `from_claim` takes it: what is read may come from another process.
+impl TryFrom<String> for Host {
+    type Error = &'static str;
+
+    fn try_from(claim: String) -> Result<Self, Self::Error> {
+        Self::from_claim(&claim).ok_or("not a host SSH takes")
+    }
+}
+
+impl From<Host> for String {
+    fn from(host: Host) -> Self {
+        host.0
+    }
+}
 
 impl Host {
     const MAX_LEN: usize = 255;
@@ -49,7 +66,7 @@ pub enum Event {
 }
 
 /// What went wrong on the way to the other Burrow. The words are for the user: the adapter keeps them short.
-#[derive(Clone, PartialEq, Eq, Debug, thiserror::Error)]
+#[derive(Clone, PartialEq, Eq, Debug, thiserror::Error, Serialize, Deserialize)]
 pub enum Error {
     /// This computer has no `ssh` command.
     #[error("this computer has no ssh command")]

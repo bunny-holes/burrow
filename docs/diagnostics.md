@@ -38,5 +38,10 @@ Get-Content -Wait "$env:LOCALAPPDATA\Burrow\logs\burrow.log"
 To set the level there, set `BURROW_LOG` before you start Burrow, for example
 `$env:BURROW_LOG = "burrow_net=debug,info"`.
 
+On Windows the service and the core it runs have no terminal. They write `service.log` and `core.log` in
+`%ProgramData%\io.github.bunny-holes.burrow`, which an administrator can read. A file past 4 MiB is kept as
+`<name>.old` the next time the process starts. To change the level, set `BURROW_LOG` as a system environment variable
+and restart the service (`Restart-Service Burrow`).
+
 Review any excerpt before sharing it. Remove computer names, addresses and local paths.
 Keep identity files out of reports.

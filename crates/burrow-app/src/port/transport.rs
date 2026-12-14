@@ -7,6 +7,7 @@ use burrow_domain::{
     Cell, ComputerName, Copied, Edge, Fingerprint, Input, InputStatus, Os, PairingCode, PortNumber,
     PortRange,
 };
+use serde::{Deserialize, Serialize};
 
 use super::Sink;
 
@@ -21,7 +22,7 @@ impl ConnectionId {
 }
 
 /// Who is at the other end of a connection, as TLS proved it.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct Peer {
     pub fingerprint: Fingerprint,
     pub key_exchange: KeyExchange,
@@ -33,7 +34,7 @@ pub struct Peer {
 
 /// How the two computers agreed their session keys. The window shows it, and a fall to classic is warned about
 /// (`PLAN.md` §1).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum KeyExchange {
     PostQuantum,
     Classic,
@@ -127,7 +128,7 @@ pub enum Event {
 }
 
 /// Listening needs no permission on any OS, so there is no `PermissionNeeded` here.
-#[derive(Clone, PartialEq, Eq, Debug, thiserror::Error)]
+#[derive(Clone, PartialEq, Eq, Debug, thiserror::Error, Serialize, Deserialize)]
 pub enum Error {
     #[error("no port in {0} is free")]
     NoFreePort(PortRange),

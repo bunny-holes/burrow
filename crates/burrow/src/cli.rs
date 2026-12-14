@@ -1,5 +1,6 @@
 //! `burrow key`, `burrow trust`, `burrow pair --ssh` and `burrow relay`: each asks the Burrow running for this user,
-//! which owns the desk, and prints its answer (#73). With no command, or one it does not know, the bin opens the app.
+//! which owns the desk, and prints its answer (#73). Any other arguments are the bin's own (`command`): none opens the
+//! app.
 
 use std::io::{self, BufRead, Read, Write};
 
@@ -24,7 +25,7 @@ const REFUSED: i32 = 1;
 const WRONG: i32 = 2;
 const UNANSWERED: i32 = 3;
 
-const USAGE: &str = "\
+pub(crate) const USAGE: &str = "\
 Usage:
   burrow                                  Open Burrow.
   burrow key                              Print this computer's key, to trust it on another computer.
@@ -33,8 +34,12 @@ Usage:
                                           `ssh <host> burrow key | burrow trust -`.
   burrow pair --ssh <host> [--replace]    Swap keys with the Burrow at <host> over SSH, so each trusts the other.
   burrow relay                            What `burrow pair --ssh` runs on the other computer.
+  burrow service install                  Put Burrow's service on this computer and start it (Windows, as
+                                          administrator).
+  burrow service uninstall                Stop the service and take it off (Windows, as administrator).
+  burrow service status                   Say how the service is (Windows).
 
-Each command asks the Burrow running for this user, which changes its desk and says what it did.
+`key`, `trust`, `pair` and `relay` ask the Burrow running for this user, which changes its desk and says what it did.
 --replace: the computer of the same name on the desk is this one under an old key; it takes that one's place.
 ";
 
@@ -174,7 +179,7 @@ mod tests {
     }
 
     #[test]
-    fn no_command_or_an_unknown_one_opens_the_app() {
+    fn no_command_or_one_of_the_bin_is_left_to_the_bin() {
         assert_eq!(parsed(""), None);
         assert_eq!(parsed("--library"), None);
         assert_eq!(parsed("-psn_0_12345"), None);

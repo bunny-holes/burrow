@@ -3,7 +3,9 @@ use std::fmt;
 /// A computer's identity as TLS proves it: the SHA-256 of its certificate's public key (`PLAN.md` §1). Only the
 /// connection makes one from a finished handshake; a fingerprint that mDNS or a frame claims is shown, never believed.
 /// Ordered by its bytes, so two computers agree which of them is smaller.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Serialize, Deserialize)]
 pub struct Fingerprint([u8; 32]);
 
 impl Fingerprint {

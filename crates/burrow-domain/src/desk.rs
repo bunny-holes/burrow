@@ -1,3 +1,5 @@
+use serde::{Deserialize, Serialize};
+
 use crate::computer::{Computer, ComputerId};
 use crate::input::Edge;
 
@@ -6,10 +8,26 @@ pub const DESK_COLUMNS: u8 = 5;
 pub const DESK_ROWS: u8 = 3;
 
 /// A cell of the desk's board. Only a cell on the board can be made.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
+#[serde(try_from = "(u8, u8)", into = "(u8, u8)")]
 pub struct Cell {
     column: u8,
     row: u8,
+}
+
+/// Read back as its column and row, only on the board: what is read may come from another process.
+impl TryFrom<(u8, u8)> for Cell {
+    type Error = &'static str;
+
+    fn try_from((column, row): (u8, u8)) -> Result<Self, Self::Error> {
+        Self::new(column, row).ok_or("a cell off the board")
+    }
+}
+
+impl From<Cell> for (u8, u8) {
+    fn from(cell: Cell) -> Self {
+        (cell.column, cell.row)
+    }
 }
 
 impl Cell {
@@ -57,7 +75,7 @@ impl Cell {
 }
 
 /// Which way a join runs from its first computer: to the one on its right, or to the one below.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum Toward {
     Right,
     Down,
@@ -65,7 +83,7 @@ pub enum Toward {
 
 /// Two computers next to each other on the desk, from the left or upper one: where the cursor will cross between
 /// them. Only a desk makes one, so its cells are always on the board and both hold a computer.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct Join {
     from: Cell,
     toward: Toward,
@@ -106,7 +124,7 @@ pub struct Placed {
 /// Which computer arranges two paired computers: the one whose user placed the other. The other shows it in the
 /// mirrored cell and cannot move it, only end the pairing. This computer arranges its own place, and any computer it
 /// placed itself.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 pub enum Arranger {
     #[default]
     ThisComputer,

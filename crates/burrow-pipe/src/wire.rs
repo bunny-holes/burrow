@@ -1,0 +1,316 @@
+//! What crosses the pipe, and how: a frame is the length of a message (four bytes, little-endian) and then the message,
+//! in postcard. Both ends are the same program, so the shapes are the core's own types; a hello first makes sure both
+//! ends are the same build, and a window of another build is refused rather than misread.
+
+use std::io;
+
+use burrow_app::{Msg, Snapshot};
+use burrow_domain::{Cell, ComputerId, Edge, InputPermission, Notice, PairingCode, WindowFocus};
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+
+/// Changes whenever what crosses the pipe changes its shape.
+const PROTOCOL: u32 = 1;
+
+/// The longest frame. A snapshot with a full shelf and a full desk is far below it.
+const LONGEST: u32 = 4 * 1024 * 1024;
+
+/// What each end says first: which build of Burrow it is.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub(crate) struct Hello {
+    protocol: u32,
+    version: String,
+}
+
+impl Hello {
+    pub(crate) fn this_build() -> Self {
+        Self {
+            protocol: PROTOCOL,
+            version: env!("CARGO_PKG_VERSION").to_owned(),
+        }
+    }
+}
+
+/// What the core's end says to a window.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+pub(crate) enum ToWindow {
+    /// First, when the window may stay.
+    Welcome(Hello),
+    /// First, when it may not; then the core's end hangs up.
+    Refused(Refusal),
+    Snapshot(Box<Snapshot>),
+    /// For the OS to show, as `Notifier::notify` asks.
+    Notice(Notice),
+}
+
+/// Why the core's end hung up on a window.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize, thiserror::Error)]
+pub enum Refusal {
+    /// Burrow serves the session on the computer's own screen; a window in another session, such as a remote one,
+    /// would send the pointer where nobody sees it.
+    #[error("this session is not the one on this computer's own screen")]
+    NotOnTheScreen,
+    /// Only the person signed in on that screen may arrange its desk.
+    #[error("only the person signed in on this computer's own screen can open its desk")]
+    NotSignedInThere,
+    #[error("this window is another build of Burrow than the one that runs for the screen")]
+    OtherBuild,
+}
+
+/// What a window says: first its hello, then what the user did. Nothing a port would say crosses here, so a program
+/// that opens the pipe can do only what the window can.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+pub(crate) enum FromWindow {
+    Hello(Hello),
+    Focus(WindowFocus),
+    OpenInputSettings(InputPermission),
+    Ignore(ComputerId),
+    Restore(ComputerId),
+    Place {
+        computer: ComputerId,
+        cell: Cell,
+    },
+    Move {
+        computer: ComputerId,
+        cell: Cell,
+    },
+    Nudge {
+        computer: ComputerId,
+        toward: Edge,
+    },
+    UndoPlace(ComputerId),
+    EnterPairingCode {
+        computer: ComputerId,
+        code: PairingCode,
+        replacing: Option<ComputerId>,
+    },
+    DeclinePairing(ComputerId),
+    StartSharing,
+    StopSharing,
+}
+
+impl FromWindow {
+    /// What the window says for `msg`. `None` for what stays in the window's process: `Quit` closes the window and
+    /// leaves the core running for the computer's screen. `None` too for what only a port says.
+    pub(crate) fn from_msg(msg: Msg) -> Option<Self> {
+        Some(match msg {
+            Msg::WindowFocus(focus) => Self::Focus(focus),
+            Msg::OpenInputSettings(permission) => Self::OpenInputSettings(permission),
+            Msg::Ignore(computer) => Self::Ignore(computer),
+            Msg::Restore(computer) => Self::Restore(computer),
+            Msg::Place { computer, cell } => Self::Place { computer, cell },
+            Msg::Move { computer, cell } => Self::Move { computer, cell },
+            Msg::Nudge { computer, toward } => Self::Nudge { computer, toward },
+            Msg::UndoPlace(computer) => Self::UndoPlace(computer),
+            Msg::EnterPairingCode {
+                computer,
+                code,
+                replacing,
+            } => Self::EnterPairingCode {
+                computer,
+                code,
+                replacing,
+            },
+            Msg::DeclinePairing(computer) => Self::DeclinePairing(computer),
+            Msg::StartSharing => Self::StartSharing,
+            Msg::StopSharing => Self::StopSharing,
+            _ => return None,
+        })
+    }
+
+    /// The message it is for the core. `None` for a hello, which only opens the conversation.
+    pub(crate) fn into_msg(self) -> Option<Msg> {
+        Some(match self {
+            Self::Hello(_) => return None,
+            Self::Focus(focus) => Msg::WindowFocus(focus),
+            Self::OpenInputSettings(permission) => Msg::OpenInputSettings(permission),
+            Self::Ignore(computer) => Msg::Ignore(computer),
+            Self::Restore(computer) => Msg::Restore(computer),
+            Self::Place { computer, cell } => Msg::Place { computer, cell },
+            Self::Move { computer, cell } => Msg::Move { computer, cell },
+            Self::Nudge { computer, toward } => Msg::Nudge { computer, toward },
+            Self::UndoPlace(computer) => Msg::UndoPlace(computer),
+            Self::EnterPairingCode {
+                computer,
+                code,
+                replacing,
+            } => Msg::EnterPairingCode {
+                computer,
+                code,
+                replacing,
+            },
+            Self::DeclinePairing(computer) => Msg::DeclinePairing(computer),
+            Self::StartSharing => Msg::StartSharing,
+            Self::StopSharing => Msg::StopSharing,
+        })
+    }
+}
+
+/// Writes `message` as one frame.
+pub(crate) async fn write<T: Serialize>(
+    to: &mut (impl AsyncWrite + Unpin),
+    message: &T,
+) -> io::Result<()> {
+    let bytes = postcard::to_stdvec(message).map_err(|error| invalid(&error))?;
+    let length = u32::try_from(bytes.len())
+        .ok()
+        .filter(|length| *length <= LONGEST)
+        .ok_or_else(|| invalid(&"a message longer than a frame may be"))?;
+    to.write_all(&length.to_le_bytes()).await?;
+    to.write_all(&bytes).await?;
+    to.flush().await
+}
+
+/// Reads one frame. What the other end wrote is checked for its length before it is read, and for its shape after.
+pub(crate) async fn read<T: DeserializeOwned>(
+    from: &mut (impl AsyncRead + Unpin),
+) -> io::Result<T> {
+    let mut length = [0; 4];
+    from.read_exact(&mut length).await?;
+    let length = u32::from_le_bytes(length);
+    if length > LONGEST {
+        return Err(invalid(&"a frame longer than a frame may be"));
+    }
+    let mut bytes = vec![0; length as usize];
+    from.read_exact(&mut bytes).await?;
+    postcard::from_bytes(&bytes).map_err(|error| invalid(&error))
+}
+
+fn invalid(why: &dyn std::fmt::Display) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, why.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use burrow_app::State;
+    use burrow_domain::{Computer, ComputerName, Fingerprint, Os};
+    use tokio::io::duplex;
+
+    use super::*;
+
+    fn id(text: &str) -> ComputerId {
+        ComputerId::from_claim(text).expect("a test id is letters and digits")
+    }
+
+    fn snapshot() -> Snapshot {
+        let fingerprint = Fingerprint::from_sha256([7; 32]);
+        State::new(
+            Computer {
+                id: ComputerId::from_fingerprint(fingerprint),
+                name: ComputerName::from_claim("desk-pc").expect("a name has letters"),
+                os: Os::Windows,
+            },
+            fingerprint,
+        )
+        .snapshot()
+    }
+
+    fn what_the_window_says() -> Vec<Msg> {
+        let cell = Cell::new(3, 1).expect("on the board");
+        vec![
+            Msg::WindowFocus(WindowFocus::Active),
+            Msg::OpenInputSettings(InputPermission::Accessibility),
+            Msg::Ignore(id("a")),
+            Msg::Restore(id("a")),
+            Msg::Place {
+                computer: id("a"),
+                cell,
+            },
+            Msg::Move {
+                computer: id("a"),
+                cell,
+            },
+            Msg::Nudge {
+                computer: id("a"),
+                toward: Edge::Left,
+            },
+            Msg::UndoPlace(id("a")),
+            Msg::EnterPairingCode {
+                computer: id("a"),
+                code: PairingCode::from_typed("012345").expect("six digits"),
+                replacing: Some(id("b")),
+            },
+            Msg::DeclinePairing(id("a")),
+            Msg::StartSharing,
+            Msg::StopSharing,
+        ]
+    }
+
+    #[test]
+    fn what_the_window_says_reaches_the_core_as_it_was_said() {
+        for msg in what_the_window_says() {
+            let said = FromWindow::from_msg(msg.clone()).expect("the window says it");
+
+            assert_eq!(said.into_msg(), Some(msg));
+        }
+    }
+
+    #[test]
+    fn quitting_and_what_ports_say_stay_out_of_the_pipe() {
+        for msg in [
+            Msg::Quit,
+            Msg::Started,
+            Msg::Woke,
+            Msg::OwnInput,
+            Msg::CaptureReleased,
+            Msg::NearbyGone(id("a")),
+        ] {
+            assert_eq!(FromWindow::from_msg(msg.clone()), None, "{msg:?}");
+        }
+        assert_eq!(FromWindow::Hello(Hello::this_build()).into_msg(), None);
+    }
+
+    #[tokio::test]
+    async fn a_snapshot_crosses_whole() {
+        let (mut core, mut window) = duplex(64 * 1024);
+        let sent = ToWindow::Snapshot(Box::new(snapshot()));
+
+        write(&mut core, &sent).await.expect("the frame is written");
+        let read: ToWindow = super::read(&mut window).await.expect("the frame is read");
+
+        assert_eq!(read, sent);
+    }
+
+    #[tokio::test]
+    async fn a_frame_longer_than_allowed_is_refused_before_it_is_read() {
+        let (mut core, mut window) = duplex(64);
+        core.write_all(&(LONGEST + 1).to_le_bytes())
+            .await
+            .expect("the length is written");
+
+        let read = super::read::<ToWindow>(&mut window).await;
+
+        assert_eq!(
+            read.expect_err("too long").kind(),
+            io::ErrorKind::InvalidData
+        );
+    }
+
+    /// A `Place` of computer `a` in the cell at `column` and `row`, as postcard writes one: the variant's number, the
+    /// id, the column, the row. A window made with `Cell` cannot write one off the board; another program can.
+    async fn place_in(column: u8, row: u8) -> io::Result<FromWindow> {
+        const PLACE: u32 = 5;
+        let (mut window, mut core) = duplex(64);
+        let bytes = postcard::to_stdvec(&(PLACE, "a", column, row)).expect("the bytes are made");
+        let length = u32::try_from(bytes.len()).expect("short");
+        window.write_all(&length.to_le_bytes()).await?;
+        window.write_all(&bytes).await?;
+        super::read(&mut core).await
+    }
+
+    #[tokio::test]
+    async fn a_cell_off_the_board_is_not_read() {
+        assert_eq!(
+            place_in(3, 1).await.expect("a cell on the board"),
+            FromWindow::Place {
+                computer: id("a"),
+                cell: Cell::new(3, 1).expect("on the board"),
+            }
+        );
+        assert_eq!(
+            place_in(9, 9).await.expect_err("off the board").kind(),
+            io::ErrorKind::InvalidData
+        );
+    }
+}

@@ -1,6 +1,8 @@
-//! Where the log goes: stderr and, on Windows, a file; the panics too.
+//! Where the log goes: stderr and, on Windows, a file; for the processes nobody watches, a file alone; the panics too.
 
+use std::fs::OpenOptions;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::{env, fs, io, panic, thread};
 
 use tracing_appender::rolling::{RollingFileAppender, Rotation};
@@ -17,6 +19,9 @@ const INPUT_QUIET: &str = "jeopseon::input=error,jeopseon::input::capture=info";
 /// The log of this run, and of the run before it, in the log folder.
 const LOG_FILE: &str = "burrow.log";
 const PREVIOUS_LOG_FILE: &str = "burrow.previous.log";
+
+/// A log file of `start_in` past this size is kept as `<name>.old` when the process starts, and a new one begun.
+const LONGEST_LOG: u64 = 4 * 1024 * 1024;
 
 /// Starts the log. The level is `BURROW_LOG` (`debug`, `burrow_net=trace,info`, ...); `info` when it is not set or
 /// not understood. `init` also takes the lines GPUI and mdns-sd (under jeopseon's discovery) write through `log`;
@@ -36,6 +41,31 @@ pub(crate) fn start() {
         tracing::warn!(%error, "no log file: the log goes to stderr only");
     }
     log_panics();
+}
+
+/// Starts the log in `file` alone, for a process with nobody to read its stderr: on Windows the service and its core.
+/// The level is `BURROW_LOG`, as for `start`.
+#[cfg_attr(
+    not(windows),
+    expect(
+        dead_code,
+        reason = "only Windows has the service; built everywhere so every OS checks it"
+    )
+)]
+pub(crate) fn start_in(file: &Path) -> io::Result<()> {
+    if fs::metadata(file).is_ok_and(|kept| kept.len() > LONGEST_LOG) {
+        let mut old = file.as_os_str().to_owned();
+        old.push(".old");
+        let _ = fs::rename(file, old);
+    }
+    let file = OpenOptions::new().create(true).append(true).open(file)?;
+    tracing_subscriber::fmt()
+        .with_env_filter(filter(env::var("BURROW_LOG").ok().as_deref()))
+        .with_writer(Mutex::new(file))
+        .with_ansi(false)
+        .init();
+    log_panics();
+    Ok(())
 }
 
 /// `%LOCALAPPDATA%\Burrow\logs` on Windows. Burrow is a GUI program there, so it opens no console: started from the

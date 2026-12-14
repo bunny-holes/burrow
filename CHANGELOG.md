@@ -11,6 +11,14 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Added
 
+- On Windows, Burrow drives the computer's own screen. The service **Burrow** runs Burrow's core as SYSTEM in the
+  session shown on the screen, and starts it there again when the screen moves to another session. Input from the
+  other computers reaches that screen even while you are signed in over Remote Desktop, and it reaches the lock
+  screen, the sign-in screen and elevation prompts. `burrow service install`, `burrow service uninstall` and
+  `burrow service status` put the service on the computer, take it off and say how it is. `install` replaces
+  Burrow 1.x and any other service named Burrow, and lets the program through the firewall with the rule **Burrow**.
+  The terminal commands of #73 (`burrow key`, `burrow trust`, `burrow pair --ssh`) do not reach the core in the
+  service yet (#83). (#74)
 - Pair two computers without the code, when nobody can type it on the other one. **Pair over SSH…** in the panel
   beside the board (offered when a `Host` of `~/.ssh/config` has the computer's name) or `burrow pair --ssh <host>` runs
   `ssh -T -o BatchMode=yes <host> burrow relay` with the user's own SSH config, keys and known hosts, swaps the two
@@ -67,6 +75,16 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Changed
 
+- **On Windows, `burrow` opens only the window, and only while Burrow's service runs, in the session on the
+  computer's screen, for the person signed in there.** Install the service once, from a terminal opened with
+  **Run as administrator**: `burrow service install`. Then open the desk with `"C:\Program Files\Burrow\burrow.exe"`.
+  (#74)
+- **On Windows, this computer's identity key and desk move to `%ProgramData%\io.github.bunny-holes.burrow`, which only
+  SYSTEM and the administrators can open.** To keep your pairings, install the service, then in a terminal opened
+  with **Run as administrator** under the account that ran Burrow before, run `Stop-Service Burrow`, copy
+  `identity.key` and `desk.toml` from `$env:APPDATA\bunny-holes\burrow\data` into that folder (copy rather than move, so
+  they take the folder's access list), and run `Start-Service Burrow`. If you leave them, pair this computer again.
+  (#74)
 - **Burrow now connects with `burrow/7` and advertises `v=7`. Earlier builds, including `burrow/6`,
   cannot connect.** Install the same new build on every computer. Keep your desk and pairings. (#68)
 - The desk window's three buttons are now keys in one plate, cut like the window, with every symbol always shown.

@@ -31,7 +31,13 @@ pub struct Inbox {
 }
 
 impl Inbox {
-    pub(crate) fn receive(&self) -> Msg {
+    /// The next message, waiting for it. The core reads its inbox in `run`; a window whose core is in another process
+    /// reads its own to carry what it says across.
+    ///
+    /// # Panics
+    ///
+    /// Never: the inbox holds an `Outbox` of its own, so the channel stays open while it lives.
+    pub fn receive(&self) -> Msg {
         self.receiver.recv().expect(NEVER_CLOSES)
     }
 

@@ -3,6 +3,7 @@
 //! only through here.
 
 use burrow_domain::{Cell, Computer, ComputerKey, ComputerName};
+use serde::{Deserialize, Serialize};
 
 use super::Sink;
 use super::remote::{self, Host};
@@ -49,7 +50,7 @@ pub enum Answer {
 }
 
 /// What trusting a key did on this desk.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum Trusted {
     /// Placed in this cell; this computer arranges the two.
     Placed(Cell),
@@ -60,7 +61,7 @@ pub enum Trusted {
 }
 
 /// Why a key was not trusted, or a pairing over SSH did not end in both computers trusting each other.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum Refusal {
     /// The key is this computer's own.
     OwnKey,
