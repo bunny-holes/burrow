@@ -22,6 +22,16 @@ macOS가 재시작을 요구하면 Burrow를 종료하고 다시 여세요.
 서명한 사본 하나만 남기고 켜진 권한을 알려 줍니다. 처음부터 다시 하려면 `--reset-permissions`를 붙이세요.
 Mac끼리 시험할 때는 유니버설 컨트롤도 포인터를 움직이고 있는지 확인하세요. Linux는 입력 공유를 지원하지 않습니다.
 
+## Wi-Fi에 연결된 Mac에서 포인터가 멈칫하거나 튈 때 <!-- The pointer stutters or jumps from a Mac on Wi-Fi -->
+
+알려진 macOS 문제입니다. Mac에는 Wi-Fi 무선 장치가 하나뿐입니다. AirDrop이 켜져 있으면 macOS는 근처의 Apple 기기를
+찾으려고 그 장치를 네트워크 채널에서 계속 잠깐씩 떼어 내고, 그동안 패킷은 기다립니다. 그래서 다른 컴퓨터의 포인터가
+최대 0.1초쯤 멈췄다가 튑니다. 튀면서 공유하는 변에 닿으면 포인터가 Mac으로 돌아옵니다. 한 Mac에서 ping 3,000번을
+재 보니 AirDrop이 켜져 있을 때는 약 9%가 50–138 ms 걸렸고, 끄자 21 ms를 넘은 것이 하나도 없었습니다.
+
+Burrow를 쓰는 동안에는 AirDrop을 끄세요. **제어 센터**에서 **AirDrop**을 끄거나, **시스템 설정 › 일반 › AirDrop 및 Handoff ›
+AirDrop**을 **아무도 없음**으로 두세요. 필요할 때 다시 켜면 됩니다. 이더넷으로 연결한 Mac은 영향을 받지 않습니다.
+
 ## 트랙패드 제스처가 Mac에서만 작동하거나 아무 반응이 없을 때 <!-- A trackpad gesture stays on the Mac or has no effect -->
 
 Mac에서 포인터를 공유하는 변 너머로 옮긴 다음 제스처를 시작하세요. **시스템 설정 › 트랙패드**에서

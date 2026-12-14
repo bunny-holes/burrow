@@ -26,6 +26,18 @@ permissions are on. Add `--reset-permissions` to start over.
 When testing between Macs, check whether Universal Control is also moving the pointer.
 Linux input sharing is unavailable.
 
+## The pointer stutters or jumps from a Mac on Wi-Fi
+
+This is a known macOS issue. A Mac has one Wi-Fi radio. While AirDrop is discoverable, macOS keeps
+taking that radio off your network's channel to look for nearby Apple devices, and packets wait in the
+meantime. The pointer on the other computer pauses for up to about a tenth of a second, then jumps.
+A jump can carry it onto the shared edge and back to the Mac. Measured from one Mac over 3,000 pings,
+about 9% took 50–138 ms while AirDrop was discoverable, and none took over 21 ms with AirDrop off.
+
+While you use Burrow, turn AirDrop off: open **Control Center**, choose **AirDrop** and turn it off,
+or set **System Settings › General › AirDrop & Handoff › AirDrop** to **No One**. Turn it on again
+when you need it. A Mac connected by Ethernet is not affected.
+
 ## A trackpad gesture stays on the Mac or has no effect
 
 Start on a Mac with the pointer already across the shared edge. Check **System Settings › Trackpad**
