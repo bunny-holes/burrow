@@ -1,6 +1,8 @@
 /// What the OS lets Burrow do. Posting input needs Accessibility; watching for the way back
 /// needs Input Monitoring as well. Neither permission replaces a working capture and emulator.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum InputStatus {
     #[default]
     Checking,
@@ -12,7 +14,7 @@ pub enum InputStatus {
     Unavailable,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum InputPermission {
     Accessibility,
     InputMonitoring,

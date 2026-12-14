@@ -1,0 +1,86 @@
+//! Burrow's core and its adapters, the same whether the desk window is in this process or another.
+
+use std::panic;
+use std::time::Duration;
+
+use anyhow::{Context, anyhow};
+use burrow_app::port::notifier::Notifier;
+use burrow_app::port::presenter::Presenter;
+use burrow_app::port::store::IdentityKey;
+use burrow_app::{Ports, State, identity_key};
+use burrow_discovery::MdnsDiscovery;
+use burrow_input::{LetGo, SystemInputCapture, SystemInputEmulation};
+use burrow_net::{Identity, QuicTransport};
+use burrow_store::FileStore;
+use tokio::runtime::Handle;
+
+use crate::clock::SystemClock;
+use crate::this_computer;
+
+/// How long a panic waits for what was put in to be let go before the process ends.
+const LET_GO_ON_PANIC: Duration = Duration::from_millis(300);
+
+/// This computer as the core starts: who it is, and the network that proves it.
+pub(crate) struct Core {
+    state: State,
+    transport: QuicTransport,
+    store: FileStore,
+}
+
+impl Core {
+    /// Reads this computer's identity key from `store`, or makes and keeps one, and opens the network on `runtime`.
+    pub(crate) fn new(mut store: FileStore, runtime: Handle) -> anyhow::Result<Self> {
+        tracing::info!(
+            data_folder = %store.folder().display(),
+            "{} {} starting",
+            crate::APP_NAME,
+            env!("CARGO_PKG_VERSION")
+        );
+        let key = identity_key(&mut store, || {
+            let new = Identity::generate().context("no key for this computer")?;
+            Ok::<_, anyhow::Error>(IdentityKey::new(new.key().to_vec()))
+        })
+        .context("the identity key of this computer could not be kept or read")?;
+        let identity = Identity::from_key(key.as_bytes()).map_err(|error| {
+            anyhow!("the identity key kept in the data folder cannot be read: {error}")
+        })?;
+        let fingerprint = identity.fingerprint();
+        Ok(Self {
+            state: State::new(this_computer::new(fingerprint), fingerprint),
+            transport: QuicTransport::new(identity, runtime),
+            store,
+        })
+    }
+
+    /// The core's ports, with the window's `presenter` and `notifier`. A panic lets go of what was put in first.
+    pub(crate) fn ports(
+        self,
+        presenter: Box<dyn Presenter>,
+        notifier: Box<dyn Notifier>,
+    ) -> (State, Ports) {
+        let input_emulation = SystemInputEmulation::new();
+        let_go_on_panic(input_emulation.letting_go());
+        let ports = Ports {
+            discovery: Box::new(MdnsDiscovery::new()),
+            transport: Box::new(self.transport),
+            presenter,
+            notifier,
+            store: Box::new(self.store),
+            clipboard: Box::new(burrow_clipboard::SystemClipboard::default()),
+            input_capture: Box::new(SystemInputCapture::new()),
+            input_emulation: Box::new(input_emulation),
+            clock: Box::new(SystemClock::start()),
+        };
+        (self.state, ports)
+    }
+}
+
+/// Ask for release before logging the panic. If the emulator thread itself panics, it cannot service the
+/// request, and a release build aborts without running its unwinding cleanup.
+fn let_go_on_panic(let_go: LetGo) {
+    let previous = panic::take_hook();
+    panic::set_hook(Box::new(move |info| {
+        let _ = let_go.now(LET_GO_ON_PANIC);
+        previous(info);
+    }));
+}

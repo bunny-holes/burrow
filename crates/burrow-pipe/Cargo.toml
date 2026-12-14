@@ -1,0 +1,39 @@
+[package]
+name = "burrow-pipe"
+description = "The desk window and the core in two processes: the core's Presenter and Notifier over a local pipe, and the window's end of it."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+burrow-app.workspace = true
+burrow-domain.workspace = true
+postcard.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "sync", "time"] }
+tracing.workspace = true
+
+# The named pipe's security: who may open it, who opened it, and who serves it.
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = [
+  # windows-core's errors become io::Error.
+  "std",
+  "Win32_Foundation",
+  "Win32_Security",
+  "Win32_Security_Authorization",
+  "Win32_Storage_FileSystem",
+  "Win32_System_Pipes",
+  "Win32_System_RemoteDesktop",
+  "Win32_System_Threading",
+] }
+
+[dev-dependencies]
+burrow-testkit.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+
+[lints]
+workspace = true

@@ -1,8 +1,15 @@
-//! Where the log goes: stderr, and the panics too.
+//! Where the log goes: stderr, or a file for the processes nobody watches; and the panics too.
 
+use std::fs::{self, OpenOptions};
+use std::io;
+use std::path::Path;
+use std::sync::Mutex;
 use std::{env, panic, thread};
 
 use tracing_subscriber::EnvFilter;
+
+/// A log file past this size is kept as `<name>.old` when the process starts, and a new one begun.
+const LONGEST_LOG: u64 = 4 * 1024 * 1024;
 
 /// jeopseon's input module writes the inputs it drops, key codes among them, at `debug` and `warn`, where Burrow writes
 /// them only at `trace` (`AGENTS.md`). So it says only its errors, unless `BURROW_LOG` names it. Its discovery module
@@ -18,6 +25,31 @@ pub(crate) fn start() {
         .with_writer(std::io::stderr)
         .init();
     log_panics();
+}
+
+/// Starts the log in `file`, for a process with nobody to read its stderr: on Windows the service and its core. The level
+/// is `BURROW_LOG`, as for `start`.
+#[cfg_attr(
+    not(windows),
+    expect(
+        dead_code,
+        reason = "only Windows has the service; built everywhere so every OS checks it"
+    )
+)]
+pub(crate) fn start_in(file: &Path) -> io::Result<()> {
+    if fs::metadata(file).is_ok_and(|kept| kept.len() > LONGEST_LOG) {
+        let mut old = file.as_os_str().to_owned();
+        old.push(".old");
+        let _ = fs::rename(file, old);
+    }
+    let file = OpenOptions::new().create(true).append(true).open(file)?;
+    tracing_subscriber::fmt()
+        .with_env_filter(filter(env::var("BURROW_LOG").ok().as_deref()))
+        .with_writer(Mutex::new(file))
+        .with_ansi(false)
+        .init();
+    log_panics();
+    Ok(())
 }
 
 /// `info` with the input module quiet, then what was `asked`: a directive for a target replaces the one before it for the

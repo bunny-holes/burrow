@@ -24,4 +24,8 @@ Burrow는 근처 컴퓨터 발견, 연결과 연결 끊김, 클립보드 용량 
 BURROW_LOG=burrow_net=debug,info cargo run --locked -p burrow
 ```
 
+Windows의 서비스와 서비스가 돌리는 코어에는 터미널이 없습니다. 둘은 관리자가 읽을 수 있는 `%ProgramData%\io.github.bunny-holes.burrow`에
+`service.log`와 `core.log`를 씁니다. 4 MiB를 넘은 파일은 다음에 프로세스가 시작할 때 `<이름>.old`로 남습니다. 수준을 바꾸려면
+`BURROW_LOG`를 시스템 환경 변수로 두고 서비스를 다시 시작하세요(`Restart-Service Burrow`). 터미널에서 연 창은 여전히 표준 오류에 씁니다.
+
 발췌한 기록은 공유하기 전에 검토하세요. 컴퓨터 이름, 주소, 로컬 경로를 지우고 신원 파일은 보고서에 넣지 마세요.

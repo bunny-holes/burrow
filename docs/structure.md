@@ -1,7 +1,9 @@
 # How Burrow fits together
 
-The `burrow` binary runs the GPUI window and the core in one process. Each computer can listen
-and connect. A pair has one computer that arranges its cards, while either computer can supply input.
+On macOS and Linux the `burrow` binary runs the GPUI window and the core in one process. On Windows the same binary
+runs in three roles: the service **Burrow** supervises; it starts the core as SYSTEM in the session on the computer's
+own screen; and `burrow` opens the window in the signed-in user's session, which talks to the core over a local pipe.
+Only what the window shows and what the user does in it cross the pipe. Each computer can listen and connect. A pair has one computer that arranges its cards, while either computer can supply input.
 
 ## Follow a placement
 
@@ -23,8 +25,10 @@ and connect. A pair has one computer that arranges its cards, while either compu
 | `burrow-input`, `burrow-clipboard` | System input and text clipboard |
 | `burrow-store` | Saved desk and identity |
 | `burrow-ui` | GPUI screens, views and notifications, drawn with saseon |
+| `burrow-pipe` | The core's presenter and notifier when its window is in another process, and the window's end |
+| `burrow-service` | The Windows service: which session runs the core, restarts, install and removal |
 | `burrow-testkit` | Fakes, contract suites and architecture tests |
-| `burrow` | Entry point, adapter wiring, runtime and clock |
+| `burrow` | Entry point, commands, adapter wiring, runtime, clock and logs |
 
 See the [architecture notes](../design/ARCHITECTURE.md) for dependency choices and
 [UI notes](../design/UI.md) for the screen and view boundaries.

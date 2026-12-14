@@ -773,6 +773,8 @@ dependencies = [
  "burrow-domain",
  "burrow-input",
  "burrow-net",
+ "burrow-pipe",
+ "burrow-service",
  "burrow-store",
  "burrow-testkit",
  "burrow-ui",
@@ -790,6 +792,7 @@ version = "2.0.0-next.1"
 dependencies = [
  "burrow-domain",
  "burrow-testkit",
+ "serde",
  "thiserror 2.0.21",
  "tracing",
 ]
@@ -825,6 +828,7 @@ name = "burrow-domain"
 version = "2.0.0-next.1"
 dependencies = [
  "proptest",
+ "serde",
  "thiserror 2.0.21",
 ]
 
@@ -864,6 +868,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "burrow-pipe"
+version = "2.0.0-next.1"
+dependencies = [
+ "burrow-app",
+ "burrow-domain",
+ "burrow-testkit",
+ "postcard",
+ "serde",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "windows 0.62.2",
+]
+
+[[package]]
+name = "burrow-service"
+version = "2.0.0-next.1"
+dependencies = [
+ "thiserror 2.0.21",
+ "tracing",
+ "windows 0.62.2",
+ "windows-service",
+]
+
+[[package]]
 name = "burrow-store"
 version = "2.0.0-next.1"
 dependencies = [
@@ -876,6 +905,7 @@ dependencies = [
  "tempfile",
  "toml 1.2.3+spec-1.1.0",
  "tracing",
+ "windows 0.62.2",
 ]
 
 [[package]]
@@ -1759,7 +1789,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3145,7 +3175,7 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 [[package]]
 name = "jeopseon"
 version = "0.2.0"
-source = "git+https://github.com/bunny-holes/jeopseon?branch=main#f3b8bef9a5755260917df9c2814820a3b14612f5"
+source = "git+https://github.com/bunny-holes/jeopseon?branch=XIYO%2Fissue-29-input-desktop#91c0d9e18aad0dc540341167325b6e2966b999b6"
 dependencies = [
  "astro-dnssd",
  "core-foundation",
@@ -4745,7 +4775,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -5168,7 +5198,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -5684,7 +5714,7 @@ version = "0.2.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6c2499c2d826531388872b2268718aed907a39bd785ab0dcfe57fab26283f92e"
 dependencies = [
- "skrifa 0.40.0",
+ "skrifa 0.44.0",
  "yazi",
  "zeno",
 ]
@@ -5795,7 +5825,7 @@ dependencies = [
  "getrandom 0.4.4",
  "once_cell",
  "rustix",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -5974,8 +6004,20 @@ dependencies = [
  "pin-project-lite",
  "signal-hook-registry",
  "socket2",
+ "tokio-macros",
  "tracing",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "tokio-macros"
+version = "2.7.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "78773a2a397f451582ce068015985c33193cf6dea8b74d2a639fe457b2f07b0e"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -6798,7 +6840,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -7051,6 +7093,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7781fa89eaf60850ac3d2da7af8e5242a5ea78d1a11c49bf2910bb5a73853eb5"
 dependencies = [
  "windows-link 0.2.1",
+]
+
+[[package]]
+name = "windows-service"
+version = "0.8.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "857224b3b211c6f3616921f081ee54721ee3ad2ace2fac6a6337e032f7b4dcf2"
+dependencies = [
+ "bitflags",
+ "widestring",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
