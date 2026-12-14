@@ -628,17 +628,166 @@ fn the_count_of_a_flood_starts_over_every_second() {
     assert_eq!(next_second, [Effect::Emulate(motion())]);
 }
 
+/// A motion of `by` points straight out through `edge`.
+fn outward(edge: Edge, by: f64) -> Input {
+    let (dx, dy) = match edge {
+        Edge::Left => (-by, 0.0),
+        Edge::Right => (by, 0.0),
+        Edge::Top => (0.0, -by),
+        Edge::Bottom => (0.0, by),
+    };
+    Input::Motion { dx, dy }
+}
+
+/// Puts `input` in every 20 ms from `from` to `to` milliseconds, both included. Returns when air heard that the pointer
+/// reached `edge`, every time it did.
+fn told_reached(state: &mut State, edge: Edge, from: u64, to: u64, input: Input) -> Vec<u64> {
+    (from..=to)
+        .step_by(20)
+        .filter(|&millis| {
+            apply(state, millis, from_air(input)).contains(&send(Message::ReachedEdge { edge }))
+        })
+        .collect()
+}
+
 #[test]
-fn reaching_back_right_after_coming_in_stays_quietly() {
+fn a_pointer_pushed_on_against_the_edge_goes_past_it() {
     let mut state = receiving_from_air();
+    let reached = apply(&mut state, 2000, Msg::Reached(Edge::Right));
 
-    let wobble = apply(&mut state, 1100, Msg::Reached(Edge::Right));
-    let other_edge = apply(&mut state, 1100, Msg::Reached(Edge::Top));
-    let later = apply(&mut state, 1300, Msg::Reached(Edge::Right));
+    let told = told_reached(
+        &mut state,
+        Edge::Right,
+        2000,
+        2400,
+        outward(Edge::Right, 6.0),
+    );
 
-    assert_eq!(wobble, []);
-    assert_eq!(other_edge, [send(Message::ReachedEdge { edge: Edge::Top })]);
-    assert_eq!(later, [send(Message::ReachedEdge { edge: Edge::Right })]);
+    assert_eq!(reached, [], "a touch says nothing yet");
+    assert_eq!(told, [2260], "after a quarter second of pushing, once");
+}
+
+#[test]
+fn a_touch_or_a_swing_that_turns_back_leaves_the_pointer_here() {
+    let mut state = receiving_from_air();
+    let _ = apply(&mut state, 2000, Msg::Reached(Edge::Right));
+
+    let swing = told_reached(
+        &mut state,
+        Edge::Right,
+        2000,
+        2100,
+        outward(Edge::Right, 40.0),
+    );
+    let back = told_reached(
+        &mut state,
+        Edge::Right,
+        2120,
+        2120,
+        outward(Edge::Left, 40.0),
+    );
+    let out_again = told_reached(
+        &mut state,
+        Edge::Right,
+        2140,
+        2600,
+        outward(Edge::Right, 40.0),
+    );
+
+    assert_eq!(swing, [], "pushed far, but not for long");
+    assert_eq!(back, []);
+    assert_eq!(
+        out_again,
+        [],
+        "off the edge: the capture says when it is reached again"
+    );
+}
+
+#[test]
+fn motions_that_come_in_together_do_not_push_past() {
+    let mut state = receiving_from_air();
+    let _ = apply(&mut state, 2000, Msg::Reached(Edge::Right));
+
+    let held_up = (0..30)
+        .flat_map(|_| apply(&mut state, 2300, from_air(outward(Edge::Right, 50.0))))
+        .filter(|effect| matches!(effect, Effect::Send { .. }))
+        .count();
+
+    assert_eq!(held_up, 0);
+}
+
+#[test]
+fn a_drift_along_the_edge_does_not_push() {
+    let mut state = receiving_from_air();
+    let _ = apply(&mut state, 2000, Msg::Reached(Edge::Right));
+
+    let told = told_reached(
+        &mut state,
+        Edge::Right,
+        2000,
+        4000,
+        Input::Motion { dx: 2.0, dy: 9.0 },
+    );
+
+    assert_eq!(told, []);
+}
+
+#[test]
+fn a_push_that_pauses_starts_over() {
+    let mut state = receiving_from_air();
+    let _ = apply(&mut state, 2000, Msg::Reached(Edge::Right));
+
+    let first = told_reached(
+        &mut state,
+        Edge::Right,
+        2000,
+        2200,
+        outward(Edge::Right, 10.0),
+    );
+    let after_pause = told_reached(
+        &mut state,
+        Edge::Right,
+        2400,
+        2800,
+        outward(Edge::Right, 10.0),
+    );
+
+    assert_eq!(first, []);
+    assert_eq!(
+        after_pause,
+        [2660],
+        "a quarter second from where it began again"
+    );
+}
+
+#[test]
+fn pushing_back_right_after_coming_in_waits_out_the_grace() {
+    let mut state = receiving_from_air();
+    let _ = apply(&mut state, 1000, Msg::Reached(Edge::Right));
+
+    let told = told_reached(
+        &mut state,
+        Edge::Right,
+        1000,
+        1400,
+        outward(Edge::Right, 10.0),
+    );
+
+    assert_eq!(
+        told,
+        [1300],
+        "pushed long enough at 1.26 s, but just come in over it"
+    );
+}
+
+#[test]
+fn another_edge_is_pushed_past_within_the_grace() {
+    let mut state = receiving_from_air();
+    let _ = apply(&mut state, 1000, Msg::Reached(Edge::Top));
+
+    let told = told_reached(&mut state, Edge::Top, 1000, 1300, outward(Edge::Top, 10.0));
+
+    assert_eq!(told, [1260]);
 }
 
 #[test]

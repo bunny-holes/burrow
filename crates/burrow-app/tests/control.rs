@@ -2,10 +2,13 @@
 //! `update` only.
 
 use std::net::SocketAddr;
+use std::time::Duration;
 
 use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Message, Peer};
 use burrow_app::{Changed, Effect, InControl, InputStatus, Msg, State, update};
-use burrow_domain::{Arranger, Button, Cell, ComputerId, Edge, Input, KeyCode, Placed, Press};
+use burrow_domain::{
+    Arranger, Button, Cell, ComputerId, Edge, Input, KeyCode, Placed, Press, Timestamp,
+};
 use burrow_testkit::build::{
     accepted_on, at, computer_with_fingerprint, fingerprint, pairing_code, port,
 };
@@ -143,6 +146,35 @@ fn send(number: u64, message: Message) -> Effect {
         connection: connection(number),
         message,
     }
+}
+
+/// The put-in pointer, from air on connection 1, reaches `edge` at 2 s and is pushed out against it for a third of a
+/// second. Returns what was said meanwhile, but for the motions put in.
+fn pushed_past(state: &mut State, edge: Edge) -> Vec<Effect> {
+    let mut effects = Vec::new();
+    let mut apply_at = |millis: u64, msg: Msg| {
+        let _ = update(
+            state,
+            Timestamp::from_start(Duration::from_millis(millis)),
+            msg,
+            &mut effects,
+        );
+    };
+    apply_at(2000, Msg::Reached(edge));
+    let (dx, dy) = match edge {
+        Edge::Left => (-8.0, 0.0),
+        Edge::Right => (8.0, 0.0),
+        Edge::Top => (0.0, -8.0),
+        Edge::Bottom => (0.0, 8.0),
+    };
+    for millis in (2000..=2340).step_by(20) {
+        apply_at(
+            millis,
+            received(1, Message::Input(Input::Motion { dx, dy })),
+        );
+    }
+    effects.retain(|effect| !matches!(effect, Effect::Emulate(_)));
+    effects
 }
 
 /// The pointer crossed studio's right edge toward air.
@@ -368,7 +400,7 @@ fn a_handoff_watches_the_return_edge_even_if_the_two_desks_differ() {
     let mut state = with_air();
     let entered = apply(&mut state, received(1, Message::Enter { edge: Edge::Left }));
     assert!(entered.contains(&Effect::WatchEdges(vec![Edge::Left, Edge::Right])));
-    let (_, reached) = apply_changing_at(&mut state, 2, Msg::Reached(Edge::Left));
+    let reached = pushed_past(&mut state, Edge::Left);
     assert_eq!(
         reached,
         [send(1, Message::ReachedEdge { edge: Edge::Left })]
@@ -437,7 +469,7 @@ fn leave_lets_go_of_every_key_and_button() {
 }
 
 #[test]
-fn the_put_in_pointer_reaching_an_edge_tells_the_computer_in_control() {
+fn the_put_in_pointer_pushed_past_an_edge_tells_the_computer_in_control() {
     let mut state = with_air();
     let _ = apply(
         &mut state,
@@ -445,12 +477,25 @@ fn the_put_in_pointer_reaching_an_edge_tells_the_computer_in_control() {
     );
 
     // Past the grace after coming in over that edge.
-    let (_, effects) = apply_changing_at(&mut state, 2, Msg::Reached(Edge::Right));
+    let effects = pushed_past(&mut state, Edge::Right);
 
     assert_eq!(
         effects,
         [send(1, Message::ReachedEdge { edge: Edge::Right })]
     );
+}
+
+#[test]
+fn the_put_in_pointer_only_touching_an_edge_says_nothing() {
+    let mut state = with_air();
+    let _ = apply(
+        &mut state,
+        received(1, Message::Enter { edge: Edge::Right }),
+    );
+
+    let (_, effects) = apply_changing_at(&mut state, 2, Msg::Reached(Edge::Right));
+
+    assert_eq!(effects, []);
 }
 
 #[test]

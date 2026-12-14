@@ -706,9 +706,20 @@ fn the_pointer_crosses_to_the_computer_beside_and_comes_back() {
     studio.fakes.input_capture.input(click());
     air.fakes.input_emulation.wait_for_emulated(&[click()]);
 
-    // Past the moment after coming in when crossing back is taken for the pointer resting on the edge.
+    // Past the moment after coming in when crossing back is taken for the pointer resting on the edge, the pointer
+    // reaches air's left edge and is pushed on against it for a third of a second.
     air.fakes.clock.set(at(1));
     air.fakes.input_capture.reach(Edge::Left);
+    let push = Input::Motion { dx: -20.0, dy: 0.0 };
+    let mut emulated = vec![click()];
+    for millis in [1000, 1100, 1200, 1300] {
+        air.fakes
+            .clock
+            .set(Timestamp::from_start(Duration::from_millis(millis)));
+        studio.fakes.input_capture.input(push);
+        emulated.push(push);
+        air.fakes.input_emulation.wait_for_emulated(&emulated);
+    }
     studio.fakes.input_capture.wait_for_releases(1);
     air.fakes.input_emulation.wait_for_releases(1);
 
@@ -716,9 +727,8 @@ fn the_pointer_crosses_to_the_computer_beside_and_comes_back() {
     studio.fakes.clock.set(at(1));
     studio.fakes.input_capture.cross(Edge::Right);
     studio.fakes.input_capture.input(key());
-    air.fakes
-        .input_emulation
-        .wait_for_emulated(&[click(), key()]);
+    emulated.push(key());
+    air.fakes.input_emulation.wait_for_emulated(&emulated);
 
     studio.quit();
     air.quit();
