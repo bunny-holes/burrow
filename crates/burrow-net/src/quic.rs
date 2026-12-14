@@ -8,7 +8,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use burrow_app::port::Sink;
-use burrow_app::port::transport::{ConnectionId, Direction, Error, Event, Message, Transport};
+use burrow_app::port::transport::{
+    ConnectionId, Direction, Error, Event, Message, Transport, WifiCheck,
+};
 use burrow_domain::{Copied, Fingerprint, PortNumber, PortRange};
 use quinn::crypto::rustls::{HandshakeData, QuicClientConfig, QuicServerConfig};
 use quinn::{
@@ -23,7 +25,7 @@ use crate::identity::Identity;
 use crate::peer::{PeerError, Proved, peer_from};
 use crate::socket;
 use crate::tls::{TlsError, client_config, server_config};
-use crate::wire;
+use crate::{wifi, wire};
 
 /// How often a connection says it is still there when nothing else is sent.
 const KEEP_ALIVE: Duration = Duration::from_secs(1);
@@ -67,8 +69,6 @@ pub struct QuicTransport {
 struct Running {
     endpoint: Endpoint,
     shared: Arc<Shared>,
-    #[cfg(target_os = "macos")]
-    airdrop_check: Option<tokio::task::JoinHandle<()>>,
 }
 
 impl QuicTransport {
@@ -133,12 +133,7 @@ impl Transport for QuicTransport {
         ));
         self.runtime
             .spawn(accept(endpoint.clone(), Arc::clone(&shared)));
-        self.running = Some(Running {
-            endpoint,
-            shared,
-            #[cfg(target_os = "macos")]
-            airdrop_check: None,
-        });
+        self.running = Some(Running { endpoint, shared });
         Ok(port)
     }
 
@@ -175,47 +170,26 @@ impl Transport for QuicTransport {
         });
     }
 
-    fn can_check_airdrop(&self) -> bool {
-        cfg!(target_os = "macos")
-    }
-
-    fn check_airdrop(&mut self, connections: Vec<ConnectionId>) {
-        #[cfg(target_os = "macos")]
-        {
-            let Some(running) = &mut self.running else {
-                return;
-            };
-            if running
-                .airdrop_check
-                .as_ref()
-                .is_some_and(|check| !check.is_finished())
-            {
-                return;
-            }
-            let shared = Arc::clone(&running.shared);
-            running.airdrop_check = Some(self.runtime.spawn_blocking(move || {
-                let discoverable = crate::airdrop::discoverable();
-                let over_wifi = discoverable
-                    && crate::airdrop::any_over_wifi(connections.into_iter().filter_map(|id| {
-                        let connection = shared.standing(id)?;
-                        Some((
-                            connection.local_ip(),
-                            canonical(connection.remote_address()),
-                        ))
-                    }));
-                shared.outlet.send(Event::AirDropChecked {
-                    over_wifi,
-                    discoverable,
-                });
-            }));
-        }
-        #[cfg(not(target_os = "macos"))]
-        drop(connections);
-    }
-
-    fn open_airdrop_settings(&self) {
-        #[cfg(target_os = "macos")]
-        self.runtime.spawn_blocking(crate::airdrop::open_settings);
+    fn check_wifi(&mut self, check: WifiCheck, connections: Vec<ConnectionId>) {
+        let Some(running) = &self.running else {
+            return;
+        };
+        let shared = Arc::clone(&running.shared);
+        // Listing interfaces and asking the kernel for routes block, if briefly.
+        self.runtime.spawn_blocking(move || {
+            let paths = connections.into_iter().filter_map(|id| {
+                let connection = shared.standing(id)?;
+                Some((
+                    id,
+                    wifi::Path {
+                        setup: connection.local_ip(),
+                        peer: canonical(connection.remote_address()),
+                    },
+                ))
+            });
+            let over_wifi = wifi::over_wifi(paths);
+            shared.outlet.send(Event::WifiChecked { check, over_wifi });
+        });
     }
 
     fn stop(&mut self) {

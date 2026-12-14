@@ -33,6 +33,7 @@ windows = { workspace = true, features = [
 
 [dev-dependencies]
 burrow-testkit.workspace = true
+insta.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread"] }
 
 [lints]

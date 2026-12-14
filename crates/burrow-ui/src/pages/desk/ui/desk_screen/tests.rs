@@ -459,11 +459,8 @@ fn the_airdrop_notice_follows_the_snapshot_and_only_asks_to_open_settings(cx: &m
         });
         window.run_until_parked();
         assert_eq!(bounds(window, "board"), board);
-        assert_eq!(
-            window.debug_bounds("airdrop-notice").is_some(),
-            show && cfg!(target_os = "macos"),
-        );
-        if show && cfg!(target_os = "macos") {
+        assert_eq!(window.debug_bounds("airdrop-notice").is_some(), show);
+        if show {
             let button = bounds(window, "open-airdrop-settings");
             window.simulate_click(button.center(), Modifiers::none());
             assert_eq!(messages.try_recv(), Ok(Msg::OpenAirDropSettings));

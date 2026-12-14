@@ -767,6 +767,7 @@ version = "2.0.0-next.1"
 dependencies = [
  "anyhow",
  "async-channel",
+ "burrow-airdrop",
  "burrow-app",
  "burrow-clipboard",
  "burrow-commands",
@@ -787,6 +788,16 @@ dependencies = [
  "tracing",
  "tracing-appender",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "burrow-airdrop"
+version = "2.0.0-next.1"
+dependencies = [
+ "burrow-app",
+ "core-foundation",
+ "core-foundation-sys",
+ "tracing",
 ]
 
 [[package]]
@@ -872,8 +883,6 @@ dependencies = [
  "burrow-app",
  "burrow-domain",
  "burrow-testkit",
- "core-foundation",
- "core-foundation-sys",
  "if-addrs",
  "insta",
  "postcard",
@@ -897,6 +906,7 @@ dependencies = [
  "burrow-app",
  "burrow-domain",
  "burrow-testkit",
+ "insta",
  "postcard",
  "serde",
  "thiserror 2.0.21",

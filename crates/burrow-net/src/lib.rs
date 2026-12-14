@@ -3,10 +3,8 @@
 //! Who to trust is for `burrow-app` to decide, by fingerprint. TLS here only proves that the other end holds the key
 //! behind the certificate it showed, and says which fingerprint that key has and how the session keys were agreed.
 
-#![deny(unsafe_code)]
+#![forbid(unsafe_code)]
 
-#[cfg(target_os = "macos")]
-mod airdrop;
 mod fingerprint;
 mod identity;
 mod pairing;
@@ -14,6 +12,7 @@ mod peer;
 mod quic;
 mod socket;
 mod tls;
+mod wifi;
 mod wire;
 
 #[cfg(test)]

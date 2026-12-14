@@ -10,11 +10,12 @@ use saseon::assets::Icon;
 use saseon::ui::ask_dialog::{AskDialog, Question};
 
 use super::access_view::AccessView;
+use super::airdrop_notice_view::AirDropNoticeView;
 use super::board_card_view::BoardCardState;
 use super::board_view::{BoardInput, BoardPicking, BoardState, BoardView};
 use super::inspector_view::{InspectorState, InspectorView};
 use super::pairing_hint_view::{PairingHintState, PairingHintView};
-use super::permissions_view::{AirDropNoticeView, PermissionsView};
+use super::permissions_view::PermissionsView;
 use super::shelf_card_view::ShelfCardLook;
 use super::shelf_view::{ShelfActions, ShelfState, ShelfView};
 use super::toast_screen::{ToastNews, ToastScreen};
@@ -581,7 +582,7 @@ impl Render for DeskScreen {
                             .when(
                                 self.snapshot
                                     .as_ref()
-                                    .is_some_and(api::shows_airdrop_notice),
+                                    .is_some_and(|snapshot| snapshot.airdrop_notice),
                                 |list| {
                                     list.child(AirDropNoticeView {
                                         open: cx.listener(|desk, _: &ClickEvent, _, _| {

@@ -4,7 +4,9 @@
 //! closing one it does not know does nothing. A computer that stops closes its connections at once, and says nothing
 //! more itself. Stopping what never started, or stopping
 //! twice, does nothing. A message sent on a connection reaches the computer at its other end, under that end's own
-//! connection id, in the order it was sent; one sent on a connection the adapter does not know is dropped. Round trips are not checked here: measuring one needs a clock, so `burrow-net`'s own tests do.
+//! connection id, in the order it was sent; one sent on a connection the adapter does not know is dropped.
+//! A Wi-Fi check answers under its own number, and finds no connection on loopback over Wi-Fi. Round trips are not
+//! checked here: measuring one needs a clock, so `burrow-net`'s own tests do.
 //!
 //! Each check takes `join`, which makes one new adapter, not started, with the fingerprint it will prove.
 
@@ -12,7 +14,7 @@ use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::mpsc::Receiver;
 
 use burrow_app::port::transport::{
-    ConnectionId, Direction, Event, KeyExchange, Message, Peer, Transport,
+    ConnectionId, Direction, Event, KeyExchange, Message, Peer, Transport, WifiCheck,
 };
 use burrow_domain::{
     CLIPBOARD_LIMIT, Cell, ComputerName, Copied, Edge, Fingerprint, Gesture, GesturePhase, Input,
@@ -283,6 +285,34 @@ pub fn a_message_to_a_connection_it_does_not_know_is_dropped(mut join: impl FnMu
     );
     listener.transport.stop();
     dialer.transport.stop();
+}
+
+/// Loopback is no Wi-Fi: a check answers under its own number and names none of the connections asked about, neither
+/// the one that stands on loopback nor one the adapter does not know.
+pub fn a_wifi_check_answers_under_its_number_and_loopback_is_no_wifi(join: impl FnMut() -> Joined) {
+    with_connection(join, |dialer, on_dialer, listener, on_listener| {
+        for (computer, connection, check) in [
+            (dialer, on_dialer, WifiCheck::new(7)),
+            (listener, on_listener, WifiCheck::new(8)),
+        ] {
+            computer
+                .transport
+                .check_wifi(check, vec![connection, ConnectionId::new(u64::MAX)]);
+            let over_wifi =
+                wait_for(
+                    &computer.ears,
+                    "the Wi-Fi check to answer",
+                    |event| match event {
+                        Event::WifiChecked {
+                            check: answered,
+                            over_wifi,
+                        } if answered == check => Some(over_wifi),
+                        _ => None,
+                    },
+                );
+            assert_eq!(over_wifi, []);
+        }
+    });
 }
 
 pub fn stopping_what_never_started_does_nothing(mut join: impl FnMut() -> Joined) {

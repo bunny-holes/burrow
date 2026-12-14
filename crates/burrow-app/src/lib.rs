@@ -5,6 +5,7 @@
 
 pub mod port;
 
+mod airdrop;
 mod clipboard;
 mod connections;
 mod control;

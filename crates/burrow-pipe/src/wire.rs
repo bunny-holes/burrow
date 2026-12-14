@@ -10,8 +10,9 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
-/// Changes whenever what crosses the pipe changes its shape.
-const PROTOCOL: u32 = 1;
+/// Changes whenever what crosses the pipe changes its shape. 2: the snapshot says whether `AirDrop` slows a connection
+/// (#100).
+const PROTOCOL: u32 = 2;
 
 /// The longest frame. A snapshot with a full shelf and a full desk is far below it.
 const LONGEST: u32 = 4 * 1024 * 1024;
@@ -183,6 +184,8 @@ fn invalid(why: &dyn std::fmt::Display) -> io::Error {
 
 #[cfg(test)]
 mod tests {
+    use std::fmt::Write as _;
+
     use burrow_app::State;
     use burrow_domain::{Computer, ComputerName, Fingerprint, Os};
     use tokio::io::duplex;
@@ -270,6 +273,19 @@ mod tests {
         let read: ToWindow = super::read(&mut window).await.expect("the frame is read");
 
         assert_eq!(read, sent);
+    }
+
+    /// A snapshot as it crosses, under the protocol it crosses in. A change of its shape changes these bytes, and then
+    /// `PROTOCOL` changes with them: a window and a core of two builds of one version otherwise misread each other.
+    #[test]
+    fn a_snapshot_keeps_its_shape_under_its_protocol() {
+        let bytes = postcard::to_stdvec(&ToWindow::Snapshot(Box::new(snapshot())))
+            .expect("a snapshot is written");
+        let hex = bytes.iter().fold(String::new(), |mut hex, byte| {
+            write!(hex, "{byte:02x}").expect("a string takes text");
+            hex
+        });
+        insta::assert_snapshot!(format!("protocol {PROTOCOL}\n{hex}"));
     }
 
     #[tokio::test]

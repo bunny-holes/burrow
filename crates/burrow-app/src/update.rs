@@ -16,7 +16,7 @@ use crate::port::store;
 use crate::port::transport::{self, ConnectionId, Direction, KeyExchange, Message, Peer};
 use crate::snapshot::{DiscoveryStatus, InputStatus, ListeningStatus, WindowNotice};
 use crate::state::{Control, Phase, State};
-use crate::{clipboard, control, keys, pairing};
+use crate::{airdrop, clipboard, control, keys, pairing};
 
 /// A connection is steady once it has stood this long. Only a steady one is dialed again when it closes: a computer that
 /// closes every connection at once would otherwise make this one dial it in a loop.
@@ -25,7 +25,6 @@ const STEADY: Duration = Duration::from_secs(5);
 /// How often the mouse and keyboard are started again while the OS has not allowed them, so allowing them in System
 /// Settings is enough: the app need not be started again.
 const INPUT_RETRY: Duration = Duration::from_secs(2);
-const AIRDROP_CHECK: Duration = Duration::from_secs(2);
 
 /// Whether the screen has something new to show.
 #[must_use]
@@ -41,7 +40,7 @@ pub fn update(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Eff
     let control = state.control;
     control::check_quiet(state, now, effects);
     let decided = decide(state, now, msg, effects);
-    let airdrop = check_airdrop(state, now, effects);
+    let airdrop = airdrop::watch(state, now, effects);
     control::probe(state, now, effects);
     retry_input(state, now, effects);
     let expired = pairing::expire(state, now, effects);
@@ -182,20 +181,9 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
             effects.push(Effect::OpenInputSettings(permission));
             Changed::No
         }
-        Msg::OpenAirDropSettings => {
-            if state.airdrop_notice {
-                effects.push(Effect::OpenAirDropSettings);
-            }
-            Changed::No
-        }
-        Msg::AirDropChecked {
-            over_wifi,
-            discoverable,
-        } => {
-            let show = matches!(state.airdrop_check, crate::state::AirDropCheck::Due(_))
-                && show_airdrop_notice(over_wifi, discoverable);
-            changed_if(std::mem::replace(&mut state.airdrop_notice, show) != show)
-        }
+        Msg::OpenAirDropSettings => airdrop::open_settings(state, effects),
+        Msg::AirDropChecked(visibility) => airdrop::checked(state, visibility, effects),
+        Msg::WifiChecked { check, over_wifi } => airdrop::wifi_checked(state, check, over_wifi),
         Msg::ProgressRead {
             connection,
             probe,
@@ -260,7 +248,8 @@ fn is_told_by_a_port(msg: &Msg) -> bool {
             | Msg::CaptureReleased
             | Msg::OwnInput
             | Msg::InputChecked(_)
-            | Msg::AirDropChecked { .. }
+            | Msg::AirDropChecked(_)
+            | Msg::WifiChecked { .. }
             | Msg::ProgressRead { .. }
     )
 }
@@ -873,35 +862,4 @@ pub(crate) fn announce(state: &mut State, notice: Notice, effects: &mut Vec<Effe
 
 fn changed_if(changed: bool) -> Changed {
     if changed { Changed::Yes } else { Changed::No }
-}
-
-fn show_airdrop_notice(over_wifi: bool, discoverable: bool) -> bool {
-    over_wifi && discoverable
-}
-
-fn check_airdrop(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>) -> Changed {
-    use crate::state::AirDropCheck;
-
-    if matches!(state.airdrop_check, AirDropCheck::Unsupported) {
-        return Changed::No;
-    }
-    if !matches!(state.phase, Phase::Sharing { .. }) || state.connections.peers().next().is_none() {
-        state.airdrop_check = AirDropCheck::Idle;
-        return changed_if(std::mem::take(&mut state.airdrop_notice));
-    }
-    if !matches!(state.airdrop_check, AirDropCheck::Due(due) if now < due) {
-        let connections = state.connections.peers().map(|(id, _)| id).collect();
-        effects.push(Effect::CheckAirDrop(connections));
-        state.airdrop_check = AirDropCheck::Due(now + AIRDROP_CHECK);
-    }
-    Changed::No
-}
-
-#[cfg(test)]
-#[test]
-fn airdrop_notice_requires_both_wifi_and_discoverability() {
-    assert!(show_airdrop_notice(true, true));
-    assert!(!show_airdrop_notice(true, false));
-    assert!(!show_airdrop_notice(false, true));
-    assert!(!show_airdrop_notice(false, false));
 }

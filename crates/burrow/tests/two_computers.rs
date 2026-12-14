@@ -40,6 +40,7 @@ fn start(name: &str, runtime: &Runtime) -> Running {
         store: Box::new(MemoryFolder::new().open()),
         input_capture: Box::new(FakeInputCapture::new()),
         clipboard: Box::new(burrow_testkit::FakeClipboard::default()),
+        airdrop: Box::new(burrow_testkit::FakeAirDrop::default()),
         input_emulation: Box::new(FakeInputEmulation::new()),
 
         commands: Box::new(burrow_testkit::FakeCommands::default()),

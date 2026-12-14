@@ -1,10 +1,12 @@
 //! The core loop with every port faked: it runs on its own thread as in the app, and the test plays the network.
 
+use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::mpsc;
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use burrow_app::port::Sink;
+use burrow_app::port::airdrop::Visibility;
 use burrow_app::port::commands::{Answer, Command};
 use burrow_app::port::remote::Host;
 use burrow_app::port::store::Store;
@@ -15,14 +17,14 @@ use burrow_app::{
     Sharing, Snapshot, State, Toast, mailbox, run,
 };
 use burrow_domain::{
-    Arranger, Button, Cell, ComputerId, Edge, Gesture, GesturePhase, Input, KeyCode, Notice,
-    NoticeKind, Placed, PortNumber, PortRange, Press, Timestamp,
+    Arranger, Button, Cell, ComputerId, Edge, Gesture, GesturePhase, Input, KeyCode, Nearby,
+    Notice, NoticeKind, Placed, PortNumber, PortRange, Press, Timestamp,
 };
 use burrow_testkit::build::{
     at, computer, computer_with_fingerprint, fingerprint, id, nearby, port, waiting,
 };
 use burrow_testkit::{
-    FakeClipboard, FakeCommands, FakeDiscovery, FakeInputCapture, FakeInputEmulation,
+    FakeAirDrop, FakeClipboard, FakeCommands, FakeDiscovery, FakeInputCapture, FakeInputEmulation,
     FakeTransport, ManualClock, MemoryFolder, NearbyNetwork, RecordingNotifier, RecordingPresenter,
     SshNetwork, Wire, fake_discovery,
 };
@@ -77,6 +79,7 @@ fn ports_reaching(
         store: Box::new(folder.open()),
         input_capture: Box::new(fakes.input_capture.clone()),
         clipboard: Box::new(fakes.clipboard.clone()),
+        airdrop: Box::new(FakeAirDrop::default()),
         input_emulation: Box::new(fakes.input_emulation.clone()),
         commands: Box::new(fakes.commands.clone()),
         remote: Box::new(ssh.remote()),
@@ -368,7 +371,7 @@ fn a_computer_that_dials_twice_is_kept_on_one_connection() {
             Event::RoundTrip { .. }
             | Event::Received { .. }
             | Event::ClipboardReceived { .. }
-            | Event::AirDropChecked { .. } => {}
+            | Event::WifiChecked { .. } => {}
         }
     }
     assert_eq!(stood.len(), 2, "both dials stood before one was let go");
@@ -580,6 +583,57 @@ fn a_computer_that_stops_sharing_is_let_go_and_found_again_when_it_starts() {
     );
 
     studio.quit();
+    air.quit();
+}
+
+/// A Mac whose one connection goes over Wi-Fi while `AirDrop` is discoverable shows the notice, opens `AirDrop`'s
+/// settings from it, and takes it away once `AirDrop` is off. The other computer has no `AirDrop` and shows nothing.
+#[test]
+fn the_airdrop_notice_comes_and_goes_through_the_loop() {
+    let wire = Wire::new();
+    let air = run_on(&wire, "air", 2);
+    let (discovery, network) = fake_discovery();
+    let (mut ports, fakes) = ports(discovery, wire.join(fingerprint(1)).over_wifi());
+    let airdrop = FakeAirDrop::set_to(Visibility::Discoverable);
+    ports.airdrop = Box::new(airdrop.clone());
+    let (outbox, inbox) = mailbox();
+    let studio = thread::spawn(move || {
+        run(
+            State::new(computer_with_fingerprint(1, "studio"), fingerprint(1)),
+            ports,
+            &inbox,
+        );
+    });
+    // Only the studio hears of the air, so only it dials: one connection, from the start.
+    network.wait_until_started();
+    network.hear(&Nearby {
+        computer: computer_with_fingerprint(2, "air"),
+        addresses: vec![SocketAddr::from((
+            Ipv4Addr::LOCALHOST,
+            air.listening_on().get(),
+        ))],
+    });
+
+    let _ = fakes.presenter.wait_for("the AirDrop notice", |snapshot| {
+        snapshot.airdrop_notice && one_connection_to(2)(snapshot)
+    });
+    outbox.send(Msg::OpenAirDropSettings);
+    airdrop.wait_for_settings_opened(1);
+
+    airdrop.set(Visibility::Hidden);
+    let seen = fakes.presenter.count();
+    fakes.clock.set(at(2));
+    outbox.send(Msg::Woke);
+    let _ = fakes
+        .presenter
+        .wait_for_after(seen, "no AirDrop notice", |snapshot| {
+            !snapshot.airdrop_notice
+        });
+
+    outbox.send(Msg::Quit);
+    studio.join().expect("the core loop ends on Quit");
+    assert_eq!(airdrop.settings_opened(), 1);
+    assert!(!air.fakes.presenter.ever(|snapshot| snapshot.airdrop_notice));
     air.quit();
 }
 

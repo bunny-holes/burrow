@@ -15,6 +15,7 @@ publish = false
 [workspace.dependencies]
 burrow-domain = { path = "crates/burrow-domain" }
 burrow-app = { path = "crates/burrow-app" }
+burrow-airdrop = { path = "crates/burrow-airdrop" }
 burrow-clipboard = { path = "crates/burrow-clipboard" }
 burrow-commands = { path = "crates/burrow-commands" }
 burrow-discovery = { path = "crates/burrow-discovery" }
@@ -62,12 +63,15 @@ tracing = { version = "0.1", default-features = false, features = ["std"] }
 # another's in, on macOS and Windows) for `burrow-input`. It follows jeopseon's main branch; Cargo.lock holds the
 # commit. mdns-sd writes `log` lines, which the bin routes into tracing.
 jeopseon = { git = "https://github.com/bunny-holes/jeopseon", branch = "main" }
-# Core Foundation on macOS, for `burrow-input` to read whether Universal Control is on. The version jeopseon builds.
+# Core Foundation on macOS, for `burrow-input` to read whether Universal Control is on and `burrow-airdrop` whether
+# AirDrop is. The version jeopseon builds; `-sys` for the preference calls it does not wrap.
 core-foundation = "=0.10.1"
 core-foundation-sys = "0.8"
+core-graphics = "=0.25.0"
+# For `burrow-net` to tell which connections go over Wi-Fi: the addresses of each interface (mdns-sd builds it already)
+# and, on macOS, which interface is Wi-Fi.
 if-addrs = "0.15"
 system-configuration = "0.8"
-core-graphics = "=0.25.0"
 
 # QUIC for the connection between computers. No default features: they bring `ring` and the platform's certificate verifier,
 # neither of which is used.

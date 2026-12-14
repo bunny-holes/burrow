@@ -7,7 +7,7 @@ use burrow_domain::{
 
 use crate::port::commands::{Answer, CommandId};
 use crate::port::remote::Host;
-use crate::port::transport::{ConnectionId, Message};
+use crate::port::transport::{ConnectionId, Message, WifiCheck};
 
 /// Everything the app wants done. The loop hands each one to a port.
 #[derive(Clone, PartialEq, Debug)]
@@ -32,8 +32,15 @@ pub enum Effect {
     /// Ready the mouse and keyboard of this computer: capturing them and putting in those of another.
     StartInput,
     OpenInputSettings(InputPermission),
+    /// Open `AirDrop`'s pane in the system's settings.
     OpenAirDropSettings,
-    CheckAirDrop(Vec<ConnectionId>),
+    /// Read whether `AirDrop` lets nearby devices find this computer.
+    CheckAirDrop,
+    /// Find which of these connections go over Wi-Fi now.
+    CheckWifi {
+        check: WifiCheck,
+        connections: Vec<ConnectionId>,
+    },
     ReadProgress {
         connection: ConnectionId,
         probe: u64,
