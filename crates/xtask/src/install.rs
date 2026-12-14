@@ -436,6 +436,13 @@ pub(crate) fn run(machine: &Machine, steps: &[Step]) -> anyhow::Result<Vec<Strin
                 on(machine, last).run(&last.cmd)?;
                 wait_until_quit(machine)?;
             }
+            // Spotlight still finds a build an earlier try made Launch Services forget, and `lsregister -u` fails on
+            // one it does not know: forgotten already, so the try goes on.
+            Step::Forget { copy } => {
+                if on(machine, last).run(&last.cmd).is_err() {
+                    eprintln!("{machine}: Launch Services did not know {copy}: forgotten already");
+                }
+            }
             _ => on(machine, last).run(&last.cmd)?,
         }
     }
