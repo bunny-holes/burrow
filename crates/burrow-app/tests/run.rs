@@ -706,26 +706,9 @@ fn the_pointer_crosses_to_the_computer_beside_and_comes_back() {
     studio.fakes.input_capture.input(click());
     air.fakes.input_emulation.wait_for_emulated(&[click()]);
 
-    // Past the moment after coming in when crossing back is taken for the pointer resting on the edge, the pointer
-    // reaches air's left edge, and the hand on studio pushes on against it, a tenth of a second at a time, until
-    // studio takes it back. Air's word can come after a push or two: there is room for them before studio, which
-    // hears no probe answered, would come home by itself.
+    // Past the moment after coming in when crossing back is taken for the pointer resting on the edge.
     air.fakes.clock.set(at(1));
     air.fakes.input_capture.reach(Edge::Left);
-    let push = Input::Motion { dx: -20.0, dy: 0.0 };
-    let mut emulated = vec![click()];
-    for millis in (0..=500).step_by(100) {
-        studio
-            .fakes
-            .clock
-            .set(Timestamp::from_start(Duration::from_millis(millis)));
-        studio.fakes.input_capture.input(push);
-        if studio.fakes.input_capture.releases() > 0 {
-            break;
-        }
-        emulated.push(push);
-        air.fakes.input_emulation.wait_for_emulated(&emulated);
-    }
     studio.fakes.input_capture.wait_for_releases(1);
     air.fakes.input_emulation.wait_for_releases(1);
 
@@ -733,8 +716,9 @@ fn the_pointer_crosses_to_the_computer_beside_and_comes_back() {
     studio.fakes.clock.set(at(1));
     studio.fakes.input_capture.cross(Edge::Right);
     studio.fakes.input_capture.input(key());
-    emulated.push(key());
-    air.fakes.input_emulation.wait_for_emulated(&emulated);
+    air.fakes
+        .input_emulation
+        .wait_for_emulated(&[click(), key()]);
 
     studio.quit();
     air.quit();

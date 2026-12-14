@@ -2,13 +2,10 @@
 //! `update` only.
 
 use std::net::SocketAddr;
-use std::time::Duration;
 
 use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Message, Peer};
 use burrow_app::{Changed, Effect, InControl, InputStatus, Msg, State, update};
-use burrow_domain::{
-    Arranger, Button, Cell, ComputerId, Edge, Input, KeyCode, Placed, Press, Timestamp,
-};
+use burrow_domain::{Arranger, Button, Cell, ComputerId, Edge, Input, KeyCode, Placed, Press};
 use burrow_testkit::build::{
     accepted_on, at, computer_with_fingerprint, fingerprint, pairing_code, port,
 };
@@ -146,41 +143,6 @@ fn send(number: u64, message: Message) -> Effect {
         connection: connection(number),
         message,
     }
-}
-
-/// Right after the crossing at 1 s, air says the pointer reached its `edge`, and the hand here pushes on against that
-/// edge for a third of a second. Returns what came of it, but for the motions sent on and the probes that keep the capture.
-fn pushed_past(state: &mut State, edge: Edge) -> Vec<Effect> {
-    let mut effects = Vec::new();
-    let mut apply_at = |millis: u64, msg: Msg| {
-        let _ = update(
-            state,
-            Timestamp::from_start(Duration::from_millis(millis)),
-            msg,
-            &mut effects,
-        );
-    };
-    apply_at(1000, received(1, Message::ReachedEdge { edge }));
-    let (dx, dy) = match edge {
-        Edge::Left => (-8.0, 0.0),
-        Edge::Right => (8.0, 0.0),
-        Edge::Top => (0.0, -8.0),
-        Edge::Bottom => (0.0, 8.0),
-    };
-    for millis in (1000..=1340).step_by(20) {
-        apply_at(millis, Msg::Captured(Input::Motion { dx, dy }));
-    }
-    effects.retain(|effect| {
-        !matches!(
-            effect,
-            Effect::KeepCapture
-                | Effect::Send {
-                    message: Message::Input(_) | Message::Probe(_),
-                    ..
-                }
-        )
-    });
-    effects
 }
 
 /// The pointer crossed studio's right edge toward air.
@@ -519,18 +481,7 @@ fn this_computers_own_pointer_crossing_while_receiving_is_given_back() {
 }
 
 #[test]
-fn reached_edge_back_toward_this_computer_brings_the_pointer_home_once_pushed_past() {
-    let mut state = sending_to_air();
-
-    let effects = pushed_past(&mut state, Edge::Left);
-    let after = apply(&mut state, Msg::Captured(click()));
-
-    assert_eq!(effects, [Effect::ReleaseCapture, send(1, Message::Leave)]);
-    assert_eq!(after, []);
-}
-
-#[test]
-fn reached_edge_alone_keeps_the_pointer_there() {
+fn reached_edge_back_toward_this_computer_brings_the_pointer_home() {
     let mut state = sending_to_air();
 
     let effects = apply(
@@ -539,16 +490,19 @@ fn reached_edge_alone_keeps_the_pointer_there() {
     );
     let after = apply(&mut state, Msg::Captured(click()));
 
-    assert_eq!(effects, []);
-    assert_eq!(after, [send(1, Message::Input(click()))]);
+    assert_eq!(effects, [Effect::ReleaseCapture, send(1, Message::Leave)]);
+    assert_eq!(after, []);
 }
 
 #[test]
-fn reached_edge_toward_a_third_computer_hands_the_pointer_on_once_pushed_past() {
+fn reached_edge_toward_a_third_computer_hands_the_pointer_on() {
     let mut state = with_air_and_mini();
     let _ = apply(&mut state, Msg::Crossed(Edge::Right));
 
-    let effects = pushed_past(&mut state, Edge::Right);
+    let effects = apply(
+        &mut state,
+        received(1, Message::ReachedEdge { edge: Edge::Right }),
+    );
     let after = apply(&mut state, Msg::Captured(click()));
 
     assert_eq!(
@@ -701,9 +655,8 @@ fn the_screen_hears_only_which_way_control_went() {
         (
             received(1, Message::ReachedEdge { edge: Edge::Left }),
             true,
-            sent(),
+            InControl::Here,
         ),
-        (Msg::CaptureReleased, true, InControl::Here),
         (
             received(1, Message::Enter { edge: Edge::Left }),
             false,

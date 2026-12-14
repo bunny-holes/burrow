@@ -641,146 +641,27 @@ fn reaching_back_right_after_coming_in_stays_quietly() {
     assert_eq!(later, [send(Message::ReachedEdge { edge: Edge::Right })]);
 }
 
-/// A motion of `by` points straight out through `edge`.
-fn outward(edge: Edge, by: f64) -> Input {
-    let (dx, dy) = match edge {
-        Edge::Left => (-by, 0.0),
-        Edge::Right => (by, 0.0),
-        Edge::Top => (0.0, -by),
-        Edge::Bottom => (0.0, by),
-    };
-    Input::Motion { dx, dy }
-}
-
-/// The hand here does `input` every 20 ms from `from` to `to` milliseconds, both included, while the pointer is on air.
-/// Returns when the pointer came back here, every time it did.
-fn came_home(state: &mut State, from: u64, to: u64, input: Input) -> Vec<u64> {
-    (from..=to)
-        .step_by(20)
-        .filter(|&millis| {
-            apply(state, millis, Msg::Captured(input)).contains(&Effect::ReleaseCapture)
-        })
-        .collect()
-}
-
-/// Air answers the next probe at `millis`, so the pointer stays there past the silence a crossing allows.
-fn air_answers(state: &mut State, millis: u64, probe: u64) {
-    let _ = apply(state, millis, Msg::Woke);
-    let _ = apply(
-        state,
-        millis,
-        received(Message::Progress {
-            probe,
-            put_in: true,
-        }),
-    );
-}
-
-#[test]
-fn a_pointer_pushed_on_against_the_edge_goes_past_it() {
-    let mut state = sending_to_air();
-    let reached = apply(
-        &mut state,
-        1000,
-        received(Message::ReachedEdge { edge: Edge::Left }),
-    );
-
-    let home = came_home(&mut state, 1000, 1400, outward(Edge::Left, 6.0));
-
-    assert_eq!(reached, [], "a touch changes nothing yet");
-    assert_eq!(home, [1260], "after a quarter second of pushing, once");
-}
-
-#[test]
-fn a_touch_or_a_swing_that_turns_back_leaves_the_pointer_there() {
-    let mut state = sending_to_air();
-    let _ = apply(
-        &mut state,
-        1000,
-        received(Message::ReachedEdge { edge: Edge::Left }),
-    );
-
-    let swing = came_home(&mut state, 1000, 1100, outward(Edge::Left, 40.0));
-    let back = came_home(&mut state, 1120, 1120, outward(Edge::Right, 40.0));
-    let out_again = came_home(&mut state, 1140, 1500, outward(Edge::Left, 40.0));
-
-    assert_eq!(swing, [], "pushed far, but not for long");
-    assert_eq!(back, []);
-    assert_eq!(
-        out_again,
-        [],
-        "off the edge: air says when the pointer reaches it again"
-    );
-}
-
-#[test]
-fn motions_at_one_moment_do_not_push_past() {
-    let mut state = sending_to_air();
-    let _ = apply(
-        &mut state,
-        1000,
-        received(Message::ReachedEdge { edge: Edge::Left }),
-    );
-
-    let home = (0..30)
-        .filter(|_| {
-            apply(&mut state, 1200, Msg::Captured(outward(Edge::Left, 50.0)))
-                .contains(&Effect::ReleaseCapture)
-        })
-        .count();
-
-    assert_eq!(home, 0);
-}
-
-#[test]
-fn a_slide_along_the_edge_does_not_push() {
-    let mut state = sending_to_air();
-    let _ = apply(
-        &mut state,
-        1000,
-        received(Message::ReachedEdge { edge: Edge::Left }),
-    );
-
-    let home = came_home(&mut state, 1000, 1500, Input::Motion { dx: -2.0, dy: 9.0 });
-
-    assert_eq!(home, []);
-}
-
-#[test]
-fn a_push_that_pauses_starts_over() {
-    let mut state = sending_to_air();
-    let _ = apply(
-        &mut state,
-        1000,
-        received(Message::ReachedEdge { edge: Edge::Left }),
-    );
-
-    let first = came_home(&mut state, 1000, 1200, outward(Edge::Left, 10.0));
-    air_answers(&mut state, 1300, 1);
-    let after_pause = came_home(&mut state, 1400, 1800, outward(Edge::Left, 10.0));
-
-    assert_eq!(first, []);
-    assert_eq!(
-        after_pause,
-        [1660],
-        "a quarter second from where it began again"
-    );
-}
-
 #[test]
 fn the_pointer_that_came_back_does_not_cross_again_at_once() {
     let mut state = sending_to_air();
+    apply(&mut state, 1500, Msg::Woke);
+    apply(
+        &mut state,
+        1510,
+        received(Message::Progress {
+            probe: 1,
+            put_in: true,
+        }),
+    );
     let _ = apply(
         &mut state,
-        1000,
+        2000,
         received(Message::ReachedEdge { edge: Edge::Left }),
     );
-    let home = came_home(&mut state, 1000, 1300, outward(Edge::Left, 10.0));
 
-    let wobble = apply(&mut state, 1360, Msg::Crossed(Edge::Right));
-    let later = apply(&mut state, 1600, Msg::Crossed(Edge::Right));
+    let wobble = apply(&mut state, 2100, Msg::Crossed(Edge::Right));
+    let later = apply(&mut state, 2300, Msg::Crossed(Edge::Right));
 
-    assert_eq!(home, [1260]);
     assert_eq!(wobble, [Effect::ReleaseCapture]);
     assert_eq!(later, [send(Message::Enter { edge: Edge::Left })]);
 }

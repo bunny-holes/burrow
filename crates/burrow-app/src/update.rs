@@ -157,7 +157,7 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
             Changed::No
         }
         Msg::Captured(input) => {
-            control::captured(state, now, input, effects);
+            control::captured(state, input, effects);
             Changed::No
         }
         Msg::CaptureReleased => {

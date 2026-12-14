@@ -6,7 +6,7 @@ use burrow_domain::{
 };
 
 use crate::connections::Connections;
-use crate::control::{self, Arrival, Flood, Push};
+use crate::control::{self, Arrival, Flood};
 use crate::dialing::Dialing;
 use crate::held::Held;
 use crate::keys::{self, Introducing};
@@ -59,8 +59,6 @@ pub struct State {
     pub(crate) flood: Flood,
     /// Where and when the pointer last came onto this computer, so a wobble at that edge does not send it straight back.
     pub(crate) arrived: Option<Arrival>,
-    /// While sending: the pointer at an edge of the computer it was sent to, and how it was pushed out against it.
-    pub(crate) push: Option<Push>,
     /// Whether this computer's own mouse and keyboard are watched now.
     pub(crate) watching_own_input: bool,
     /// Whether the OS lets Burrow use the mouse and keyboard.
@@ -133,7 +131,6 @@ impl State {
             last_input: Timestamp::default(),
             flood: Flood::default(),
             arrived: None,
-            push: None,
             watching_own_input: false,
             input: InputStatus::Checking,
             input_retry_at: None,

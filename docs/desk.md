@@ -10,8 +10,7 @@ Put the two cards side by side or directly above and below each other. A join be
 marks a shared edge. A hatched card is offline. A diagonal neighbour or a gap leaves no crossing.
 
 Move the pointer through the joined edge and type in a window on the other computer. To return,
-push the pointer on against the facing edge for a quarter of a second. Touching that edge, a quick
-swing onto it or a slide along it leaves the pointer where it is. The computer supplying the keyboard and mouse stays in control
+move back through the facing edge. The computer supplying the keyboard and mouse stays in control
 while the pointer is away. The toolbar's **In control** field currently shows **No access**
 when a local permission is missing and a dash otherwise. A broken join is closed to input.
 Both desks say which computer needs permission. On a Mac, this computer's permissions always stand
