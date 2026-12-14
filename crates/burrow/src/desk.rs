@@ -5,6 +5,7 @@ use std::{panic, thread};
 
 use async_channel::Receiver;
 use burrow_app::{Msg, Outbox, Ports, State, mailbox, run};
+use burrow_commands::{LocalCommands, SshRemote};
 use burrow_discovery::MdnsDiscovery;
 use burrow_domain::{Computer, Fingerprint};
 use burrow_input::{LetGo, SystemInputCapture, SystemInputEmulation};
@@ -22,14 +23,25 @@ pub(crate) const APP_NAME: &str = "Burrow";
 /// How long a panic waits for what was put in to be let go before the process ends.
 const LET_GO_ON_PANIC: Duration = Duration::from_millis(300);
 
+/// The adapters made before the window, from this computer's identity and data folder.
+pub(crate) struct Adapters {
+    pub(crate) transport: QuicTransport,
+    pub(crate) store: FileStore,
+    pub(crate) commands: LocalCommands,
+}
+
 /// Opens the desk window and starts the core on its own thread. When the core ends, this ends GPUI.
 pub(crate) fn open(
     cx: &mut App,
     this_computer: Computer,
     this_fingerprint: Fingerprint,
-    transport: QuicTransport,
-    store: FileStore,
+    adapters: Adapters,
 ) {
+    let Adapters {
+        transport,
+        store,
+        commands,
+    } = adapters;
     cx.set_app_identity(APP_ID, APP_NAME);
     let (to_core, inbox) = mailbox();
     let ui = burrow_ui::open_desk(cx, to_core.clone());
@@ -44,6 +56,8 @@ pub(crate) fn open(
         clipboard: Box::new(burrow_clipboard::SystemClipboard::default()),
         input_capture: Box::new(SystemInputCapture::new()),
         input_emulation: Box::new(input_emulation),
+        commands: Box::new(commands),
+        remote: Box::new(SshRemote::system()),
         clock: Box::new(SystemClock::start()),
     };
 

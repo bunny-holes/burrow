@@ -174,6 +174,10 @@ mod tests {
             input_capture: Box::new(FakeInputCapture::new()),
             clipboard: Box::new(burrow_testkit::FakeClipboard::default()),
             input_emulation: Box::new(FakeInputEmulation::new()),
+
+            commands: Box::new(burrow_testkit::FakeCommands::default()),
+
+            remote: Box::new(burrow_testkit::SshNetwork::new().remote()),
             clock: Box::new(clock.clone()),
         };
         let thread = thread::spawn(move || {
@@ -253,12 +257,16 @@ mod tests {
                 round_trips: Vec::new(),
                 disagreement: None,
                 arranger: Arranger::ThisComputer,
+                ssh_host: None,
+                namesake: None,
             }],
             joins: Vec::new(),
             shelf,
             notice: None,
             toast: None,
             pairing: None,
+            trusting: None,
+            pairing_over_ssh: None,
             last_clipboard: None,
             discovery: DiscoveryStatus::Looking,
             listening: ListeningStatus::Off,
@@ -531,6 +539,8 @@ mod tests {
             round_trips: Vec::new(),
             disagreement: None,
             arranger: Arranger::ThisComputer,
+            ssh_host: None,
+            namesake: None,
         }];
         let mut connections = Vec::new();
         for (n, ((name, status), column)) in (2..).zip(others.iter().zip(COLUMNS)) {
@@ -541,6 +551,8 @@ mod tests {
                 round_trips: Vec::new(),
                 disagreement: None,
                 arranger: Arranger::ThisComputer,
+                ssh_host: None,
+                namesake: None,
             });
             if *status == ComputerStatus::Connected {
                 connections.push(Connection {

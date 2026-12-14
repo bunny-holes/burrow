@@ -2,11 +2,13 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use burrow_domain::{
-    Arranger, Cell, Computer, ComputerName, Fingerprint, Join, Notice, OnShelf, PairingCode,
-    PortNumber,
+    Arranger, Cell, Computer, ComputerKey, ComputerName, Fingerprint, Join, Notice, OnShelf,
+    PairingCode, PortNumber,
 };
 
+use crate::port::commands::{Refusal, Trusted};
 use crate::port::discovery;
+use crate::port::remote::Host;
 use crate::port::transport::{self, KeyExchange, Peer};
 pub use burrow_domain::InputStatus;
 
@@ -30,6 +32,10 @@ pub struct Snapshot {
     pub toast: Option<WindowToast>,
     /// A computer that placed this one asks the user to place it too, the first of any that ask.
     pub pairing: Option<PairingAsk>,
+    /// The key the user pasted, which waits for their yes before it is trusted.
+    pub trusting: Option<TrustAsk>,
+    /// The host a pairing over SSH runs with, while it runs.
+    pub pairing_over_ssh: Option<Host>,
     /// The last clipboard that crossed between computers, shown in the debug window without its contents.
     pub last_clipboard: Option<LastClipboard>,
     pub discovery: DiscoveryStatus,
@@ -78,6 +84,11 @@ pub struct OnDesk {
     pub round_trips: Vec<Duration>,
     /// Where this desk and the other computer's disagree on where the two stand; none while they agree.
     pub disagreement: Option<Disagreement>,
+    /// The host of the user's SSH config that has its name, through which it can be paired without the code.
+    pub ssh_host: Option<Host>,
+    /// Another computer on this desk with its name and system, and no connection now: maybe it under a key it had
+    /// before. Pairing it over SSH takes that one's place, as the window says first.
+    pub namesake: Option<Computer>,
 }
 
 /// How the desks of two paired computers disagree on where they stand. Neither puts a computer over another, so only
@@ -126,6 +137,14 @@ pub struct PairingAsk {
     pub namesake: Option<Computer>,
 }
 
+/// A key the user pasted, before they say yes to trusting it.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct TrustAsk {
+    pub key: ComputerKey,
+    /// A computer on this desk with its name and system, and no connection now: trusting the key takes its place.
+    pub namesake: Option<Computer>,
+}
+
 /// A toast for the window, numbered so that the same news again starts it over.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct WindowToast {
@@ -138,6 +157,16 @@ pub struct WindowToast {
 pub enum Toast {
     /// The computer the user placed will not place this one, so it went back to the shelf.
     Declined(Computer),
+    /// This computer's key is on the clipboard.
+    KeyCopied,
+    /// What was pasted holds no key.
+    NotAKey,
+    /// A key the user gave is trusted, which did this.
+    Trusted { computer: Computer, how: Trusted },
+    /// Each of the two computers trusts the other now, after swapping keys over SSH.
+    PairedOverSsh { computer: Computer, host: Host },
+    /// A key was not trusted, or a pairing over SSH did not end in both computers trusting each other.
+    Refused(Refusal),
 }
 
 /// A notice for the window, numbered so that the same news again starts it over.

@@ -120,6 +120,8 @@ mod tests {
             round_trips: Vec::new(),
             disagreement: None,
             arranger: Arranger::ThisComputer,
+            ssh_host: None,
+            namesake: None,
         }
     }
 
@@ -143,6 +145,8 @@ mod tests {
             notice: None,
             toast: None,
             pairing: None,
+            trusting: None,
+            pairing_over_ssh: None,
             last_clipboard: None,
             discovery: DiscoveryStatus::Looking,
             listening,

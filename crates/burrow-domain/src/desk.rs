@@ -243,6 +243,20 @@ impl Desk {
         true
     }
 
+    /// Puts a computer the user trusted by its key, with no cell chosen for it, in the free cell nearest the right of
+    /// this computer: where a second screen most often stands. This desk arranges the two. Where it went; none when it
+    /// is on the desk already or no cell is free.
+    pub fn place_beside(&mut self, computer: Computer) -> Option<Cell> {
+        if self.holds(&computer.id) {
+            return None;
+        }
+        let right = (
+            i16::from(Cell::MIDDLE.column) + 1,
+            i16::from(Cell::MIDDLE.row),
+        );
+        self.place_near(computer, right, Arranger::ThisComputer)
+    }
+
     /// Who arranges where a computer on the desk stands.
     pub fn arranger_of(&self, id: &ComputerId) -> Option<Arranger> {
         self.find(id).map(|placed| placed.arranger)
@@ -398,6 +412,32 @@ mod tests {
     use crate::computer::{ComputerId, ComputerName, Os};
 
     use proptest::prelude::*;
+
+    #[test]
+    fn a_computer_trusted_by_its_key_stands_right_of_this_one_or_in_the_nearest_free_cell() {
+        let computer = |id: &str| Computer {
+            id: ComputerId::from_claim(id).expect("a test id is valid"),
+            name: ComputerName::from_claim(id).expect("a test name is valid"),
+            os: Os::Windows,
+        };
+        let mut desk = Desk::new(computer("me"));
+
+        assert_eq!(desk.place_beside(computer("pc")), Cell::new(3, 1));
+        assert_eq!(
+            desk.arranger_of(&computer("pc").id),
+            Some(Arranger::ThisComputer)
+        );
+        assert_eq!(
+            desk.place_beside(computer("pc")),
+            None,
+            "on the desk already"
+        );
+        assert_eq!(
+            desk.place_beside(computer("air")),
+            Cell::new(3, 0),
+            "one step from the right of the middle, then nearest the middle, then in reading order"
+        );
+    }
 
     #[test]
     fn a_new_desk_holds_only_this_computer_in_the_middle() {

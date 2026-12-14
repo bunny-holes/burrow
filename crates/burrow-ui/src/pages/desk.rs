@@ -14,5 +14,5 @@ pub(crate) use ui::{
     InspectorState, InspectorView, JoinLook, JoinState, NoticeCardActions, NoticeCardState,
     NoticeCardView, NoticeMotion, PairingDialogActions, PairingDialogState, PairingDialogView,
     PairingHintState, PairingHintView, PermissionsState, PermissionsView, ShelfActions,
-    ShelfCardLook, ShelfCardState, ShelfState, ShelfView, ToastNews, toast,
+    ShelfCardLook, ShelfCardState, ShelfState, ShelfView, SshOffer, ToastNews, toast,
 };
