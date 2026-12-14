@@ -1563,7 +1563,7 @@ fn toast_paired_over_ssh(_: Theme) -> AnyElement {
 fn toast_ssh_failed(_: Theme) -> AnyElement {
     answer(ToastNews::Said {
         icon: Icon::Warn,
-        say: "SSH could not sign in to able-tei without asking: Host key verification failed.. Run ssh able-tei \
+        say: "SSH could not sign in to able-tei without asking: Host key verification failed. Run ssh able-tei \
               once in a terminal. Nothing was trusted."
             .into(),
         parts: vec!["able-tei".into(), "SSH sign-in failed".into()],

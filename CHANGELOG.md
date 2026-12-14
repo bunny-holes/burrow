@@ -11,6 +11,21 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Added
 
+- Pair two computers without the code, when nobody can type it on the other one. **Pair over SSH…** in the panel
+  beside the board (offered when a `Host` of `~/.ssh/config` has the computer's name) or `burrow pair --ssh <host>` runs
+  `ssh -T -o BatchMode=yes <host> burrow relay` with the user's own SSH config, keys and known hosts, swaps the two
+  public keys, and places each computer on the other's desk, mirrored as with the code. SSH never asks; when it would,
+  nothing is trusted and the toast or terminal says to run `ssh <host>` once. A key that comes back over SSH must be
+  the one the card's computer proved on its network connection, or nothing is trusted. (#73)
+- **Copy this computer's key** and **Paste a key…** in the panel, and `burrow key` and `burrow trust <key> [--name
+  <name>] [--replace]` in a terminal: a pasted key is asked about, with the whole key to compare, before it is trusted.
+  `ssh <host> burrow key | burrow trust -` trusts the other computer in one line. The two pair once each trusts the
+  other. (#73)
+- The panel beside the board shows each computer's key, its whole fingerprint in four lines of four groups, on both
+  desks. (#73)
+- The running app takes these commands from a terminal of the same user only: a Unix socket in the data folder on
+  macOS and Linux, a named pipe on Windows that only this user may open and that the terminal checks this user made.
+  On Windows, a terminal opened by SSH outside the signed-in session reaches the Burrow running in it. (#73)
 - Read the website and guides in English or Korean and switch languages on the same page. (#57)
 - Explore three desk states, the interface concept and downloads from GitHub Releases on the Burrow website. (#56)
 - A homepage, user and developer guides, and the changelog build locally with the interactive draft at `/draft/`. (#54)

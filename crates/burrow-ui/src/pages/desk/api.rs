@@ -340,7 +340,8 @@ fn remote_words(host: &remote::Host, error: &remote::Error) -> (&'static str, St
         remote::Error::SignIn(said) => (
             "SSH sign-in failed",
             format!(
-                "SSH could not sign in to {host} without asking: {said}. Run ssh {host} once in a terminal."
+                "SSH could not sign in to {host} without asking: {}. Run ssh {host} once in a terminal.",
+                said.trim_end_matches('.')
             ),
         ),
         remote::Error::NoBurrow => (
@@ -352,7 +353,10 @@ fn remote_words(host: &remote::Host, error: &remote::Error) -> (&'static str, St
             format!("Burrow is not running on {host}. Open it there first."),
         ),
         remote::Error::Refused(said) => ("said no", format!("Burrow on {host} said: {said}")),
-        remote::Error::Failed(said) => ("SSH failed", format!("SSH to {host} failed: {said}.")),
+        remote::Error::Failed(said) => (
+            "SSH failed",
+            format!("SSH to {host} failed: {}.", said.trim_end_matches('.')),
+        ),
     }
 }
 

@@ -85,14 +85,17 @@ fn remote_words(host: &Host, error: &remote::Error) -> String {
     match error {
         remote::Error::NoSsh => "This computer has no ssh command.".to_owned(),
         remote::Error::SignIn(said) => format!(
-            "SSH could not sign in to {host} without asking ({said}). Run `ssh {host}` once in a terminal, then try again."
+            "SSH could not sign in to {host} without asking ({}). Run `ssh {host}` once in a terminal, then try again.",
+            said.trim_end_matches('.')
         ),
         remote::Error::NoBurrow => format!("{host} has no burrow command on its PATH."),
         remote::Error::NotRunning => {
             format!("Burrow is not running on {host}. Open it there first.")
         }
         remote::Error::Refused(said) => format!("Burrow on {host} said: {said}"),
-        remote::Error::Failed(said) => format!("SSH to {host} failed: {said}."),
+        remote::Error::Failed(said) => {
+            format!("SSH to {host} failed: {}.", said.trim_end_matches('.'))
+        }
     }
 }
 
