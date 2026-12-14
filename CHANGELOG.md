@@ -204,6 +204,8 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Fixed
 
+- `cargo xtask try` goes on when Launch Services already forgot a build left in a `target` folder. Before, a second
+  try stopped there, after it had quit the running Burrow and before it installed the new one. (#90)
 - A Mac in control keeps the other computer however its own cursor drifts. Before, a capture still ended every second
   or two when the cursor ran a few points farther than the last motions explained, and control came back to the Mac in
   the middle of what the user was doing. The hidden cursor is now put back on every motion for as long as the capture
