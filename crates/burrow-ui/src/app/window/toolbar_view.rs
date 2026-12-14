@@ -118,7 +118,7 @@ impl RenderOnce for ToolbarView {
             .py(px(16.))
             .border_b_1()
             .border_color(theme.hair)
-            .child(title(page, theme))
+            .child(title(page, &theme))
             .child(
                 div()
                     .ml_auto()
@@ -126,7 +126,7 @@ impl RenderOnce for ToolbarView {
                     .items_center()
                     .gap(px(20.))
                     .child(status_line(said))
-                    .child(fact_row(facts, &running, theme))
+                    .child(fact_row(facts, &running, &theme))
                     .child(RunButtonView::new(
                         running.clone(),
                         run,
@@ -138,7 +138,7 @@ impl RenderOnce for ToolbarView {
 }
 
 /// The page's icon and name: the toolbar's heading.
-fn title(page: Page, theme: Theme) -> impl IntoElement {
+fn title(page: Page, theme: &Theme) -> impl IntoElement {
     div()
         .id("toolbar-title")
         .role(Role::Heading)
@@ -194,7 +194,7 @@ fn status_line(said: SharedString) -> impl IntoElement {
 
 /// The five facts, in the mono font. They are in the ink colour while sharing and muted while stopped; their icons are
 /// always muted.
-fn fact_row(facts: ToolbarFacts, running: &Running, theme: Theme) -> impl IntoElement {
+fn fact_row(facts: ToolbarFacts, running: &Running, theme: &Theme) -> impl IntoElement {
     let value_color = match running {
         Running::On { .. } => theme.ink,
         Running::Off => theme.muted,
@@ -215,7 +215,7 @@ fn fact_row(facts: ToolbarFacts, running: &Running, theme: Theme) -> impl IntoEl
                 name,
                 chars,
                 value,
-                theme,
+                theme: *theme,
             },
         ))
 }

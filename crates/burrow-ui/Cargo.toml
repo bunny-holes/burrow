@@ -16,11 +16,10 @@ saseon.workspace = true
 async-channel.workspace = true
 accesskit.workspace = true
 
-# saseon's `window::open` takes the system frame off; the debug window still reaches its AppKit window to stay shown
-# when the app leaves, and `app::motion` reads the reduced-motion setting.
+# saseon's `window::open` takes the system frame off and keeps the floating windows shown; `app::motion` reads the
+# reduced-motion setting.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2.workspace = true
-raw-window-handle.workspace = true
 
 # GPUI does not read the animation effects setting of Windows, so the app layer reads it.
 [target.'cfg(target_os = "windows")'.dependencies]

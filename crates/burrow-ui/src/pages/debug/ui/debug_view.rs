@@ -150,9 +150,9 @@ impl RenderOnce for DebugView {
                 Some(theme.panel),
                 Some(theme.ink),
             ))
-            .child(head(self.actions, theme))
-            .child(computers(&self.state.computers, theme))
-            .child(facts(&self.state.facts, theme))
+            .child(head(self.actions, &theme))
+            .child(computers(&self.state.computers, &theme))
+            .child(facts(&self.state.facts, &theme))
     }
 }
 
@@ -162,7 +162,7 @@ const HEAD_CUT: f32 = 13.5;
 
 /// The head: a handle that moves the window, with the name on it, and the close button beside it, not on it, so
 /// pressing the button does not move the window. The whole head takes the hover colour, as in the draft.
-fn head(actions: DebugActions, theme: Theme) -> impl IntoElement {
+fn head(actions: DebugActions, theme: &Theme) -> impl IntoElement {
     let DebugActions { on_close } = actions;
     div()
         .group("debug-head")
@@ -211,7 +211,10 @@ fn head(actions: DebugActions, theme: Theme) -> impl IntoElement {
                     micro("DEBUG").text_color(theme.ink),
                 )),
         )
-        .child(CloseButton { on_close, theme })
+        .child(CloseButton {
+            on_close,
+            theme: *theme,
+        })
 }
 
 /// The head's close button: a stop of the Tab key, with a ring while the keyboard has the focus. Enter and Space on it
@@ -231,7 +234,7 @@ impl RenderOnce for CloseButton {
             .read(cx)
             .clone();
         let ring = focus_visible(&focus, window);
-        close_frame(theme)
+        close_frame(&theme)
             .track_focus(&focus.tab_stop(true))
             .relative()
             .cursor_pointer()
@@ -241,7 +244,7 @@ impl RenderOnce for CloseButton {
 }
 
 /// The close button without its focus, which needs the window.
-fn close_frame(theme: Theme) -> Stateful<Div> {
+fn close_frame(theme: &Theme) -> Stateful<Div> {
     div()
         .id("close-debug")
         .debug_selector(|| "debug-close".into())
@@ -264,7 +267,7 @@ fn close_frame(theme: Theme) -> Stateful<Div> {
         )
 }
 
-fn computers(computers: &[DebugComputer], theme: Theme) -> impl IntoElement {
+fn computers(computers: &[DebugComputer], theme: &Theme) -> impl IntoElement {
     div()
         .id("debug-computers")
         .role(Role::List)
@@ -280,7 +283,7 @@ fn computers(computers: &[DebugComputer], theme: Theme) -> impl IntoElement {
         )
 }
 
-fn computer_row(index: usize, computer: &DebugComputer, theme: Theme) -> impl IntoElement {
+fn computer_row(index: usize, computer: &DebugComputer, theme: &Theme) -> impl IntoElement {
     let (ring, samples, latency, color) = match &computer.link {
         ComputerLink::Live { latency, samples } => (
             live_ring(RING_SIZE, theme.ink).into_any_element(),
@@ -347,7 +350,7 @@ fn computer_row(index: usize, computer: &DebugComputer, theme: Theme) -> impl In
         )
 }
 
-fn facts(facts: &DebugFacts, theme: Theme) -> impl IntoElement {
+fn facts(facts: &DebugFacts, theme: &Theme) -> impl IntoElement {
     let rows = [
         ("tls", facts.tls.as_ref()),
         ("port", facts.port.as_ref()),
@@ -385,7 +388,7 @@ fn known(value: Option<&SharedString>) -> SharedString {
     value.cloned().unwrap_or_else(|| NO_VALUE.into())
 }
 
-fn fact_term(index: usize, name: &'static str, theme: Theme) -> impl IntoElement {
+fn fact_term(index: usize, name: &'static str, theme: &Theme) -> impl IntoElement {
     div()
         .id(("fact-term", index))
         .role(Role::Term)
@@ -400,7 +403,7 @@ fn fact_row(
     index: usize,
     name: &'static str,
     value: Option<&SharedString>,
-    theme: Theme,
+    theme: &Theme,
 ) -> impl IntoElement {
     let value = known(value);
     div()
@@ -425,7 +428,7 @@ fn fact_row(
 }
 
 /// The fingerprint is the one fact with a button: it can be copied, to compare it on another computer.
-fn fingerprint_row(index: usize, value: Option<&SharedString>, theme: Theme) -> impl IntoElement {
+fn fingerprint_row(index: usize, value: Option<&SharedString>, theme: &Theme) -> impl IntoElement {
     let value = known(value);
     div()
         .debug_selector(|| "debug-fact-row-fp".into())
@@ -451,7 +454,7 @@ fn fingerprint_row(index: usize, value: Option<&SharedString>, theme: Theme) -> 
         )
 }
 
-fn copy_button(theme: Theme) -> impl IntoElement {
+fn copy_button(theme: &Theme) -> impl IntoElement {
     disabled(
         div()
             .id("copy-fingerprint")
@@ -717,9 +720,9 @@ mod tests {
     #[test]
     fn copy_is_drawn_only_and_close_is_not() {
         let mut close = accesskit::Node::new(Role::Button);
-        close_frame(Theme::new(&Scheme::SASEON, Look::Light)).write_a11y_info(&mut close);
+        close_frame(&Theme::new(&Scheme::SASEON, Look::Light)).write_a11y_info(&mut close);
         let mut copy = accesskit::Node::new(Role::Button);
-        copy_button(Theme::new(&Scheme::SASEON, Look::Light))
+        copy_button(&Theme::new(&Scheme::SASEON, Look::Light))
             .into_element()
             .write_a11y_info(&mut copy);
 

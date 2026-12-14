@@ -59,7 +59,7 @@ struct Face {
 }
 
 impl Face {
-    fn of(look: ShelfCardLook, theme: Theme) -> Self {
+    fn of(look: ShelfCardLook, theme: &Theme) -> Self {
         match look {
             ShelfCardLook::New => Self {
                 fill: Some(theme.panel),
@@ -115,11 +115,11 @@ impl RenderOnce for ShelfCardView {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
         let ShelfCardState { id, name, os, look } = self.state;
-        let face = Face::of(look, theme);
+        let face = Face::of(look, &theme);
         // What the draft says to a screen reader: the name, the system, and where the computer stands.
         let label = SharedString::from(format!("{name}, {}, {}", os_name(os), look.said()));
         let key = SharedString::from(format!("shelf-card-{}", id.as_str()));
-        let buttons = controls(look, self.picked, &id, &name, theme, &self.actions);
+        let buttons = controls(look, self.picked, &id, &name, &theme, &self.actions);
         let plate = div()
             .relative()
             .size_full()
@@ -141,7 +141,7 @@ impl RenderOnce for ShelfCardView {
                 face.fill,
                 Some(face.border),
             ))
-            .child(icon_row(os, face.icon).child(ring(look, theme)))
+            .child(icon_row(os, face.icon).child(ring(look, &theme)))
             .child(name_label(name));
         div()
             .id(key.clone())
@@ -171,7 +171,7 @@ impl RenderOnce for ShelfCardView {
 }
 
 /// The ring at the card's top right: new, empty (ignored) or live (placed).
-fn ring(look: ShelfCardLook, theme: Theme) -> AnyElement {
+fn ring(look: ShelfCardLook, theme: &Theme) -> AnyElement {
     const SIZE: f32 = 14.;
     match look {
         ShelfCardLook::New => NewRing::new(SIZE, theme.accent).into_any_element(),
@@ -230,7 +230,7 @@ impl Control {
         label: String,
         tip: &'static str,
         icon: Icon,
-        theme: Theme,
+        theme: &Theme,
     ) -> Self {
         Self {
             kind,
@@ -251,7 +251,7 @@ impl Control {
 
     /// The Place button, which is pressed on while its computer is being placed: ink-lined and filling with the panel's
     /// step under the pointer, or orange throughout and a step darker under it.
-    fn place(name: &str, picked: bool, theme: Theme) -> Self {
+    fn place(name: &str, picked: bool, theme: &Theme) -> Self {
         let (label, tip) = if picked {
             ("Cancel".to_owned(), "Cancel")
         } else {
@@ -446,13 +446,13 @@ fn controls(
     picked: bool,
     id: &ComputerId,
     name: &str,
-    theme: Theme,
+    theme: &Theme,
     actions: &Rc<ShelfActions>,
 ) -> Vec<Button> {
     let button = |control, press| Button {
         id: id.clone(),
         control,
-        theme,
+        theme: *theme,
         press,
     };
     match look {
@@ -544,7 +544,7 @@ mod tests {
                 picked,
                 &id,
                 "pi-zero",
-                Theme::new(&Scheme::SASEON, Look::Light),
+                &Theme::new(&Scheme::SASEON, Look::Light),
                 &nothing_happens(),
             );
 

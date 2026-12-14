@@ -1,6 +1,6 @@
 //! The window and the tray in GPUI, and the Presenter and Notifier adapters.
 
-// Only the window chrome calls the OS; it opens this with `#[expect(unsafe_code)]`.
+// Only `app::motion` calls the OS, to read the reduced-motion setting; it opens this with `#[expect(unsafe_code)]`.
 #![deny(unsafe_code)]
 
 mod app;

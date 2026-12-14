@@ -132,7 +132,7 @@ impl RenderOnce for PairingDialogView {
             .as_ref()
             .is_some_and(|focus| focus.is_focused(window));
         let mut code =
-            code_field(typed, code_focused, theme).on_key_down(move |event, window, cx| {
+            code_field(typed, code_focused, &theme).on_key_down(move |event, window, cx| {
                 on_key(event, window, cx);
             });
         if let Some(focus) = &self.code_focus {
@@ -155,7 +155,7 @@ impl RenderOnce for PairingDialogView {
             if let Some(focus) = &self.replace_focus {
                 button = button.track_focus(focus);
             }
-            replace_offer(&name, button, theme)
+            replace_offer(&name, button, &theme)
         });
         div()
             .id("pairing")
@@ -187,14 +187,14 @@ impl RenderOnce for PairingDialogView {
                     .items_start()
                     .gap(px(BODY_GAP))
                     .p(px(BODY_PADDING))
-                    .child(icon_box(theme))
+                    .child(icon_box(&theme))
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
                             .pt(px(TEXT_TOP))
                             .child(heading(title))
-                            .child(line(&name, theme))
+                            .child(line(&name, &theme))
                             .child(code)
                             .child(status(wrong))
                             .children(offer),
@@ -212,7 +212,7 @@ impl RenderOnce for PairingDialogView {
     }
 }
 
-fn icon_box(theme: Theme) -> impl IntoElement {
+fn icon_box(theme: &Theme) -> impl IntoElement {
     div()
         .debug_selector(|| "pairing-icon".to_owned())
         .size(px(ICON_BOX))
@@ -245,7 +245,7 @@ fn heading(title: SharedString) -> impl IntoElement {
 }
 
 /// What the user does: the line under the title.
-fn line(name: &SharedString, theme: Theme) -> impl IntoElement {
+fn line(name: &SharedString, theme: &Theme) -> impl IntoElement {
     let said = SharedString::from(format!("Type the code {name} shows."));
     let text = div()
         .debug_selector(|| "pairing-line".to_owned())
@@ -270,7 +270,7 @@ fn grouped(typed: &str) -> String {
 
 /// The code the user types: a field of the draft's look that takes digits from the keyboard. While it has the focus a
 /// caret stands where the next digit goes, and so does the ring, as a text field shows its focus however it came.
-fn code_field(typed: SharedString, focused: bool, theme: Theme) -> gpui::Stateful<gpui::Div> {
+fn code_field(typed: SharedString, focused: bool, theme: &Theme) -> gpui::Stateful<gpui::Div> {
     let empty = typed.is_empty();
     let (shown, color) = if empty {
         (SharedString::from(PLACEHOLDER), theme.muted)
@@ -353,7 +353,7 @@ fn status(wrong: Option<SharedString>) -> impl IntoElement {
 /// A computer of the same name and system stands on the desk with another key: the same computer with a new key, or
 /// another computer. Only the user can say which, so this says what replacing does and offers it; checked, the right
 /// code replaces the old one.
-fn replace_offer(name: &SharedString, button: Button, theme: Theme) -> impl IntoElement {
+fn replace_offer(name: &SharedString, button: Button, theme: &Theme) -> impl IntoElement {
     let said = SharedString::from(format!(
         "This desk already has a {name} with another key. If it is this computer, replace the old one: \
          it leaves the desk and is trusted no more."

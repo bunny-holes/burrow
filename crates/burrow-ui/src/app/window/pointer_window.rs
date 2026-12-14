@@ -6,7 +6,6 @@ use gpui::{
     WindowBounds, WindowHandle, WindowKind, WindowOptions, point, px,
 };
 
-use super::chrome;
 use crate::pages::pointer::{POINTER_WINDOW_SIZE, PointerScreen};
 
 /// How far the window stands from the top of the screen's usable area: clear of the menu bar and the window titles
@@ -61,10 +60,7 @@ pub(crate) fn open_pointer(
     cx: &mut App,
 ) -> Task<gpui::Result<WindowHandle<PointerWindow>>> {
     let options = pointer_window_options(cx);
-    saseon::window::open(cx, options, |window, cx| {
-        chrome::stays_when_app_leaves(window, cx);
-        cx.new(|_| PointerWindow { screen })
-    })
+    saseon::window::open(cx, options, |_, cx| cx.new(|_| PointerWindow { screen }))
 }
 
 #[cfg(test)]

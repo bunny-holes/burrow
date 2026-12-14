@@ -89,22 +89,22 @@ impl RenderOnce for SettingsView {
                 "settings-network",
                 Icon::Port,
                 "Network",
-                network(state.port, theme),
-                theme,
+                network(state.port, &theme),
+                &theme,
             ))
             .child(section(
                 "settings-switching",
                 Icon::Cursor,
                 "Switching screens",
-                switching(&state, theme),
-                theme,
+                switching(&state, &theme),
+                &theme,
             ))
             .child(section(
                 "settings-clipboard",
                 Icon::Clipboard,
                 "Clipboard",
                 clipboard(&state),
-                theme,
+                &theme,
             ))
     }
 }
@@ -115,7 +115,7 @@ fn section(
     icon: Icon,
     title: &'static str,
     body: impl IntoElement,
-    theme: Theme,
+    theme: &Theme,
 ) -> impl IntoElement {
     div()
         .relative()
@@ -136,7 +136,12 @@ fn section(
         .child(body)
 }
 
-fn title_line(id: &'static str, icon: Icon, title: &'static str, theme: Theme) -> impl IntoElement {
+fn title_line(
+    id: &'static str,
+    icon: Icon,
+    title: &'static str,
+    theme: &Theme,
+) -> impl IntoElement {
     div()
         .id(id)
         .role(Role::Heading)
@@ -160,7 +165,7 @@ fn title_line(id: &'static str, icon: Icon, title: &'static str, theme: Theme) -
         .child(SharedString::from(title))
 }
 
-fn network(port: PortLook, theme: Theme) -> impl IntoElement {
+fn network(port: PortLook, theme: &Theme) -> impl IntoElement {
     // Auto only says the range and Manual shows the field: the draft stacks both in one place, 38px high.
     let place: AnyElement = match port {
         PortLook::Manual(number) => number_field(
@@ -193,7 +198,7 @@ fn network(port: PortLook, theme: Theme) -> impl IntoElement {
         .child(place)
 }
 
-fn switching(state: &SettingsState, theme: Theme) -> impl IntoElement {
+fn switching(state: &SettingsState, theme: &Theme) -> impl IntoElement {
     div()
         .flex()
         .flex_col()
@@ -437,11 +442,11 @@ mod tests {
     fn the_controls_are_drawn_only() {
         let theme = Theme::new(&Scheme::SASEON, Look::Light);
         let mut radio_node = accesskit::Node::new(Role::RadioButton);
-        radio("Auto", true, theme)
+        radio("Auto", true, &theme)
             .into_element()
             .write_a11y_info(&mut radio_node);
         let mut field_node = accesskit::Node::new(Role::SpinButton);
-        field("settings-wait", "Wait at the edge", Some(250), theme)
+        field("settings-wait", "Wait at the edge", Some(250), &theme)
             .into_element()
             .write_a11y_info(&mut field_node);
 

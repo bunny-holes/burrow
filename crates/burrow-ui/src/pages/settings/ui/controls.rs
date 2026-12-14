@@ -25,7 +25,7 @@ const RADIO_SPACING_EM: f32 = 0.08;
 
 /// The draft's radio group: Auto and Manual in one box, the one that is on filled with the plate. Neither is on while
 /// the core has no port.
-pub(super) fn port_choice(port: PortLook, theme: Theme) -> impl IntoElement {
+pub(super) fn port_choice(port: PortLook, theme: &Theme) -> impl IntoElement {
     div()
         .id("settings-port-choice")
         .role(Role::RadioGroup)
@@ -38,7 +38,7 @@ pub(super) fn port_choice(port: PortLook, theme: Theme) -> impl IntoElement {
         .child(radio("Manual", matches!(port, PortLook::Manual(_)), theme))
 }
 
-pub(super) fn radio(label: &'static str, checked: bool, theme: Theme) -> impl IntoElement {
+pub(super) fn radio(label: &'static str, checked: bool, theme: &Theme) -> impl IntoElement {
     disabled(
         div()
             .id(label)
@@ -65,7 +65,7 @@ pub(super) fn radio(label: &'static str, checked: bool, theme: Theme) -> impl In
 
 /// The box that says which ports Burrow takes in Auto: the range, or a dash while the core has none. Which one is free
 /// is Burrow's business, so it has no control.
-pub(super) fn range_box(port: PortLook, theme: Theme) -> AnyElement {
+pub(super) fn range_box(port: PortLook, theme: &Theme) -> AnyElement {
     let text: SharedString = match port {
         PortLook::Auto { first, last } => format!("{first}\u{2013}{last}").into(),
         PortLook::Unknown | PortLook::Manual(_) => NO_VALUE.into(),
@@ -112,7 +112,7 @@ pub(super) fn field(
     id: &'static str,
     name: &'static str,
     value: Option<u32>,
-    theme: Theme,
+    theme: &Theme,
 ) -> impl IntoElement {
     disabled(
         div()
@@ -148,7 +148,7 @@ pub(super) fn number_field(
     name: &'static str,
     value: Option<u32>,
     unit: &str,
-    theme: Theme,
+    theme: &Theme,
 ) -> impl IntoElement {
     div().flex().child(field(id, name, value, theme)).child(
         div()
@@ -172,7 +172,7 @@ pub(super) fn labelled_number(
     name: &'static str,
     value: Option<u32>,
     unit: &str,
-    theme: Theme,
+    theme: &Theme,
 ) -> impl IntoElement {
     div()
         .flex()

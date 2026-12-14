@@ -77,7 +77,7 @@ struct Story {
         )
     )]
     pointer: Option<(f32, f32)>,
-    view: fn(Theme) -> AnyElement,
+    view: fn(&Theme) -> AnyElement,
 }
 
 /// Every story, in the order the window draws them.
@@ -685,7 +685,7 @@ const SEVEN: [Sample; 7] = [
 const LIBRARY_SIZE: Size<Pixels> = size(px(1400.), px(900.));
 
 /// Registers the fonts and opens the Library window, at a size that shows the window story whole. The frame comes with
-/// the window chrome.
+/// the system.
 pub fn open_library(cx: &mut App) {
     assets::load_fonts(cx);
     let options = WindowOptions {
@@ -718,14 +718,14 @@ impl Render for Library {
                     .flex_col()
                     .gap(px(28.))
                     .p(px(24.))
-                    .children(STORIES.iter().map(|story| self::story(story, theme))),
+                    .children(STORIES.iter().map(|story| self::story(story, &theme))),
             ),
         )
     }
 }
 
 /// A View under a title. The key scopes the View's element ids to its story.
-fn story(story: &'static Story, theme: Theme) -> impl IntoElement {
+fn story(story: &'static Story, theme: &Theme) -> impl IntoElement {
     div()
         .id(story.key)
         .debug_selector(|| story.key.to_owned())
@@ -743,7 +743,7 @@ fn story(story: &'static Story, theme: Theme) -> impl IntoElement {
 
 /// A story's View where the draft puts it: a part on the window's panel, with no padding, so a picture of it is the
 /// size of the part; the window on the page's ground, at its own size.
-fn framed(story: &Story, theme: Theme) -> impl IntoElement {
+fn framed(story: &Story, theme: &Theme) -> impl IntoElement {
     let frame = match story.frame {
         StoryFrame::Own => div().bg(theme.panel).self_start(),
         StoryFrame::Draft(width) => div().bg(theme.panel).w(px(width)),
@@ -764,34 +764,34 @@ fn window_actions() -> WindowActions {
     }
 }
 
-fn window(_: Theme) -> AnyElement {
+fn window(_: &Theme) -> AnyElement {
     WindowView::new(window_actions(), sharing_toolbar(), div()).into_any_element()
 }
 
-fn window_debug_open(_: Theme) -> AnyElement {
+fn window_debug_open(_: &Theme) -> AnyElement {
     WindowView::new(window_actions(), sharing_toolbar(), div())
         .debug_open(true)
         .into_any_element()
 }
 
-fn toolbar_sharing(_: Theme) -> AnyElement {
+fn toolbar_sharing(_: &Theme) -> AnyElement {
     ToolbarView::new(sharing_toolbar(), RunActions::idle()).into_any_element()
 }
 
-fn toolbar_no_access(_: Theme) -> AnyElement {
+fn toolbar_no_access(_: &Theme) -> AnyElement {
     ToolbarView::new(no_access_toolbar(), RunActions::idle()).into_any_element()
 }
 
-fn toolbar_stopped(_: Theme) -> AnyElement {
+fn toolbar_stopped(_: &Theme) -> AnyElement {
     ToolbarView::new(stopped_toolbar(), RunActions::idle()).into_any_element()
 }
 
-fn tabs_desk(_: Theme) -> AnyElement {
+fn tabs_desk(_: &Theme) -> AnyElement {
     tabs(Page::Desk, false)
 }
 
 /// The draft's demo has new computers on the shelf, so its Settings picture carries the dot on the Desk tab.
-fn tabs_settings(_: Theme) -> AnyElement {
+fn tabs_settings(_: &Theme) -> AnyElement {
     tabs(Page::Settings, true)
 }
 
@@ -807,7 +807,7 @@ fn tabs(open: Page, shelf_waiting: bool) -> AnyElement {
         .into_any_element()
 }
 
-fn tip(_: Theme) -> AnyElement {
+fn tip(_: &Theme) -> AnyElement {
     TipLabel::new("Latency").into_any_element()
 }
 
@@ -895,11 +895,11 @@ fn sample_join((column, row): (u8, u8), toward: Toward, look: JoinLook) -> JoinS
 
 /// The draft's three computers: this one in control, one connected and chosen, one offline; the join to the one
 /// connected is live and measured, the one from the offline computer is down. Their cells and ids live only here.
-fn board(_: Theme) -> AnyElement {
+fn board(_: &Theme) -> AnyElement {
     BoardView::new(draft_board()).into_any_element()
 }
 
-fn board_dragging(_: Theme) -> AnyElement {
+fn board_dragging(_: &Theme) -> AnyElement {
     BoardView::new(draft_board())
         .dragging(
             ComputerId::from_claim("desk").expect("the sample id is valid"),
@@ -918,7 +918,7 @@ fn permissions(input: Option<InputStatus>) -> AnyElement {
 }
 
 /// The draft's board while air-13 is being placed: its free cells take it and its filled ones are hatched.
-fn board_picking(_: Theme) -> AnyElement {
+fn board_picking(_: &Theme) -> AnyElement {
     BoardView::new(draft_board())
         .picking(BoardPicking::Choosing {
             name: "air-13".into(),
@@ -974,7 +974,7 @@ fn draft_board() -> BoardState {
 
 /// The draft has no join down in its sample; this one shows how a live, measured join looks between two rows. It has no
 /// picture beside it.
-fn board_down(_: Theme) -> AnyElement {
+fn board_down(_: &Theme) -> AnyElement {
     BoardView::new(BoardState {
         cards: vec![
             sample_card(
@@ -1007,7 +1007,7 @@ fn board_down(_: Theme) -> AnyElement {
     .into_any_element()
 }
 
-fn inspector(_: Theme) -> AnyElement {
+fn inspector(_: &Theme) -> AnyElement {
     InspectorView::new(InspectorState {
         name: "desk-pc".into(),
         os: Os::Windows,
@@ -1023,7 +1023,7 @@ fn inspector(_: Theme) -> AnyElement {
 }
 
 /// The draft dims Remove for this computer, and says no link is secured to it.
-fn inspector_this_computer(_: Theme) -> AnyElement {
+fn inspector_this_computer(_: &Theme) -> AnyElement {
     InspectorView::new(InspectorState {
         name: "studio-mac".into(),
         os: Os::Mac,
@@ -1037,16 +1037,16 @@ fn inspector_this_computer(_: Theme) -> AnyElement {
     .into_any_element()
 }
 
-fn shelf_empty(_: Theme) -> AnyElement {
+fn shelf_empty(_: &Theme) -> AnyElement {
     ShelfView::new(ShelfState::default(), no_actions()).into_any_element()
 }
 
-fn shelf_three(_: Theme) -> AnyElement {
+fn shelf_three(_: &Theme) -> AnyElement {
     ShelfView::new(shelf_of(&THREE), no_actions()).into_any_element()
 }
 
 /// The draft's shelf after air-13's Place is pressed: its card stands in brackets and the button says Cancel.
-fn shelf_picking(_: Theme) -> AnyElement {
+fn shelf_picking(_: &Theme) -> AnyElement {
     let air = ComputerId::from_claim(THREE[0].0)
         .expect("the sample ids are short ASCII words and dashes");
     ShelfView::new(shelf_of(&THREE), no_actions())
@@ -1054,11 +1054,11 @@ fn shelf_picking(_: Theme) -> AnyElement {
         .into_any_element()
 }
 
-fn shelf_placed(_: Theme) -> AnyElement {
+fn shelf_placed(_: &Theme) -> AnyElement {
     ShelfView::new(shelf_of(&PLACED), no_actions()).into_any_element()
 }
 
-fn shelf_seven(_: Theme) -> AnyElement {
+fn shelf_seven(_: &Theme) -> AnyElement {
     ShelfView::new(shelf_of(&SEVEN), no_actions()).into_any_element()
 }
 
@@ -1078,12 +1078,12 @@ fn draft_settings() -> SettingsState {
     }
 }
 
-fn settings(_: Theme) -> AnyElement {
+fn settings(_: &Theme) -> AnyElement {
     SettingsView::new(draft_settings()).into_any_element()
 }
 
 /// The draft once the port is set by hand and the clipboard is no longer shared, which dims the notice about it.
-fn settings_manual(_: Theme) -> AnyElement {
+fn settings_manual(_: &Theme) -> AnyElement {
     SettingsView::new(SettingsState {
         port: PortLook::Manual(24800),
         share_clipboard: false,
@@ -1092,7 +1092,7 @@ fn settings_manual(_: Theme) -> AnyElement {
     .into_any_element()
 }
 
-fn settings_empty(_: Theme) -> AnyElement {
+fn settings_empty(_: &Theme) -> AnyElement {
     SettingsView::new(SettingsState::default()).into_any_element()
 }
 
@@ -1154,11 +1154,11 @@ fn draft_log() -> LogState {
     }
 }
 
-fn log(_: Theme) -> AnyElement {
+fn log(_: &Theme) -> AnyElement {
     LogView::new(draft_log()).into_any_element()
 }
 
-fn log_empty(_: Theme) -> AnyElement {
+fn log_empty(_: &Theme) -> AnyElement {
     LogView::new(LogState::default()).into_any_element()
 }
 
@@ -1180,7 +1180,7 @@ fn draft_debug_facts() -> DebugFacts {
 }
 
 /// The draft's debug window as it opens: desk-pc answering and thinkpad not. Its sample values live only here.
-fn debug(_: Theme) -> AnyElement {
+fn debug(_: &Theme) -> AnyElement {
     DebugView::new(
         DebugState {
             computers: vec![
@@ -1215,7 +1215,7 @@ fn pointer(line: &'static str) -> AnyElement {
 }
 
 /// desk-pc connected but not yet measured, which the draft has no picture of (its `lat === null`), and thinkpad not.
-fn debug_measuring(_: Theme) -> AnyElement {
+fn debug_measuring(_: &Theme) -> AnyElement {
     DebugView::new(
         DebugState {
             computers: vec![
@@ -1235,7 +1235,7 @@ fn debug_measuring(_: Theme) -> AnyElement {
     .into_any_element()
 }
 
-fn debug_empty(_: Theme) -> AnyElement {
+fn debug_empty(_: &Theme) -> AnyElement {
     DebugView::new(DebugState::default(), no_debug_actions()).into_any_element()
 }
 
@@ -1246,7 +1246,7 @@ fn no_debug_actions() -> DebugActions {
 }
 
 /// The switch off, on and dimmed, and the option line in three of those looks, with the draft's titles.
-fn switches(_: Theme) -> AnyElement {
+fn switches(_: &Theme) -> AnyElement {
     div()
         .flex()
         .flex_col()
@@ -1279,20 +1279,20 @@ fn switches(_: Theme) -> AnyElement {
         .into_any_element()
 }
 
-fn notice_found(_: Theme) -> AnyElement {
+fn notice_found(_: &Theme) -> AnyElement {
     notice("pi-zero", NoticeKind::FoundNearby)
 }
 
 // The names are the draft's samples: its "connected" button joins thinkpad and its "disconnected" one drops desk-pc.
-fn notice_connected(_: Theme) -> AnyElement {
+fn notice_connected(_: &Theme) -> AnyElement {
     notice("thinkpad", NoticeKind::Connected)
 }
 
-fn notice_disconnected(_: Theme) -> AnyElement {
+fn notice_disconnected(_: &Theme) -> AnyElement {
     notice("desk-pc", NoticeKind::Disconnected)
 }
 
-fn notice_clipboard(_: Theme) -> AnyElement {
+fn notice_clipboard(_: &Theme) -> AnyElement {
     notice("desk-pc", NoticeKind::ClipboardTooBig)
 }
 
@@ -1312,23 +1312,23 @@ fn notice(name: &'static str, kind: NoticeKind) -> AnyElement {
     .into_any_element()
 }
 
-fn hold_cursor(_: Theme) -> AnyElement {
+fn hold_cursor(_: &Theme) -> AnyElement {
     HoldCursorView::new(0.).into_any_element()
 }
 
-fn hold_cursor_held(_: Theme) -> AnyElement {
+fn hold_cursor_held(_: &Theme) -> AnyElement {
     HoldCursorView::new(0.5).into_any_element()
 }
 
 /// The answer the draft gives when the port goes back to Auto.
-fn toast(_: Theme) -> AnyElement {
+fn toast(_: &Theme) -> AnyElement {
     Toast::new(Icon::Port, "Port is now automatic.")
         .part("Auto")
         .into_any_element()
 }
 
 /// The question the draft asks before it changes the port.
-fn ask(_: Theme) -> AnyElement {
+fn ask(_: &Theme) -> AnyElement {
     AskDialog::new(Question {
         icon: Icon::Port,
         title: "Change the port?".into(),
@@ -1339,7 +1339,7 @@ fn ask(_: Theme) -> AnyElement {
 }
 
 /// The question the draft asks before it takes a computer off the board.
-fn ask_remove(_: Theme) -> AnyElement {
+fn ask_remove(_: &Theme) -> AnyElement {
     AskDialog::new(Question {
         icon: Icon::Trash,
         title: "Remove desk-pc?".into(),
@@ -1349,13 +1349,13 @@ fn ask_remove(_: Theme) -> AnyElement {
     .into_any_element()
 }
 
-fn logos(theme: Theme) -> AnyElement {
+fn logos(theme: &Theme) -> AnyElement {
     div()
         .flex()
         .items_center()
         .gap(px(16.))
-        .child(logo(20., &theme))
-        .child(logo(64., &theme))
+        .child(logo(20., theme))
+        .child(logo(64., theme))
         .into_any_element()
 }
 
@@ -1368,7 +1368,7 @@ fn sample_code() -> PairingCode {
 
 /// This computer in the middle, air-13 placed here and waiting for its code, and thinkpad, which placed this computer
 /// on its own desk and so arranges the two.
-fn board_pairing(_: Theme) -> AnyElement {
+fn board_pairing(_: &Theme) -> AnyElement {
     let mut thinkpad = sample_card(
         "thinkpad",
         "thinkpad",
@@ -1413,7 +1413,7 @@ fn board_pairing(_: Theme) -> AnyElement {
     .into_any_element()
 }
 
-fn desk_hint_pairing(_: Theme) -> AnyElement {
+fn desk_hint_pairing(_: &Theme) -> AnyElement {
     PairingHintView::new(Some(PairingHintState::Code {
         name: "air-13".into(),
         code: sample_code(),
@@ -1431,7 +1431,7 @@ fn arranged_by_macpro(id: &str, cell: (u8, u8), look: CardLook) -> BoardCardStat
 
 /// butterbook's desk of burrow#66: macpro-xiyo put butterbook at its right, but its old key still stands left of
 /// butterbook, so its new key stands above that, and the two desks disagree until the old one comes off.
-fn board_disagree(_: Theme) -> AnyElement {
+fn board_disagree(_: &Theme) -> AnyElement {
     let mut macpro = arranged_by_macpro("macpro", (1, 0), CardLook::Connected);
     macpro.disagrees =
         Some("Desks disagree: macpro-xiyo belongs where another macpro-xiyo stands".into());
@@ -1464,7 +1464,7 @@ fn board_disagree(_: Theme) -> AnyElement {
 }
 
 /// The line under butterbook's board in burrow#66.
-fn desk_hint_disagree(_: Theme) -> AnyElement {
+fn desk_hint_disagree(_: &Theme) -> AnyElement {
     PairingHintView::new(Some(PairingHintState::Disagreeing {
         said: "Desks disagree: macpro-xiyo belongs where another macpro-xiyo stands. Move or remove the other \
                macpro-xiyo, or move the two on macpro-xiyo."
@@ -1474,7 +1474,7 @@ fn desk_hint_disagree(_: Theme) -> AnyElement {
 }
 
 /// The line under macpro-xiyo's board in burrow#66.
-fn desk_hint_disagree_there(_: Theme) -> AnyElement {
+fn desk_hint_disagree_there(_: &Theme) -> AnyElement {
     PairingHintView::new(Some(PairingHintState::Disagreeing {
         said: "Desks disagree: on butterbook, another macpro-xiyo stands where this computer belongs. Move or \
                remove the other macpro-xiyo there, or move butterbook here."
@@ -1484,7 +1484,7 @@ fn desk_hint_disagree_there(_: Theme) -> AnyElement {
 }
 
 /// macpro-xiyo's old key, chosen on butterbook's desk: nothing answers for it, and Remove takes it off.
-fn inspector_unheard(_: Theme) -> AnyElement {
+fn inspector_unheard(_: &Theme) -> AnyElement {
     InspectorView::new(InspectorState {
         name: "macpro-xiyo".into(),
         os: Os::Mac,
@@ -1500,7 +1500,7 @@ fn inspector_unheard(_: Theme) -> AnyElement {
 }
 
 /// What Remove asks of a computer nothing answers for: it is not on the shelf to go back to.
-fn ask_remove_unheard(_: Theme) -> AnyElement {
+fn ask_remove_unheard(_: &Theme) -> AnyElement {
     AskDialog::new(Question {
         icon: Icon::Trash,
         title: "End pairing with macpro-xiyo?".into(),
@@ -1513,7 +1513,7 @@ fn ask_remove_unheard(_: Theme) -> AnyElement {
 }
 
 /// thinkpad placed this computer on its desk, so it arranges the two: its line says so and Remove ends the pairing.
-fn inspector_arranged(_: Theme) -> AnyElement {
+fn inspector_arranged(_: &Theme) -> AnyElement {
     InspectorView::new(InspectorState {
         name: "thinkpad".into(),
         os: Os::Linux,
@@ -1529,7 +1529,7 @@ fn inspector_arranged(_: Theme) -> AnyElement {
 }
 
 /// able-tei, placed here and waiting for its code, which nobody can type there: a Host of the SSH config has its name.
-fn inspector_ssh(_: Theme) -> AnyElement {
+fn inspector_ssh(_: &Theme) -> AnyElement {
     InspectorView::new(InspectorState {
         name: "able-tei".into(),
         os: Os::Windows,
@@ -1560,7 +1560,7 @@ fn sample_key(first: &'static str) -> [SharedString; 4] {
 }
 
 /// What Pair over SSH asks first.
-fn ask_pair_over_ssh(_: Theme) -> AnyElement {
+fn ask_pair_over_ssh(_: &Theme) -> AnyElement {
     AskDialog::new(Question {
         icon: Icon::Link,
         title: "Pair with able-tei over SSH?".into(),
@@ -1575,7 +1575,7 @@ fn ask_pair_over_ssh(_: Theme) -> AnyElement {
 }
 
 /// What a pasted key asks before it is trusted: the key whole, to compare with what that computer shows.
-fn ask_trust_key(_: Theme) -> AnyElement {
+fn ask_trust_key(_: &Theme) -> AnyElement {
     AskDialog::new(Question {
         icon: Icon::Lock,
         title: "Trust able-tei?".into(),
@@ -1589,7 +1589,7 @@ fn ask_trust_key(_: Theme) -> AnyElement {
     .into_any_element()
 }
 
-fn toast_paired_over_ssh(_: Theme) -> AnyElement {
+fn toast_paired_over_ssh(_: &Theme) -> AnyElement {
     answer(ToastNews::Said {
         icon: Icon::Link,
         say: "able-tei and this computer trust each other, through SSH to able-tei.".into(),
@@ -1598,7 +1598,7 @@ fn toast_paired_over_ssh(_: Theme) -> AnyElement {
     .into_any_element()
 }
 
-fn toast_ssh_failed(_: Theme) -> AnyElement {
+fn toast_ssh_failed(_: &Theme) -> AnyElement {
     answer(ToastNews::Said {
         icon: Icon::Warn,
         say: "SSH could not sign in to able-tei without asking: Host key verification failed. Run ssh able-tei \
@@ -1609,22 +1609,22 @@ fn toast_ssh_failed(_: Theme) -> AnyElement {
     .into_any_element()
 }
 
-fn notice_pairing_asked(_: Theme) -> AnyElement {
+fn notice_pairing_asked(_: &Theme) -> AnyElement {
     notice("thinkpad", NoticeKind::PairingAsked)
 }
 
-fn notice_pairing_ended(_: Theme) -> AnyElement {
+fn notice_pairing_ended(_: &Theme) -> AnyElement {
     notice("thinkpad", NoticeKind::PairingEnded)
 }
 
-fn toast_declined(_: Theme) -> AnyElement {
+fn toast_declined(_: &Theme) -> AnyElement {
     answer(ToastNews::Declined {
         name: "air-13".into(),
     })
     .into_any_element()
 }
 
-fn toast_arranged(_: Theme) -> AnyElement {
+fn toast_arranged(_: &Theme) -> AnyElement {
     answer(ToastNews::Arranged {
         on: "thinkpad".into(),
     })
@@ -1660,33 +1660,33 @@ fn asked_by(
 }
 
 /// macpro-xiyo asks butterbook with its new key, and its old key stands on butterbook's desk: burrow#66.
-fn pairing_namesake(_: Theme) -> AnyElement {
+fn pairing_namesake(_: &Theme) -> AnyElement {
     asked_by("macpro-xiyo", "", None, Some(false)).into_any_element()
 }
 
-fn pairing_namesake_replacing(_: Theme) -> AnyElement {
+fn pairing_namesake_replacing(_: &Theme) -> AnyElement {
     asked_by("macpro-xiyo", "4829", None, Some(true)).into_any_element()
 }
 
-fn pairing(_: Theme) -> AnyElement {
+fn pairing(_: &Theme) -> AnyElement {
     pairing_dialog("", None).into_any_element()
 }
 
-fn pairing_typed(_: Theme) -> AnyElement {
+fn pairing_typed(_: &Theme) -> AnyElement {
     pairing_dialog("4829", None).into_any_element()
 }
 
-fn pairing_wrong(_: Theme) -> AnyElement {
+fn pairing_wrong(_: &Theme) -> AnyElement {
     pairing_dialog("", Some("Wrong code. 2 tries left.")).into_any_element()
 }
 
-fn window_pairing(_: Theme) -> AnyElement {
+fn window_pairing(_: &Theme) -> AnyElement {
     WindowView::new(window_actions(), sharing_toolbar(), div())
         .dialog(pairing_dialog("", None))
         .into_any_element()
 }
 
-fn window_toast(_: Theme) -> AnyElement {
+fn window_toast(_: &Theme) -> AnyElement {
     WindowView::new(window_actions(), sharing_toolbar(), div())
         .toast(answer(ToastNews::Declined {
             name: "air-13".into(),

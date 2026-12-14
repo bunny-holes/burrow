@@ -952,7 +952,6 @@ dependencies = [
  "gpui_platform_apple",
  "insta",
  "objc2 0.6.5",
- "raw-window-handle",
  "saseon",
  "serde_json",
  "windows 0.62.2",
@@ -5343,24 +5342,35 @@ dependencies = [
 [[package]]
 name = "saseon"
 version = "0.4.0"
-source = "git+https://github.com/bunny-holes/saseon?branch=main#89da69ef7f8e23e7ce10448cffcacd52a4fdf923"
+source = "git+https://github.com/bunny-holes/saseon?branch=main#efbb2a011236c64da77ac9743642bc67877c9d4e"
 dependencies = [
  "accesskit",
+ "futures",
  "gpui",
+ "gpui_platform",
+ "gpui_platform_apple",
+ "gpui_platform_ios",
  "image",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
+ "objc2-ui-kit",
  "raw-window-handle",
  "saseon-os",
  "serde_json",
+ "unicode-segmentation",
 ]
 
 [[package]]
 name = "saseon-os"
 version = "0.4.0"
-source = "git+https://github.com/bunny-holes/saseon?branch=main#89da69ef7f8e23e7ce10448cffcacd52a4fdf923"
+source = "git+https://github.com/bunny-holes/saseon?branch=main#efbb2a011236c64da77ac9743642bc67877c9d4e"
 dependencies = [
+ "block2 0.6.2",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "objc2-ui-kit",
  "windows-sys 0.61.2",
 ]
 

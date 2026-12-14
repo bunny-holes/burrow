@@ -87,10 +87,10 @@ impl RenderOnce for BoardCardView {
         let theme = *cx.global::<Theme>();
         let id = self.state.id.clone();
         let movable = self.state.movable;
-        let face = card(self.state, theme)
+        let face = card(self.state, &theme)
             .when(self.dragging, |face| face.cursor_grabbing().opacity(0.8))
             .when(!self.dragging, |face| {
-                face.when(movable, Styled::cursor_grab).child(stand(theme))
+                face.when(movable, Styled::cursor_grab).child(stand(&theme))
             });
         let Some(on_input) = self.on_input else {
             return face;
@@ -131,7 +131,7 @@ impl RenderOnce for BoardCardView {
 }
 
 /// The card: its plate, icons and name, the stand under it and, when chosen, the brackets around it.
-fn card(state: BoardCardState, theme: Theme) -> Stateful<Div> {
+fn card(state: BoardCardState, theme: &Theme) -> Stateful<Div> {
     let BoardCardState {
         id,
         name,
@@ -213,7 +213,7 @@ fn card(state: BoardCardState, theme: Theme) -> Stateful<Div> {
             }
         })
         .when(selected, |card| {
-            card.child(brackets(accent_on_panel2(&theme)))
+            card.child(brackets(accent_on_panel2(theme)))
         })
 }
 
@@ -222,7 +222,7 @@ const CODE_SIZE: f32 = 12.;
 const CODE_GAP: f32 = 2.;
 
 /// The name of a computer that waits, and under it the code its user types there.
-fn waiting_label(name: SharedString, code: PairingCode, theme: Theme) -> impl IntoElement {
+fn waiting_label(name: SharedString, code: PairingCode, theme: &Theme) -> impl IntoElement {
     div()
         .flex_1()
         .min_h_0()
@@ -246,7 +246,7 @@ fn waiting_label(name: SharedString, code: PairingCode, theme: Theme) -> impl In
 }
 
 /// The stand under the screen: a stem down from the middle, and a foot across its end.
-fn stand(theme: Theme) -> impl IntoElement {
+fn stand(theme: &Theme) -> impl IntoElement {
     div()
         .child(
             div()
@@ -296,7 +296,7 @@ mod tests {
     fn the_board_card_is_enabled_and_names_its_cell() {
         let mut node = accesskit::Node::new(Role::Button);
 
-        card(this_computer(), Theme::new(&Scheme::SASEON, Look::Light))
+        card(this_computer(), &Theme::new(&Scheme::SASEON, Look::Light))
             .into_element()
             .write_a11y_info(&mut node);
 
@@ -319,7 +319,7 @@ mod tests {
         };
         let mut node = accesskit::Node::new(Role::Button);
 
-        card(state, Theme::new(&Scheme::SASEON, Look::Light))
+        card(state, &Theme::new(&Scheme::SASEON, Look::Light))
             .into_element()
             .write_a11y_info(&mut node);
 
@@ -352,7 +352,7 @@ mod tests {
         };
         let label = |state| {
             let mut node = accesskit::Node::new(Role::Button);
-            card(state, Theme::new(&Scheme::SASEON, Look::Light))
+            card(state, &Theme::new(&Scheme::SASEON, Look::Light))
                 .into_element()
                 .write_a11y_info(&mut node);
             node.label().map(str::to_owned)
@@ -383,7 +383,7 @@ mod tests {
         };
         let mut node = accesskit::Node::new(Role::Button);
 
-        card(state, Theme::new(&Scheme::SASEON, Look::Light))
+        card(state, &Theme::new(&Scheme::SASEON, Look::Light))
             .into_element()
             .write_a11y_info(&mut node);
 

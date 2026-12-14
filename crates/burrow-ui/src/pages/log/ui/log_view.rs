@@ -91,14 +91,14 @@ impl RenderOnce for LogView {
                 Some(theme.panel),
                 Some(theme.ink),
             ))
-            .child(head(lines.len(), warnings, theme))
-            .child(list(&lines, theme))
+            .child(head(lines.len(), warnings, &theme))
+            .child(list(&lines, &theme))
     }
 }
 
-fn head(lines: usize, warnings: usize, theme: Theme) -> impl IntoElement {
+fn head(lines: usize, warnings: usize, theme: &Theme) -> impl IntoElement {
     let warning_color = if warnings > 0 {
-        accent_text(&theme)
+        accent_text(theme)
     } else {
         theme.muted
     };
@@ -158,7 +158,7 @@ fn count(
         .child(div().text_color(number_color).child(number.to_string()))
 }
 
-fn copy_button(theme: Theme) -> impl IntoElement {
+fn copy_button(theme: &Theme) -> impl IntoElement {
     disabled(
         div()
             .id("log-copy")
@@ -186,7 +186,7 @@ fn copy_button(theme: Theme) -> impl IntoElement {
     )
 }
 
-fn list(lines: &[LogLine], theme: Theme) -> impl IntoElement {
+fn list(lines: &[LogLine], theme: &Theme) -> impl IntoElement {
     div()
         .id("log-lines")
         .role(Role::List)
@@ -207,7 +207,7 @@ fn list(lines: &[LogLine], theme: Theme) -> impl IntoElement {
         )
 }
 
-fn row(index: usize, line: &LogLine, theme: Theme) -> impl IntoElement {
+fn row(index: usize, line: &LogLine, theme: &Theme) -> impl IntoElement {
     let warn = line.level == LogLevel::Warn;
     let (icon, icon_color) = if warn {
         (Icon::Warn, theme.accent)
@@ -413,7 +413,7 @@ mod tests {
     #[test]
     fn copy_is_drawn_only() {
         let mut node = accesskit::Node::new(Role::Button);
-        copy_button(Theme::new(&Scheme::SASEON, Look::Light))
+        copy_button(&Theme::new(&Scheme::SASEON, Look::Light))
             .into_element()
             .write_a11y_info(&mut node);
 

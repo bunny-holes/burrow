@@ -164,7 +164,7 @@ impl RenderOnce for WindowView {
                     .border_t_1()
                     .border_color(theme.hair)
                     .text_color(theme.muted)
-                    .child(DebugButton::new(self.debug_open, on_toggle_debug, theme))
+                    .child(DebugButton::new(self.debug_open, on_toggle_debug, &theme))
                     // Drawn in capitals, read as the version is written.
                     .child(static_text(
                         "app-version",

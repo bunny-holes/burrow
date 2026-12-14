@@ -196,7 +196,7 @@ impl RenderOnce for RunButtonView {
 
         let (_, hint) = words(&running);
         let actions = Rc::new(actions);
-        face(&running, theme)
+        face(&running, &theme)
             .debug_selector(|| "toolbar-run".to_owned())
             .relative()
             .track_focus(&focus)
@@ -250,7 +250,7 @@ impl RenderOnce for RunButtonView {
                     }
                 }
             })
-            .child(icon(&running, look, theme))
+            .child(icon(&running, look, &theme))
             .children(keyboard_ring)
             .children(pointer_ring)
             .when(ring, |button| {
@@ -280,7 +280,7 @@ fn words(running: &Running) -> (&'static str, &'static str) {
 
 /// The button's box and its words: a filled accent square while sharing, a line square while stopped. The draft's
 /// `cmd-primary` and `cmd-line` darken and grey under the pointer, as here.
-fn face(running: &Running, theme: Theme) -> Stateful<Div> {
+fn face(running: &Running, theme: &Theme) -> Stateful<Div> {
     let (name, hint) = words(running);
     // One element for both, so the focus and the hover stay on it when it flips.
     let button = div()
@@ -311,7 +311,7 @@ fn face(running: &Running, theme: Theme) -> Stateful<Div> {
 
 /// The power sign while sharing, a bare ring while stopped. While held the sign shrinks and the ring takes the accent;
 /// after a hold that ended early the icon swings (the draft's `animate-nudge`, which reduced motion leaves still).
-fn icon(running: &Running, look: RunLook, theme: Theme) -> AnyElement {
+fn icon(running: &Running, look: RunLook, theme: &Theme) -> AnyElement {
     let held = look.held.is_some();
     let (glyph, color, size) = match running {
         Running::On { .. } => (
@@ -467,7 +467,7 @@ mod tests {
         ] {
             let mut node = accesskit::Node::new(Role::Button);
 
-            face(&running, Theme::new(&Scheme::SASEON, Look::Light)).write_a11y_info(&mut node);
+            face(&running, &Theme::new(&Scheme::SASEON, Look::Light)).write_a11y_info(&mut node);
 
             assert!(!node.is_disabled(), "{name} is enabled");
             assert_eq!(node.label(), Some(name));
