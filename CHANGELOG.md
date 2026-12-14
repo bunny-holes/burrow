@@ -204,6 +204,9 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Fixed
 
+- The troubleshooting guide names a known macOS issue: from a Mac on Wi-Fi, the pointer stutters and jumps while
+  AirDrop is discoverable, because macOS keeps taking the Wi-Fi radio off the network's channel. It says to turn
+  AirDrop off while using Burrow. (#98)
 - `cargo xtask try` goes on when Launch Services already forgot a build left in a `target` folder. Before, a second
   try stopped there, after it had quit the running Burrow and before it installed the new one. (#90)
 - A Mac in control keeps the other computer however its own cursor drifts. Before, a capture still ended every second
