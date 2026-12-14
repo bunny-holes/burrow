@@ -15,8 +15,8 @@ use burrow_app::{
     Sharing, Snapshot, State, Toast, mailbox, run,
 };
 use burrow_domain::{
-    Arranger, Button, Cell, ComputerId, Edge, Input, KeyCode, Notice, NoticeKind, Placed,
-    PortNumber, PortRange, Press, Timestamp,
+    Arranger, Button, Cell, ComputerId, Edge, Gesture, GesturePhase, Input, KeyCode, Notice,
+    NoticeKind, Placed, PortNumber, PortRange, Press, Timestamp,
 };
 use burrow_testkit::build::{
     at, computer, computer_with_fingerprint, fingerprint, id, nearby, port, waiting,
@@ -720,6 +720,30 @@ fn the_pointer_crosses_to_the_computer_beside_and_comes_back() {
         .input_emulation
         .wait_for_emulated(&[click(), key()]);
 
+    studio.quit();
+    air.quit();
+}
+
+#[test]
+fn the_other_computer_receives_each_gesture_step_and_releases_a_rotation_in_progress() {
+    let (studio, air) = studio_and_air_side_by_side();
+    let capture = &studio.fakes.input_capture;
+    let emulation = &air.fakes.input_emulation;
+    let rotate = |phase, degrees| Input::Gesture(Gesture::Rotate { phase, degrees });
+    let steps = [
+        Input::Gesture(Gesture::SmartZoom),
+        rotate(GesturePhase::Began, 0.0),
+        rotate(GesturePhase::Changed, 4.5),
+        rotate(GesturePhase::Changed, -1.25),
+    ];
+    capture.cross(Edge::Right);
+    for step in steps {
+        capture.input(step);
+    }
+    emulation.wait_for_emulated(&steps);
+    capture.release_keys_pressed();
+    emulation.wait_for_releases(1);
+    assert_eq!(emulation.emulated(), steps);
     studio.quit();
     air.quit();
 }

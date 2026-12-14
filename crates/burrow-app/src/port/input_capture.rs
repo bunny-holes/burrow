@@ -23,8 +23,8 @@ pub enum Event {
     /// What the user did while captured.
     Input(Input),
     /// The capture ended: the user took the pointer and keyboard back with the release keys (left Control, Shift, Alt
-    /// and Meta together), `release` was called, or the OS ended it. Keys and buttons still down then were let go with
-    /// `Input` just before. Each `Crossed` is followed by one `Released`.
+    /// and Meta together), `release` was called, or the OS ended it. The capture reports key and button releases and
+    /// any gesture cancellation as `Input` first. Each `Crossed` is followed by one `Released`.
     Released,
     /// This computer's own mouse or keyboard was used while `watch_own_input` asked for it: a person here, not input
     /// another computer had put in. Told once for each asking.

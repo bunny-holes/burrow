@@ -61,9 +61,8 @@ pub enum Message {
     /// The pointer, moved by the computer in control, reached the sender's `edge`. The computer in control decides where
     /// it goes next.
     ReachedEdge { edge: Edge },
-    /// Control between the two ends. From the computer in control: it sends no more input, and the receiver lets go of
-    /// every key and button it holds. From the computer the pointer is on: its own mouse or keyboard was used, so it took
-    /// control back, and the computer in control gives its pointer and keyboard back to itself.
+    /// The computer in control stops sending input, or the receiving computer takes control back.
+    /// The receiver releases its keys and buttons and cancels any open gesture.
     Leave,
     /// What this computer can do, on pairing and on every change.
     Access(InputStatus),

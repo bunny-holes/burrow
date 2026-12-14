@@ -1,20 +1,21 @@
-//! The keys and buttons held down in the input that went one way, so they can be let go and so the computer in control
-//! knows to keep saying it is there.
+//! Keys, buttons and gestures that need keep-alives while the user pauses.
 
-use burrow_domain::{Button, Input, KeyCode, Press};
+use burrow_domain::{Button, Input, KeyCode, OpenGesture, Press};
 
 /// What is down. Nothing allocates once a few keys have been held: the lists keep their room when emptied.
 #[derive(Clone, Default, PartialEq, Eq, Debug)]
 pub(crate) struct Held {
     keys: Vec<KeyCode>,
     buttons: Vec<Button>,
+    gesture: OpenGesture,
 }
 
 impl Held {
-    /// Records the press or release and returns whether the input fits what is held. Once we let go, a repeat or an
+    /// Records a step if it fits what is held. Once we let go, a repeat or an
     /// up has no matching press. Caps Lock tells its state even across a handover, so both states pass without a hold.
     pub(crate) fn note(&mut self, input: Input) -> bool {
         match input {
+            Input::Gesture(step) => self.gesture.accept(step),
             Input::Key { key, press } if key != KeyCode::CAPS_LOCK => {
                 note(&mut self.keys, key, press)
             }
@@ -28,12 +29,13 @@ impl Held {
     }
 
     pub(crate) fn is_empty(&self) -> bool {
-        self.keys.is_empty() && self.buttons.is_empty()
+        self.keys.is_empty() && self.buttons.is_empty() && !self.gesture.is_open()
     }
 
     pub(crate) fn clear(&mut self) {
         self.keys.clear();
         self.buttons.clear();
+        self.gesture = OpenGesture::default();
     }
 }
 

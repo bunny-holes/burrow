@@ -9,7 +9,7 @@ If a card is visible but dimmed, choose **Restore**. If the problem persists, ch
 
 ## The computers appear but cannot connect
 
-Run the same build on both ends. The development protocol is `burrow/7`.
+Run the same build on both ends. The development protocol is `burrow/8`.
 Builds with different protocol versions cannot connect. If the card returns to the shelf
 with a decline message, [place it again](pairing.md) and enter the new code within two minutes.
 
@@ -25,6 +25,13 @@ install with [`cargo xtask try`](build.md). It keeps one signed copy and says wh
 permissions are on. Add `--reset-permissions` to start over.
 When testing between Macs, check whether Universal Control is also moving the pointer.
 Linux input sharing is unavailable.
+
+## A trackpad gesture stays on the Mac or has no effect
+
+Start on a Mac with the pointer already across the shared edge. Check **System Settings › Trackpad**
+for the gesture and finger count. If macOS does not deliver system swipes to Burrow, they stay on the Mac.
+Try pinching over content that supports zoom. On Windows, enable touch gestures and try an app
+that handles touch. Windows can receive gestures from a Mac but cannot send them.
 
 ## A key seems stuck or both cursors move
 

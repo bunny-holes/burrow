@@ -11,6 +11,8 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Added
 
+- A Mac in control sends trackpad swipes, pinches and rotations as the fingers move, plus smart zoom.
+  The receiving computer cancels an open gesture if control moves or the connection drops. (#61)
 - On macOS, Burrow.app writes its log to `~/Library/Logs/Burrow/burrow.log` as well as standard error, so the log of
   an app opened from Finder or the Dock can be read; Console lists it. Each start begins a new file and keeps the one
   before as `burrow.previous.log`. A bare `burrow` run from a terminal keeps to standard error. (#70)
@@ -91,6 +93,8 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Changed
 
+- **Burrow now connects with `burrow/8` and advertises `v=8` nearby. Earlier builds, including `burrow/7`,
+  cannot connect.** Install the same new build on every computer. Keep your desk and pairings. (#61)
 - **On Windows, `burrow` opens only the window, and only while Burrow's service runs, in the session on the
   computer's screen, for the person signed in there.** Install the service once, from a terminal opened with
   **Run as administrator**: `burrow service install`. Then open the desk with `"C:\Program Files\Burrow\burrow.exe"`.

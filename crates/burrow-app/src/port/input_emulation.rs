@@ -23,7 +23,7 @@ pub trait InputEmulation: Send {
     /// repeat or an up of one that is not, change nothing.
     fn emulate(&mut self, input: Input);
 
-    /// Lets go of every key and button it holds down (`PLAN.md` §0: when control leaves or the connection ends).
+    /// Cancels any open gesture and releases all keys and buttons (`PLAN.md` §0: when control leaves or the connection ends).
     fn release_all(&mut self);
 
     /// Releases what it holds and stops. Calling it when nothing was started does nothing.

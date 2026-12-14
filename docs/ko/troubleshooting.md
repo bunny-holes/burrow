@@ -8,7 +8,7 @@
 
 ## 컴퓨터가 보이지만 연결되지 않을 때 <!-- The computers appear but cannot connect -->
 
-양쪽에서 같은 빌드를 실행하세요. 개발 빌드의 통신 규약은 `burrow/7`입니다.
+양쪽에서 같은 빌드를 실행하세요. 개발 빌드의 통신 규약은 `burrow/8`입니다.
 통신 규약 버전이 다르면 연결되지 않습니다. 거절 메시지와 함께 카드가 선반으로 돌아오면 [다시 놓고](pairing.md) 2분 안에 새 코드를 입력하세요.
 
 ## 포인터가 이 화면에 머물 때 <!-- The pointer stays on this screen -->
@@ -21,6 +21,13 @@ macOS가 재시작을 요구하면 Burrow를 종료하고 다시 여세요.
 다시 빌드한 뒤 macOS가 권한을 또 묻거나 시스템 설정에 Burrow가 여럿 보이면 [`cargo xtask try`](build.md)로 설치하세요.
 서명한 사본 하나만 남기고 켜진 권한을 알려 줍니다. 처음부터 다시 하려면 `--reset-permissions`를 붙이세요.
 Mac끼리 시험할 때는 유니버설 컨트롤도 포인터를 움직이고 있는지 확인하세요. Linux는 입력 공유를 지원하지 않습니다.
+
+## 트랙패드 제스처가 Mac에서만 작동하거나 아무 반응이 없을 때 <!-- A trackpad gesture stays on the Mac or has no effect -->
+
+Mac에서 포인터를 공유하는 변 너머로 옮긴 다음 제스처를 시작하세요. **시스템 설정 › 트랙패드**에서
+제스처와 손가락 수를 확인하세요. macOS가 시스템 쓸어넘기기를 Burrow에 전달하지 않으면 Mac에서만 작동합니다.
+확대가 가능한 콘텐츠 위에서 손가락을 벌려 보세요. Windows에서는 터치 제스처를 켜고 터치 입력을 받는 앱에서 시도하세요.
+Windows는 Mac의 제스처를 받을 수 있지만 보낼 수는 없습니다.
 
 ## 키가 눌린 채 남거나 두 커서가 함께 움직일 때 <!-- A key seems stuck or both cursors move -->
 
