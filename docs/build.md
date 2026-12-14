@@ -13,6 +13,7 @@ cargo build --locked -p burrow
 cargo run --locked -p burrow
 ```
 
+On macOS, run Burrow this way only to look at it. To use the mouse and keyboard, try it as below.
 Run `git rev-parse HEAD` on both computers to check that they use the same commit.
 
 Debug and release builds share this computer's identity key, desk and permissions. For more detailed
@@ -24,25 +25,45 @@ To inspect the UI with sample data, use the debug build's Library. It skips the 
 cargo run --locked -p burrow -- --library
 ```
 
-On macOS, build and open the debug bundle for system notifications.
+## Try a build on a Mac
+
+macOS gives Accessibility and Input Monitoring to the app that asks for them. Burrow keeps them from one build
+to the next only as one `/Applications/Burrow.app` signed with the team's Developer ID. Try every build on a
+real Mac with this command, and never give a permission to `target/debug/burrow` or to another copy.
 
 ```sh
-scripts/bundle-macos.sh
-open target/debug/Burrow.app
+cargo xtask try                    # this Mac
+cargo xtask try studio laptop      # this Mac and each host over ssh
+cargo xtask try --dry-run studio   # build and sign, then only print what it would do
 ```
 
-The script signs ad hoc by default. Set `BURROW_SIGN_IDENTITY` to a local signing identity
-to keep permissions across rebuilds. The script also accepts `--release`.
+The command builds and signs `target/debug/Burrow.app` (`--release` for the release build), and on each Mac:
+
+- quits Burrow, which lets go of the mouse and keyboard first;
+- zips every other copy Spotlight finds with Burrow's bundle id into `~/BurrowBackup/` and removes it, so one
+  remains. Builds under a `target` folder stay, and Launch Services forgets them;
+- installs the bundle as `/Applications/Burrow.app`, checks its signature and registers it;
+- opens it with `open`, so macOS asks for the permissions on Burrow's behalf and not the terminal's or ssh's;
+- says which permissions are on, for example `Studio: Input Monitoring: off — allow Burrow in System
+  Settings › Privacy & Security › Input Monitoring`.
+
+`--reset-permissions` forgets both permissions for Burrow first, for a clean start. A host is any name
+`ssh` logs in to without a password, with its user signed in at the Mac. `BURROW_LOG`, when set, goes to
+the opened app. Burrow writes its [log](diagnostics.md) to `~/Library/Logs/Burrow/burrow.log`.
+
+The signing identity is `BURROW_SIGN_IDENTITY` or the keychain's one Developer ID Application of team
+`FN2KZ2J47B`. Without one the command stops; it never installs an ad hoc build. `cargo xtask bundle` builds
+and signs the bundle alone and prints its path. The preview workflow uses `cargo xtask bundle --release --ad-hoc`.
 
 ## Checks
 
 ```sh
-scripts/check.sh
+cargo xtask check
 cargo nextest run --workspace --locked --run-ignored only --test-threads 1
 reuse lint
 ```
 
-The script runs formatting, Clippy, workspace tests and cargo-deny. The second command runs
+The first command runs formatting, Clippy, workspace tests and cargo-deny. The second command runs
 tests that need an OS or network. Use a test environment because clipboard tests can replace
 the system clipboard. Running them serially keeps them from interfering with each other.
 See [AGENTS.md](../AGENTS.md) for the checks that apply to a change.

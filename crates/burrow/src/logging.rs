@@ -1,4 +1,5 @@
-//! Where the log goes: stderr and, on Windows, a file; for the processes nobody watches, a file alone; the panics too.
+//! Where the log goes: stderr and, for the macOS app and on Windows, a file; for the processes nobody watches, a file
+//! alone; the panics too.
 
 use std::fs::OpenOptions;
 use std::path::{Path, PathBuf};
@@ -9,6 +10,8 @@ use tracing_appender::rolling::{RollingFileAppender, Rotation};
 use tracing_subscriber::layer::SubscriberExt as _;
 use tracing_subscriber::util::SubscriberInitExt as _;
 use tracing_subscriber::{EnvFilter, fmt};
+
+use crate::app_bundle;
 
 /// jeopseon's input module writes the inputs it drops, key codes among them, at `debug` and `warn`, where Burrow writes
 /// them only at `trace` (`AGENTS.md`). So it says only its errors, unless `BURROW_LOG` names it. The one line that says
@@ -68,10 +71,14 @@ pub(crate) fn start_in(file: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// `~/Library/Logs/Burrow` for the macOS app, where Console lists it: an app opened from Finder or the Dock has no
+/// stderr to read. A bare `burrow`, run from a terminal, keeps to stderr and so never sets aside the app's log.
 /// `%LOCALAPPDATA%\Burrow\logs` on Windows. Burrow is a GUI program there, so it opens no console: started from the
 /// Start menu or Explorer it has no stderr anyone can read. Elsewhere the log keeps to stderr.
 fn log_folder() -> Option<PathBuf> {
-    if cfg!(windows) {
+    if app_bundle::running_inside() {
+        env::home_dir().map(|home| home.join("Library/Logs/Burrow"))
+    } else if cfg!(windows) {
         env::var_os("LOCALAPPDATA")
             .filter(|local| !local.is_empty())
             .map(|local| PathBuf::from(local).join("Burrow").join("logs"))

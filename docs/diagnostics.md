@@ -20,12 +20,16 @@ the footer. Press it again to close the floating Debug window.
 
 ## Log
 
-The Log tab has no live lines yet. Run Burrow from a terminal to read diagnostics on standard error.
-The default level is `info`. To include more network detail in a POSIX shell, run
+The Log tab has no live lines yet. Burrow writes diagnostics to standard error. On macOS, Burrow.app also
+writes them to `~/Library/Logs/Burrow/burrow.log`, which Console lists under Log Reports. Each start begins
+a new file and keeps the one before as `burrow.previous.log`. The default level is `info`. To include more
+network detail in a POSIX shell, run
 
 ```sh
 BURROW_LOG=burrow_net=debug,info cargo run --locked -p burrow
 ```
+
+On a Mac, `BURROW_LOG=burrow_net=debug,info cargo xtask try` passes the level to the installed app.
 
 On Windows, Burrow opens no console window. It also writes the log to
 `%LOCALAPPDATA%\Burrow\logs\burrow.log` and keeps the previous run's log as `burrow.previous.log` there.

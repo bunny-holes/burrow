@@ -12,8 +12,9 @@ prerequisites installed, run this from the repository root.
 cargo run --locked -p burrow
 ```
 
-- **macOS** — For notifications, build with `scripts/bundle-macos.sh` and open `target/debug/Burrow.app`.
-  Allow Accessibility and Input Monitoring for **Burrow** when asked. Debug and release bundles share these permissions.
+- **macOS** — Install and open the build with [`cargo xtask try`](build.md) instead. It
+  keeps one signed `/Applications/Burrow.app` and says which permissions are on. Allow Accessibility and Input
+  Monitoring for **Burrow** when asked. Debug and release builds share these permissions.
 - **Windows** — Install Burrow's service first, as in "Windows service" below, then open the desk with
   `burrow`. The input and text clipboard adapters are implemented. Testing on two real computers is still part of
   preview preparation.

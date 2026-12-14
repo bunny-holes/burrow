@@ -1,0 +1,3 @@
+# The developer commands: `cargo xtask bundle`, `cargo xtask try`, `cargo xtask check` (crates/xtask).
+[alias]
+xtask = "run --locked --package xtask --"

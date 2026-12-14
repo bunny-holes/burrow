@@ -9,6 +9,7 @@
 // Elsewhere the attribute does nothing.
 #![windows_subsystem = "windows"]
 
+mod app_bundle;
 mod cli;
 mod clock;
 mod command;
@@ -16,6 +17,8 @@ mod core;
 #[cfg(not(windows))]
 mod desk;
 mod logging;
+#[cfg(target_os = "macos")]
+mod permissions;
 mod service;
 mod this_computer;
 mod window;
@@ -27,7 +30,7 @@ use tokio::runtime::{Builder, Runtime};
 
 use crate::command::Command;
 
-/// The Windows AUMID and Linux application id. On macOS, `scripts/bundle-macos.sh` sets the same bundle id.
+/// The Windows AUMID and Linux application id. On macOS, `cargo xtask bundle` sets the same bundle id.
 /// Debug and release builds are the same app and share permissions and notification settings.
 pub(crate) const APP_ID: &str = "io.github.bunny-holes.burrow";
 pub(crate) const APP_NAME: &str = "Burrow";
@@ -37,6 +40,11 @@ pub(crate) const APP_NAME: &str = "Burrow";
 const DATA_FOLDER: &str = "burrow";
 
 fn main() -> anyhow::Result<()> {
+    // Before the log starts: starting it would set aside the log of the Burrow that runs.
+    #[cfg(target_os = "macos")]
+    if std::env::args().any(|arg| arg == "--check-permissions") {
+        return permissions::print();
+    }
     let arguments: Vec<String> = std::env::args_os()
         .skip(1)
         .map(|argument| argument.to_string_lossy().into_owned())
@@ -90,6 +98,9 @@ fn open_desk() -> anyhow::Result<()> {
 /// The window, with the core on a thread of this process.
 #[cfg(not(windows))]
 fn run_desk() -> anyhow::Result<()> {
+    #[cfg(target_os = "macos")]
+    permissions::warn_outside_the_app();
+
     let app = application();
     let runtime = network_runtime()?;
     let store = FileStore::in_data_folder(DATA_FOLDER)

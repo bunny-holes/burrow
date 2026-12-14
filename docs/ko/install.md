@@ -11,7 +11,7 @@
 cargo run --locked -p burrow
 ```
 
-- **macOS** — 알림을 받으려면 `scripts/bundle-macos.sh`로 빌드하고 `target/debug/Burrow.app`을 여세요. 요청이 뜨면 **Burrow**에 손쉬운 사용과 입력 모니터링을 허용하세요. 디버그 번들과 릴리스 번들은 이 권한을 함께 씁니다.
+- **macOS** — 대신 [`cargo xtask try`](build.md)로 설치하고 여세요. 서명한 `/Applications/Burrow.app` 하나만 남기고 켜진 권한을 알려 줍니다. 요청이 뜨면 **Burrow**에 손쉬운 사용과 입력 모니터링을 허용하세요. 디버그 빌드와 릴리스 빌드는 이 권한을 함께 씁니다.
 - **Windows** — 먼저 아래 "Windows 서비스"대로 Burrow 서비스를 설치하고, `burrow`로 책상을 여세요. 입력과 텍스트 클립보드 어댑터는 구현됐습니다. 미리 보기를 내기 전에 실제 컴퓨터 두 대에서 검증하는 일이 남았습니다.
 - **Linux** — GPUI 창은 Wayland와 X11을 대상으로 합니다. 이 빌드는 입력 잡기, 입력 넣기와 시스템 클립보드 공유를 지원하지 않습니다.
 

@@ -94,8 +94,8 @@ const CORE: &[&str] = &["burrow-app", "burrow-domain"];
 fn ring(name: &str) -> Option<Ring> {
     match name {
         // The entities use no crate of ours; the service supervises a process of the bin from outside, knowing nothing
-        // of the core.
-        "burrow-domain" | "burrow-service" => Some(Ring::Uses(&[])),
+        // of the core; the developer commands build and check the app from outside.
+        "burrow-domain" | "burrow-service" | "xtask" => Some(Ring::Uses(&[])),
         "burrow-app" => Some(Ring::Uses(&["burrow-domain"])),
         "burrow-discovery" | "burrow-net" | "burrow-input" | "burrow-clipboard"
         | "burrow-commands" | "burrow-store" | "burrow-ui" | "burrow-pipe" | "burrow-testkit" => {

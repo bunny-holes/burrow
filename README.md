@@ -53,7 +53,9 @@ From a checkout of `main` with rustup and the [platform prerequisites](docs/buil
 cargo run --locked -p burrow
 ```
 
-On macOS, use `scripts/bundle-macos.sh` to [build a bundle](docs/build.md) for system notifications.
+On macOS, run it this way only to look at it. To use the mouse and keyboard, install it with
+`cargo xtask try` ([try a build on a Mac](docs/build.md)): it keeps one signed
+`/Applications/Burrow.app`, whose permissions survive the next build.
 
 ## Documentation
 
