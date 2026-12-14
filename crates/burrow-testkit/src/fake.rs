@@ -16,11 +16,13 @@ use crate::PATIENCE;
 
 mod clipboard;
 mod input;
+mod remote;
 mod store;
 mod transport;
 
 pub use clipboard::FakeClipboard;
 pub use input::{FakeInputCapture, FakeInputEmulation};
+pub use remote::{FakeCommands, FakeRemote, SshNetwork};
 pub use store::{FakeStore, MemoryFolder};
 pub use transport::{FakeTransport, Wire};
 

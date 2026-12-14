@@ -2,11 +2,14 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use burrow_domain::{
-    Cell, ComputerId, Copied, Edge, Input, Nearby, PairingCode, Placed, PortNumber, WindowFocus,
+    Cell, ComputerId, ComputerKey, Copied, Edge, Input, InputPermission, InputStatus, Nearby,
+    PairingCode, Placed, PortNumber, WindowFocus,
 };
 
+use crate::port::commands::{self, Command, CommandId};
+use crate::port::remote::{self, Host};
 use crate::port::transport::{self, ConnectionId, Direction, Message, Peer};
-use crate::port::{clipboard, discovery, input_capture, input_emulation, store};
+use crate::port::{clipboard, discovery, input_capture, store};
 
 /// Everything that happens to the app.
 #[derive(Clone, PartialEq, Debug)]
@@ -59,16 +62,18 @@ pub enum Msg {
     CaptureReleased,
     /// This computer's own mouse or keyboard was used while it was watched for.
     OwnInput,
-    /// The mouse and keyboard could not be captured.
-    CaptureFailed(input_capture::Error),
-    /// Capturing the mouse and keyboard and putting another's in both started.
-    InputReady,
+    InputChecked(InputStatus),
+    /// The user asked to see `permission` in the system's settings, whether it is on or not.
+    OpenInputSettings(InputPermission),
+    ProgressRead {
+        connection: ConnectionId,
+        probe: u64,
+        put_in: bool,
+    },
     /// Something was copied on this computer, its size already held against the limit.
     Copied(Copied),
     /// Watching the clipboard could not start.
     ClipboardFailed(clipboard::Error),
-    /// The mouse and keyboard of another computer could not be put in.
-    EmulationFailed(input_emulation::Error),
     /// The window gained or lost the OS focus.
     WindowFocus(WindowFocus),
     /// The user set a computer on the shelf aside.
@@ -92,13 +97,48 @@ pub enum Msg {
     },
     /// The user took a computer they placed off the desk; it waits on the shelf again.
     UndoPlace(ComputerId),
-    /// The user typed the code a computer that asks to pair shows.
+    /// The user typed the code a computer that asks to pair shows. `replacing` is the computer of the same name the user
+    /// said it replaces, which comes off the desk.
     EnterPairingCode {
         computer: ComputerId,
         code: PairingCode,
+        replacing: Option<ComputerId>,
     },
     /// The user will not pair with a computer that asks.
     DeclinePairing(ComputerId),
+    /// The user asked for this computer's key on the clipboard, to paste on another computer.
+    CopyKey,
+    /// The user pasted text to trust the computer whose key it holds; the window asks before it is trusted.
+    KeyPasted(String),
+    /// The user said yes to trusting the key they pasted.
+    TrustPastedKey,
+    /// The user said no to trusting the key they pasted.
+    ForgetPastedKey,
+    /// The user asked to pair with a computer on the desk over SSH, through the host of their SSH config that has its
+    /// name. `replace` is the user's yes to the window saying it takes the place of the computer of the same name.
+    PairOverSsh {
+        computer: ComputerId,
+        replace: bool,
+    },
+    /// The hosts of the user's SSH config.
+    SshHosts(Vec<Host>),
+    /// What the Burrow at `host` said its key is, over SSH.
+    RemoteKeyHeard {
+        host: Host,
+        key: Result<ComputerKey, remote::Error>,
+    },
+    /// Whether the Burrow at `host` trusts this computer now.
+    Introduced {
+        host: Host,
+        result: Result<(), remote::Error>,
+    },
+    /// The user asked this from a terminal.
+    Command {
+        command: CommandId,
+        asked: Command,
+    },
+    /// Commands from a terminal cannot be taken.
+    CommandsFailed(commands::Error),
     /// What the store answered when asked for the kept desk.
     DeskRecalled(Result<Vec<Placed>, store::Error>),
     /// The desk could not be kept.
@@ -107,6 +147,9 @@ pub enum Msg {
     StartSharing,
     /// The user held the run button to stop sharing.
     StopSharing,
+    /// The user asked for the mouse and keyboard back, from the pointer window, the menu or the Dock: whichever way
+    /// they went, each computer has its own again.
+    BringPointerBack,
     /// The moment the core asked to be woken at (`State::wake_at`) came with nothing else to do. `run` sends it itself.
     Woke,
     Quit,
@@ -151,6 +194,21 @@ impl From<transport::Event> for Msg {
     }
 }
 
+impl From<commands::Event> for Msg {
+    fn from(commands::Event::Asked { command, asked }: commands::Event) -> Self {
+        Self::Command { command, asked }
+    }
+}
+
+impl From<remote::Event> for Msg {
+    fn from(event: remote::Event) -> Self {
+        match event {
+            remote::Event::KeyHeard { host, key } => Self::RemoteKeyHeard { host, key },
+            remote::Event::Introduced { host, result } => Self::Introduced { host, result },
+        }
+    }
+}
+
 impl From<clipboard::Event> for Msg {
     fn from(clipboard::Event::Copied(copied): clipboard::Event) -> Self {
         Self::Copied(copied)
@@ -174,6 +232,7 @@ impl From<input_capture::Event> for Msg {
             input_capture::Event::Input(input) => Self::Captured(input),
             input_capture::Event::Released => Self::CaptureReleased,
             input_capture::Event::OwnInput => Self::OwnInput,
+            input_capture::Event::AccessLost(status) => Self::InputChecked(status),
         }
     }
 }

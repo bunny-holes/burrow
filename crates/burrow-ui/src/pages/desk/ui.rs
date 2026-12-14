@@ -1,5 +1,6 @@
 //! The desk's views and its screen.
 
+mod access_view;
 mod board_card_view;
 mod board_view;
 mod card_face;
@@ -10,18 +11,22 @@ mod notice_screen;
 mod pairing_dialog_view;
 mod pairing_hint_view;
 mod pairing_screen;
+mod permissions_view;
 mod shelf_card_view;
 mod shelf_view;
 mod toast_screen;
 
+pub(crate) use access_view::AccessState;
+#[cfg(debug_assertions)]
+pub(crate) use access_view::AccessView;
 pub(crate) use board_card_view::{BoardCardState, CardLook};
 #[cfg(debug_assertions)]
 pub(crate) use board_view::{BoardPicking, BoardView};
 pub(crate) use board_view::{BoardState, JoinLook, JoinState};
-pub(crate) use desk_screen::DeskScreen;
-pub(crate) use inspector_view::InspectorState;
+pub(crate) use desk_screen::{DeskScreen, RemoveAsk, SshAsk, TrustAsk};
 #[cfg(debug_assertions)]
 pub(crate) use inspector_view::InspectorView;
+pub(crate) use inspector_view::{InspectorState, SshOffer};
 #[cfg(test)]
 pub(crate) use notice_card_view::NOTICE_FADE;
 pub(crate) use notice_card_view::NoticeCardState;
@@ -33,7 +38,10 @@ pub(crate) use pairing_dialog_view::{PairingDialogActions, PairingDialogState, P
 pub(crate) use pairing_hint_view::PairingHintState;
 #[cfg(debug_assertions)]
 pub(crate) use pairing_hint_view::PairingHintView;
-pub(crate) use pairing_screen::{PairingAskState, PairingScreen};
+pub(crate) use pairing_screen::{Namesake, PairingAskState, PairingScreen};
+pub(crate) use permissions_view::PermissionsState;
+#[cfg(debug_assertions)]
+pub(crate) use permissions_view::PermissionsView;
 pub(crate) use shelf_card_view::{ShelfCardLook, ShelfCardState};
 pub(crate) use shelf_view::ShelfState;
 #[cfg(debug_assertions)]

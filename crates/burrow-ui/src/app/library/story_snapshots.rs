@@ -104,6 +104,10 @@ fn selectors() -> Vec<String> {
         "board-card-thinkpad",
         "board-card-air",
         "board-card-code",
+        "board-card-butterbook",
+        "board-card-old-macpro",
+        "board-card-macpro",
+        "board-card-disagrees-macpro",
     ]);
     let cells: Vec<String> = (0..DESK_ROWS)
         .flat_map(|row| (0..DESK_COLUMNS).map(move |column| (column, row)))
@@ -123,6 +127,10 @@ fn selectors() -> Vec<String> {
             "inspector",
             "inspector-arranged",
             "inspector-remove",
+            "permissions",
+            "open-accessibility",
+            "open-input-monitoring",
+            "input-access",
             "desk-hint",
             "pairing-hint",
             "shelf",
@@ -176,6 +184,8 @@ fn selectors() -> Vec<String> {
             "pairing-line",
             "pairing-code",
             "pairing-status",
+            "pairing-namesake",
+            "pairing-replace",
             "pairing-decline",
         ]
         .map(str::to_owned),

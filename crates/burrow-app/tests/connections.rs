@@ -70,6 +70,7 @@ fn stands_classic(connection: u64, other: u8, host: u8) -> Msg {
 
 fn shown(other: u8, host: u8) -> Connection {
     Connection {
+        input: burrow_app::InputStatus::Checking,
         peer: peer(other),
         address: address(host),
     }
@@ -87,6 +88,8 @@ fn starting_listens_on_the_automatic_range() {
         effects,
         [
             Effect::RecallDesk,
+            Effect::StartCommands,
+            Effect::ReadSshHosts,
             Effect::Listen(PortRange::AUTO),
             Effect::StartInput,
             Effect::StartClipboard
@@ -258,7 +261,8 @@ fn quitting_stops_listening() {
             Effect::StopDiscovery,
             Effect::StopListening,
             Effect::StopInput,
-            Effect::StopClipboard
+            Effect::StopClipboard,
+            Effect::StopCommands
         ]
     );
 }

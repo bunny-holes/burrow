@@ -1,6 +1,6 @@
 [package]
 name = "burrow-store"
-description = "Keeps what the app needs between starts in this user's data folder, readable by them alone."
+description = "Keeps what the app needs between starts in a folder only its owner can read: the user's, or on Windows the computer's."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -16,6 +16,17 @@ serde.workspace = true
 tempfile.workspace = true
 toml.workspace = true
 tracing.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+# This computer's folder under ProgramData: made with its access list, and its owner checked.
+windows = { workspace = true, features = [
+  # windows-core's errors become io::Error.
+  "std",
+  "Win32_Foundation",
+  "Win32_Security",
+  "Win32_Security_Authorization",
+  "Win32_Storage_FileSystem",
+] }
 
 [dev-dependencies]
 burrow-testkit.workspace = true

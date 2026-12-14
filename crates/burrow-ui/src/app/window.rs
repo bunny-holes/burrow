@@ -1,10 +1,12 @@
-//! Opening the window: its size, its options and the frame it draws itself.
+//! Opening the window: its size and its options. saseon's `window::open` takes the system's frame off and the
+//! window draws saseon's (`WindowView`).
 
 mod api;
 mod chrome;
 mod debug_button;
 mod debug_window;
 mod hold_cursor_view;
+mod pointer_window;
 mod run_button_view;
 mod tabs_view;
 mod title_bar_view;
@@ -14,8 +16,7 @@ mod window_view;
 use burrow_app::{Msg, Outbox};
 use burrow_domain::WindowFocus;
 use gpui::{
-    App, AppContext, Bounds, Context, Pixels, Size, Window, WindowBounds, WindowDecorations,
-    WindowOptions, px, size,
+    App, AppContext, Bounds, Context, Pixels, Size, Window, WindowBounds, WindowOptions, px, size,
 };
 use saseon::assets;
 use saseon::theme::follow_look;
@@ -29,6 +30,7 @@ use crate::pages::desk::{DeskScreen, NoticeScreen, PairingScreen};
 
 pub(crate) use api::sharing_state;
 pub(crate) use debug_window::{DebugWindow, open_debug};
+pub(crate) use pointer_window::{PointerWindow, open_pointer};
 // For the Library, which draws the ring on its own; the run button reaches it inside this segment.
 #[cfg(debug_assertions)]
 pub(crate) use hold_cursor_view::HoldCursorView;
@@ -46,20 +48,12 @@ pub(crate) use window_view::{WindowActions, WindowView};
 /// The desk window's size: the draft's window, measured on a 1600px-wide page.
 pub(crate) const DESK_SIZE: Size<Pixels> = size(px(1312.), px(841.));
 
-/// The window has no system frame and its corners are cut, so what lies outside the cut shows what is behind the
-/// window. The app draws the frame (`WindowView`) and moves the window itself.
+/// The desk window stands in the middle of the screen. `saseon::window::open` takes its system frame off.
 fn desk_window_options(cx: &App) -> WindowOptions {
     WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
             None, DESK_SIZE, cx,
         ))),
-        titlebar: None,
-        window_background: gpui::WindowBackgroundAppearance::Transparent,
-        // On macOS the app calls `start_window_move` from its own handle, so the system must not claim the drag.
-        app_owns_titlebar_drag: true,
-        // On X11 and Wayland, the app draws the frame.
-        window_decorations: Some(WindowDecorations::Client),
-        show: chrome::SHOWN_AS_IT_OPENS,
         ..WindowOptions::default()
     }
 }
@@ -67,14 +61,14 @@ fn desk_window_options(cx: &App) -> WindowOptions {
 /// Registers the fonts, opens the desk window and returns the `Presenter` and `Notifier` to give the core. A notice
 /// the core leaves to the OS goes out as a banner, with or without the window. The window tells the core
 /// through `to_core` whenever it gains or loses the OS focus, so the core can choose where a notice shows. The window
-/// has no system frame: it draws the title bar and the cut-corner plate itself. Pressing a banner brings the window
+/// has no system frame: it draws saseon's, the title bar and the cut-corner plate. Pressing a banner brings the window
 /// forward and puts the keyboard focus where the news is (`notifier::answer_presses`).
 pub fn open_desk(cx: &mut App, to_core: Outbox) -> UiAdapters {
     assets::load_fonts(cx);
-    keymap::bind(cx, to_core.clone());
+    let keys_outbox = to_core.clone();
+    keymap::bind(cx, move |msg| keys_outbox.send(msg));
     let (adapters, from_core) = notifier::channel();
-    cx.open_window(desk_window_options(cx), move |window, cx| {
-        chrome::frameless(window, cx);
+    saseon::window::open(cx, desk_window_options(cx), move |window, cx| {
         follow_look(theme::SCHEME, None, window, cx);
         let desk_outbox = to_core.clone();
         let desk = cx.new(|cx| DeskScreen::new(move |msg| desk_outbox.send(msg), window, cx));
@@ -173,6 +167,10 @@ mod tests {
             input_capture: Box::new(FakeInputCapture::new()),
             clipboard: Box::new(burrow_testkit::FakeClipboard::default()),
             input_emulation: Box::new(FakeInputEmulation::new()),
+
+            commands: Box::new(burrow_testkit::FakeCommands::default()),
+
+            remote: Box::new(burrow_testkit::SshNetwork::new().remote()),
             clock: Box::new(clock.clone()),
         };
         let thread = thread::spawn(move || {
@@ -250,19 +248,25 @@ mod tests {
                 cell: Cell::MIDDLE,
                 status: ComputerStatus::ThisComputer,
                 round_trips: Vec::new(),
+                disagreement: None,
                 arranger: Arranger::ThisComputer,
+                ssh_host: None,
+                namesake: None,
             }],
             joins: Vec::new(),
             shelf,
             notice: None,
             toast: None,
             pairing: None,
+            trusting: None,
+            pairing_over_ssh: None,
             last_clipboard: None,
             discovery: DiscoveryStatus::Looking,
             listening: ListeningStatus::Off,
             connections: Vec::new(),
             key_exchange: None,
             input: burrow_app::InputStatus::Allowed,
+            in_control: burrow_app::InControl::Here,
         }
     }
 
@@ -527,7 +531,10 @@ mod tests {
             cell: Cell::MIDDLE,
             status: ComputerStatus::ThisComputer,
             round_trips: Vec::new(),
+            disagreement: None,
             arranger: Arranger::ThisComputer,
+            ssh_host: None,
+            namesake: None,
         }];
         let mut connections = Vec::new();
         for (n, ((name, status), column)) in (2..).zip(others.iter().zip(COLUMNS)) {
@@ -536,10 +543,14 @@ mod tests {
                 cell: Cell::new(column, 1).expect("a test cell is on the desk"),
                 status: *status,
                 round_trips: Vec::new(),
+                disagreement: None,
                 arranger: Arranger::ThisComputer,
+                ssh_host: None,
+                namesake: None,
             });
             if *status == ComputerStatus::Connected {
                 connections.push(Connection {
+                    input: burrow_app::InputStatus::Allowed,
                     peer: Peer {
                         fingerprint: fingerprint(n),
                         key_exchange: KeyExchange::PostQuantum,
@@ -1418,7 +1429,8 @@ mod tests {
 
         assert_near(board, "board", [24., 24., 914., 411.3]);
         // The draft keeps the line that says where a computer is arranged for every computer, hidden when there is none.
-        assert_near(inspector, "inspector", [962., 24., 260., 204.5]);
+        // The key's four lines under the encryption line (#73) are not in the draft: they make it 76px taller.
+        assert_near(inspector, "inspector", [962., 24., 260., 280.5]);
     }
 
     #[gpui::test]
@@ -2049,6 +2061,37 @@ mod tests {
         );
     }
 
+    /// Tab from the shelf passes the inspector's Copy and Paste key buttons (its Remove is dimmed for this computer).
+    /// On a Mac this computer's permissions stand below the inspector, so it passes their two buttons too before it
+    /// leaves the desk. The other systems have no such permissions to show.
+    fn tab_past_the_permissions(cx: &mut TestAppContext, window: &mut VisualTestContext) {
+        for button in ["inspector-copy-key", "inspector-paste-key"] {
+            press_keys(cx, window, "tab");
+            assert!(
+                ring_is_round_by(window, button, LABELLED_RING),
+                "Tab reaches {button}"
+            );
+        }
+        if cfg!(target_os = "macos") {
+            for button in ["open-accessibility", "open-input-monitoring"] {
+                press_keys(cx, window, "tab");
+                assert!(
+                    ring_is_round_by(window, button, LABELLED_RING),
+                    "Tab reaches {button}"
+                );
+            }
+        }
+    }
+
+    /// Whether the focus ring stands round the last stop on the desk, the one Shift-Tab from the notice comes back to.
+    fn ring_is_on_the_last_desk_stop(window: &mut VisualTestContext) -> bool {
+        if cfg!(target_os = "macos") {
+            ring_is_round_by(window, "open-input-monitoring", LABELLED_RING)
+        } else {
+            ring_is_round_by(window, "inspector-paste-key", LABELLED_RING)
+        }
+    }
+
     /// Lets go of a key that `press_keys` pressed, which is what a press on a focused control waits for.
     fn release_key(cx: &mut TestAppContext, window: &mut VisualTestContext, key: &'static str) {
         let keystroke = Keystroke::parse(key).expect("a key GPUI knows");
@@ -2081,14 +2124,18 @@ mod tests {
         );
         assert!(!ring_is_round(&mut window, "shelf-ignore-pi"));
 
+        tab_past_the_permissions(cx, &mut window);
         press_keys(cx, &mut window, "tab");
-        assert!(notice_is_focused(cx), "Tab from Place reaches the notice");
-        assert!(!ring_is_round(&mut window, "shelf-place-pi"));
+        assert!(
+            notice_is_focused(cx),
+            "Tab from the desk reaches the notice"
+        );
+        assert!(!ring_is_on_the_last_desk_stop(&mut window));
 
         press_keys(cx, &mut window, "shift-tab");
         assert!(
-            ring_is_round(&mut window, "shelf-place-pi"),
-            "shift-tab comes back to the place button"
+            ring_is_on_the_last_desk_stop(&mut window),
+            "shift-tab comes back to the last stop on the desk"
         );
         assert!(!shelf_is_focused(cx));
     }
@@ -2099,6 +2146,7 @@ mod tests {
         tab_to_the_board_card(cx, &mut window);
         press_keys(cx, &mut window, "tab");
         press_keys(cx, &mut window, "tab");
+        tab_past_the_permissions(cx, &mut window);
         press_keys(cx, &mut window, "tab");
 
         pass(cx, secs(4.1));
@@ -2108,7 +2156,7 @@ mod tests {
             "it stays under the focus"
         );
 
-        // The place button has the focus now, so the notice is left to its four seconds.
+        // The last stop on the desk has the focus now, so the notice is left to its four seconds.
         press_keys(cx, &mut window, "shift-tab");
         pass(cx, secs(4.1));
         pass(cx, NOTICE_FADE);
@@ -2121,6 +2169,7 @@ mod tests {
         tab_to_the_board_card(cx, &mut window);
         press_keys(cx, &mut window, "tab");
         press_keys(cx, &mut window, "tab");
+        tab_past_the_permissions(cx, &mut window);
         press_keys(cx, &mut window, "tab");
 
         press_keys(cx, &mut window, "enter");
@@ -2175,14 +2224,22 @@ mod tests {
 
     /// Whether the focus ring stands round the box with this key: 4.5px out on every side, the ring's reach.
     fn ring_is_round(window: &mut VisualTestContext, key: &'static str) -> bool {
+        ring_is_round_by(window, key, 4.5)
+    }
+
+    /// How far out the ring of a button with a visible label stands.
+    const LABELLED_RING: f32 = 3.5;
+
+    /// Whether the focus ring stands round the box with this key, `reach` out on every side.
+    fn ring_is_round_by(window: &mut VisualTestContext, key: &'static str, reach: f32) -> bool {
         let element = row_bounds(window, key);
         window.debug_bounds("focus-ring").is_some_and(|ring| {
             is_near(
                 ring,
-                f32::from(element.left()) - 4.5,
-                f32::from(element.top()) - 4.5,
-                f32::from(element.size.width) + 9.,
-                f32::from(element.size.height) + 9.,
+                f32::from(element.left()) - reach,
+                f32::from(element.top()) - reach,
+                f32::from(element.size.width) + 2. * reach,
+                f32::from(element.size.height) + 2. * reach,
             )
         })
     }
@@ -2857,6 +2914,73 @@ mod tests {
 
         press_button(&mut window, "shelf-undo-pi");
 
+        let (snapshot, _) = core.quit(&to_core);
+        let on_desk: Vec<_> = snapshot
+            .desk
+            .iter()
+            .map(|on_desk| on_desk.computer.id.clone())
+            .collect();
+        assert_eq!(on_desk, [id("studio")], "this computer stays alone");
+        assert_eq!(snapshot.shelf, [waiting("pi", "pi-zero")]);
+    }
+
+    /// pi placed on the desk of a core that hears it, with the core's own snapshot shown.
+    fn the_desk_with_pi_placed(
+        cx: &mut TestAppContext,
+    ) -> (Outbox, RunningCore, UiPresenter, VisualTestContext) {
+        let (to_core, core, mut presenter, window) = the_desk_over_a_core_that_heard_pi(cx);
+        to_core.send(Msg::Place {
+            computer: id("pi"),
+            cell: Cell::new(3, 1).expect("on the desk"),
+        });
+        let placed = core.presenter.wait_for("pi on the desk", |snapshot| {
+            snapshot
+                .desk
+                .iter()
+                .any(|on_desk| on_desk.computer.id == id("pi"))
+        });
+        presenter.present(placed);
+        cx.run_until_parked();
+        (to_core, core, presenter, window)
+    }
+
+    #[gpui::test]
+    fn remove_in_the_inspector_asks_over_the_window_and_escape_keeps_the_computer(
+        cx: &mut TestAppContext,
+    ) {
+        let (to_core, core, _presenter, mut window) = the_desk_with_pi_placed(cx);
+        activate(cx);
+        press_button(&mut window, "board-card-pi");
+
+        press_button(&mut window, "inspector-remove");
+        let nodes = accessibility_nodes(&mut window);
+        assert!(node_named(&nodes, "Dialog", "Remove pi-zero?").is_some());
+        assert!(
+            window.debug_bounds("window-veil").is_some(),
+            "the question stands over a veil"
+        );
+        press_keys(cx, &mut window, "escape");
+
+        assert_eq!(window.debug_bounds("ask"), None);
+        let (snapshot, _) = core.quit(&to_core);
+        assert!(
+            snapshot
+                .desk
+                .iter()
+                .any(|on_desk| on_desk.computer.id == id("pi")),
+            "pi stays on the desk"
+        );
+    }
+
+    #[gpui::test]
+    fn yes_to_remove_takes_the_computer_off_the_desk(cx: &mut TestAppContext) {
+        let (to_core, core, _presenter, mut window) = the_desk_with_pi_placed(cx);
+        press_button(&mut window, "board-card-pi");
+        press_button(&mut window, "inspector-remove");
+
+        press_button(&mut window, "ask-yes");
+
+        assert_eq!(window.debug_bounds("ask"), None);
         let (snapshot, _) = core.quit(&to_core);
         let on_desk: Vec<_> = snapshot
             .desk

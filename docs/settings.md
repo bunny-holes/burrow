@@ -16,5 +16,9 @@ Burrow keeps the desk in `desk.toml` and its private identity in `identity.key` 
 The startup log shows the folder. Debug and release builds share it, so switching between them
 keeps the same desk and fingerprint.
 
+On Windows the desk and the identity belong to the computer, not to one user: Burrow's service drives the screen
+whoever is signed in, and before anyone is. They are in `%ProgramData%\io.github.bunny-holes.burrow`, which only
+SYSTEM and the administrators can open. Burrow refuses a folder of that name that anyone else owns.
+
 Keep the identity file private. Use the shelf's [Undo action](pairing.md) to end a pairing.
 Stopping sharing keeps the saved desk.

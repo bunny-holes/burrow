@@ -4,8 +4,10 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use burrow_domain::{
-    Cell, ComputerName, Copied, Edge, Fingerprint, Input, Os, PairingCode, PortNumber, PortRange,
+    Cell, ComputerName, Copied, Edge, Fingerprint, Input, InputStatus, Os, PairingCode, PortNumber,
+    PortRange,
 };
+use serde::{Deserialize, Serialize};
 
 use super::Sink;
 
@@ -20,7 +22,7 @@ impl ConnectionId {
 }
 
 /// Who is at the other end of a connection, as TLS proved it.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct Peer {
     pub fingerprint: Fingerprint,
     pub key_exchange: KeyExchange,
@@ -32,7 +34,7 @@ pub struct Peer {
 
 /// How the two computers agreed their session keys. The window shows it, and a fall to classic is warned about
 /// (`PLAN.md` §1).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum KeyExchange {
     PostQuantum,
     Classic,
@@ -63,9 +65,12 @@ pub enum Message {
     /// every key and button it holds. From the computer the pointer is on: its own mouse or keyboard was used, so it took
     /// control back, and the computer in control gives its pointer and keyboard back to itself.
     Leave,
-    /// The computer in control is still there: it says so while keys or buttons are held and nothing else is sent, so the
-    /// computer the pointer is on lets go of them when it goes quiet.
-    KeepAlive,
+    /// What this computer can do, on pairing and on every change.
+    Access(InputStatus),
+    /// Keeps held keys alive and asks whether input is getting through, even when no key is down.
+    Probe(u64),
+    /// A reply to one probe. Being alive and actually putting input in are separate facts.
+    Progress { probe: u64, put_in: bool },
     /// The sender placed the receiver in `cell` of its desk, so it trusts it and arranges the two (`PLAN.md` §1). A
     /// receiver that has the sender on its desk shows it in the mirrored cell; one that has not asks its user to place
     /// it, with the code the sender shows, and the name and OS are the sender's own, for that question. Said each time a
@@ -78,6 +83,11 @@ pub enum Message {
     /// The sender has the receiver on its desk too, arranged by the receiver: the answer to `Pair` once the user typed
     /// the code, and said again each time a connection stands. From then on the two are paired.
     Accepted,
+    /// The sender has the receiver on its desk too, as `Accepted` says, but not in the mirror of `cell`, the cell the
+    /// receiver asked for with `Pair`: another computer, named `by`, stands there. The two desks disagree until the
+    /// person takes that computer off the sender's desk or moves the pair on the receiver; the sender says `Accepted`
+    /// once the cell is its.
+    Taken { cell: Cell, by: ComputerName },
     /// The sender will not place the receiver: its user said no, typed a wrong code too often or did not answer in time.
     Decline,
     /// The sender took the receiver off its desk and trusts it no more; the receiver takes the sender off too. The next
@@ -118,7 +128,7 @@ pub enum Event {
 }
 
 /// Listening needs no permission on any OS, so there is no `PermissionNeeded` here.
-#[derive(Clone, PartialEq, Eq, Debug, thiserror::Error)]
+#[derive(Clone, PartialEq, Eq, Debug, thiserror::Error, Serialize, Deserialize)]
 pub enum Error {
     #[error("no port in {0} is free")]
     NoFreePort(PortRange),

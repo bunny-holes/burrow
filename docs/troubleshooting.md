@@ -9,15 +9,18 @@ If a card is visible but dimmed, choose **Restore**. If the problem persists, ch
 
 ## The computers appear but cannot connect
 
-Run the same build on both ends. The development protocol is `burrow/5`.
+Run the same build on both ends. The development protocol is `burrow/7`.
 Builds with different protocol versions cannot connect. If the card returns to the shelf
 with a decline message, [place it again](pairing.md) and enter the new code within two minutes.
 
 ## The pointer stays on this screen
 
 Check that the cards share an edge and both are connected. Look for **No access** under
-**In control**. On macOS, grant Accessibility and Input Monitoring to **Burrow**. Burrow retries
-every two seconds. If macOS asks again after a rebuild, or System Settings lists more than one Burrow,
+**In control**. Check both desks for a missing permission. On the affected Mac, open
+**System Settings → Privacy & Security** and enable **Burrow** under Accessibility and
+Input Monitoring. The buttons below the inspector and the **Burrow** menu open those panes.
+Burrow retries every two seconds. If macOS requests a restart, quit and reopen Burrow.
+If macOS asks again after a rebuild, or System Settings lists more than one Burrow,
 install with [`cargo xtask try`](build.md). It keeps one signed copy and says which
 permissions are on. Add `--reset-permissions` to start over.
 When testing between Macs, check whether Universal Control is also moving the pointer.

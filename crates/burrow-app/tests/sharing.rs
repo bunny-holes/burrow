@@ -121,6 +121,16 @@ fn stopping_lets_go_of_every_connection_without_a_notice() {
     let _ = apply_at(&mut state, 10, place_air());
     let _ = apply_at(&mut state, 20, connected_to_air(0));
     let _ = apply_at(&mut state, 20, accepted_on(ConnectionId::new(0)));
+    let ready = burrow_app::InputStatus::Allowed;
+    let _ = apply_at(&mut state, 20, Msg::InputChecked(ready));
+    let _ = apply_at(
+        &mut state,
+        20,
+        Msg::Received {
+            connection: ConnectionId::new(0),
+            message: transport::Message::Access(ready),
+        },
+    );
     let _ = apply_at(
         &mut state,
         21,
@@ -354,7 +364,8 @@ fn quitting_while_stopped_still_stops_the_ports() {
             Effect::StopDiscovery,
             Effect::StopListening,
             Effect::StopInput,
-            Effect::StopClipboard
+            Effect::StopClipboard,
+            Effect::StopCommands
         ]
     );
 }

@@ -44,7 +44,12 @@ pub(crate) fn sharing_state(snapshot: &Snapshot) -> SharingState {
 /// keyboard yet: nobody can be in control here without it.
 fn in_control(snapshot: &Snapshot) -> Option<SharedString> {
     match (&snapshot.sharing, &snapshot.input) {
-        (Sharing::On, InputStatus::PermissionNeeded(_)) => Some("No access".into()),
+        (
+            Sharing::On,
+            InputStatus::MissingBoth
+            | InputStatus::MissingAccessibility
+            | InputStatus::MissingInputMonitoring,
+        ) => Some("No access".into()),
         (Sharing::On | Sharing::Stopped, _) => None,
     }
 }
@@ -85,12 +90,16 @@ mod tests {
             cell: Cell::new(column, 1).expect("a test cell is on the desk"),
             status,
             round_trips: Vec::new(),
+            disagreement: None,
             arranger: Arranger::ThisComputer,
+            ssh_host: None,
+            namesake: None,
         }
     }
 
     fn connection(n: u8, key_exchange: KeyExchange) -> Connection {
         Connection {
+            input: InputStatus::Allowed,
             peer: Peer {
                 fingerprint: fingerprint(n),
                 key_exchange,
@@ -122,6 +131,8 @@ mod tests {
             notice: None,
             toast: None,
             pairing: None,
+            trusting: None,
+            pairing_over_ssh: None,
             last_clipboard: None,
             discovery: DiscoveryStatus::Looking,
             listening,
@@ -131,6 +142,7 @@ mod tests {
                 .collect(),
             key_exchange,
             input: burrow_app::InputStatus::Allowed,
+            in_control: burrow_app::InControl::Here,
         }
     }
 
@@ -256,7 +268,7 @@ mod tests {
             None
         );
 
-        snapshot.input = InputStatus::PermissionNeeded("allow Burrow in Accessibility".to_owned());
+        snapshot.input = InputStatus::MissingAccessibility;
         assert_eq!(
             text(sharing_state(&snapshot).facts.in_control.as_ref()),
             Some("No access")

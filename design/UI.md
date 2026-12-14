@@ -94,6 +94,6 @@ The app looks like the draft, and its screens come before the features behind th
 
 ## Architecture test rules for `burrow-ui`
 
-In `crates/burrow-testkit/tests/architecture/ui_rules.rs`: `LAYER_IMPORT_UPWARD`, `CROSS_SLICE_IMPORT`, `SEGMENT_NOT_PRIVATE`, `CORE_IN_VIEW` (files ending `_view.rs`), `RAW_COLOR_LITERAL` (gpui colour constructors and `Rgba`/`Hsla` literals outside `shared/theme.rs`). They are prefix matches on paths, which the full-path rule above makes possible. Reaching inside a slice needs no rule: the compiler refuses it.
+In `crates/burrow-testkit/tests/architecture/ui_rules.rs`: `LAYER_IMPORT_UPWARD`, `CROSS_SLICE_IMPORT`, `SEGMENT_NOT_PRIVATE`, `CORE_IN_VIEW` (files ending `_view.rs`), `RAW_COLOR_LITERAL` (gpui colour constructors and `Rgba`/`Hsla` literals outside `shared/theme.rs`), `WINDOW_FRAME_OUTSIDE_SASEON` (setting up a window's frame by hand, `WindowDecorations`, `WindowBackgroundAppearance`, `app_owns_titlebar_drag`, `setStyleMask`: `saseon::window::open` does it). They are prefix matches on paths, which the full-path rule above makes possible. Reaching inside a slice needs no rule: the compiler refuses it.
 
 The rules read text line by line, not Rust syntax. A comment line is skipped, but a comment after code or a string is read, and a `super::` path is not followed, since the full-path rule keeps it inside one slice. A finding that is not a real use is a bug in the scan: fix the scan.

@@ -1,3 +1,5 @@
+use serde::{Deserialize, Serialize};
+
 use crate::computer::{ComputerId, Nearby};
 use crate::desk::Desk;
 
@@ -6,7 +8,7 @@ use crate::desk::Desk;
 pub const SHELF_CAPACITY: usize = 64;
 
 /// What the user made of a computer on the shelf.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum Standing {
     /// Waiting to be placed or ignored.
     New,
@@ -17,7 +19,7 @@ pub enum Standing {
 }
 
 /// A computer on the shelf, and what the user made of it.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct OnShelf {
     pub nearby: Nearby,
     pub standing: Standing,

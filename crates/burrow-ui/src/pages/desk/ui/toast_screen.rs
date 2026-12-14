@@ -17,6 +17,12 @@ pub(crate) enum ToastNews {
     Declined { name: SharedString },
     /// The user pressed a card the other computer arranges: only that one moves it.
     Arranged { on: SharedString },
+    /// Anything else the core said: its icon, a few short parts, and the sentence a screen reader reads.
+    Said {
+        icon: Icon,
+        say: SharedString,
+        parts: Vec<SharedString>,
+    },
 }
 
 /// The draft's toast for `news`: an icon, its parts split by lines, and a sentence for a screen reader.
@@ -30,6 +36,9 @@ pub(crate) fn toast(news: ToastNews) -> Toast {
             format!("This card is arranged on {on}, so only {on} moves it."),
         )
         .part(format!("Arranged on {on}")),
+        ToastNews::Said { icon, say, parts } => {
+            parts.into_iter().fold(Toast::new(icon, say), Toast::part)
+        }
     }
 }
 

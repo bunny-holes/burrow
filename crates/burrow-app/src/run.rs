@@ -6,11 +6,13 @@ use crate::msg::Msg;
 use crate::port::Sink;
 use crate::port::clipboard::Clipboard;
 use crate::port::clock::Clock;
+use crate::port::commands::Commands;
 use crate::port::discovery::Discovery;
 use crate::port::input_capture::InputCapture;
 use crate::port::input_emulation::InputEmulation;
 use crate::port::notifier::Notifier;
 use crate::port::presenter::Presenter;
+use crate::port::remote::Remote;
 use crate::port::store::Store;
 use crate::port::transport::Transport;
 use crate::state::State;
@@ -26,6 +28,8 @@ pub struct Ports {
     pub input_capture: Box<dyn InputCapture>,
     pub input_emulation: Box<dyn InputEmulation>,
     pub clipboard: Box<dyn Clipboard>,
+    pub commands: Box<dyn Commands>,
+    pub remote: Box<dyn Remote>,
     pub clock: Box<dyn Clock>,
 }
 
@@ -95,13 +99,26 @@ fn perform(effect: Effect, ports: &mut Ports, outbox: &Outbox, replies: &mut Vec
         Effect::WriteClipboard(text) => ports.clipboard.write(&text),
         Effect::StartInput => {
             let capture = ports.input_capture.start(sink_to_core(outbox));
-            let emulation = ports.input_emulation.start();
-            if capture.is_ok() && emulation.is_ok() {
-                replies.push_back(Msg::InputReady);
+            // There is no use for a running emulator without a capture to see the way back.
+            let emulation = capture
+                .as_ref()
+                .ok()
+                .map(|()| ports.input_emulation.start());
+            let mut status = ports.input_capture.permissions();
+            if !matches!(emulation, Some(Ok(()))) {
+                tracing::debug!(?capture, ?emulation, "input did not start");
+                if status.controllable() {
+                    status = burrow_domain::InputStatus::Unavailable;
+                }
             }
-            replies.extend(capture.err().map(Msg::CaptureFailed));
-            replies.extend(emulation.err().map(Msg::EmulationFailed));
+            replies.push_back(Msg::InputChecked(status));
         }
+        Effect::OpenInputSettings(permission) => ports.input_capture.open_settings(permission),
+        Effect::ReadProgress { connection, probe } => replies.push_back(Msg::ProgressRead {
+            connection,
+            probe,
+            put_in: ports.input_emulation.take_progress(),
+        }),
         Effect::StopInput => {
             ports.input_capture.stop();
             ports.input_emulation.stop();
@@ -112,6 +129,7 @@ fn perform(effect: Effect, ports: &mut Ports, outbox: &Outbox, replies: &mut Vec
             message,
         } => ports.transport.send(connection, message),
         Effect::ReleaseCapture => ports.input_capture.release(),
+        Effect::KeepCapture => ports.input_capture.keep(),
         Effect::WatchOwnInput(watch) => ports.input_capture.watch_own_input(watch),
         Effect::Emulate(input) => ports.input_emulation.emulate(input),
         Effect::ReleaseEmulated => ports.input_emulation.release_all(),
@@ -120,6 +138,25 @@ fn perform(effect: Effect, ports: &mut Ports, outbox: &Outbox, replies: &mut Vec
         Effect::KeepDesk(placed) => {
             replies.extend(ports.store.keep_desk(&placed).err().map(Msg::DeskNotKept));
         }
+        Effect::StartCommands => replies.extend(
+            ports
+                .commands
+                .start(sink_to_core(outbox))
+                .err()
+                .map(Msg::CommandsFailed),
+        ),
+        Effect::StopCommands => ports.commands.stop(),
+        Effect::Answer { command, answer } => ports.commands.answer(command, answer),
+        Effect::ReadSshHosts => replies.push_back(Msg::SshHosts(ports.remote.hosts())),
+        Effect::FetchRemoteKey(host) => ports.remote.fetch_key(&host, sink_to_core(outbox)),
+        Effect::Introduce {
+            host,
+            key,
+            at,
+            replace,
+        } => ports
+            .remote
+            .introduce(&host, &key, at, replace, sink_to_core(outbox)),
     }
 }
 

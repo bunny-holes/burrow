@@ -1,17 +1,20 @@
 use std::time::Duration;
 
 use burrow_domain::{
-    Arranger, Cell, Computer, Desk, Edge, Fingerprint, Join, Placed, Shelf, Timestamp, WindowFocus,
+    Arranger, Cell, Computer, ComputerKey, Desk, Edge, Fingerprint, Join, Placed, ReturnHome,
+    Shelf, Timestamp, WindowFocus,
 };
 
 use crate::connections::Connections;
 use crate::control::{self, Arrival, Flood};
 use crate::dialing::Dialing;
 use crate::held::Held;
-use crate::pairing::Ask;
+use crate::keys::{self, Introducing};
+use crate::pairing::{self, Ask, Unsettled};
+use crate::port::remote::Host;
 use crate::snapshot::{
     ComputerStatus, DeskJoin, DiscoveryStatus, InputStatus, LastClipboard, ListeningStatus, OnDesk,
-    PairingAsk, Sharing, Snapshot, WindowNotice, WindowToast,
+    PairingAsk, Sharing, Snapshot, TrustAsk, WindowNotice, WindowToast,
 };
 
 /// Everything the core knows. Only `update` changes it.
@@ -26,6 +29,14 @@ pub struct State {
     pub(crate) toast: Option<WindowToast>,
     /// Computers that placed this one and ask the user to place them too, the oldest first.
     pub(crate) asks: Vec<Ask>,
+    /// Paired computers whose desks and this one's disagree on where the two stand.
+    pub(crate) unsettled: Vec<Unsettled>,
+    /// The key the user pasted, while the window asks whether to trust it.
+    pub(crate) pasted: Option<ComputerKey>,
+    /// The hosts of the user's SSH config, as read at the start.
+    pub(crate) ssh_hosts: Vec<Host>,
+    /// The pairing over SSH that runs, if one does: one at a time.
+    pub(crate) introducing: Option<Introducing>,
     pub(crate) last_clipboard: Option<LastClipboard>,
     pub(crate) notices_shown: u64,
     pub(crate) toasts_shown: u64,
@@ -34,13 +45,14 @@ pub struct State {
     pub(crate) connections: Connections,
     pub(crate) dialing: Dialing,
     pub(crate) control: Control,
-    /// How many inputs were sent, or put in, since `control` last changed. Only for the log.
+    pub(crate) return_home: ReturnHome,
+    /// How many inputs were sent or handed to emulation since `control` last changed.
     pub(crate) inputs: u64,
     /// Which edges are watched now, in the order of `Edge::ALL`.
     pub(crate) watched: [bool; Edge::ALL.len()],
-    /// The keys and buttons held down in the input sent, or put in, since `control` last changed.
+    /// Keys and buttons held down here since `control` last changed.
     pub(crate) held: Held,
-    /// When input, or a keep-alive, last went to or came from the other computer of `control`.
+    /// When input or a probe last came from the computer in control.
     pub(crate) last_input: Timestamp,
     /// The inputs put in during the current second, to tell a person from a flood.
     pub(crate) flood: Flood,
@@ -99,6 +111,10 @@ impl State {
             notice: None,
             toast: None,
             asks: Vec::new(),
+            unsettled: Vec::new(),
+            pasted: None,
+            ssh_hosts: Vec::new(),
+            introducing: None,
             last_clipboard: None,
             notices_shown: 0,
             toasts_shown: 0,
@@ -107,6 +123,7 @@ impl State {
             connections: Connections::new(),
             dialing: Dialing::new(),
             control: Control::Here,
+            return_home: ReturnHome::default(),
             inputs: 0,
             watched: [false; Edge::ALL.len()],
             held: Held::default(),
@@ -114,7 +131,7 @@ impl State {
             flood: Flood::default(),
             arrived: None,
             watching_own_input: false,
-            input: InputStatus::Allowed,
+            input: InputStatus::Checking,
             input_retry_at: None,
         }
     }
@@ -146,13 +163,25 @@ impl State {
             pairing: self.asks.first().map(|ask| PairingAsk {
                 computer: ask.computer.clone(),
                 wrong: ask.wrong,
+                namesake: pairing::namesake(self, &ask.computer)
+                    .map(|placed| placed.computer.clone()),
             }),
+            trusting: self.pasted.as_ref().map(|key| TrustAsk {
+                key: key.clone(),
+                namesake: pairing::namesake(self, &key.computer())
+                    .map(|placed| placed.computer.clone()),
+            }),
+            pairing_over_ssh: self
+                .introducing
+                .as_ref()
+                .map(|introducing| introducing.host.clone()),
             last_clipboard: self.last_clipboard.clone(),
             discovery: self.discovery.clone(),
             listening: self.listening.clone(),
             connections: self.connections.snapshot(),
             key_exchange: self.connections.weakest_key_exchange(),
-            input: self.input.clone(),
+            input: self.input,
+            in_control: control::in_control(self),
         }
     }
 
@@ -167,12 +196,13 @@ impl State {
         let reachable = |cell| {
             desk.iter()
                 .find(|on_desk| on_desk.cell == cell)
-                // The pointer crosses only between paired computers: one waiting for its code is not trusted yet.
-                .is_some_and(|on_desk| {
-                    matches!(
-                        on_desk.status,
-                        ComputerStatus::ThisComputer | ComputerStatus::Connected
-                    )
+                .is_some_and(|on_desk| match on_desk.status {
+                    ComputerStatus::ThisComputer => self.input.controllable(),
+                    ComputerStatus::Connected => self
+                        .connections
+                        .controllable(&on_desk.computer.id)
+                        .is_some(),
+                    _ => false,
                 })
         };
         self.desk
@@ -213,6 +243,12 @@ impl State {
             arranger: placed.arranger,
             status,
             round_trips: self.connections.round_trips_to(id),
+            disagreement: pairing::disagreement(self, placed),
+            ssh_host: (*id != self.this_computer.id)
+                .then(|| keys::ssh_host_for(self, &placed.computer))
+                .flatten(),
+            namesake: pairing::namesake(self, &placed.computer)
+                .map(|namesake| namesake.computer.clone()),
         }
     }
 

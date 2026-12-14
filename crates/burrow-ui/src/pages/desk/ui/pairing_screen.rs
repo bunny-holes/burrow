@@ -12,8 +12,17 @@ use crate::pages::desk::api;
 pub(crate) struct PairingAskState {
     pub(crate) computer: ComputerId,
     pub(crate) name: SharedString,
+    /// Another computer of the same name and system on the desk, which the one that asks may be with a new key.
+    pub(crate) namesake: Option<Namesake>,
     /// What is said of the wrong codes typed for it so far; none before the first.
     pub(crate) wrong: Option<SharedString>,
+}
+
+/// A computer on the desk named as the one that asks to pair.
+#[derive(Clone, PartialEq, Debug)]
+pub(crate) struct Namesake {
+    pub(crate) computer: ComputerId,
+    pub(crate) name: SharedString,
 }
 
 /// The pairing dialog over the window. It draws the last snapshot's ask and holds no rule: whether a code is right, and
@@ -22,7 +31,11 @@ pub(crate) struct PairingAskState {
 pub(crate) struct PairingScreen {
     ask: Option<PairingAskState>,
     typed: String,
+    /// Whether the user said the computer that asks replaces its namesake on the desk. Never so before the user says
+    /// it: a name proves nothing.
+    replacing: bool,
     code_focus: FocusHandle,
+    replace_focus: FocusHandle,
     decline_focus: FocusHandle,
     /// Set when an ask comes, so the frame that first draws it puts the focus in the code.
     focus_code: bool,
@@ -34,7 +47,9 @@ impl PairingScreen {
         Self {
             ask: None,
             typed: String::new(),
+            replacing: false,
             code_focus: cx.focus_handle(),
+            replace_focus: cx.focus_handle(),
             decline_focus: cx.focus_handle(),
             focus_code: false,
             to_core: Box::new(to_core),
@@ -47,6 +62,16 @@ impl PairingScreen {
         if asker(&self.ask) != asker(&latest) {
             self.typed.clear();
             self.focus_code = latest.is_some();
+        }
+        let namesake = |ask: &Option<PairingAskState>| {
+            ask.as_ref().and_then(|ask| {
+                ask.namesake
+                    .as_ref()
+                    .map(|namesake| namesake.computer.clone())
+            })
+        };
+        if namesake(&self.ask) != namesake(&latest) {
+            self.replacing = false;
         }
         self.ask = latest;
         cx.notify();
@@ -65,13 +90,42 @@ impl PairingScreen {
         cx.notify();
     }
 
-    /// Tab and Shift-Tab while the dialog is open: the dialog keeps the focus, going between the code and Decline.
-    pub(crate) fn move_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.code_focus.is_focused(window) {
-            self.decline_focus.focus(window, cx);
-        } else {
+    /// Tab and Shift-Tab while the dialog is open: the dialog keeps the focus, going round the code, the offer to
+    /// replace when there is one, and Decline.
+    pub(crate) fn move_focus(
+        &mut self,
+        forward: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let offered = self.ask.as_ref().is_some_and(|ask| ask.namesake.is_some());
+        let mut stops = vec![&self.code_focus];
+        if offered {
+            stops.push(&self.replace_focus);
+        }
+        stops.push(&self.decline_focus);
+        let next = match stops.iter().position(|stop| stop.is_focused(window)) {
+            Some(at) if forward => (at + 1) % stops.len(),
+            Some(at) => (at + stops.len() - 1) % stops.len(),
+            None => 0,
+        };
+        stops[next].clone().focus(window, cx);
+    }
+
+    /// The offer's button: the user says the computer that asks is the one of the same name, or takes it back. Pressed
+    /// with the pointer it hands the focus back to the code, so the digits typed next go there; from the keyboard the
+    /// focus stays, as a check box's does.
+    fn toggle_replacing(
+        &mut self,
+        event: &ClickEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.replacing = !self.replacing;
+        if !event.is_keyboard() {
             self.code_focus.focus(window, cx);
         }
+        cx.notify();
     }
 
     /// A digit adds to the code and Backspace takes the last one back; the sixth digit sends the code.
@@ -103,6 +157,11 @@ impl PairingScreen {
             (self.to_core)(Msg::EnterPairingCode {
                 computer: ask.computer.clone(),
                 code,
+                replacing: ask
+                    .namesake
+                    .as_ref()
+                    .filter(|_| self.replacing)
+                    .map(|namesake| namesake.computer.clone()),
             });
         }
         self.typed.clear();
@@ -111,6 +170,7 @@ impl PairingScreen {
     fn actions(cx: &mut Context<Self>) -> PairingDialogActions {
         PairingDialogActions {
             on_key: Box::new(cx.listener(Self::key)),
+            on_replace: Box::new(cx.listener(Self::toggle_replacing)),
             on_decline: Box::new(cx.listener(|pairing, _: &ClickEvent, _, cx| pairing.decline(cx))),
         }
     }
@@ -131,10 +191,11 @@ impl Render for PairingScreen {
                 name: ask.name,
                 typed: SharedString::from(self.typed.clone()),
                 wrong: ask.wrong,
+                replace: ask.namesake.map(|_| self.replacing),
             },
             Self::actions(cx),
         )
-        .focus(&self.code_focus, &self.decline_focus)
+        .focus(&self.code_focus, &self.replace_focus, &self.decline_focus)
         .into_any_element()
     }
 }
@@ -155,7 +216,17 @@ mod tests {
         snapshot.pairing = Some(PairingAsk {
             computer: computer(key, name),
             wrong: 0,
+            namesake: None,
         });
+        snapshot
+    }
+
+    /// air-13's ask, with an air-13 of another key on the desk.
+    fn asked_with_namesake() -> Snapshot {
+        let mut snapshot = asked_by("air", "air-13");
+        if let Some(ask) = &mut snapshot.pairing {
+            ask.namesake = Some(computer("old-air", "air-13"));
+        }
         snapshot
     }
 
@@ -163,7 +234,17 @@ mod tests {
     fn asked(
         cx: &mut TestAppContext,
     ) -> (Entity<PairingScreen>, &mut VisualTestContext, Receiver<Msg>) {
-        let snapshot = asked_by("air", "air-13");
+        asked_with(cx, &asked_by("air", "air-13"))
+    }
+
+    fn asked_with<'a>(
+        cx: &'a mut TestAppContext,
+        snapshot: &Snapshot,
+    ) -> (
+        Entity<PairingScreen>,
+        &'a mut VisualTestContext,
+        Receiver<Msg>,
+    ) {
         let (sent, messages) = mpsc::channel();
         cx.update(|cx| cx.set_global(Theme::new(&Scheme::SASEON, Look::Light)));
         let (screen, window) = cx.add_window_view(|_, cx| {
@@ -171,7 +252,7 @@ mod tests {
                 move |msg| sent.send(msg).expect("the test is listening"),
                 cx,
             );
-            screen.show(&snapshot, cx);
+            screen.show(snapshot, cx);
             screen
         });
         window.run_until_parked();
@@ -205,6 +286,7 @@ mod tests {
             [Msg::EnterPairingCode {
                 computer: id("air"),
                 code: pairing_code(482_913),
+                replacing: None,
             }]
         );
         assert_eq!(typed(&screen, window), "");
@@ -240,7 +322,7 @@ mod tests {
         let (screen, window, messages) = asked(cx);
         let move_focus = |window: &mut VisualTestContext| {
             window.update(|window, cx| {
-                screen.update(cx, |screen, cx| screen.move_focus(window, cx));
+                screen.update(cx, |screen, cx| screen.move_focus(true, window, cx));
             });
         };
 
@@ -252,6 +334,105 @@ mod tests {
 
         assert_eq!(typed(&screen, window), "1");
         assert!(messages.try_iter().next().is_none());
+    }
+
+    #[gpui::test]
+    fn no_namesake_offers_nothing_to_replace(cx: &mut TestAppContext) {
+        let (_, window, _) = asked(cx);
+
+        assert!(window.debug_bounds("pairing-replace").is_none());
+        assert!(window.debug_bounds("pairing-namesake").is_none());
+    }
+
+    #[gpui::test]
+    fn the_code_replaces_the_namesake_only_once_the_user_says_so(cx: &mut TestAppContext) {
+        let (_, window, messages) = asked_with(cx, &asked_with_namesake());
+        window.simulate_keystrokes("4 8 2 9 1 3");
+        let replace = window
+            .debug_bounds("pairing-replace")
+            .expect("the dialog offers to replace the old air-13");
+
+        window.simulate_click(replace.center(), Modifiers::none());
+        window.simulate_keystrokes("4 8 2 9 1 3");
+
+        assert_eq!(
+            messages.try_iter().collect::<Vec<_>>(),
+            [
+                Msg::EnterPairingCode {
+                    computer: id("air"),
+                    code: pairing_code(482_913),
+                    replacing: None,
+                },
+                Msg::EnterPairingCode {
+                    computer: id("air"),
+                    code: pairing_code(482_913),
+                    replacing: Some(id("old-air")),
+                },
+            ]
+        );
+    }
+
+    #[gpui::test]
+    fn pressed_twice_the_offer_replaces_nothing(cx: &mut TestAppContext) {
+        let (_, window, messages) = asked_with(cx, &asked_with_namesake());
+        let replace = window
+            .debug_bounds("pairing-replace")
+            .expect("the dialog offers to replace the old air-13");
+
+        window.simulate_click(replace.center(), Modifiers::none());
+        window.simulate_click(replace.center(), Modifiers::none());
+        window.simulate_keystrokes("4 8 2 9 1 3");
+
+        assert_eq!(
+            messages.try_iter().collect::<Vec<_>>(),
+            [Msg::EnterPairingCode {
+                computer: id("air"),
+                code: pairing_code(482_913),
+                replacing: None,
+            }]
+        );
+    }
+
+    #[gpui::test]
+    fn the_focus_goes_round_the_code_the_offer_and_decline(cx: &mut TestAppContext) {
+        let (screen, window, _) = asked_with(cx, &asked_with_namesake());
+        let focused = |window: &mut VisualTestContext| {
+            window.update(|window, cx| {
+                let screen = screen.read(cx);
+                [
+                    &screen.code_focus,
+                    &screen.replace_focus,
+                    &screen.decline_focus,
+                ]
+                .iter()
+                .position(|focus| focus.is_focused(window))
+            })
+        };
+        let move_focus = |window: &mut VisualTestContext, forward| {
+            window.update(|window, cx| {
+                screen.update(cx, |screen, cx| screen.move_focus(forward, window, cx));
+            });
+        };
+
+        let mut stops = vec![focused(window)];
+        for forward in [true, true, true, false] {
+            move_focus(window, forward);
+            stops.push(focused(window));
+        }
+
+        assert_eq!(stops, [Some(0), Some(1), Some(2), Some(0), Some(2)]);
+    }
+
+    #[gpui::test]
+    fn another_namesake_takes_back_replacing(cx: &mut TestAppContext) {
+        let (screen, window, _) = asked_with(cx, &asked_with_namesake());
+        screen.update(window, |screen, _| screen.replacing = true);
+
+        screen.update(window, |screen, cx| {
+            screen.show(&asked_by("air", "air-13"), cx);
+        });
+
+        assert!(!screen.read_with(window, |screen, _| screen.replacing));
     }
 
     #[gpui::test]

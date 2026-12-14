@@ -1,14 +1,17 @@
 //! Pairing (`PLAN.md` §1): the ask, the code, the answer, and who arranges the two afterwards. `update` only. This
-//! computer is studio, fingerprint 5; air is 8 (larger) and mini is 3 (smaller).
+//! computer is studio, fingerprint 5; air is 8 (larger) and mini is 3 (smaller). Old air is 9: air under a key it had
+//! before, with air's name and system.
 
 use std::net::SocketAddr;
 use std::time::Duration;
 
 use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Message, Peer};
-use burrow_app::{Changed, ComputerStatus, Effect, Msg, PairingAsk, State, Toast, update};
+use burrow_app::{
+    Changed, ComputerStatus, Disagreement, Effect, Msg, PairingAsk, State, Toast, update,
+};
 use burrow_domain::{
-    Arranger, Cell, Computer, Edge, Nearby, Notice, NoticeKind, PAIRING_PATIENCE, PairingCode,
-    Placed, WindowFocus,
+    Arranger, Cell, Computer, ComputerName, Edge, Nearby, Notice, NoticeKind, PAIRING_PATIENCE,
+    PairingCode, Placed, WindowFocus,
 };
 use burrow_testkit::build::{
     accepted_on, at, computer_with_fingerprint, fingerprint, pairing_code, port,
@@ -17,6 +20,7 @@ use burrow_testkit::build::{
 const STUDIO: u8 = 5;
 const AIR: u8 = 8;
 const MINI: u8 = 3;
+const OLD_AIR: u8 = 9;
 
 /// What both ends of every test connection read.
 fn the_code() -> PairingCode {
@@ -43,6 +47,10 @@ fn mini() -> Computer {
     computer_with_fingerprint(MINI, "mini")
 }
 
+fn old_air() -> Computer {
+    computer_with_fingerprint(OLD_AIR, "air")
+}
+
 fn placed(computer: Computer, cell: Cell, arranger: Arranger) -> Placed {
     Placed {
         computer,
@@ -62,7 +70,16 @@ fn connection(number: u64) -> ConnectionId {
 fn apply_at(state: &mut State, secs: u64, msg: Msg) -> (Changed, Vec<Effect>) {
     let mut effects = Vec::new();
     let changed = update(state, at(secs), msg, &mut effects);
-    effects.retain(|effect| !matches!(effect, Effect::WatchEdges(_)));
+    effects.retain(|effect| {
+        !matches!(
+            effect,
+            Effect::WatchEdges(_)
+                | Effect::Send {
+                    message: Message::Access(_),
+                    ..
+                }
+        )
+    });
     (changed, effects)
 }
 
@@ -152,6 +169,16 @@ fn enter(computer: &Computer, code: PairingCode) -> Msg {
     Msg::EnterPairingCode {
         computer: computer.id.clone(),
         code,
+        replacing: None,
+    }
+}
+
+/// The user typed the code and said the computer that asks is `old` under a new key.
+fn enter_replacing(computer: &Computer, code: PairingCode, old: &Computer) -> Msg {
+    Msg::EnterPairingCode {
+        computer: computer.id.clone(),
+        code,
+        replacing: Some(old.id.clone()),
     }
 }
 
@@ -186,7 +213,24 @@ fn air_placed_here() -> State {
 }
 
 fn ask(computer: Computer, wrong: u8) -> PairingAsk {
-    PairingAsk { computer, wrong }
+    PairingAsk {
+        computer,
+        wrong,
+        namesake: None,
+    }
+}
+
+fn disagreement_of(state: &State, computer: &Computer) -> Option<Disagreement> {
+    state
+        .snapshot()
+        .desk
+        .into_iter()
+        .find(|on_desk| on_desk.computer.id == computer.id)
+        .and_then(|on_desk| on_desk.disagreement)
+}
+
+fn name(text: &str) -> ComputerName {
+    ComputerName::from_claim(text).expect("a test name has letters")
 }
 
 fn status_of(state: &State, computer: &Computer) -> Option<ComputerStatus> {
@@ -286,7 +330,7 @@ fn the_right_code_shows_it_in_the_mirrored_cell_arranged_by_it_and_pairs() {
 }
 
 #[test]
-fn with_the_mirrored_cell_taken_it_goes_to_the_nearest_free_one() {
+fn with_the_mirrored_cell_taken_it_stands_elsewhere_and_both_are_told_the_desks_disagree() {
     let mut state = with_desk(vec![
         studio_placed(),
         placed(mini(), cell(1, 1), Arranger::ThisComputer),
@@ -294,11 +338,284 @@ fn with_the_mirrored_cell_taken_it_goes_to_the_nearest_free_one() {
     let _ = apply(&mut state, stood(1, AIR));
     let _ = apply(&mut state, pair(1, &air(), cell(3, 1)));
 
-    let _ = apply(&mut state, enter(&air(), the_code()));
+    let (changed, effects) = apply(&mut state, enter(&air(), the_code()));
 
     // (0, 1), (1, 0) and (1, 2) are one step away and two from the middle: the first in reading order wins.
-    let air_cell = state.snapshot().desk[2].cell;
-    assert_eq!(air_cell, cell(1, 0));
+    assert_eq!(changed, Changed::Yes);
+    assert_eq!(
+        effects,
+        [
+            Effect::KeepDesk(vec![
+                studio_placed(),
+                placed(mini(), cell(1, 1), Arranger::ThisComputer),
+                placed(air(), cell(1, 0), Arranger::Other),
+            ]),
+            send(
+                1,
+                Message::Taken {
+                    cell: cell(3, 1),
+                    by: mini().name,
+                }
+            ),
+        ]
+    );
+    assert_eq!(status_of(&state, &air()), Some(ComputerStatus::Connected));
+    assert_eq!(
+        disagreement_of(&state, &air()),
+        Some(Disagreement::Here { by: mini() })
+    );
+    assert_eq!(disagreement_of(&state, &mini()), None);
+}
+
+#[test]
+fn once_the_computer_in_the_way_is_taken_off_the_one_kept_out_moves_in_and_the_desks_agree() {
+    let mut state = with_desk(vec![
+        studio_placed(),
+        placed(mini(), cell(1, 1), Arranger::ThisComputer),
+    ]);
+    let _ = apply(&mut state, stood(1, AIR));
+    let _ = apply(&mut state, pair(1, &air(), cell(3, 1)));
+    let _ = apply(&mut state, enter(&air(), the_code()));
+
+    let (changed, effects) = apply(&mut state, Msg::UndoPlace(mini().id));
+
+    assert_eq!(changed, Changed::Yes);
+    assert_eq!(
+        effects,
+        [
+            Effect::KeepDesk(vec![
+                studio_placed(),
+                placed(air(), cell(1, 0), Arranger::Other)
+            ]),
+            Effect::KeepDesk(vec![
+                studio_placed(),
+                placed(air(), cell(1, 1), Arranger::Other)
+            ]),
+            send(1, Message::Accepted),
+        ]
+    );
+    assert_eq!(disagreement_of(&state, &air()), None);
+}
+
+#[test]
+fn a_move_to_a_cell_taken_here_leaves_it_where_it_stood_and_says_so() {
+    let mut state = with_desk(vec![
+        studio_placed(),
+        placed(mini(), cell(2, 2), Arranger::ThisComputer),
+    ]);
+    let _ = apply(&mut state, stood(1, AIR));
+    let _ = apply(&mut state, pair(1, &air(), cell(3, 1)));
+    let _ = apply(&mut state, enter(&air(), the_code()));
+
+    // Air puts studio above itself, so studio is asked to show air below: mini's cell.
+    let (changed, effects) = apply(&mut state, pair(1, &air(), cell(2, 0)));
+
+    assert_eq!(changed, Changed::Yes);
+    assert_eq!(
+        effects,
+        [send(
+            1,
+            Message::Taken {
+                cell: cell(2, 0),
+                by: mini().name,
+            }
+        )]
+    );
+    assert_eq!(state.snapshot().desk[2].cell, cell(1, 1), "it did not move");
+    assert_eq!(
+        disagreement_of(&state, &air()),
+        Some(Disagreement::Here { by: mini() })
+    );
+
+    let (_, effects) = apply(&mut state, pair(1, &air(), cell(3, 1)));
+    assert_eq!(effects, [send(1, Message::Accepted)], "back where it was");
+    assert_eq!(disagreement_of(&state, &air()), None);
+}
+
+#[test]
+fn a_computer_this_one_arranges_that_has_another_where_this_one_belongs_is_paired_and_disagrees() {
+    let mut state = air_placed_here();
+
+    let (changed, _) = apply(
+        &mut state,
+        received(
+            1,
+            Message::Taken {
+                cell: cell(3, 1),
+                by: name("macpro-xiyo"),
+            },
+        ),
+    );
+
+    assert_eq!(changed, Changed::Yes);
+    assert_eq!(status_of(&state, &air()), Some(ComputerStatus::Connected));
+    assert_eq!(
+        disagreement_of(&state, &air()),
+        Some(Disagreement::There {
+            by: name("macpro-xiyo")
+        })
+    );
+
+    let (changed, effects) = apply(&mut state, accepted_on(connection(1)));
+    assert_eq!(changed, Changed::Yes, "the desks agree now");
+    assert_eq!(effects, []);
+    assert_eq!(disagreement_of(&state, &air()), None);
+}
+
+#[test]
+fn a_taken_cell_said_of_where_it_was_before_is_not_held_against_it() {
+    let mut state = air_placed_here();
+    let _ = apply(&mut state, accepted_on(connection(1)));
+    let _ = apply(
+        &mut state,
+        Msg::Move {
+            computer: air().id,
+            cell: cell(2, 0),
+        },
+    );
+
+    let _ = apply(
+        &mut state,
+        received(
+            1,
+            Message::Taken {
+                cell: cell(3, 1),
+                by: name("mini"),
+            },
+        ),
+    );
+
+    assert_eq!(disagreement_of(&state, &air()), None);
+}
+
+#[test]
+fn a_disagreement_ends_with_the_pairing() {
+    let mut state = air_placed_here();
+    let _ = apply(
+        &mut state,
+        received(
+            1,
+            Message::Taken {
+                cell: cell(3, 1),
+                by: name("mini"),
+            },
+        ),
+    );
+
+    let _ = apply(&mut state, received(1, Message::Unpair));
+    let _ = apply(
+        &mut state,
+        Msg::Place {
+            computer: air().id,
+            cell: cell(3, 1),
+        },
+    );
+
+    assert_eq!(disagreement_of(&state, &air()), None);
+}
+
+/// Studio keeps air under the key it had before at (1, 1), arranged by it; air, under its new key, placed studio at
+/// (3, 1), so it asks for (1, 1) here (#66).
+fn asked_by_air_with_its_old_key_on_the_desk() -> State {
+    let mut state = with_desk(vec![
+        studio_placed(),
+        placed(old_air(), cell(1, 1), Arranger::Other),
+        placed(mini(), cell(0, 0), Arranger::ThisComputer),
+    ]);
+    let _ = apply(&mut state, stood(1, AIR));
+    let _ = apply(&mut state, pair(1, &air(), cell(3, 1)));
+    state
+}
+
+#[test]
+fn an_ask_from_a_computer_named_like_one_on_the_desk_offers_to_replace_it() {
+    let state = asked_by_air_with_its_old_key_on_the_desk();
+
+    assert_eq!(
+        state.snapshot().pairing,
+        Some(PairingAsk {
+            computer: air(),
+            wrong: 0,
+            namesake: Some(old_air()),
+        })
+    );
+}
+
+#[test]
+fn a_computer_of_the_same_name_that_is_connected_is_another_computer() {
+    let mut state = asked_by_air_with_its_old_key_on_the_desk();
+
+    let _ = apply(&mut state, stood(2, OLD_AIR));
+
+    assert_eq!(state.snapshot().pairing.and_then(|ask| ask.namesake), None);
+}
+
+#[test]
+fn the_right_code_replacing_the_old_key_takes_it_off_and_puts_the_new_one_where_it_asks() {
+    let mut state = asked_by_air_with_its_old_key_on_the_desk();
+
+    let (changed, effects) = apply(&mut state, enter_replacing(&air(), the_code(), &old_air()));
+
+    assert_eq!(changed, Changed::Yes);
+    assert_eq!(
+        effects,
+        [
+            Effect::KeepDesk(vec![
+                studio_placed(),
+                placed(mini(), cell(0, 0), Arranger::ThisComputer),
+                placed(air(), cell(1, 1), Arranger::Other),
+            ]),
+            send(1, Message::Accepted),
+        ]
+    );
+    assert_eq!(status_of(&state, &old_air()), None, "no longer trusted");
+    assert_eq!(disagreement_of(&state, &air()), None);
+}
+
+#[test]
+fn the_right_code_without_replacing_keeps_both_and_the_desks_disagree() {
+    let mut state = asked_by_air_with_its_old_key_on_the_desk();
+
+    let (_, effects) = apply(&mut state, enter(&air(), the_code()));
+
+    assert!(effects.contains(&send(
+        1,
+        Message::Taken {
+            cell: cell(3, 1),
+            by: old_air().name,
+        }
+    )));
+    assert_eq!(
+        status_of(&state, &old_air()),
+        Some(ComputerStatus::Offline),
+        "never replaced by name alone"
+    );
+    assert_eq!(
+        disagreement_of(&state, &air()),
+        Some(Disagreement::Here { by: old_air() })
+    );
+}
+
+#[test]
+fn only_a_namesake_is_replaced() {
+    let mut state = asked_by_air_with_its_old_key_on_the_desk();
+
+    let _ = apply(&mut state, enter_replacing(&air(), the_code(), &mini()));
+
+    assert_eq!(status_of(&state, &mini()), Some(ComputerStatus::Offline));
+    assert_eq!(status_of(&state, &old_air()), Some(ComputerStatus::Offline));
+}
+
+#[test]
+fn a_wrong_code_replaces_nothing() {
+    let mut state = asked_by_air_with_its_old_key_on_the_desk();
+
+    let _ = apply(
+        &mut state,
+        enter_replacing(&air(), a_wrong_code(), &old_air()),
+    );
+
+    assert_eq!(status_of(&state, &old_air()), Some(ComputerStatus::Offline));
 }
 
 #[test]

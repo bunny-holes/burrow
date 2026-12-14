@@ -1,11 +1,11 @@
 //! The stories of this app, in one window. Debug builds only; the bin reads `--library` and opens it. A `shared` View
 //! shows in every state it has, a slice View in the states it can be placed in.
 
-use burrow_domain::{Cell, ComputerId, NoticeKind, Os, PairingCode, Toward};
+use burrow_domain::{Cell, ComputerId, InputStatus, NoticeKind, Os, PairingCode, Toward};
 use gpui::{
     AnyElement, App, AppContext, Bounds, Context, InteractiveElement, IntoElement, ParentElement,
-    Pixels, Render, Size, StatefulInteractiveElement, Styled, Window, WindowBounds, WindowOptions,
-    div, px, size,
+    Pixels, Render, SharedString, Size, StatefulInteractiveElement, Styled, Window, WindowBounds,
+    WindowOptions, div, px, size,
 };
 use saseon::assets;
 use saseon::assets::Icon;
@@ -26,12 +26,14 @@ use crate::pages::debug::{
     ComputerLink, DebugActions, DebugComputer, DebugFacts, DebugState, DebugView,
 };
 use crate::pages::desk::{
-    BoardCardState, BoardPicking, BoardState, BoardView, CardLook, InspectorState, InspectorView,
-    JoinLook, JoinState, NoticeCardActions, NoticeCardState, NoticeCardView, NoticeMotion,
-    PairingDialogActions, PairingDialogState, PairingDialogView, PairingHintState, PairingHintView,
-    ShelfActions, ShelfCardLook, ShelfCardState, ShelfState, ShelfView, ToastNews, toast as answer,
+    AccessState, AccessView, BoardCardState, BoardPicking, BoardState, BoardView, CardLook,
+    InspectorState, InspectorView, JoinLook, JoinState, NoticeCardActions, NoticeCardState,
+    NoticeCardView, NoticeMotion, PairingDialogActions, PairingDialogState, PairingDialogView,
+    PairingHintState, PairingHintView, PermissionsState, PermissionsView, ShelfActions,
+    ShelfCardLook, ShelfCardState, ShelfState, ShelfView, SshOffer, ToastNews, toast as answer,
 };
 use crate::pages::log::{LogLevel, LogLine, LogState, LogView};
+use crate::pages::pointer::{PointerActions, PointerState, PointerView};
 use crate::pages::settings::{PortLook, SettingsState, SettingsView};
 use crate::shared::logo::logo;
 
@@ -79,7 +81,7 @@ struct Story {
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 54] = [
+const STORIES: [Story; 76] = [
     Story {
         key: "window",
         title: "Window: the frame and its rows, with the toolbar sharing and an empty panel",
@@ -89,16 +91,17 @@ const STORIES: [Story; 54] = [
     },
     Story {
         key: "window-minimize-hover",
-        title: "Window: the pointer on Minimize shows the three symbols and the button's name",
+        title: "Window: the pointer on Minimize lights its key and shows its name",
         frame: StoryFrame::Window,
-        // The centre of Minimize, second from the left on macOS and first of the three at the right elsewhere.
+        // The centre of saseon's Minimize key, second from the left on macOS and first of the three at the right
+        // elsewhere.
         pointer: Some((
             if cfg!(target_os = "macos") {
-                50.
+                68.
             } else {
-                1204.
+                1177.
             },
-            20.5,
+            21.,
         )),
         view: window,
     },
@@ -203,11 +206,32 @@ const STORIES: [Story; 54] = [
         view: board_pairing,
     },
     Story {
+        key: "board-disagree",
+        title: "Board: the desks disagree, since an old key holds the cell the new one asks for",
+        frame: StoryFrame::Draft(DRAFT_DESK_WIDTH),
+        pointer: None,
+        view: board_disagree,
+    },
+    Story {
         key: "desk-hint-pairing",
         title: "Hint: the code to type on the computer that waits",
         frame: StoryFrame::Draft(DRAFT_DESK_WIDTH),
         pointer: None,
         view: desk_hint_pairing,
+    },
+    Story {
+        key: "desk-hint-disagree",
+        title: "Desk hint: another computer stands where the one that arranges the two puts this one",
+        frame: StoryFrame::Draft(DRAFT_DESK_WIDTH),
+        pointer: None,
+        view: desk_hint_disagree,
+    },
+    Story {
+        key: "desk-hint-disagree-there",
+        title: "Desk hint: on the computer this one arranges, another stands where this one belongs",
+        frame: StoryFrame::Draft(DRAFT_DESK_WIDTH),
+        pointer: None,
+        view: desk_hint_disagree_there,
     },
     Story {
         key: "board-picking",
@@ -224,6 +248,63 @@ const STORIES: [Story; 54] = [
         // height down, which is 36 to 80 of its width.
         pointer: Some((DRAFT_DESK_WIDTH / 2., DRAFT_DESK_WIDTH * 36. / 80. / 2.)),
         view: board_picking,
+    },
+    Story {
+        key: "permissions-on",
+        title: "Desk: both input permissions on here, a quiet row",
+        frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
+        pointer: None,
+        view: |_| permissions(Some(InputStatus::Allowed)),
+    },
+    Story {
+        key: "permissions-checking",
+        title: "Desk: sharing has just started and the system has not answered yet",
+        frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
+        pointer: None,
+        view: |_| permissions(Some(InputStatus::Checking)),
+    },
+    Story {
+        key: "permissions-stopped",
+        title: "Desk: sharing is stopped, so nothing is checked",
+        frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
+        pointer: None,
+        view: |_| permissions(None),
+    },
+    Story {
+        key: "permissions-missing-both",
+        title: "Desk: both input permissions missing here",
+        frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
+        pointer: None,
+        view: |_| permissions(Some(InputStatus::MissingBoth)),
+    },
+    Story {
+        key: "permissions-missing-input-monitoring",
+        title: "Desk: Input Monitoring missing here, Accessibility on",
+        frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
+        pointer: None,
+        view: |_| permissions(Some(InputStatus::MissingInputMonitoring)),
+    },
+    Story {
+        key: "permissions-unavailable",
+        title: "Desk: both permissions on, but input could not start here",
+        frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
+        pointer: None,
+        view: |_| permissions(Some(InputStatus::Unavailable)),
+    },
+    Story {
+        key: "access-there",
+        title: "Desk: Input Monitoring missing on air-13",
+        frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
+        pointer: None,
+        view: |_| {
+            AccessView {
+                state: AccessState {
+                    computer: "air-13".into(),
+                    status: InputStatus::MissingInputMonitoring,
+                },
+            }
+            .into_any_element()
+        },
     },
     Story {
         key: "inspector",
@@ -245,6 +326,20 @@ const STORIES: [Story; 54] = [
         frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
         pointer: None,
         view: inspector_arranged,
+    },
+    Story {
+        key: "inspector-ssh",
+        title: "Inspector: a computer waiting for its code, which Pair over SSH can pair instead",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: inspector_ssh,
+    },
+    Story {
+        key: "inspector-unheard",
+        title: "Inspector: a computer not heard any more, which Remove takes off",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: inspector_unheard,
     },
     Story {
         key: "shelf-empty",
@@ -348,6 +443,31 @@ const STORIES: [Story; 54] = [
         view: debug_empty,
     },
     Story {
+        key: "pointer-sent",
+        title: "Pointer window: on the computer the mouse and keyboard were sent from",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: |_| pointer("This computer’s mouse and keyboard are on desk-pc."),
+    },
+    Story {
+        key: "pointer-received",
+        title: "Pointer window: on the computer they were sent to",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: |_| pointer("macbook-air is in control of this computer."),
+    },
+    Story {
+        key: "pointer-long-name",
+        title: "Pointer window: a computer name too long for two lines ends in an ellipsis",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: |_| {
+            pointer(
+                "This computer’s mouse and keyboard are on the-design-studio-workstation-on-the-third-floor.",
+            )
+        },
+    },
+    Story {
         key: "switches",
         title: "Switch and option: off, on, and dimmed",
         frame: StoryFrame::Own,
@@ -432,6 +552,20 @@ const STORIES: [Story; 54] = [
         view: toast_arranged,
     },
     Story {
+        key: "toast-paired-over-ssh",
+        title: "Toast: paired over SSH",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: toast_paired_over_ssh,
+    },
+    Story {
+        key: "toast-ssh-failed",
+        title: "Toast: SSH could not sign in without asking",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: toast_ssh_failed,
+    },
+    Story {
         key: "ask",
         title: "Ask: changing the port",
         frame: StoryFrame::Own,
@@ -444,6 +578,27 @@ const STORIES: [Story; 54] = [
         frame: StoryFrame::Own,
         pointer: None,
         view: ask_remove,
+    },
+    Story {
+        key: "ask-remove-unheard",
+        title: "Ask: removing a computer not heard any more",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: ask_remove_unheard,
+    },
+    Story {
+        key: "ask-pair-over-ssh",
+        title: "Ask: pairing a computer over SSH",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: ask_pair_over_ssh,
+    },
+    Story {
+        key: "ask-trust-key",
+        title: "Ask: trusting a pasted key",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: ask_trust_key,
     },
     Story {
         key: "pairing",
@@ -465,6 +620,20 @@ const STORIES: [Story; 54] = [
         frame: StoryFrame::Own,
         pointer: None,
         view: pairing_wrong,
+    },
+    Story {
+        key: "pairing-namesake",
+        title: "Pairing: a computer of the same name stands on the desk with another key",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: pairing_namesake,
+    },
+    Story {
+        key: "pairing-namesake-replacing",
+        title: "Pairing: the user said the one that asks replaces the old one",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: pairing_namesake_replacing,
     },
     Story {
         key: "logo",
@@ -711,6 +880,7 @@ fn sample_card(
         selected,
         arranged_on: None,
         movable: look != CardLook::ThisComputer,
+        disagrees: None,
     }
 }
 
@@ -736,6 +906,15 @@ fn board_dragging(_: Theme) -> AnyElement {
             Cell::new(1, 1).expect("B2 is on the board"),
         )
         .into_any_element()
+}
+
+/// This computer's two permissions as the system last told them, `None` while sharing is stopped.
+fn permissions(input: Option<InputStatus>) -> AnyElement {
+    PermissionsView {
+        state: PermissionsState { input },
+        open: std::rc::Rc::new(|_, _, _| {}),
+    }
+    .into_any_element()
 }
 
 /// The draft's board while air-13 is being placed: its free cells take it and its filled ones are hatched.
@@ -836,7 +1015,10 @@ fn inspector(_: Theme) -> AnyElement {
         encryption: Some("TLS 1.3 \u{b7} ML-KEM".into()),
         arranged_on: None,
         removable: true,
+        key: sample_key("4f1c 9a20 77de 03b5"),
+        ssh: None,
     })
+    .on_remove(|_, _, _| {})
     .into_any_element()
 }
 
@@ -849,6 +1031,8 @@ fn inspector_this_computer(_: Theme) -> AnyElement {
         encryption: None,
         arranged_on: None,
         removable: false,
+        key: sample_key("0b6e 51c3 9d82 fa47"),
+        ssh: None,
     })
     .into_any_element()
 }
@@ -1016,6 +1200,17 @@ fn debug(_: Theme) -> AnyElement {
         },
         no_debug_actions(),
     )
+    .into_any_element()
+}
+
+/// The pointer window saying `line`, its button doing nothing.
+fn pointer(line: &'static str) -> AnyElement {
+    PointerView {
+        state: PointerState { line: line.into() },
+        actions: PointerActions {
+            on_bring_back: Box::new(|_, _, _| {}),
+        },
+    }
     .into_any_element()
 }
 
@@ -1219,10 +1414,101 @@ fn board_pairing(_: Theme) -> AnyElement {
 }
 
 fn desk_hint_pairing(_: Theme) -> AnyElement {
-    PairingHintView::new(Some(PairingHintState {
+    PairingHintView::new(Some(PairingHintState::Code {
         name: "air-13".into(),
         code: sample_code(),
     }))
+    .into_any_element()
+}
+
+/// A card that macpro-xiyo arranges, on butterbook's desk.
+fn arranged_by_macpro(id: &str, cell: (u8, u8), look: CardLook) -> BoardCardState {
+    let mut card = sample_card(id, "macpro-xiyo", Os::Mac, cell, look, false, false);
+    card.arranged_on = Some("macpro-xiyo".into());
+    card.movable = false;
+    card
+}
+
+/// butterbook's desk of burrow#66: macpro-xiyo put butterbook at its right, but its old key still stands left of
+/// butterbook, so its new key stands above that, and the two desks disagree until the old one comes off.
+fn board_disagree(_: Theme) -> AnyElement {
+    let mut macpro = arranged_by_macpro("macpro", (1, 0), CardLook::Connected);
+    macpro.disagrees =
+        Some("Desks disagree: macpro-xiyo belongs where another macpro-xiyo stands".into());
+    BoardView::new(BoardState {
+        cards: vec![
+            sample_card(
+                "butterbook",
+                "butterbook",
+                Os::Mac,
+                (2, 1),
+                CardLook::ThisComputer,
+                false,
+                true,
+            ),
+            arranged_by_macpro("old-macpro", (1, 1), CardLook::Offline),
+            macpro,
+            sample_card(
+                "air",
+                "air",
+                Os::Mac,
+                (0, 0),
+                CardLook::Offline,
+                false,
+                false,
+            ),
+        ],
+        joins: vec![sample_join((1, 1), Toward::Right, JoinLook::Down)],
+    })
+    .into_any_element()
+}
+
+/// The line under butterbook's board in burrow#66.
+fn desk_hint_disagree(_: Theme) -> AnyElement {
+    PairingHintView::new(Some(PairingHintState::Disagreeing {
+        said: "Desks disagree: macpro-xiyo belongs where another macpro-xiyo stands. Move or remove the other \
+               macpro-xiyo, or move the two on macpro-xiyo."
+            .into(),
+    }))
+    .into_any_element()
+}
+
+/// The line under macpro-xiyo's board in burrow#66.
+fn desk_hint_disagree_there(_: Theme) -> AnyElement {
+    PairingHintView::new(Some(PairingHintState::Disagreeing {
+        said: "Desks disagree: on butterbook, another macpro-xiyo stands where this computer belongs. Move or \
+               remove the other macpro-xiyo there, or move butterbook here."
+            .into(),
+    }))
+    .into_any_element()
+}
+
+/// macpro-xiyo's old key, chosen on butterbook's desk: nothing answers for it, and Remove takes it off.
+fn inspector_unheard(_: Theme) -> AnyElement {
+    InspectorView::new(InspectorState {
+        name: "macpro-xiyo".into(),
+        os: Os::Mac,
+        address: None,
+        encryption: None,
+        arranged_on: Some("macpro-xiyo".into()),
+        removable: true,
+        key: sample_key("e2a9 6b10 c4f7 3d58"),
+        ssh: Some(SshOffer::NoHost),
+    })
+    .on_remove(|_, _, _| {})
+    .into_any_element()
+}
+
+/// What Remove asks of a computer nothing answers for: it is not on the shelf to go back to.
+fn ask_remove_unheard(_: Theme) -> AnyElement {
+    AskDialog::new(Question {
+        icon: Icon::Trash,
+        title: "End pairing with macpro-xiyo?".into(),
+        detail: Some(
+            "It is not heard nearby, so it leaves the desk and is trusted no more.".into(),
+        ),
+        yes: "End pairing".into(),
+    })
     .into_any_element()
 }
 
@@ -1235,6 +1521,90 @@ fn inspector_arranged(_: Theme) -> AnyElement {
         encryption: Some("TLS 1.3 \u{b7} ML-KEM".into()),
         arranged_on: Some("thinkpad".into()),
         removable: true,
+        key: sample_key("7d04 e8b2 19af 6c35"),
+        ssh: None,
+    })
+    .on_remove(|_, _, _| {})
+    .into_any_element()
+}
+
+/// able-tei, placed here and waiting for its code, which nobody can type there: a Host of the SSH config has its name.
+fn inspector_ssh(_: Theme) -> AnyElement {
+    InspectorView::new(InspectorState {
+        name: "able-tei".into(),
+        os: Os::Windows,
+        address: Some("192.168.0.40".into()),
+        encryption: None,
+        arranged_on: None,
+        removable: true,
+        key: sample_key("9c3e 0a71 f25b 84d6"),
+        ssh: Some(SshOffer::Ready {
+            host: "able-tei".into(),
+        }),
+    })
+    .on_pair_over_ssh(|_, _, _| {})
+    .on_copy_key(|_, _, _| {})
+    .on_paste_key(|_, _, _| {})
+    .on_remove(|_, _, _| {})
+    .into_any_element()
+}
+
+/// A key as the inspector shows it: `first` and three more lines of the same sample.
+fn sample_key(first: &'static str) -> [SharedString; 4] {
+    [
+        first.into(),
+        "a5d1 7e3c 08f9 b264".into(),
+        "3b7a c90e 51d8 f612".into(),
+        "e04f 8a2d 6c95 17b3".into(),
+    ]
+}
+
+/// What Pair over SSH asks first.
+fn ask_pair_over_ssh(_: Theme) -> AnyElement {
+    AskDialog::new(Question {
+        icon: Icon::Link,
+        title: "Pair with able-tei over SSH?".into(),
+        detail: Some(
+            "Burrow runs ssh able-tei with your SSH config and keys, and the two Burrows swap keys. SSH asks \
+             nothing here, so sign in to able-tei once in a terminal first."
+                .into(),
+        ),
+        yes: "Pair".into(),
+    })
+    .into_any_element()
+}
+
+/// What a pasted key asks before it is trusted: the key whole, to compare with what that computer shows.
+fn ask_trust_key(_: Theme) -> AnyElement {
+    AskDialog::new(Question {
+        icon: Icon::Lock,
+        title: "Trust able-tei?".into(),
+        detail: Some(
+            "Key 9c3e 0a71 f25b 84d6 a5d1 7e3c 08f9 b264 3b7a c90e 51d8 f612 e04f 8a2d 6c95 17b3. Trust it only \
+             if able-tei shows the same key."
+                .into(),
+        ),
+        yes: "Trust".into(),
+    })
+    .into_any_element()
+}
+
+fn toast_paired_over_ssh(_: Theme) -> AnyElement {
+    answer(ToastNews::Said {
+        icon: Icon::Link,
+        say: "able-tei and this computer trust each other, through SSH to able-tei.".into(),
+        parts: vec!["able-tei".into(), "paired over SSH".into()],
+    })
+    .into_any_element()
+}
+
+fn toast_ssh_failed(_: Theme) -> AnyElement {
+    answer(ToastNews::Said {
+        icon: Icon::Warn,
+        say: "SSH could not sign in to able-tei without asking: Host key verification failed. Run ssh able-tei \
+              once in a terminal. Nothing was trusted."
+            .into(),
+        parts: vec!["able-tei".into(), "SSH sign-in failed".into()],
     })
     .into_any_element()
 }
@@ -1263,17 +1633,39 @@ fn toast_arranged(_: Theme) -> AnyElement {
 
 /// The dialog of thinkpad's ask, with `typed` in the code and `wrong` under it.
 fn pairing_dialog(typed: &'static str, wrong: Option<&'static str>) -> PairingDialogView {
+    asked_by("thinkpad", typed, wrong, None)
+}
+
+/// The dialog of `name`'s ask; `replace` says whether a computer of that name stands on the desk already, and whether
+/// the user said the one that asks replaces it.
+fn asked_by(
+    name: &'static str,
+    typed: &'static str,
+    wrong: Option<&'static str>,
+    replace: Option<bool>,
+) -> PairingDialogView {
     PairingDialogView::new(
         PairingDialogState {
-            name: "thinkpad".into(),
+            name: name.into(),
             typed: typed.into(),
             wrong: wrong.map(Into::into),
+            replace,
         },
         PairingDialogActions {
             on_key: Box::new(|_, _, _| {}),
+            on_replace: Box::new(|_, _, _| {}),
             on_decline: Box::new(|_, _, _| {}),
         },
     )
+}
+
+/// macpro-xiyo asks butterbook with its new key, and its old key stands on butterbook's desk: burrow#66.
+fn pairing_namesake(_: Theme) -> AnyElement {
+    asked_by("macpro-xiyo", "", None, Some(false)).into_any_element()
+}
+
+fn pairing_namesake_replacing(_: Theme) -> AnyElement {
+    asked_by("macpro-xiyo", "4829", None, Some(true)).into_any_element()
 }
 
 fn pairing(_: Theme) -> AnyElement {

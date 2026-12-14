@@ -1,16 +1,20 @@
 use std::rc::Rc;
 
 use burrow_app::{Msg, Snapshot};
-use burrow_domain::{Cell, ComputerId};
+use burrow_domain::{Cell, ComputerId, InputPermission};
 use gpui::{
-    AppContext as _, Context, Entity, FocusHandle, IntoElement, Render, Subscription, Window, div,
-    prelude::*, px,
+    AppContext as _, ClickEvent, Context, Entity, FocusHandle, IntoElement, Render, SharedString,
+    Subscription, Window, div, prelude::*, px,
 };
+use saseon::assets::Icon;
+use saseon::ui::ask_dialog::{AskDialog, Question};
 
+use super::access_view::AccessView;
 use super::board_card_view::BoardCardState;
 use super::board_view::{BoardInput, BoardPicking, BoardState, BoardView};
 use super::inspector_view::{InspectorState, InspectorView};
 use super::pairing_hint_view::{PairingHintState, PairingHintView};
+use super::permissions_view::PermissionsView;
 use super::shelf_card_view::ShelfCardLook;
 use super::shelf_view::{ShelfActions, ShelfState, ShelfView};
 use super::toast_screen::{ToastNews, ToastScreen};
@@ -31,9 +35,62 @@ enum Drag {
     },
 }
 
+/// What the user is asked before a computer comes off the desk.
+#[derive(Clone, PartialEq, Debug)]
+pub(crate) struct RemoveAsk {
+    pub(crate) computer: ComputerId,
+    pub(crate) title: SharedString,
+    pub(crate) detail: SharedString,
+    pub(crate) yes: SharedString,
+}
+
+/// What the user is asked before Burrow pairs a computer over SSH.
+#[derive(Clone, PartialEq, Debug)]
+pub(crate) struct SshAsk {
+    pub(crate) computer: ComputerId,
+    pub(crate) title: SharedString,
+    pub(crate) detail: SharedString,
+    pub(crate) yes: SharedString,
+    /// The computer of the same name on the desk is this one under an old key, as the detail says.
+    pub(crate) replace: bool,
+}
+
+/// What the user is asked about a pasted key before it is trusted. The core holds the key, so the question stands as
+/// long as the snapshot has it.
+#[derive(Clone, PartialEq, Debug)]
+pub(crate) struct TrustAsk {
+    pub(crate) title: SharedString,
+    pub(crate) detail: SharedString,
+    pub(crate) yes: SharedString,
+}
+
+/// The question the desk asks over the window, before it does what the user pressed.
+#[derive(Clone, PartialEq, Debug)]
+enum Asking {
+    Remove(RemoveAsk),
+    PairOverSsh(SshAsk),
+}
+
+#[cfg(test)]
+impl Asking {
+    fn title(&self) -> &SharedString {
+        match self {
+            Self::Remove(ask) => &ask.title,
+            Self::PairOverSsh(ask) => &ask.title,
+        }
+    }
+}
+
 /// The desk page's content. It draws the last snapshot's board, shelf and chosen computer and holds no rule: that a
 /// computer is on the shelf or in a cell was decided by the core.
 pub(crate) struct DeskScreen {
+    /// The last snapshot, so choosing another card redraws the board and the inspector without the core.
+    snapshot: Option<Snapshot>,
+    /// The card the user chose last; the board and the inspector fall back to this computer while it is not on the
+    /// desk. How the desk looks, so never sent to the core.
+    chosen: Option<ComputerId>,
+    /// The question Remove or Pair over SSH asks, while it stands over the window.
+    asking: Option<Asking>,
     board: BoardState,
     shelf: ShelfState,
     /// None until the first snapshot, so that no name is made up.
@@ -74,6 +131,9 @@ impl DeskScreen {
             to_core: Box::new(to_core),
             shelf_focus,
             _focus_watch: focus_watch,
+            snapshot: None,
+            chosen: None,
+            asking: None,
             board: BoardState::default(),
             shelf: ShelfState::default(),
             inspector: None,
@@ -85,10 +145,17 @@ impl DeskScreen {
     }
 
     pub(crate) fn show(&mut self, snapshot: &Snapshot, cx: &mut Context<Self>) {
-        self.board = api::board_state(snapshot);
+        self.snapshot = Some(snapshot.clone());
+        self.draw_chosen();
         self.shelf = api::shelf_state(snapshot);
-        self.inspector = Some(api::inspector_state(snapshot));
         self.pairing_hint = api::pairing_hint_state(snapshot);
+        // The question goes with the computer it is about, and says what is true now: connected or not, heard or not.
+        self.asking = self.asking.take().and_then(|asking| match asking {
+            Asking::Remove(ask) => api::remove_ask(snapshot, &ask.computer).map(Asking::Remove),
+            Asking::PairOverSsh(ask) => {
+                api::ssh_ask(snapshot, &ask.computer).map(Asking::PairOverSsh)
+            }
+        });
         self.toast.update(cx, |toast, cx| toast.show(snapshot, cx));
         // A computer that is no longer new on the shelf (gone, ignored or placed) is not being placed any more.
         if self
@@ -105,6 +172,144 @@ impl DeskScreen {
             self.drag = None;
         }
         cx.notify();
+    }
+
+    /// The board and the inspector, with the chosen computer in brackets and described.
+    fn draw_chosen(&mut self) {
+        let Some(snapshot) = &self.snapshot else {
+            return;
+        };
+        self.board = api::board_state(snapshot, self.chosen.as_ref());
+        self.inspector = Some(api::inspector_state(snapshot, self.chosen.as_ref()));
+    }
+
+    /// A card pressed or moved by the keyboard is the one the inspector describes.
+    fn choose(&mut self, computer: &ComputerId, cx: &mut Context<Self>) {
+        if self.chosen.as_ref() == Some(computer) {
+            return;
+        }
+        self.chosen = Some(computer.clone());
+        self.draw_chosen();
+        cx.notify();
+    }
+
+    /// The computer the inspector describes, when it is a card on the board.
+    fn shown(&self) -> Option<ComputerId> {
+        self.board
+            .cards
+            .iter()
+            .find(|card| card.selected)
+            .map(|card| card.id.clone())
+    }
+
+    /// The inspector's Remove: asks before the chosen computer comes off the desk.
+    fn ask_to_remove(&mut self, cx: &mut Context<Self>) {
+        let Some(snapshot) = &self.snapshot else {
+            return;
+        };
+        self.asking = self
+            .shown()
+            .and_then(|computer| api::remove_ask(snapshot, &computer))
+            .map(Asking::Remove);
+        cx.notify();
+    }
+
+    /// The inspector's Pair over SSH: asks before Burrow runs `ssh` to the chosen computer.
+    fn ask_to_pair_over_ssh(&mut self, cx: &mut Context<Self>) {
+        let Some(snapshot) = &self.snapshot else {
+            return;
+        };
+        self.asking = self
+            .shown()
+            .and_then(|computer| api::ssh_ask(snapshot, &computer))
+            .map(Asking::PairOverSsh);
+        cx.notify();
+    }
+
+    /// The inspector's Paste a key: what the clipboard holds goes to the core, which asks about a key and says when
+    /// there is none.
+    fn paste_key(&mut self, cx: &mut Context<Self>) {
+        let text = cx
+            .read_from_clipboard()
+            .and_then(|item| item.text())
+            .unwrap_or_default();
+        (self.to_core)(Msg::KeyPasted(text));
+    }
+
+    /// The answer to the question asked: yes does what was pressed, which the core decides; either way the question
+    /// goes.
+    fn answer(&mut self, yes: bool, cx: &mut Context<Self>) {
+        let Some(asking) = self.asking.take() else {
+            return;
+        };
+        if yes {
+            (self.to_core)(match asking {
+                Asking::Remove(ask) => Msg::UndoPlace(ask.computer),
+                Asking::PairOverSsh(ask) => Msg::PairOverSsh {
+                    computer: ask.computer,
+                    replace: ask.replace,
+                },
+            });
+        }
+        cx.notify();
+    }
+
+    /// The answer about a pasted key: the core trusts it or forgets it, and the question goes with the next snapshot.
+    fn answer_trust(&mut self, yes: bool) {
+        (self.to_core)(if yes {
+            Msg::TrustPastedKey
+        } else {
+            Msg::ForgetPastedKey
+        });
+    }
+
+    fn trust_ask(&self) -> Option<TrustAsk> {
+        self.snapshot.as_ref().and_then(api::trust_ask)
+    }
+
+    /// Whether a question stands over the window.
+    pub(crate) fn is_asking(&self) -> bool {
+        self.asking.is_some() || self.trust_ask().is_some()
+    }
+
+    /// Escape while a question stands: as Cancel, nothing is done.
+    pub(crate) fn stop_asking(&mut self, cx: &mut Context<Self>) {
+        if self.trust_ask().is_some() {
+            self.answer_trust(false);
+            return;
+        }
+        self.answer(false, cx);
+    }
+
+    /// The question as saseon's ask dialog, for the window to stand over everything; none while nothing is asked. A
+    /// pasted key is asked about first: the core holds it until it is answered.
+    pub(crate) fn ask_dialog(&self, cx: &mut Context<Self>) -> Option<AskDialog> {
+        if let Some(trust) = self.trust_ask() {
+            let answer = cx.listener(|desk, yes: &bool, _, _| desk.answer_trust(*yes));
+            return Some(
+                AskDialog::new(Question {
+                    icon: Icon::Lock,
+                    title: trust.title,
+                    detail: Some(trust.detail),
+                    yes: trust.yes,
+                })
+                .on_answer(answer),
+            );
+        }
+        let (icon, title, detail, yes) = match self.asking.clone()? {
+            Asking::Remove(ask) => (Icon::Trash, ask.title, ask.detail, ask.yes),
+            Asking::PairOverSsh(ask) => (Icon::Link, ask.title, ask.detail, ask.yes),
+        };
+        let answer = cx.listener(|desk, yes: &bool, _, cx| desk.answer(*yes, cx));
+        Some(
+            AskDialog::new(Question {
+                icon,
+                title,
+                detail: Some(detail),
+                yes,
+            })
+            .on_answer(answer),
+        )
     }
 
     fn new_on_shelf(&self, id: &ComputerId) -> bool {
@@ -157,6 +362,7 @@ impl DeskScreen {
     fn board_input(&mut self, input: &BoardInput, _: &mut Window, cx: &mut Context<Self>) {
         match input {
             BoardInput::Pressed(computer) => {
+                self.choose(computer, cx);
                 if let Some(from) = self.movable_card(computer, cx) {
                     self.drag = Some(Drag::Board {
                         computer: computer.clone(),
@@ -180,6 +386,7 @@ impl DeskScreen {
             BoardInput::Released(cell) => self.release_drag(*cell, cx),
             BoardInput::Cancelled => self.cancel_drag(cx),
             BoardInput::Nudged(id, toward) => {
+                self.choose(id, cx);
                 if self.movable_card(id, cx).is_some() {
                     (self.to_core)(Msg::Nudge {
                         computer: id.clone(),
@@ -340,6 +547,63 @@ impl Render for DeskScreen {
                     // here too once taking one off comes (slice 3).
                     .child(PairingHintView::new(self.pairing_hint.clone())),
             )
-            .children(self.inspector.clone().map(InspectorView::new))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_none()
+                    .gap(px(20.))
+                    .children(self.inspector.clone().map(|inspector| {
+                        InspectorView::new(inspector)
+                            .on_pair_over_ssh(cx.listener(|desk, _: &ClickEvent, _, cx| {
+                                desk.ask_to_pair_over_ssh(cx);
+                            }))
+                            .on_copy_key(cx.listener(|desk, _: &ClickEvent, _, _| {
+                                (desk.to_core)(Msg::CopyKey);
+                            }))
+                            .on_paste_key(
+                                cx.listener(|desk, _: &ClickEvent, _, cx| desk.paste_key(cx)),
+                            )
+                            .on_remove(
+                                cx.listener(|desk, _: &ClickEvent, _, cx| desk.ask_to_remove(cx)),
+                            )
+                    }))
+                    .child(
+                        div()
+                            .id("access-list")
+                            .flex_1()
+                            .min_h_0()
+                            .overflow_y_scroll()
+                            .w(px(super::inspector_view::WIDTH))
+                            .flex()
+                            .flex_col()
+                            .gap(px(20.))
+                            // Only macOS asks for these permissions, and only it has their panes.
+                            .when(cfg!(target_os = "macos"), |list| {
+                                list.children(self.snapshot.as_ref().map(|snapshot| {
+                                    PermissionsView {
+                                        state: api::permissions_state(snapshot),
+                                        open: Rc::new(cx.listener(
+                                            |desk, permission: &InputPermission, _, _| {
+                                                (desk.to_core)(Msg::OpenInputSettings(*permission));
+                                            },
+                                        )),
+                                    }
+                                }))
+                            })
+                            .children(
+                                self.snapshot
+                                    .iter()
+                                    .flat_map(api::access_state)
+                                    .enumerate()
+                                    .map(|(index, state)| {
+                                        div()
+                                            .id(("access", index))
+                                            .flex_none()
+                                            .child(AccessView { state })
+                                    }),
+                            ),
+                    ),
+            )
     }
 }

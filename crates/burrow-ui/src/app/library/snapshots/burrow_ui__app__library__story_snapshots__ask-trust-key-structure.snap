@@ -1,0 +1,18 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Dialog "Trust able-tei?"
+    Heading "Trust able-tei?"  level=2
+    Label  value="Key 9c3e 0a71 f25b 84d6 a5d1 7e3c 08f9 b264 3b7a c90e 51d8 f612 e04f 8a2d 6c95 17b3. Trust it only if able-tei shows the same key."
+    Button "Cancel"
+    Button "Trust"
+
+story       0,0 400x241
+ask         0,0 400x241
+ask-icon    21,21 48x48
+ask-title   85,23 294x25
+ask-detail  85,54 294x105
+ask-cancel  170,192 109x36
+ask-yes     287,192 100x36

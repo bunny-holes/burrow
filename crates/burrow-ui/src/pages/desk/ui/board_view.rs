@@ -791,6 +791,7 @@ mod tests {
                         selected: false,
                         arranged_on: None,
                         movable: false,
+                        disagrees: None,
                     }],
                     joins: self.joins.clone(),
                 }))

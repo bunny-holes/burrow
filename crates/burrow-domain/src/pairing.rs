@@ -1,6 +1,8 @@
 use std::fmt;
 use std::time::Duration;
 
+use serde::{Deserialize, Serialize};
+
 /// How long this computer asks its user to pair with another before the ask ends as declined.
 pub const PAIRING_PATIENCE: Duration = Duration::from_secs(120);
 
@@ -11,8 +13,28 @@ pub const PAIRING_TRIES: u8 = 3;
 /// placed the other shows it, and the user types it on the other.
 /// Both ends work it out on their own from what their connection proved, so it never crosses the network. It is no
 /// secret: it tells a connection apart from one a computer in the middle made, not who may pair.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
+#[serde(try_from = "u32", into = "u32")]
 pub struct PairingCode(u32);
+
+/// Read back only below a million: what is read may come from another process.
+impl TryFrom<u32> for PairingCode {
+    type Error = &'static str;
+
+    fn try_from(number: u32) -> Result<Self, Self::Error> {
+        if number < Self::BOUND {
+            Ok(Self(number))
+        } else {
+            Err("a pairing code past six digits")
+        }
+    }
+}
+
+impl From<PairingCode> for u32 {
+    fn from(code: PairingCode) -> Self {
+        code.0
+    }
+}
 
 impl PairingCode {
     /// How many digits it has.

@@ -1,8 +1,15 @@
-//! The Store port on this user's data folder: files only this user can read, written whole or not at all.
+//! The Store port on a folder only its owner can read: this user's data folder on macOS and Linux, this computer's
+//! under `ProgramData` on Windows. Files are written whole or not at all.
 
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 
 mod desk_file;
+#[cfg(windows)]
+#[expect(
+    unsafe_code,
+    reason = "Win32 has no safe binding for making a folder with its access list, nor for reading its owner"
+)]
+mod this_computer;
 
 use std::fs;
 use std::io::{self, Write};

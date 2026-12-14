@@ -118,7 +118,10 @@ mod tests {
             cell: Cell::new(column, 1).expect("a test cell is on the desk"),
             status,
             round_trips: Vec::new(),
+            disagreement: None,
             arranger: Arranger::ThisComputer,
+            ssh_host: None,
+            namesake: None,
         }
     }
 
@@ -142,11 +145,14 @@ mod tests {
             notice: None,
             toast: None,
             pairing: None,
+            trusting: None,
+            pairing_over_ssh: None,
             last_clipboard: None,
             discovery: DiscoveryStatus::Looking,
             listening,
             connections: key_exchange
                 .map(|exchange| Connection {
+                    input: burrow_app::InputStatus::Allowed,
                     peer: Peer {
                         fingerprint: fingerprint(2),
                         key_exchange: exchange,
@@ -160,6 +166,7 @@ mod tests {
                 .collect(),
             key_exchange,
             input: burrow_app::InputStatus::Allowed,
+            in_control: burrow_app::InControl::Here,
         }
     }
 

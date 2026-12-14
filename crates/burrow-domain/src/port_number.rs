@@ -1,8 +1,26 @@
 use std::fmt;
 
+use serde::{Deserialize, Serialize};
+
 /// A UDP port this computer or another listens on. Never 0: 0 asks the OS to pick, and Burrow always says which.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
+#[serde(try_from = "u16", into = "u16")]
 pub struct PortNumber(u16);
+
+/// Read back only when not 0: what is read may come from another process.
+impl TryFrom<u16> for PortNumber {
+    type Error = &'static str;
+
+    fn try_from(number: u16) -> Result<Self, Self::Error> {
+        Self::new(number).ok_or("port 0")
+    }
+}
+
+impl From<PortNumber> for u16 {
+    fn from(port: PortNumber) -> Self {
+        port.0
+    }
+}
 
 impl PortNumber {
     pub const fn new(number: u16) -> Option<Self> {
@@ -19,7 +37,7 @@ impl PortNumber {
 }
 
 /// Where to listen: the first free port from `first` to `last`, both included (`PLAN.md` §3).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct PortRange {
     first: PortNumber,
     last: PortNumber,

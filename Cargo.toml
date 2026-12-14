@@ -16,10 +16,13 @@ publish = false
 burrow-domain = { path = "crates/burrow-domain" }
 burrow-app = { path = "crates/burrow-app" }
 burrow-clipboard = { path = "crates/burrow-clipboard" }
+burrow-commands = { path = "crates/burrow-commands" }
 burrow-discovery = { path = "crates/burrow-discovery" }
 burrow-input = { path = "crates/burrow-input" }
 burrow-net = { path = "crates/burrow-net" }
 burrow-store = { path = "crates/burrow-store" }
+burrow-pipe = { path = "crates/burrow-pipe" }
+burrow-service = { path = "crates/burrow-service" }
 burrow-ui = { path = "crates/burrow-ui" }
 burrow-testkit = { path = "crates/burrow-testkit" }
 
@@ -39,7 +42,8 @@ saseon = { git = "https://github.com/bunny-holes/saseon", branch = "main" }
 async-channel = "2"
 # Reads accessibility properties GPUI's div has no method for (disabled, toggled); saseon uses it too. The version GPUI uses.
 accesskit = "0.24"
-# GPUI gives every macOS window a titled frame; the window module takes it off through the AppKit window.
+# The AppKit calls neither GPUI nor saseon makes yet: keeping the debug window shown when the app leaves (`app::window`)
+# and reading the reduced-motion setting (`app::motion`). saseon's `window::open` takes the system frame off.
 objc2 = "=0.6.5"
 # The macOS pasteboard for burrow-clipboard: its change count, types, access behaviour and text. The versions in the lock.
 objc2-app-kit = { version = "=0.3.2", default-features = false }
@@ -49,6 +53,8 @@ clipboard-win = { version = "=5.5.0", default-features = false }
 raw-window-handle = "0.6"
 # GPUI does not read the Windows animation setting; the app layer does (`app::motion`). The version GPUI already builds.
 windows = { version = "0.62", default-features = false }
+# The Windows service's end of the Service Control Manager, and installing the service (`burrow-service`).
+windows-service = "=0.8.1"
 
 thiserror = "2"
 tracing = { version = "0.1", default-features = false, features = ["std"] }
@@ -56,10 +62,13 @@ tracing = { version = "0.1", default-features = false, features = ["std"] }
 # its own, so no `async`. Each adapter turns on its module: `discovery` (finds computers nearby and tells them about this
 # one over mDNS, wrapping mdns-sd) for `burrow-discovery`, `input` (captures this computer's mouse and keyboard and puts
 # another's in, on macOS and Windows) for `burrow-input`. It follows jeopseon's main branch; Cargo.lock holds the
-# commit. mdns-sd writes `log` lines, which the bin routes into tracing.
-jeopseon = { git = "https://github.com/bunny-holes/jeopseon", branch = "main" }
+# commit. mdns-sd writes `log` lines, which the bin routes into tracing. For now its branch of bunny-holes/jeopseon#32,
+# the macOS capture that keeps its hold. Back to `main`, which also has bunny-holes/jeopseon#31 (input that follows the
+# desktop taking it, for the core the Windows service runs), together with Burrow taking jeopseon's gestures (#62).
+jeopseon = { git = "https://github.com/bunny-holes/jeopseon", branch = "XIYO/issue-30" }
 # Core Foundation on macOS, for `burrow-input` to read whether Universal Control is on. The version jeopseon builds.
 core-foundation = "=0.10.1"
+core-graphics = "=0.25.0"
 
 # QUIC for the connection between computers. No default features: they bring `ring` and the platform's certificate verifier,
 # neither of which is used.
@@ -96,7 +105,8 @@ serde = { version = "1", features = ["derive"] }
 gethostname = "1"
 # Prints the tracing lines to stderr; its `log` bridge also takes the lines GPUI and mdns-sd (under jeopseon) write.
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-# Keeps the same lines in ~/Library/Logs/Burrow on macOS, where an app opened from Finder or the Dock has no stderr.
+# Keeps the same lines in ~/Library/Logs/Burrow for the macOS app, which has no stderr when opened from Finder or the
+# Dock, and in %LOCALAPPDATA%\Burrow\logs on Windows, where a GUI program has no console to print to.
 tracing-appender = "0.2.5"
 cargo_metadata = "0.23"
 proptest = "1"

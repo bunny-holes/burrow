@@ -38,7 +38,8 @@ Use the same build on both computers. See [Install Burrow](docs/install.md) for 
 
 1. Run the same build on both computers. Sharing starts when Burrow opens.
 2. On the shelf, choose **Place** and pick an empty cell next to this computer. Enter the code on the other computer.
-3. Move across the shared edge. To release captured input, hold left Control, Shift, Alt and Meta together.
+3. Move across the shared edge. To bring the pointer back, press **Bring the pointer back** in the small window
+   over the screen, or hold left Control, Shift, Alt and Meta together.
 4. Hold the power button for 0.8 seconds to stop sharing. This also stops [clipboard sharing](docs/clipboard.md).
 
 ## Build from source
