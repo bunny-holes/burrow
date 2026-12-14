@@ -5,9 +5,10 @@ use std::{env, panic, thread};
 use tracing_subscriber::EnvFilter;
 
 /// jeopseon's input module writes the inputs it drops, key codes among them, at `debug` and `warn`, where Burrow writes
-/// them only at `trace` (`AGENTS.md`). So it says only its errors, unless `BURROW_LOG` names it. Its discovery module
-/// is left as it is.
-const INPUT_QUIET: &str = "jeopseon::input=error";
+/// them only at `trace` (`AGENTS.md`). So it says only its errors, unless `BURROW_LOG` names it. The one line that says
+/// why a capture ended, under its own target, carries no key code and no position, and is kept at `info`. Its discovery
+/// module is left as it is.
+const INPUT_QUIET: &str = "jeopseon::input=error,jeopseon::input::capture=info";
 
 /// Starts the log. The level is `BURROW_LOG` (`debug`, `burrow_net=trace,info`, ...); `info` when it is not set or
 /// not understood. `init` also takes the lines GPUI and mdns-sd (under jeopseon's discovery) write through `log`;
@@ -55,6 +56,15 @@ mod tests {
     }
 
     #[test]
+    fn why_a_capture_ended_is_said() {
+        under(None, || {
+            assert!(tracing::enabled!(target: "jeopseon::input::capture", Level::INFO));
+            assert!(tracing::enabled!(target: "jeopseon::input::capture", Level::WARN));
+            assert!(!tracing::enabled!(target: "jeopseon::input::capture", Level::DEBUG));
+        });
+    }
+
+    #[test]
     fn the_input_module_says_only_its_errors() {
         under(None, || {
             assert!(!tracing::enabled!(target: "jeopseon::input::emulator", Level::DEBUG));
@@ -88,7 +98,8 @@ mod tests {
         under(Some("burrow_net=loud"), || {
             assert!(tracing::enabled!(target: "burrow_net", Level::INFO));
             assert!(!tracing::enabled!(target: "burrow_net", Level::DEBUG));
-            assert!(!tracing::enabled!(target: "jeopseon::input::capture", Level::WARN));
+            assert!(!tracing::enabled!(target: "jeopseon::input::macos::capture", Level::WARN));
+            assert!(tracing::enabled!(target: "jeopseon::input::capture", Level::INFO));
         });
     }
 }

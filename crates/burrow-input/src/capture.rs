@@ -78,6 +78,10 @@ impl port::InputCapture for SystemInputCapture {
         }
         let (capture, events) =
             Capture::start(&[]).map_err(|error| convert::capture_error(&error))?;
+        // Burrow is seldom in front when the pointer crosses, and a cursor left in sight where it crossed looks like a
+        // pointer on two computers. The private property this takes may go in a later macOS: then the cursor shows
+        // again, and nothing else changes. Elsewhere it does nothing.
+        capture.allow_private_cursor_hiding(true);
         let capture = Arc::new(Mutex::new(capture));
         let sink: SharedSink = Arc::new(Mutex::new(Some(sink)));
         let hearing = thread::Builder::new()
