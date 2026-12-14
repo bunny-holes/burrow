@@ -23,7 +23,14 @@
 
 ## 끝난 것
 
-- (#66, 이 PR) 새 키로 온 컴퓨터가 옛 키를 바꾸기, 거울 칸이 찼을 때 두 책상이 어긋난다고 말하기, 상세 패널에서 빼기. 와이어 `burrow/6`, TXT `v` 6(새 메시지 `Taken`. 2.0.0의 `burrow/5`는 모르는 프레임에 연결을 끊으므로 판을 올렸다). #62도 `burrow/6`으로 올리니 뒤에 머지되는 쪽이 `burrow/7`로 올린다.
+- (#73, PR #80, #69 위에 쌓음) 코드 없이 짝 맺기: SSH로 두 컴퓨터의 키 바꾸기, 키를 글로 복사해 붙이기. 결과는 코드로 맺은 짝과 같다(전체 지문으로 믿고, 거울 칸, #66·#67의 옛 키 바꾸기와 찬 칸 알림). 네트워크 와이어와 TLS는 그대로다(`Pair`·`Accepted`와 작은 지문이 배열하는 규칙을 다시 쓴다).
+  - 키의 글: `burrow-key <64 hex> <os> <name>`(도메인 `ComputerKey`). 코어 `keys.rs`: 그 컴퓨터가 코드를 묻고 있으면 맞는 코드처럼 답하고, `at`이 오면 그 거울 칸을 따르고, 아니면 이 컴퓨터 곁의 빈칸에 놓고 배열한다. 제 키, 찬 책상, 말하지 않은 옛 키 바꾸기는 거절한다.
+  - 명령 채널(새 어댑터 `burrow-commands`, 포트 `Commands`): 켜 있는 앱만 `desk.toml`을 고치므로 터미널과 SSH는 앱에 묻는다. macOS·Linux는 데이터 폴더의 `burrow.sock`(0600, 폴더 0700, 터미널이 소유자를 본다), Windows는 `\\.\pipe\burrow-<데이터 폴더의 FNV-1a>`(그 사용자 SID만 여는 DACL, 첫 인스턴스만, 원격 거부, 터미널이 파이프 소유자를 본다). 파이프 이름은 머신 전체 하나라 세션 0의 sshd가 띄운 `burrow relay`가 로그인 세션의 앱에 닿는다는 것이 전제다(아래 "확인 못 함").
+  - SSH(포트 `Remote`, 어댑터 `SshRemote`): 사용자의 `ssh -T -o BatchMode=yes -o ConnectTimeout=10 -- <host> burrow relay`(없으면 `/Applications/Burrow.app/Contents/MacOS/burrow relay`)에 JSON 한 줄을 stdin으로 준다. 카드에서 시작하면 받은 키가 TLS로 증명된 그 카드의 지문과 같아야 믿는다. 호스트는 `~/.ssh/config`의 `Host` 중 카드 이름과 같은 것을 켤 때 한 번 읽는다(`Include`·`Match`는 안 읽음).
+  - 터미널: `burrow key`, `burrow trust <key>|- [--name N] [--replace]`, `burrow pair --ssh <host> [--replace]`, `burrow relay`. 종료 코드 0 됨, 1 거절, 2 쓰임 틀림, 3 앱이 없거나 닿지 않음.
+  - 화면: 상세 패널에 키 네 줄과 단추 셋(Pair over SSH…, Copy this computer's key, Paste a key…). 붙인 키는 `AskDialog`로 묻는다. saseon에 없는 것: 글 입력(그래서 SSH 호스트는 고칠 수 없고 다른 호스트는 터미널로), 열쇠 글리프(Keycap을 씀), `AskDialog`의 체크 상자(옛 키 바꾸기는 묻는 글로 말한다).
+  - 확인 못 함: 두 컴퓨터에서 켜 있는 앱끼리 실제 SSH 짝 맺기(사람이 쓰는 중이라 건드리지 않았다), 세션 0에서 세션 1의 파이프에 닿기, Linux. Windows에서 파이프·DACL·소유자 확인·relay는 같은 세션에서 `cargo test -p burrow-commands`로 확인했다.
+- (#66, PR #67) 새 키로 온 컴퓨터가 옛 키를 바꾸기, 거울 칸이 찼을 때 두 책상이 어긋난다고 말하기, 상세 패널에서 빼기. 와이어 `burrow/6`, TXT `v` 6(새 메시지 `Taken`. 2.0.0의 `burrow/5`는 모르는 프레임에 연결을 끊으므로 판을 올렸다). #62도 `burrow/6`으로 올리니 뒤에 머지되는 쪽이 `burrow/7`로 올린다.
   - 도메인: `Desk::follow`가 `Followed`(`AsAsked`, `Taken { stands, by }`)를 돌려준다. 새 컴퓨터는 찬 칸 대신 가장 가까운 빈칸에 서되 그렇다고 말하고, 이미 있던 컴퓨터는 있던 칸에 머문다. `Desk::namesake`는 이름과 OS가 같은 다른 컴퓨터를 찾는다(이름만으로 바꾸지 않는다).
   - 코어: 따르는 쪽이 찬 칸을 받으면 `Accepted` 대신 `Taken { cell, by }`를 보내고 `State::unsettled`에 적는다. 양쪽 `OnDesk::disagreement`(`Here { by }`, `There { by }`)로 보인다. 매 `update` 뒤 `pairing::settle`이 빈 칸을 보고 옮겨 `Accepted`를 보낸다. 짝 맺기 묻는 창에 `PairingAsk::namesake`(연결되지 않은 같은 이름)가 오고, `Msg::EnterPairingCode`의 `replacing`이 사람이 고른 옛 컴퓨터를 빼고 그 칸을 새 것에 준다. 포인터 넘기기 규칙은 그대로다(어긋난 동안에도 각 책상의 변으로 넘긴다).
   - 화면: 짝 맺기 창에 이름이 같은 컴퓨터를 알리는 글과 saseon `Button`(`ButtonRole::Check`) "Replace the old one". 카드에 saseon `StatusMark`(Warn)와 "desks disagree", 판 아래 줄에 무엇이 막고 무엇으로 풀리는지. 카드를 누르면(또는 화살표로 옮기면) 상세 패널이 그 컴퓨터를 보이고, 패널의 빼기는 saseon `Button::icon_only`로 묻고(saseon `AskDialog`, 창의 dialog 자리) 예면 `Msg::UndoPlace`. Escape는 Cancel이다.
