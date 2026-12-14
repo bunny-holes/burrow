@@ -33,6 +33,7 @@ use crate::pages::desk::{
     ShelfCardLook, ShelfCardState, ShelfState, ShelfView, SshOffer, ToastNews, toast as answer,
 };
 use crate::pages::log::{LogLevel, LogLine, LogState, LogView};
+use crate::pages::pointer::{PointerActions, PointerState, PointerView};
 use crate::pages::settings::{PortLook, SettingsState, SettingsView};
 use crate::shared::logo::logo;
 
@@ -80,7 +81,7 @@ struct Story {
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 73] = [
+const STORIES: [Story; 76] = [
     Story {
         key: "window",
         title: "Window: the frame and its rows, with the toolbar sharing and an empty panel",
@@ -90,16 +91,17 @@ const STORIES: [Story; 73] = [
     },
     Story {
         key: "window-minimize-hover",
-        title: "Window: the pointer on Minimize shows the three symbols and the button's name",
+        title: "Window: the pointer on Minimize lights its key and shows its name",
         frame: StoryFrame::Window,
-        // The centre of Minimize, second from the left on macOS and first of the three at the right elsewhere.
+        // The centre of saseon's Minimize key, second from the left on macOS and first of the three at the right
+        // elsewhere.
         pointer: Some((
             if cfg!(target_os = "macos") {
-                50.
+                68.
             } else {
-                1204.
+                1177.
             },
-            20.5,
+            21.,
         )),
         view: window,
     },
@@ -439,6 +441,31 @@ const STORIES: [Story; 73] = [
         frame: StoryFrame::Own,
         pointer: None,
         view: debug_empty,
+    },
+    Story {
+        key: "pointer-sent",
+        title: "Pointer window: on the computer the mouse and keyboard were sent from",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: |_| pointer("This computer’s mouse and keyboard are on desk-pc."),
+    },
+    Story {
+        key: "pointer-received",
+        title: "Pointer window: on the computer they were sent to",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: |_| pointer("macbook-air is in control of this computer."),
+    },
+    Story {
+        key: "pointer-long-name",
+        title: "Pointer window: a computer name too long for two lines ends in an ellipsis",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: |_| {
+            pointer(
+                "This computer’s mouse and keyboard are on the-design-studio-workstation-on-the-third-floor.",
+            )
+        },
     },
     Story {
         key: "switches",
@@ -1173,6 +1200,17 @@ fn debug(_: Theme) -> AnyElement {
         },
         no_debug_actions(),
     )
+    .into_any_element()
+}
+
+/// The pointer window saying `line`, its button doing nothing.
+fn pointer(line: &'static str) -> AnyElement {
+    PointerView {
+        state: PointerState { line: line.into() },
+        actions: PointerActions {
+            on_bring_back: Box::new(|_, _, _| {}),
+        },
+    }
     .into_any_element()
 }
 

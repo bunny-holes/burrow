@@ -36,6 +36,8 @@ pub enum Changed {
 
 /// Every decision the app makes. `now` is the only time it knows; what it wants done goes into `effects`.
 pub fn update(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>) -> Changed {
+    // Control changes in many places; the screen shows which way it went, so any change of it is news.
+    let control = state.control;
     control::check_quiet(state, now, effects);
     let decided = decide(state, now, msg, effects);
     control::probe(state, now, effects);
@@ -44,7 +46,12 @@ pub fn update(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Eff
     let settled = pairing::settle(state, effects);
     control::watch_edges(state, effects);
     control::watch_own_input(state, effects);
-    if [decided, expired, settled].contains(&Changed::Yes) {
+    let went = if state.control == control {
+        Changed::No
+    } else {
+        Changed::Yes
+    };
+    if [decided, expired, settled, went].contains(&Changed::Yes) {
         Changed::Yes
     } else {
         Changed::No
@@ -197,6 +204,10 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
         }
         Msg::StartSharing => start_sharing(state, now, effects),
         Msg::StopSharing => stop_sharing(state, now, effects),
+        Msg::BringPointerBack => {
+            control::bring_back(state, now, effects);
+            Changed::No
+        }
         Msg::Quit => {
             tracing::info!("quitting: stopping every port");
             control::let_go(state, now, effects);

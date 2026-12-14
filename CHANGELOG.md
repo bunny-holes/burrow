@@ -26,6 +26,11 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 - The running app takes these commands from a terminal of the same user only: a Unix socket in the data folder on
   macOS and Linux, a named pipe on Windows that only this user may open and that the terminal checks this user made.
   On Windows, a terminal opened by SSH outside the signed-in session reaches the Burrow running in it. (#73)
+- While the mouse and keyboard are on another computer, a small window over every other window on both computers says
+  where they are and has **Bring the pointer back**. Pressed on either computer, it brings them home: the computer in
+  control releases its capture, and the other lets go of every key and button it holds. The Burrow menu, and on a Mac
+  the Dock menu, have **Bring the Pointer Back** too. If Burrow stops responding on the computer in control, the capture
+  is released after a second all the same. (#78)
 - Read the website and guides in English or Korean and switch languages on the same page. (#57)
 - Explore three desk states, the interface concept and downloads from GitHub Releases on the Burrow website. (#56)
 - A homepage, user and developer guides, and the changelog build locally with the interactive draft at `/draft/`. (#54)
@@ -64,14 +69,18 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 - **Burrow now connects with `burrow/7` and advertises `v=7`. Earlier builds, including `burrow/6`,
   cannot connect.** Install the same new build on every computer. Keep your desk and pairings. (#68)
+- The desk window's three buttons are now keys in one plate, cut like the window, with every symbol always shown.
+  The key under the pointer lights up, the key you hold turns orange, and its name shows below it. On macOS the third
+  key takes the window to full screen and back, as the green button does, in place of Zoom. (#64)
+- Decline in the pairing dialog is drawn by saseon's button: its icon sits 2 px closer to the word, and when the
+  keyboard reaches it the button shows saseon's ink focus ring and underline in place of the orange ring. (#64)
 - Double-click the desk window's title bar to maximise or restore the window on Windows and Linux. On macOS,
   your title bar setting decides whether to fill the desktop, zoom, minimise or do nothing. Double-clicking
   never enters full screen. On macOS and Linux, you can now drag the window from either end of the title bar.
 - Desk, Settings and Log now fill the width of the tab strip. You can click right up to either edge, and the
   selected tab's accent bar meets the window frame.
-- The desk window's title bar changes colour when you hover over it. Hover over a window button to see all three
-  symbols and a tooltip naming the highlighted button. The buttons sit on the left on macOS and on the right
-  on Windows and Linux.
+- The desk window's title bar changes colour when you hover over it, and a tooltip names the window button under the
+  pointer. The buttons sit on the left on macOS and on the right on Windows and Linux.
 - **Debug and release builds are now the same app, with the same name, identity key, desk and permissions.**
   To keep the pairs you made with a debug build, quit Burrow and move `identity.key` and `desk.toml` together
   before you first run the new build. Back up any files of the same name in the release folder first.
@@ -154,6 +163,12 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Fixed
 
+- A Mac in control keeps the mouse and keyboard on the other computer for as long as the user wants. Before, the capture
+  ended by itself within a second of ordinary movement and the Mac's own cursor moved again: jeopseon took each motion
+  that moved the cursor before it was put back for a hold that failed (bunny-holes/jeopseon#30). The captured cursor is
+  now put back on every motion and, on a Mac, hidden while Burrow is not in front, through a private property of macOS
+  that a later macOS may take away (bunny-holes/jeopseon#33). Why each capture ended is now in the log at `info`, under
+  `jeopseon::input::capture`, with no key code and no position. (#75)
 - The pointer no longer crosses to a computer that cannot put input in and send it back. Both desks
   explain missing permissions. On a Mac, Desk always lists Accessibility and Input Monitoring as on,
   off or checking, each with a button to its System Settings pane, and the Burrow menu has Open
@@ -161,6 +176,9 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
   the list follows without a restart. Losing permission, going silent or failing to put input in after
   crossing brings the pointer home. For an immediate local return, hold the four left modifiers
   (Control + Shift + Option + Command on a Mac). (#68)
+- Burrow no longer opens a console window on Windows: it is a GUI program there, in debug and release builds alike.
+  The log also goes to `%LOCALAPPDATA%\Burrow\logs\burrow.log`, and the previous run's stays beside it as
+  `burrow.previous.log`. An error that stops Burrow at start is in the log too. (#76)
 - The title bar's hover colour now reaches both edges inside the window frame and follows the cut at the top right.
 - A hover no longer stays after the pointer leaves the window, and a part without an ID shows its hover as soon as
   the pointer enters it. Burrow takes GPUI 0.3.0 with zed-industries/gpui#427 and saseon `449abbe`. (#52)

@@ -129,6 +129,7 @@ fn perform(effect: Effect, ports: &mut Ports, outbox: &Outbox, replies: &mut Vec
             message,
         } => ports.transport.send(connection, message),
         Effect::ReleaseCapture => ports.input_capture.release(),
+        Effect::KeepCapture => ports.input_capture.keep(),
         Effect::WatchOwnInput(watch) => ports.input_capture.watch_own_input(watch),
         Effect::Emulate(input) => ports.input_emulation.emulate(input),
         Effect::ReleaseEmulated => ports.input_emulation.release_all(),

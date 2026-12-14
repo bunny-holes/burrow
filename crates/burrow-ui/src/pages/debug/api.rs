@@ -166,6 +166,7 @@ mod tests {
                 .collect(),
             key_exchange,
             input: burrow_app::InputStatus::Allowed,
+            in_control: burrow_app::InControl::Here,
         }
     }
 

@@ -21,6 +21,7 @@ struct CaptureRecord {
     watched: Vec<Edge>,
     releases: usize,
     watching_own_input: bool,
+    keeps: usize,
 }
 
 /// An `InputCapture` the test drives: `cross`, `reach`, `input`, `release_keys_pressed` and `use_own_input` are what
@@ -113,6 +114,18 @@ impl FakeInputCapture {
         self.kept.lock().releases
     }
 
+    /// How many times the core kept the capture.
+    pub fn keeps(&self) -> usize {
+        self.kept.lock().keeps
+    }
+
+    pub fn wait_for_keeps(&self, keeps: usize) {
+        self.kept
+            .wait_until("the core keeping the capture", |record| {
+                record.keeps >= keeps
+            });
+    }
+
     pub fn wait_for_starts(&self, starts: usize) {
         self.kept
             .wait_until("the capture starting", |record| record.starts >= starts);
@@ -181,6 +194,10 @@ impl InputCapture for FakeInputCapture {
 
     fn watch_own_input(&mut self, watch: bool) {
         self.kept.change(|record| record.watching_own_input = watch);
+    }
+
+    fn keep(&mut self) {
+        self.kept.change(|record| record.keeps += 1);
     }
 
     fn stop(&mut self) {

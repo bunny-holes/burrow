@@ -58,6 +58,8 @@ pub enum Effect {
     },
     /// Give the captured pointer and keyboard back to this computer.
     ReleaseCapture,
+    /// The core runs and the pointer is still sent: hold the capture for another `KEEP_FOR`.
+    KeepCapture,
     /// Whether to be told when this computer's own mouse or keyboard is used: while another computer's input is put in.
     WatchOwnInput(bool),
     /// Put the input of the computer in control into this computer.

@@ -31,10 +31,10 @@ debug-window         41,808.5 28x28
 title-bar-logo       21,10.5 20x20
 window-bar           1,1 1310x40
 window-bar-strip     1,1 1310x39
-window-bar-handle    21,1 1160x39
-window-bar-close     1241,13.5 14x14
-window-bar-minimize  1197,13.5 14x14
-window-bar-zoom      1219,13.5 14x14
+window-bar-handle    21,1 1124x39
+window-bar-close     1224,10 30x22
+window-bar-minimize  1162,10 30x22
+window-bar-zoom      1193,10 30x22
 window-toolbar       1,41 1310x81
 toolbar-title-icon   21,67 28x28
 toolbar-title-name   61,68 63x26
@@ -53,4 +53,4 @@ tab-settings-icon    22,203 22x22
 tab-log              1,242 64x48
 tab-log-icon         22,255 22x22
 tab-bar              1,146 3x32
-tip                  1165.5,32.5 76.5x21
+tip                  1138.5,38 76.5x21

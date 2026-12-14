@@ -40,7 +40,8 @@ saseon = { git = "https://github.com/bunny-holes/saseon", branch = "main" }
 async-channel = "2"
 # Reads accessibility properties GPUI's div has no method for (disabled, toggled); saseon uses it too. The version GPUI uses.
 accesskit = "0.24"
-# GPUI gives every macOS window a titled frame; the window module takes it off through the AppKit window.
+# The AppKit calls neither GPUI nor saseon makes yet: keeping the debug window shown when the app leaves (`app::window`)
+# and reading the reduced-motion setting (`app::motion`). saseon's `window::open` takes the system frame off.
 objc2 = "=0.6.5"
 # The macOS pasteboard for burrow-clipboard: its change count, types, access behaviour and text. The versions in the lock.
 objc2-app-kit = { version = "=0.3.2", default-features = false }
@@ -57,8 +58,9 @@ tracing = { version = "0.1", default-features = false, features = ["std"] }
 # its own, so no `async`. Each adapter turns on its module: `discovery` (finds computers nearby and tells them about this
 # one over mDNS, wrapping mdns-sd) for `burrow-discovery`, `input` (captures this computer's mouse and keyboard and puts
 # another's in, on macOS and Windows) for `burrow-input`. It follows jeopseon's main branch; Cargo.lock holds the
-# commit. mdns-sd writes `log` lines, which the bin routes into tracing.
-jeopseon = { git = "https://github.com/bunny-holes/jeopseon", branch = "main" }
+# commit. mdns-sd writes `log` lines, which the bin routes into tracing. For now its branch of bunny-holes/jeopseon#32,
+# the macOS capture that keeps its hold: back to `main` once that is merged, before this is.
+jeopseon = { git = "https://github.com/bunny-holes/jeopseon", branch = "XIYO/issue-30" }
 # Core Foundation on macOS, for `burrow-input` to read whether Universal Control is on. The version jeopseon builds.
 core-foundation = "=0.10.1"
 core-graphics = "=0.25.0"
@@ -98,6 +100,8 @@ serde = { version = "1", features = ["derive"] }
 gethostname = "1"
 # Prints the tracing lines to stderr; its `log` bridge also takes the lines GPUI and mdns-sd (under jeopseon) write.
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+# Keeps the same lines in %LOCALAPPDATA%\Burrow\logs on Windows, where a GUI program has no console to print to.
+tracing-appender = "0.2.5"
 cargo_metadata = "0.23"
 proptest = "1"
 # Pins the shape of the desk file to a snapshot, so a change to what is kept on disk is seen in review.

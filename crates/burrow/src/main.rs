@@ -3,6 +3,9 @@
 //! The bin only picks the adapters and wires them to the core and the window; it decides nothing.
 
 #![forbid(unsafe_code)]
+// A GUI program on Windows, in every build: Windows opens no console for it. The log goes to a file there (`logging`).
+// Elsewhere the attribute does nothing.
+#![windows_subsystem = "windows"]
 
 mod cli;
 mod clock;
@@ -35,6 +38,11 @@ fn main() -> anyhow::Result<()> {
     }
 
     logging::start();
+    // A GUI program on Windows has no console to print the error to, so the log keeps it too.
+    run().inspect_err(|error| tracing::error!("Burrow could not start: {error:#}"))
+}
+
+fn run() -> anyhow::Result<()> {
     let app = gpui_platform::application().with_assets(burrow_ui::Assets);
 
     // The Library is the app's stories with no core behind them.

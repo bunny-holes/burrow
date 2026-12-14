@@ -12,6 +12,7 @@ actions!(
     burrow,
     [
         Quit,
+        BringPointerBack,
         FocusNext,
         FocusPrevious,
         OpenDesk,
@@ -42,6 +43,8 @@ pub(crate) fn bind(cx: &mut App, to_core: impl Fn(Msg) + Clone + 'static) {
             input_monitoring(Msg::OpenInputSettings(InputPermission::InputMonitoring));
         });
     }
+    let bring_back = to_core.clone();
+    cx.on_action(move |_: &BringPointerBack, _| bring_back(Msg::BringPointerBack));
     cx.on_action(move |_: &Quit, _| to_core(Msg::Quit));
     cx.on_action(|_: &FocusNext, cx| move_focus_in_active_window(cx, true));
     cx.on_action(|_: &FocusPrevious, cx| move_focus_in_active_window(cx, false));
@@ -69,12 +72,22 @@ pub(crate) fn bind(cx: &mut App, to_core: impl Fn(Msg) + Clone + 'static) {
         items: app_menu_items(),
         disabled: false,
     }]);
+    // The Dock's menu is there while another app is in front, which it always is on the computer the pointer went to.
+    #[cfg(target_os = "macos")]
+    cx.set_dock_menu(vec![bring_pointer_back_item()]);
+}
+
+/// Always there, whether the pointer is away or not: one that is here is left where it is.
+fn bring_pointer_back_item() -> MenuItem {
+    MenuItem::action("Bring the Pointer Back", BringPointerBack)
 }
 
 /// The settings panes come first, so the permissions can be checked without finding them on the desk.
 #[cfg(target_os = "macos")]
 fn app_menu_items() -> Vec<MenuItem> {
     vec![
+        bring_pointer_back_item(),
+        MenuItem::separator(),
         MenuItem::action("Open Accessibility Settings…", OpenAccessibilitySettings),
         MenuItem::action(
             "Open Input Monitoring Settings…",
@@ -87,7 +100,11 @@ fn app_menu_items() -> Vec<MenuItem> {
 
 #[cfg(not(target_os = "macos"))]
 fn app_menu_items() -> Vec<MenuItem> {
-    vec![MenuItem::action("Quit Burrow", Quit)]
+    vec![
+        bring_pointer_back_item(),
+        MenuItem::separator(),
+        MenuItem::action("Quit Burrow", Quit),
+    ]
 }
 
 /// Moves the focus in the window the keys went to: in the desk window its root decides, since a dialog there keeps the
@@ -192,6 +209,8 @@ mod tests {
         assert_eq!(
             app_menu(cx),
             [
+                "Bring the Pointer Back",
+                "---",
                 "Open Accessibility Settings…",
                 "Open Input Monitoring Settings…",
                 "---",
@@ -214,8 +233,20 @@ mod tests {
     /// The other systems ask for no such permission, so there is no pane to open.
     #[cfg(not(target_os = "macos"))]
     #[gpui::test]
-    fn the_app_menu_has_only_quit(cx: &mut TestAppContext) {
+    fn the_app_menu_has_only_the_pointer_and_quit(cx: &mut TestAppContext) {
         let _sent = bound(cx);
-        assert_eq!(app_menu(cx), ["Quit Burrow"]);
+        assert_eq!(
+            app_menu(cx),
+            ["Bring the Pointer Back", "---", "Quit Burrow"]
+        );
+    }
+
+    #[gpui::test]
+    fn the_menu_brings_the_pointer_back(cx: &mut TestAppContext) {
+        use super::BringPointerBack;
+
+        let sent = bound(cx);
+        cx.update(|cx| cx.dispatch_action(&BringPointerBack));
+        assert_eq!(*sent.borrow(), [Msg::BringPointerBack]);
     }
 }
