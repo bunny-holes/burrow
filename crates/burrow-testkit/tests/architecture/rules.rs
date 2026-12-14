@@ -17,10 +17,11 @@ pub(crate) enum Rule {
     SegmentNotPrivate,
     CoreInView,
     RawColorLiteral,
+    WindowFrameOutsideSaseon,
 }
 
 impl Rule {
-    pub(crate) const ALL: [Self; 8] = [
+    pub(crate) const ALL: [Self; 9] = [
         Self::CrateDependencyForbidden,
         Self::ExternalCrateUnlisted,
         Self::LintsNotInherited,
@@ -29,6 +30,7 @@ impl Rule {
         Self::SegmentNotPrivate,
         Self::CoreInView,
         Self::RawColorLiteral,
+        Self::WindowFrameOutsideSaseon,
     ];
 
     /// What the rule reads, as the report names it when the rule found nothing to read.
@@ -41,7 +43,8 @@ impl Rule {
             | Self::CrossSliceImport
             | Self::SegmentNotPrivate
             | Self::CoreInView
-            | Self::RawColorLiteral => "file",
+            | Self::RawColorLiteral
+            | Self::WindowFrameOutsideSaseon => "file",
         }
     }
 
@@ -55,6 +58,7 @@ impl Rule {
             Self::SegmentNotPrivate => "SEGMENT_NOT_PRIVATE",
             Self::CoreInView => "CORE_IN_VIEW",
             Self::RawColorLiteral => "RAW_COLOR_LITERAL",
+            Self::WindowFrameOutsideSaseon => "WINDOW_FRAME_OUTSIDE_SASEON",
         }
     }
 }
