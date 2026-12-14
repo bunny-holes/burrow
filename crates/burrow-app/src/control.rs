@@ -23,17 +23,6 @@ const QUIET: Duration = Duration::from_millis(400);
 /// cursors sit at the edge they met at, so a hand that wobbles there would send the pointer to and fro.
 const ARRIVAL_GRACE: Duration = Duration::from_millis(300);
 
-/// How long the put-in pointer has to be pushed out against an edge before it goes past it. A fast swing across the
-/// screen that touches the edge turns back sooner, and so do motions held up on the network that come in together.
-const PUSH_TIME: Duration = Duration::from_millis(250);
-
-/// How far, in points of the computer in control, the put-in pointer has to be pushed out past the edge it is at. A
-/// slow drift onto the edge pushes far less.
-const PUSH_DISTANCE: f64 = 48.0;
-
-/// A push that stops for this long starts over: the pointer resting at an edge does not go past it on the next nudge.
-const PUSH_PAUSE: Duration = Duration::from_millis(150);
-
 /// More inputs than this from the computer in control within one second is no person: a mouse that reports a thousand
 /// times a second, typing and scrolling at once stay well below it.
 const FLOOD: u32 = 4000;
@@ -74,67 +63,6 @@ impl Arrival {
     }
 }
 
-/// The pointer at an edge of the computer it was sent to, followed through what this computer's capture sees after
-/// that computer said so. Its screen stops the pointer there, so how far it is pushed out past the edge is counted
-/// from those motions, and timed here, where the hand is: motions held up on the network and coming in together over
-/// there neither add time nor break the push.
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub(crate) struct Push {
-    edge: Edge,
-    /// How far back inside the motions took the pointer, in points. Under a point it is still at the edge.
-    inside: f64,
-    /// How far it was pushed out past the edge since `since`.
-    out: f64,
-    since: Timestamp,
-    /// When a motion last pushed it out.
-    last: Timestamp,
-}
-
-impl Push {
-    fn new(edge: Edge, now: Timestamp) -> Self {
-        Self {
-            edge,
-            inside: 0.0,
-            out: 0.0,
-            since: now,
-            last: now,
-        }
-    }
-
-    /// Follows a motion by `(dx, dy)`. False when it took the pointer off the edge. Only a motion more outward
-    /// than along the edge pushes: one along it, however it drifts, does not.
-    fn follow(&mut self, (dx, dy): (f64, f64), now: Timestamp) -> bool {
-        let (outward, along) = match self.edge {
-            Edge::Left => (-dx, dy),
-            Edge::Right => (dx, dy),
-            Edge::Top => (-dy, dx),
-            Edge::Bottom => (dy, dx),
-        };
-        self.inside -= outward;
-        if self.inside >= 1.0 {
-            return false;
-        }
-        if self.inside < 0.0 {
-            let past = -self.inside;
-            self.inside = 0.0;
-            if outward > along.abs() {
-                if now.since(self.last) >= PUSH_PAUSE {
-                    self.out = 0.0;
-                    self.since = now;
-                }
-                self.out += past;
-                self.last = now;
-            }
-        }
-        true
-    }
-
-    /// Pushed out far enough, for long enough, to go past the edge.
-    fn through(&self, now: Timestamp) -> bool {
-        self.out >= PUSH_DISTANCE && now.since(self.since) >= PUSH_TIME
-    }
-}
-
 /// This computer's own pointer crossed `edge` of its screen and is captured.
 pub(crate) fn crossed(state: &mut State, now: Timestamp, edge: Edge, effects: &mut Vec<Effect>) {
     if state
@@ -164,8 +92,8 @@ pub(crate) fn crossed(state: &mut State, now: Timestamp, edge: Edge, effects: &m
     }
 }
 
-/// The pointer put in from the computer in control reached `edge` of this computer's screen: that computer times the
-/// push past it and decides where the pointer goes next. Nothing is captured, so nothing is given back.
+/// The pointer put in from the computer in control reached `edge` of this computer's screen: that computer decides
+/// where it goes next. Nothing is captured, so nothing is given back.
 pub(crate) fn reached(state: &mut State, now: Timestamp, edge: Edge, effects: &mut Vec<Effect>) {
     let Control::Receiving { from } = state.control else {
         tracing::debug!(
@@ -184,7 +112,7 @@ pub(crate) fn reached(state: &mut State, now: Timestamp, edge: Edge, effects: &m
         );
         return;
     }
-    tracing::debug!(
+    tracing::info!(
         fingerprint = %Short(from),
         "the put-in pointer reached this computer's {} edge: telling {}, which is in control",
         side(edge),
@@ -226,7 +154,7 @@ fn cross_toward_neighbour(
 }
 
 /// What the user did while the pointer and keyboard are captured. Only a computer the pointer was sent to hears it.
-pub(crate) fn captured(state: &mut State, now: Timestamp, input: Input, effects: &mut Vec<Effect>) {
+pub(crate) fn captured(state: &mut State, input: Input, effects: &mut Vec<Effect>) {
     let Control::Sending { to } = state.control else {
         tracing::debug!("captured input while not sending: dropped");
         return;
@@ -245,36 +173,6 @@ pub(crate) fn captured(state: &mut State, now: Timestamp, input: Input, effects:
         );
     }
     tell(state, to, Message::Input(input), effects);
-    if let Input::Motion { dx, dy } = input {
-        pushed(state, now, to, (dx, dy), effects);
-    }
-}
-
-/// A captured motion while the pointer is at an edge of `to`: once it is pushed out against the edge far enough and
-/// long enough, the pointer goes past it.
-fn pushed(
-    state: &mut State,
-    now: Timestamp,
-    to: Fingerprint,
-    motion: (f64, f64),
-    effects: &mut Vec<Effect>,
-) {
-    let Some(push) = state.push.as_mut() else {
-        return;
-    };
-    if !push.follow(motion, now) {
-        tracing::debug!(
-            edge = side(push.edge),
-            "the pointer went back inside from the edge it was at"
-        );
-        state.push = None;
-        return;
-    }
-    if push.through(now) {
-        let edge = push.edge;
-        state.push = None;
-        go_past(state, now, to, edge, effects);
-    }
 }
 
 /// The capture ended while sending: the user took the pointer and keyboard back with the release keys, or the OS took
@@ -415,7 +313,7 @@ pub(crate) fn received(
         Message::Enter { edge } => entered(state, now, sender, edge, effects),
         Message::Input(input) => put_in(state, now, sender, input, effects),
         Message::Leave => left(state, now, sender, effects),
-        Message::ReachedEdge { edge } => reached_edge(state, now, sender, edge),
+        Message::ReachedEdge { edge } => reached_edge(state, now, sender, edge, effects),
         Message::Probe(probe) => {
             if state.control == (Control::Receiving { from: sender }) {
                 state.last_input = now;
@@ -562,9 +460,14 @@ enum Past {
     Computer(Fingerprint),
 }
 
-/// The computer the pointer was sent to says it reached `edge` there. It goes on once pushed on against that edge
-/// (`pushed`): a touch, a swing that turns back or a slide along the edge leaves it where it is.
-fn reached_edge(state: &mut State, now: Timestamp, sender: Fingerprint, edge: Edge) {
+/// The computer in control decides where the pointer goes next: back here, on to a third computer, or nowhere.
+fn reached_edge(
+    state: &mut State,
+    now: Timestamp,
+    sender: Fingerprint,
+    edge: Edge,
+    effects: &mut Vec<Effect>,
+) {
     let Control::Sending { to } = state.control else {
         tracing::debug!(
             edge = side(edge),
@@ -579,38 +482,13 @@ fn reached_edge(state: &mut State, now: Timestamp, sender: Fingerprint, edge: Ed
         );
         return;
     }
-    if beyond(state, to, edge).is_none() {
-        tracing::info!(
-            fingerprint = %Short(to),
-            "{} says the pointer reached its {} edge: nobody connected is beyond it: staying",
-            name_of(state, to),
-            side(edge)
-        );
-        return;
-    }
-    tracing::debug!(
-        edge = side(edge),
-        "the pointer reached an edge of {}: it goes on once pushed on against it",
-        name_of(state, to)
-    );
-    state.push = Some(Push::new(edge, now));
-}
-
-/// The pointer was pushed past `edge` of `to`: it goes back here, on to a third computer, or nowhere.
-fn go_past(
-    state: &mut State,
-    now: Timestamp,
-    to: Fingerprint,
-    edge: Edge,
-    effects: &mut Vec<Effect>,
-) {
     match beyond(state, to, edge) {
         Some(Past::ThisComputer) => {
             tracing::info!(
                 fingerprint = %Short(to),
-                "the pointer was pushed past the {} edge of {}: coming back here",
-                side(edge),
-                name_of(state, to)
+                "{} says the pointer reached its {} edge: coming back here",
+                name_of(state, to),
+                side(edge)
             );
             effects.push(Effect::ReleaseCapture);
             tell(state, to, Message::Leave, effects);
@@ -623,9 +501,9 @@ fn go_past(
         Some(Past::Computer(next)) => {
             tracing::info!(
                 fingerprint = %Short(to),
-                "the pointer was pushed past the {} edge of {}: handing on to {}",
-                side(edge),
+                "{} says the pointer reached its {} edge: handing on to {}",
                 name_of(state, to),
+                side(edge),
                 name_of(state, next)
             );
             tell(state, to, Message::Leave, effects);
@@ -642,9 +520,9 @@ fn go_past(
         None => {
             tracing::info!(
                 fingerprint = %Short(to),
-                "the pointer was pushed past the {} edge of {}, but nobody connected is beyond it any more: staying",
-                side(edge),
-                name_of(state, to)
+                "{} says the pointer reached its {} edge: nobody connected is beyond it: staying",
+                name_of(state, to),
+                side(edge)
             );
         }
     }
@@ -800,5 +678,4 @@ pub(crate) fn set_control(state: &mut State, now: Timestamp, control: Control) {
     state.last_input = now;
     state.flood = Flood::default();
     state.arrived = None;
-    state.push = None;
 }
