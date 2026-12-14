@@ -204,6 +204,13 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Fixed
 
+- A Mac in control keeps the other computer however its own cursor drifts. Before, a capture still ended every second
+  or two when the cursor ran a few points farther than the last motions explained, and control came back to the Mac in
+  the middle of what the user was doing. The hidden cursor is now put back on every motion for as long as the capture
+  lasts (bunny-holes/jeopseon#37). (#88)
+- On a Windows computer with no mouse attached, the pointer put in is drawn, on the sign-in screen too. Before, it
+  moved and clicked unseen. Burrow turns on MouseKeys there, as Deskflow does, and leaves it on
+  (bunny-holes/jeopseon#36). (#88)
 - On Windows the core starts when this computer's folder under `%ProgramData%` is already there. Before, the service
   made the folder and every core it started then ended at once, so the desk never ran, and running `burrow service
   install` a second time failed: the check for a folder already there compared the wrong error code. (#86)
