@@ -9,12 +9,12 @@ use burrow_app::port::store::Store;
 use burrow_app::port::transport::{ConnectionId, Direction, Event, Message, Transport};
 use burrow_app::port::{discovery, input_capture, input_emulation};
 use burrow_app::{
-    ComputerStatus, Disagreement, DiscoveryStatus, ListeningStatus, Msg, Outbox, Ports, Sharing,
-    Snapshot, State, mailbox, run,
+    ComputerStatus, Disagreement, DiscoveryStatus, InControl, ListeningStatus, Msg, Outbox, Ports,
+    Sharing, Snapshot, State, mailbox, run,
 };
 use burrow_domain::{
     Arranger, Button, Cell, ComputerId, Edge, Input, KeyCode, Notice, NoticeKind, Placed,
-    PortNumber, PortRange, Press,
+    PortNumber, PortRange, Press, Timestamp,
 };
 use burrow_testkit::build::{
     at, computer, computer_with_fingerprint, fingerprint, id, nearby, port, waiting,
@@ -787,6 +787,68 @@ fn this_computers_own_mouse_takes_control_back_from_the_computer_in_control() {
 
     air.fakes.input_emulation.wait_for_releases(1);
     studio.fakes.input_capture.wait_for_releases(1);
+    studio.quit();
+    air.quit();
+}
+
+#[test]
+fn the_button_on_the_computer_the_pointer_went_to_brings_it_back_to_the_other() {
+    let (studio, air) = studio_and_air_side_by_side();
+    studio.fakes.input_capture.cross(Edge::Right);
+    studio.fakes.input_capture.input(click());
+    air.fakes.input_emulation.wait_for_emulated(&[click()]);
+    air.fakes
+        .presenter
+        .wait_for("the pointer window on air", |snapshot| {
+            matches!(snapshot.in_control, InControl::Receiving { .. })
+        });
+
+    air.outbox.send(Msg::BringPointerBack);
+
+    air.fakes.input_emulation.wait_for_releases(1);
+    studio.fakes.input_capture.wait_for_releases(1);
+    for computer in [&studio, &air] {
+        computer
+            .fakes
+            .presenter
+            .wait_for("the pointer window closed", |snapshot| {
+                snapshot.in_control == InControl::Here
+            });
+    }
+    studio.quit();
+    air.quit();
+}
+
+#[test]
+fn the_button_on_the_computer_the_pointer_came_from_brings_it_back() {
+    let (studio, air) = studio_and_air_side_by_side();
+    studio.fakes.input_capture.cross(Edge::Right);
+    studio.fakes.input_capture.input(click());
+    air.fakes.input_emulation.wait_for_emulated(&[click()]);
+
+    studio.outbox.send(Msg::BringPointerBack);
+
+    studio.fakes.input_capture.wait_for_releases(1);
+    air.fakes.input_emulation.wait_for_releases(1);
+    studio.quit();
+    air.quit();
+}
+
+#[test]
+fn the_core_keeps_the_capture_while_it_runs() {
+    let (studio, air) = studio_and_air_side_by_side();
+    studio.fakes.input_capture.cross(Edge::Right);
+    studio.fakes.input_capture.input(click());
+    air.fakes.input_emulation.wait_for_emulated(&[click()]);
+    assert_eq!(studio.fakes.input_capture.keeps(), 0, "no probe due yet");
+
+    // Past the first probe, before the answer is due.
+    studio
+        .fakes
+        .clock
+        .set(Timestamp::from_start(Duration::from_millis(200)));
+
+    studio.fakes.input_capture.wait_for_keeps(1);
     studio.quit();
     air.quit();
 }

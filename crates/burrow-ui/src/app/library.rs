@@ -33,6 +33,7 @@ use crate::pages::desk::{
     ShelfCardLook, ShelfCardState, ShelfState, ShelfView, ToastNews, toast as answer,
 };
 use crate::pages::log::{LogLevel, LogLine, LogState, LogView};
+use crate::pages::pointer::{PointerActions, PointerState, PointerView};
 use crate::pages::settings::{PortLook, SettingsState, SettingsView};
 use crate::shared::logo::logo;
 
@@ -80,7 +81,7 @@ struct Story {
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 68] = [
+const STORIES: [Story; 70] = [
     Story {
         key: "window",
         title: "Window: the frame and its rows, with the toolbar sharing and an empty panel",
@@ -432,6 +433,20 @@ const STORIES: [Story; 68] = [
         frame: StoryFrame::Own,
         pointer: None,
         view: debug_empty,
+    },
+    Story {
+        key: "pointer-sent",
+        title: "Pointer window: on the computer the mouse and keyboard were sent from",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: |_| pointer("This computer’s mouse and keyboard are on desk-pc."),
+    },
+    Story {
+        key: "pointer-received",
+        title: "Pointer window: on the computer they were sent to",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: |_| pointer("macbook-air is in control of this computer."),
     },
     Story {
         key: "switches",
@@ -1134,6 +1149,17 @@ fn debug(_: Theme) -> AnyElement {
         },
         no_debug_actions(),
     )
+    .into_any_element()
+}
+
+/// The pointer window saying `line`, its button doing nothing.
+fn pointer(line: &'static str) -> AnyElement {
+    PointerView {
+        state: PointerState { line: line.into() },
+        actions: PointerActions {
+            on_bring_back: Box::new(|_, _, _| {}),
+        },
+    }
     .into_any_element()
 }
 

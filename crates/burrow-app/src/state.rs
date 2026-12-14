@@ -161,6 +161,7 @@ impl State {
             connections: self.connections.snapshot(),
             key_exchange: self.connections.weakest_key_exchange(),
             input: self.input,
+            in_control: control::in_control(self),
         }
     }
 

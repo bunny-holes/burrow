@@ -27,7 +27,7 @@ pub use mailbox::{Inbox, Outbox, mailbox};
 pub use msg::Msg;
 pub use run::{Ports, run};
 pub use snapshot::{
-    ClipboardSize, ComputerStatus, Connection, DeskJoin, Disagreement, DiscoveryStatus,
+    ClipboardSize, ComputerStatus, Connection, DeskJoin, Disagreement, DiscoveryStatus, InControl,
     InputStatus, LastClipboard, ListeningStatus, OnDesk, PairingAsk, Sharing, Snapshot, Toast,
     WindowNotice, WindowToast,
 };

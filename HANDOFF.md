@@ -23,6 +23,9 @@
 
 ## 끝난 것
 
+- (#78) 포인터를 늘 돌려받을 수 있게. 조종이 다른 컴퓨터에 가 있는 동안 두 컴퓨터 모두에 작은 맨 위 창(`pages::pointer`, `PointerScreen`, `app/window/pointer_window.rs`, `WindowKind::PopUp`, 포커스를 가져가지 않음, 주 화면 위 가운데 24px 아래)이 "어디 있는지"와 saseon `Button` "Bring the pointer back"을 보인다. 앱 메뉴 맨 위와 macOS Dock 메뉴에 "Bring the Pointer Back"(`keymap.rs`). 모두 `Msg::BringPointerBack` → `control::bring_back` → `let_go`(보내는 쪽: `ReleaseCapture`+`Leave`, 받는 쪽: `ReleaseEmulated`+`Leave`). 와이어는 그대로다(`Leave`를 다시 씀). 코어가 멈춘 경우: 보내는 동안 탐침(100ms)마다 `Effect::KeepCapture` → 포트 `InputCapture::keep`, 어댑터의 `Lease`(`burrow-input/src/lease.rs`, `KEEP_FOR` 1초)가 그 사이 keep이 없으면 코어 없이 잡기를 푼다. 화면은 이제 조종을 안다(`Snapshot.in_control: InControl`, `update`는 조종이 바뀔 때 `Changed::Yes`). 실제 창은 아직 띄워 보지 않았다: macOS에서 `chrome::floating`이 스타일 마스크를 0으로 바꿔 NonactivatingPanel이 빠지니 누르면 Burrow가 앞으로 온다.
+- (#75) Mac의 잡기가 사람이 원하는 동안 이어진다(jeopseon #30·#33, 브랜치 `XIYO/issue-30`을 묶음. jeopseon #32가 머지되면 `main`으로 돌리고 `cargo update -p jeopseon`). 잡기가 끝난 까닭은 `jeopseon::input::capture` info 한 줄.
+
 - (#66, 이 PR) 새 키로 온 컴퓨터가 옛 키를 바꾸기, 거울 칸이 찼을 때 두 책상이 어긋난다고 말하기, 상세 패널에서 빼기. 와이어 `burrow/6`, TXT `v` 6(새 메시지 `Taken`. 2.0.0의 `burrow/5`는 모르는 프레임에 연결을 끊으므로 판을 올렸다). #62도 `burrow/6`으로 올리니 뒤에 머지되는 쪽이 `burrow/7`로 올린다.
   - 도메인: `Desk::follow`가 `Followed`(`AsAsked`, `Taken { stands, by }`)를 돌려준다. 새 컴퓨터는 찬 칸 대신 가장 가까운 빈칸에 서되 그렇다고 말하고, 이미 있던 컴퓨터는 있던 칸에 머문다. `Desk::namesake`는 이름과 OS가 같은 다른 컴퓨터를 찾는다(이름만으로 바꾸지 않는다).
   - 코어: 따르는 쪽이 찬 칸을 받으면 `Accepted` 대신 `Taken { cell, by }`를 보내고 `State::unsettled`에 적는다. 양쪽 `OnDesk::disagreement`(`Here { by }`, `There { by }`)로 보인다. 매 `update` 뒤 `pairing::settle`이 빈 칸을 보고 옮겨 `Accepted`를 보낸다. 짝 맺기 묻는 창에 `PairingAsk::namesake`(연결되지 않은 같은 이름)가 오고, `Msg::EnterPairingCode`의 `replacing`이 사람이 고른 옛 컴퓨터를 빼고 그 칸을 새 것에 준다. 포인터 넘기기 규칙은 그대로다(어긋난 동안에도 각 책상의 변으로 넘긴다).

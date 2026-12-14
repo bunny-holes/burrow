@@ -42,6 +42,19 @@ pub struct Snapshot {
     pub key_exchange: Option<KeyExchange>,
     /// Whether the OS lets Burrow use the mouse and keyboard.
     pub input: InputStatus,
+    /// Whose mouse and keyboard drive which computer.
+    pub in_control: InControl,
+}
+
+/// Whose mouse and keyboard drive which computer, by the other computer's name.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum InControl {
+    /// Each computer has its own.
+    Here,
+    /// This computer's mouse and keyboard drive the computer named `to`.
+    Sending { to: String },
+    /// The computer named `from` drives this one.
+    Receiving { from: String },
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
