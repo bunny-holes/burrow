@@ -208,6 +208,10 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
   a second and at least 48 points, without a pause. Before, touching that edge was enough: a fast swing across the
   screen, motions held up on the network and coming in together, or a slow move along the edge a pixel from it all
   sent the pointer back without the user meaning to. (#92)
+- The push past an edge is timed on the computer in control, from what its own mouse or trackpad does. Before, the
+  computer the pointer was on timed it from when motions arrived. On a Wi-Fi link that stalls for a tenth of a second
+  or more, a steady push arrived in bursts with gaps, never added up, and the pointer could not be brought back
+  without the release keys. The computer the pointer is on now says at once that it reached an edge. (#94)
 - `cargo xtask try` goes on when Launch Services already forgot a build left in a `target` folder. Before, a second
   try stopped there, after it had quit the running Burrow and before it installed the new one. (#90)
 - A Mac in control keeps the other computer however its own cursor drifts. Before, a capture still ended every second
