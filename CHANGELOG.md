@@ -37,14 +37,18 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Changed
 
+- The desk window's three buttons are now keys in one plate, cut like the window, with every symbol always shown.
+  The key under the pointer lights up, the key you hold turns orange, and its name shows below it. On macOS the third
+  key takes the window to full screen and back, as the green button does, in place of Zoom. (#64)
+- Decline in the pairing dialog is drawn by saseon's button: its icon sits 2 px closer to the word, and when the
+  keyboard reaches it the button shows saseon's ink focus ring and underline in place of the orange ring. (#64)
 - Double-click the desk window's title bar to maximise or restore the window on Windows and Linux. On macOS,
   your title bar setting decides whether to fill the desktop, zoom, minimise or do nothing. Double-clicking
   never enters full screen. On macOS and Linux, you can now drag the window from either end of the title bar.
 - Desk, Settings and Log now fill the width of the tab strip. You can click right up to either edge, and the
   selected tab's accent bar meets the window frame.
-- The desk window's title bar changes colour when you hover over it. Hover over a window button to see all three
-  symbols and a tooltip naming the highlighted button. The buttons sit on the left on macOS and on the right
-  on Windows and Linux.
+- The desk window's title bar changes colour when you hover over it, and a tooltip names the window button under the
+  pointer. The buttons sit on the left on macOS and on the right on Windows and Linux.
 - **Debug and release builds are now the same app, with the same name, identity key, desk and permissions.**
   To keep the pairs you made with a debug build, quit Burrow and move `identity.key` and `desk.toml` together
   before you first run the new build. Back up any files of the same name in the release folder first.
