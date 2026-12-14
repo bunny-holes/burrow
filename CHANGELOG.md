@@ -11,6 +11,11 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Added
 
+- While the mouse and keyboard are on another computer, a small window over every other window on both computers says
+  where they are and has **Bring the pointer back**. Pressed on either computer, it brings them home: the computer in
+  control releases its capture, and the other lets go of every key and button it holds. The Burrow menu, and on a Mac
+  the Dock menu, have **Bring the Pointer Back** too. If Burrow stops responding on the computer in control, the capture
+  is released after a second all the same. (#78)
 - Read the website and guides in English or Korean and switch languages on the same page. (#57)
 - Explore three desk states, the interface concept and downloads from GitHub Releases on the Burrow website. (#56)
 - A homepage, user and developer guides, and the changelog build locally with the interactive draft at `/draft/`. (#54)

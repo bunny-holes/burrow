@@ -1,6 +1,7 @@
-//! What saseon's `window::open` does not do yet for the debug window: keep it shown while another app is in front.
-//! GPUI makes a floating window an `AppKit` panel, and a panel hides when its app is no longer the one in front; the
-//! debug window is there to be read beside that app. When saseon's `window::open` can keep a floating window shown,
+//! What saseon's `window::open` does not do yet for the debug and pointer windows: keep them shown while another app is
+//! in front. GPUI makes a floating or pop-up window an `AppKit` panel, and a panel hides when its app is no longer the
+//! one in front; the debug window is there to be read beside that app, and the pointer window is on the computer the
+//! pointer went to, where another app is always in front. When saseon's `window::open` can keep such a window shown,
 //! this file goes.
 
 use gpui::{App, Window};

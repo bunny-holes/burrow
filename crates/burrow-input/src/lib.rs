@@ -2,8 +2,9 @@
 //! this computer, and put another's into it. jeopseon does it on macOS and Windows; on any other OS both ports answer
 //! that it cannot be done there.
 //!
-//! No decision is made here (`AGENTS.md`), but one the plan gives the adapter (`PLAN.md` §0): the release keys take
-//! the captured pointer and keyboard back without the core. The rest turns jeopseon's events into the port's and back.
+//! No decision is made here (`AGENTS.md`), but those the plan gives the adapter (`PLAN.md` §0), which must work when the
+//! core does not: the release keys take the captured pointer and keyboard back, and so does a capture the core stops
+//! keeping (`KEEP_FOR`). The rest turns jeopseon's events into the port's and back.
 
 // Only modules calling OS APIs directly may use `unsafe`.
 #![deny(unsafe_code)]
@@ -11,6 +12,7 @@
 mod capture;
 mod convert;
 mod emulation;
+mod lease;
 mod progress;
 mod release_keys;
 #[cfg(target_os = "macos")]

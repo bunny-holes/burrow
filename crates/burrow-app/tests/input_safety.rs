@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use burrow_app::port::input_capture;
 use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Message, Peer};
-use burrow_app::{Changed, Effect, InputStatus, Msg, State, update};
+use burrow_app::{Changed, Effect, InControl, InputStatus, Msg, State, update};
 use burrow_domain::{Arranger, Button, Cell, Edge, Input, KeyCode, Placed, Press, Timestamp};
 use burrow_testkit::build::{
     accepted_on, computer_with_fingerprint, fingerprint, pairing_code, port,
@@ -402,7 +402,7 @@ fn the_computer_in_control_says_it_is_there_while_a_key_is_held() {
     let _ = apply(&mut state, 1150, Msg::Captured(t_up()));
 
     assert_eq!(early, []);
-    assert_eq!(kept, [send(Message::Probe(1))]);
+    assert_eq!(kept, [send(Message::Probe(1)), Effect::KeepCapture]);
     assert_eq!(
         state.wake_at(),
         Some(at(1200)),
@@ -469,7 +469,7 @@ fn own_input_while_nobody_else_is_in_control_changes_nothing() {
 
     assert_eq!(
         apply(&mut state, 1100, Msg::OwnInput),
-        [send(Message::Probe(1))]
+        [send(Message::Probe(1)), Effect::KeepCapture]
     );
 }
 
@@ -594,11 +594,93 @@ fn quitting_while_sending_gives_the_pointer_back_and_says_leave_first() {
 }
 
 #[test]
+fn the_core_keeps_the_capture_with_each_probe_and_only_while_sending() {
+    let mut state = sending_to_air();
+    assert_eq!(apply(&mut state, 1050, Msg::Woke), [], "no probe due yet");
+    for probe in 1..=3 {
+        let now = 1000 + 100 * probe;
+        assert_eq!(
+            apply(&mut state, now, Msg::Woke),
+            [send(Message::Probe(probe)), Effect::KeepCapture]
+        );
+        let _ = apply(
+            &mut state,
+            now,
+            received(Message::Progress {
+                probe,
+                put_in: true,
+            }),
+        );
+    }
+    let _ = apply(&mut state, 1350, received(Message::Leave));
+    assert_eq!(
+        apply(&mut state, 1400, Msg::Woke),
+        [],
+        "back here: nothing to keep"
+    );
+}
+
+#[test]
+fn the_button_on_the_computer_the_pointer_came_from_lets_go_and_says_leave() {
+    let mut state = sending_to_air();
+    let _ = apply(&mut state, 1000, Msg::Captured(t_down()));
+
+    let (changed, effects) = apply_changing(&mut state, 1050, Msg::BringPointerBack);
+
+    assert_eq!(effects, [Effect::ReleaseCapture, send(Message::Leave)]);
+    assert_eq!(changed, Changed::Yes, "the pointer window closes");
+    assert_eq!(state.snapshot().in_control, InControl::Here);
+    assert_eq!(
+        state.wake_at(),
+        None,
+        "no probe and no keeping once back here"
+    );
+    assert_eq!(apply(&mut state, 1060, Msg::Captured(t_up())), []);
+}
+
+#[test]
+fn the_button_on_the_computer_the_pointer_went_to_lets_go_here_and_tells_the_computer_in_control() {
+    let mut state = receiving_from_air();
+    let _ = apply(&mut state, 1000, from_air(t_down()));
+    assert_eq!(
+        state.snapshot().in_control,
+        InControl::Receiving { from: "air".into() }
+    );
+
+    let (changed, effects) = apply_changing(&mut state, 1050, Msg::BringPointerBack);
+
+    assert_eq!(
+        effects,
+        [
+            Effect::ReleaseEmulated,
+            send(Message::Leave),
+            Effect::WatchOwnInput(false)
+        ]
+    );
+    assert_eq!(changed, Changed::Yes, "the pointer window closes");
+    assert_eq!(
+        apply(&mut state, 1060, from_air(t_down())),
+        [],
+        "air is no longer in control"
+    );
+}
+
+#[test]
+fn the_button_while_the_pointer_is_here_changes_nothing() {
+    let mut state = with_air();
+
+    let (changed, effects) = apply_changing(&mut state, 1000, Msg::BringPointerBack);
+
+    assert_eq!(effects, []);
+    assert_eq!(changed, Changed::No);
+}
+
+#[test]
 fn a_silent_peer_returns_the_pointer_even_with_a_busy_mailbox_and_no_key_down() {
     let mut state = sending_to_air();
     assert_eq!(
         apply(&mut state, 1100, Msg::Woke),
-        [send(Message::Probe(1))]
+        [send(Message::Probe(1)), Effect::KeepCapture]
     );
     let effects = apply(&mut state, 1600, Msg::Captured(motion()));
     assert_eq!(effects, [Effect::ReleaseCapture, send(Message::Leave)]);
@@ -612,7 +694,7 @@ fn a_peer_answering_but_putting_nothing_in_returns_control_after_one_second() {
         let now = 1000 + 100 * probe;
         assert_eq!(
             apply(&mut state, now, Msg::Woke),
-            [send(Message::Probe(probe))]
+            [send(Message::Probe(probe)), Effect::KeepCapture]
         );
         assert_eq!(
             apply(

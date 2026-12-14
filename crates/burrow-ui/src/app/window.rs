@@ -6,6 +6,7 @@ mod chrome;
 mod debug_button;
 mod debug_window;
 mod hold_cursor_view;
+mod pointer_window;
 mod run_button_view;
 mod tabs_view;
 mod title_bar_view;
@@ -29,6 +30,7 @@ use crate::pages::desk::{DeskScreen, NoticeScreen, PairingScreen};
 
 pub(crate) use api::sharing_state;
 pub(crate) use debug_window::{DebugWindow, open_debug};
+pub(crate) use pointer_window::{PointerWindow, open_pointer};
 // For the Library, which draws the ring on its own; the run button reaches it inside this segment.
 #[cfg(debug_assertions)]
 pub(crate) use hold_cursor_view::HoldCursorView;
@@ -256,6 +258,7 @@ mod tests {
             connections: Vec::new(),
             key_exchange: None,
             input: burrow_app::InputStatus::Allowed,
+            in_control: burrow_app::InControl::Here,
         }
     }
 
