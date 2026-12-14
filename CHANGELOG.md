@@ -204,6 +204,9 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Fixed
 
+- On Windows the core starts when this computer's folder under `%ProgramData%` is already there. Before, the service
+  made the folder and every core it started then ended at once, so the desk never ran, and running `burrow service
+  install` a second time failed: the check for a folder already there compared the wrong error code. (#86)
 - A Mac in control keeps the mouse and keyboard on the other computer for as long as the user wants. Before, the capture
   ended by itself within a second of ordinary movement and the Mac's own cursor moved again: jeopseon took each motion
   that moved the cursor before it was put back for a hold that failed (bunny-holes/jeopseon#30). The captured cursor is
