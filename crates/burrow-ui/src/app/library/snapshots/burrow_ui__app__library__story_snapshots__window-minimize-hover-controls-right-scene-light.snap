@@ -7,6 +7,9 @@ quad  #d4d4d2    0,0 1312x841
 path  #f5f5f3    0,0 1312x841             corners 0,0 1282,0 1312,30 1312,841 30,841 0,811
 path  #0d0d0f    0,0 1312x841             edges 25
 path  #ebebe9    1,1 1310x39              corners 1,1 1281.59,1 1311,30.41 1311,40 1,40
+path  #f5f5f3    1161,9 94x24             corners 1161,9 1249,9 1255,15 1255,33 1167,33 1161,27
+path  #0d0d0f    1161,9 94x24             edges 25
+path  #0d0d0f    1162,10 30x22            corners 1162,10 1192,10 1192,32 1167.41,32 1162,26.59
 path  #0d0d0f    21,10.5 20x20            edges 21
 path  #ed5f1e    21.31,10.81 19.38x19.38  corners 21.31,10.81 36.63,10.81 40.69,14.88 40.69,30.19 21.31,30.19
 path  #1a0b06    26.16,14.16 4.68x10.8    edges 32 curved
@@ -17,6 +20,7 @@ path  #f6a5bb    27.45,16.01 2.1x7.1      edges 13 curved
 path  #f6a5bb    32.45,16.01 2.1x7.1      edges 13 curved
 path  #2a1a12    24.75,23.38 12.5x4.25    edges 8 curved
 path  #2a1a12    24.75,25.5 12.5x2.13     edges 5 curved
+icon  #f5f5f3    1169,13 16x16
 text  #0d0d0f    49,20 49.5x8             glyphs 6
 icon  #0d0d0f    21,67 28x28
 icon  #5a5a5f    822,73 16x16
@@ -35,30 +39,16 @@ icon  #5a5a5f    22,255 22x22
 icon  #5a5a5f    47,814.5 16x16
 text  #5a5a5f    1188.5,822 100.5x8       glyphs 12
 quad  #88888e    11,7 1x9
+quad  #0d0d0f    1192,10 1x22
 quad  #88888e    7,11 9x1
-quad  #0d0d0f    1197,13.5 14x2.55        corners 7
-quad  #f5f5f3    1219,13.5 14x2.55        corners 7
-quad  #f5f5f3    1241,13.5 14x2.55        corners 7
-quad  #0d0d0f    1197,16.05 2.55x8.9      corners 7
-quad  #0d0d0f    1199.55,16.05 8.9x8.9
-quad  #0d0d0f    1208.45,16.05 2.55x8.9   corners 7
-quad  #f5f5f3    1219,16.05 2.55x8.9      corners 7
-quad  #f5f5f3    1221.55,16.05 8.9x8.9
-quad  #f5f5f3    1230.45,16.05 2.55x8.9   corners 7
-quad  #f5f5f3    1241,16.05 2.55x8.9      corners 7
-quad  #f5f5f3    1243.55,16.05 8.9x8.9
-quad  #f5f5f3    1252.45,16.05 2.55x8.9   corners 7
-quad  #0d0d0f    1197,24.95 14x2.55       corners 7
-quad  #f5f5f3    1219,24.95 14x2.55       corners 7
-quad  #f5f5f3    1241,24.95 14x2.55       corners 7
-quad  #0d0d0f    1165.5,32.5 76.5x21
-quad  #0d0d0f    1165.5,32.5 76.5x1
-quad  #0d0d0f    1165.5,33.5 1x19
-quad  #0d0d0f    1241,33.5 1x19
+quad  #0d0d0f    1138.5,38 76.5x21
+quad  #0d0d0f    1138.5,38 76.5x1
+quad  #0d0d0f    1138.5,39 1x19
+quad  #0d0d0f    1214,39 1x19
 quad  #88888e    1,40 1310x1
-quad  #0d0d0f    1165.5,52.5 76.5x1
 quad  #ed5f1e    1243,57 48x48
 quad  #ed5f1e    1243,57 48x1
+quad  #0d0d0f    1138.5,58 76.5x1
 quad  #ed5f1e    1243,58 1x46
 quad  #ed5f1e    1290,58 1x46
 quad  #ed5f1e    1243,104 48x1
@@ -69,21 +59,11 @@ quad  #d54e19    1,146 3x32
 quad  #88888e    1,804 1310x1
 quad  #88888e    1300,825 1x9
 quad  #88888e    1296,829 9x1
-icon  #f5f5f3    1200,16.5 8x8
-icon  #0d0d0f    1222,16.5 8x8
-icon  #0d0d0f    1244,16.5 8x8
-text  #f5f5f3    1174.5,42.5 57x7.5       glyphs 8
+path  #0d0d0f00  1193,10 30x22            corners 1193,10 1223,10 1223,32 1193,32
+icon  #0d0d0f    1200,13 16x16
+text  #f5f5f3    1147.5,48 57x7.5         glyphs 8
 icon  #1a0b06    1256,70 22x22
 icon  #0d0d0f    22,151 22x22
-quad  #0d0d0f00  1197,13.5 14x3.26        border 1 #0d0d0f corners 7
-quad  #0d0d0f00  1219,13.5 14x3.26        border 1 #0d0d0f corners 7
-quad  #0d0d0f00  1241,13.5 14x3.26        border 1 #0d0d0f corners 7
-quad  #0d0d0f00  1197,16.76 3.26x7.49     border 1 #0d0d0f corners 7
-quad  #0d0d0f00  1207.74,16.76 3.26x7.49  border 1 #0d0d0f corners 7
-quad  #0d0d0f00  1219,16.76 3.26x7.49     border 1 #0d0d0f corners 7
-quad  #0d0d0f00  1229.74,16.76 3.26x7.49  border 1 #0d0d0f corners 7
-quad  #0d0d0f00  1241,16.76 3.26x7.49     border 1 #0d0d0f corners 7
-quad  #0d0d0f00  1251.74,16.76 3.26x7.49  border 1 #0d0d0f corners 7
-quad  #0d0d0f00  1197,24.24 14x3.26       border 1 #0d0d0f corners 7
-quad  #0d0d0f00  1219,24.24 14x3.26       border 1 #0d0d0f corners 7
-quad  #0d0d0f00  1241,24.24 14x3.26       border 1 #0d0d0f corners 7
+quad  #0d0d0f    1223,10 1x22
+path  #0d0d0f00  1224,10 30x22            corners 1224,10 1248.59,10 1254,15.41 1254,32 1224,32
+icon  #0d0d0f    1231,13 16x16

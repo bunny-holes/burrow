@@ -109,6 +109,8 @@ pub(crate) fn check(files: &[SourceFile], read: &mut [usize], violations: &mut V
             reads(Rule::RawColorLiteral);
             raw_colours(file, violations);
         }
+        reads(Rule::WindowFrameOutsideSaseon);
+        window_frames(file, violations);
     }
 }
 
@@ -223,6 +225,29 @@ fn raw_colours(file: &SourceFile, violations: &mut Vec<Violation>) {
                 line,
                 format!(
                     "`{made}` makes a colour outside the theme: use a token of crate::shared::theme"
+                ),
+            ));
+        }
+    }
+}
+
+/// What takes a window's system frame off and sets up the one the app draws. saseon's `window::open` does all of it.
+const FRAME_SETUP: [&str; 4] = [
+    "WindowDecorations",
+    "WindowBackgroundAppearance",
+    "app_owns_titlebar_drag",
+    "setStyleMask",
+];
+
+fn window_frames(file: &SourceFile, violations: &mut Vec<Violation>) {
+    for (line, text) in code_lines(&file.text) {
+        for (_, word) in words(text).filter(|(_, word)| FRAME_SETUP.contains(word)) {
+            violations.push(violation(
+                Rule::WindowFrameOutsideSaseon,
+                file,
+                line,
+                format!(
+                    "`{word}` sets up the window's frame: open the window with saseon::window::open, which takes the system frame off"
                 ),
             ));
         }

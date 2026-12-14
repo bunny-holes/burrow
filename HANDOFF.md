@@ -23,6 +23,7 @@
 
 ## 끝난 것
 
+- (#65, 이슈 #64 첫 단계) saseon이 가진 것으로 바꿨다. saseon `main`을 `89da69e`로 올렸다(lock에는 saseon과 새 `saseon-os`만, `cargo update -p saseon`이 함께 내리려던 windows-sys 다섯 줄은 그대로 둠). 창 단추가 saseon의 열쇠(판 하나에 30×22 셋)가 되고 macOS 셋째 단추는 Zoom 대신 전체 화면이다. 데스크 창과 디버그 창은 `saseon::window::open`으로 연다: Burrow의 `app::window::chrome`이 objc2로 하던 틀 떼기·그림자·first responder·뗀 뒤 보이기를 saseon이 한다. saseon에 없는 "앱이 뒤로 가도 떠 있는 창 남기기"(`setHidesOnDeactivate: NO`)만 `chrome::stays_when_app_leaves`로 남았다. 제목 줄은 `maximized`를 넘기지 않는다(saseon이 창을 읽는다). 짝 맺기 창의 Decline은 saseon `Button`(ghost, Close 아이콘), 툴바의 대시는 `saseon::text::NO_VALUE`. 아키텍처 규칙 `WINDOW_FRAME_OUTSIDE_SASEON`을 더했다(창 틀을 손으로 차리면 실패, fixture 하나). 화면마다 스스로 그리는 것, 바꿀 saseon API, saseon이 더할 것의 표는 #64의 댓글에 있다. 텍스트 스냅숏: saseon을 올린 것으로 창 이야기 5개(구조·밝음·어둠 15개), Decline으로 짝 맺기 이야기 4개(12개)만 바뀌었고 대비 표는 그대로다. 창을 띄워 Enter·Space를 눌러 보지는 않았다: saseon도 틀을 뗀 뒤 `makeFirstResponder:`를 부른다. 미리 보기 전 손 확인에 넣는다.
 - (#66, 이 PR) 새 키로 온 컴퓨터가 옛 키를 바꾸기, 거울 칸이 찼을 때 두 책상이 어긋난다고 말하기, 상세 패널에서 빼기. 와이어 `burrow/6`, TXT `v` 6(새 메시지 `Taken`. 2.0.0의 `burrow/5`는 모르는 프레임에 연결을 끊으므로 판을 올렸다). #62도 `burrow/6`으로 올리니 뒤에 머지되는 쪽이 `burrow/7`로 올린다.
   - 도메인: `Desk::follow`가 `Followed`(`AsAsked`, `Taken { stands, by }`)를 돌려준다. 새 컴퓨터는 찬 칸 대신 가장 가까운 빈칸에 서되 그렇다고 말하고, 이미 있던 컴퓨터는 있던 칸에 머문다. `Desk::namesake`는 이름과 OS가 같은 다른 컴퓨터를 찾는다(이름만으로 바꾸지 않는다).
   - 코어: 따르는 쪽이 찬 칸을 받으면 `Accepted` 대신 `Taken { cell, by }`를 보내고 `State::unsettled`에 적는다. 양쪽 `OnDesk::disagreement`(`Here { by }`, `There { by }`)로 보인다. 매 `update` 뒤 `pairing::settle`이 빈 칸을 보고 옮겨 `Accepted`를 보낸다. 짝 맺기 묻는 창에 `PairingAsk::namesake`(연결되지 않은 같은 이름)가 오고, `Msg::EnterPairingCode`의 `replacing`이 사람이 고른 옛 컴퓨터를 빼고 그 칸을 새 것에 준다. 포인터 넘기기 규칙은 그대로다(어긋난 동안에도 각 책상의 변으로 넘긴다).
@@ -156,7 +157,7 @@
 
 ## 진행 중
 
-- 없음.
+- #64: Burrow의 UI를 saseon으로만 짓기. 첫 단계(위)가 끝났다. 남은 것은 saseon이 부품을 더한 뒤 하나씩 옮기는 것(#64 댓글의 표: 글자 역할, 작은 아이콘 단추, 탭 줄, 꾹 누르기 단추, 알림, 대화상자 틀, 입력 칸, 설정 부품, 카드와 배치판 그림, 디버그 창의 틀과 머리, 떠 있는 창 남기기, 동작 줄이기 따르기, accent 토큰 둘), saseon#34 뒤에 `gpui` 의존 빼기, 그리고 saseon을 거치지 않는 글꼴·컨트롤 검사(지금 넣으면 글꼴 24곳 등이 걸려 날짜 붙은 예외 파일이 필요하고, 그것은 사람이 정한다).
 
 ## 다음: 2단계 연결, 3단계 마우스·키보드, 4단계 클립보드
 

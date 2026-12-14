@@ -7,6 +7,7 @@ use gpui::{
     SharedString, StatefulInteractiveElement, Styled, Window, div, px, svg,
 };
 use saseon::assets::Icon;
+use saseon::text::NO_VALUE;
 use saseon::theme::{DISPLAY, MONO, Theme};
 use saseon::ui::tip::Tip;
 
@@ -34,9 +35,6 @@ const FACTS: [(Icon, &str, f32); 5] = [
     (Icon::Port, "Port", 5.),
     (Icon::Lock, "Key exchange", 6.),
 ];
-
-/// A fact the core does not have, or has not got going yet.
-const NO_VALUE: &str = "\u{2014}";
 
 /// The toolbar under the title bar: the page you are on, the facts worth a glance, and the run button.
 #[derive(IntoElement)]

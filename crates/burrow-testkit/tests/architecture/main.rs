@@ -103,3 +103,14 @@ fn a_ui_rule_that_reads_no_file_fails() -> anyhow::Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn a_window_framed_by_hand_fails_and_one_saseon_opens_passes() -> anyhow::Result<()> {
+    let violations = check(&fixture(Rule::WindowFrameOutsideSaseon.name()))?;
+    assert_eq!(
+        report(&violations),
+        "✗ WINDOW_FRAME_OUTSIDE_SASEON crates/burrow-ui/src/app/window.rs:7 — `WindowDecorations` sets up the window's \
+         frame: open the window with saseon::window::open, which takes the system frame off"
+    );
+    Ok(())
+}
