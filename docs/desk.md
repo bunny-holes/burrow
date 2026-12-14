@@ -24,12 +24,24 @@ and **Open Input Monitoring Settings…**. A change there shows up while sharing
 Move the pointer onto the other computer before you start the gesture. Swipe up, down, left or right
 with three or four fingers, according to the Mac's trackpad settings. You can also pinch or spread
 your fingers, rotate in an app or use smart zoom. Burrow sends the movement as it happens, including
-the final swipe speed. It sends no keyboard shortcuts.
+the final swipe speed.
 
-A Mac receives system and app gestures. Windows receives swipes, app pinches and rotation
-as touch input. System pinches and smart zoom only work on a receiving Mac.
-The receiving system and app decide how to respond. If control moves or the connection drops
-mid-gesture, Burrow cancels the gesture on the receiving computer.
+A Mac receives system and app gestures as they are. Windows takes no touchpad input from another
+program, so there each gesture does what the same gesture does on a Windows touchpad:
+
+| On the Mac | On Windows |
+| --- | --- |
+| Scroll with two fingers | Scrolls both ways, with the Mac's momentum |
+| Pinch in an app | Zooms the window under the pointer, as Ctrl and the mouse wheel do |
+| Swipe between Spaces | Switches to the virtual desktop on that side when you lift your fingers |
+| Mission Control | Opens Task View; swipe down to close it |
+| Show desktop | Shows the desktop; pinch to hide it again |
+| Launchpad | Opens Start |
+| App Exposé, rotate, smart zoom | Nothing: Windows has no counterpart |
+
+A short swipe that you draw back does nothing. The receiving system and app decide how to respond.
+If control moves or the connection drops mid-gesture, Burrow cancels the gesture on the receiving
+computer.
 
 ## Take control back
 

@@ -61,8 +61,9 @@ tracing = { version = "0.1", default-features = false, features = ["std"] }
 # its own, so no `async`. Each adapter turns on its module: `discovery` (finds computers nearby and tells them about this
 # one over mDNS, wrapping mdns-sd) for `burrow-discovery`, `input` (captures this computer's mouse and keyboard and puts
 # another's in, on macOS and Windows) for `burrow-input`. It follows jeopseon's main branch; Cargo.lock holds the
-# commit. mdns-sd writes `log` lines, which the bin routes into tracing.
-jeopseon = { git = "https://github.com/bunny-holes/jeopseon", branch = "main" }
+# commit. Until bunny-holes/jeopseon#41 is merged it follows that pull request's branch, then main again. mdns-sd
+# writes `log` lines, which the bin routes into tracing.
+jeopseon = { git = "https://github.com/bunny-holes/jeopseon", branch = "XIYO/issue-40-gesture-meaning" }
 # Core Foundation on macOS, for `burrow-input` to read whether Universal Control is on and `burrow-airdrop` whether
 # AirDrop is. The version jeopseon builds; `-sys` for the preference calls it does not wrap.
 core-foundation = "=0.10.1"

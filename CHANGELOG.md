@@ -18,6 +18,9 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
   the last connection over Wi-Fi has moved to Ethernet or closed. (#100)
 - A Mac in control sends trackpad swipes, pinches and rotations as the fingers move, plus smart zoom.
   The receiving computer cancels an open gesture if control moves or the connection drops. (#61)
+- The core logs at `warn`, once for each kind until input is put in again, when the OS refuses input Burrow puts in:
+  motion, a button, a key, the wheel, scrolling or a gesture. The line names the kind only, never a key or a
+  position. (#105)
 - On macOS, Burrow.app writes its log to `~/Library/Logs/Burrow/burrow.log` as well as standard error, so the log of
   an app opened from Finder or the Dock can be read; Console lists it. Each start begins a new file and keeps the one
   before as `burrow.previous.log`. A bare `burrow` run from a terminal keeps to standard error. (#70)
@@ -98,6 +101,12 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Changed
 
+- On Windows, a Mac's trackpad gestures now do what the same gesture does on a Windows touchpad, through jeopseon
+  (bunny-holes/jeopseon#40). They went in as touch before, which Windows takes only with its touch gestures turned on,
+  and in use did nothing. A swipe between Spaces switches the virtual desktop when the fingers lift, Mission Control
+  opens Task View and a swipe down closes it, show desktop and Launchpad show the desktop and open Start, and a pinch
+  zooms the window under the pointer as Ctrl and the mouse wheel do. App Exposé, rotation and smart zoom do nothing
+  on Windows. Scrolling is as before. (#105)
 - **On Windows, the window and Burrow's service speak pipe protocol 2, and refuse a build that speaks another.** The
   snapshot the core sends has a new field, so a window and a core of two builds of one version would otherwise misread
   each other. To move: run `burrow service install` from the new build, as after every build, and open the desk with
