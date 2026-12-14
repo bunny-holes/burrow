@@ -49,6 +49,7 @@ mod tests {
             connections: Vec::new(),
             key_exchange: None,
             input: InputStatus::Allowed,
+            airdrop_notice: false,
             in_control,
         }
     }

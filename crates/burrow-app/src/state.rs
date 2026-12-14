@@ -65,6 +65,15 @@ pub struct State {
     pub(crate) input: InputStatus,
     /// When to start the mouse and keyboard again, while the OS has not allowed them yet.
     pub(crate) input_retry_at: Option<Timestamp>,
+    pub(crate) airdrop_check: AirDropCheck,
+    pub(crate) airdrop_notice: bool,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum AirDropCheck {
+    Unsupported,
+    Idle,
+    Due(Timestamp),
 }
 
 /// Who holds the mouse and keyboard the user is touching, and where the pointer is.
@@ -134,15 +143,26 @@ impl State {
             watching_own_input: false,
             input: InputStatus::Checking,
             input_retry_at: None,
+            airdrop_check: AirDropCheck::Unsupported,
+            airdrop_notice: false,
         }
+    }
+
+    /// Enable checks when the transport adapter can report the local conditions.
+    pub fn enable_airdrop_checks(&mut self) {
+        self.airdrop_check = AirDropCheck::Idle;
     }
 
     /// When the core wants to be woken if nothing else comes first (`Msg::Woke`); `None` when it waits for news only.
     pub fn wake_at(&self) -> Option<Timestamp> {
-        match (control::wake_at(self), self.input_retry_at) {
-            (Some(control), Some(retry)) => Some(control.min(retry)),
-            (control, retry) => control.or(retry),
-        }
+        let airdrop = match self.airdrop_check {
+            AirDropCheck::Due(at) => Some(at),
+            AirDropCheck::Idle | AirDropCheck::Unsupported => None,
+        };
+        [control::wake_at(self), self.input_retry_at, airdrop]
+            .into_iter()
+            .flatten()
+            .min()
     }
 
     pub fn snapshot(&self) -> Snapshot {
@@ -182,6 +202,7 @@ impl State {
             connections: self.connections.snapshot(),
             key_exchange: self.connections.weakest_key_exchange(),
             input: self.input,
+            airdrop_notice: self.airdrop_notice,
             in_control: control::in_control(self),
         }
     }

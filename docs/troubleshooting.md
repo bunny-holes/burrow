@@ -34,6 +34,9 @@ meantime. The pointer on the other computer pauses for up to about a tenth of a 
 A jump can carry it onto the shared edge and back to the Mac. Measured from one Mac over 3,000 pings,
 about 9% took 50–138 ms while AirDrop was discoverable, and none took over 21 ms with AirDrop off.
 
+Burrow shows a notice below the inspector when a peer connection uses Wi-Fi and AirDrop is
+discoverable. **Open AirDrop & Handoff** opens that pane in System Settings without changing anything.
+
 While you use Burrow, turn AirDrop off: open **Control Center**, choose **AirDrop** and turn it off,
 or set **System Settings › General › AirDrop & Handoff › AirDrop** to **No One**. Turn it on again
 when you need it. A Mac connected by Ethernet is not affected.

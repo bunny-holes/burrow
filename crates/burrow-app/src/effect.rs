@@ -32,6 +32,8 @@ pub enum Effect {
     /// Ready the mouse and keyboard of this computer: capturing them and putting in those of another.
     StartInput,
     OpenInputSettings(InputPermission),
+    OpenAirDropSettings,
+    CheckAirDrop(Vec<ConnectionId>),
     ReadProgress {
         connection: ConnectionId,
         probe: u64,

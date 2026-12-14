@@ -14,7 +14,7 @@ use super::board_card_view::BoardCardState;
 use super::board_view::{BoardInput, BoardPicking, BoardState, BoardView};
 use super::inspector_view::{InspectorState, InspectorView};
 use super::pairing_hint_view::{PairingHintState, PairingHintView};
-use super::permissions_view::PermissionsView;
+use super::permissions_view::{AirDropNoticeView, PermissionsView};
 use super::shelf_card_view::ShelfCardLook;
 use super::shelf_view::{ShelfActions, ShelfState, ShelfView};
 use super::toast_screen::{ToastNews, ToastScreen};
@@ -578,6 +578,18 @@ impl Render for DeskScreen {
                             .flex()
                             .flex_col()
                             .gap(px(20.))
+                            .when(
+                                self.snapshot
+                                    .as_ref()
+                                    .is_some_and(api::shows_airdrop_notice),
+                                |list| {
+                                    list.child(AirDropNoticeView {
+                                        open: cx.listener(|desk, _: &ClickEvent, _, _| {
+                                            (desk.to_core)(Msg::OpenAirDropSettings);
+                                        }),
+                                    })
+                                },
+                            )
                             // Only macOS asks for these permissions, and only it has their panes.
                             .when(cfg!(target_os = "macos"), |list| {
                                 list.children(self.snapshot.as_ref().map(|snapshot| {

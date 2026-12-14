@@ -24,6 +24,12 @@ thiserror.workspace = true
 tokio = { workspace = true, features = ["rt", "sync", "time"] }
 tracing.workspace = true
 
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation.workspace = true
+core-foundation-sys.workspace = true
+if-addrs.workspace = true
+system-configuration.workspace = true
+
 [dev-dependencies]
 burrow-testkit.workspace = true
 insta.workspace = true

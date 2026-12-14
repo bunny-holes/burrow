@@ -26,11 +26,12 @@ use crate::pages::debug::{
     ComputerLink, DebugActions, DebugComputer, DebugFacts, DebugState, DebugView,
 };
 use crate::pages::desk::{
-    AccessState, AccessView, BoardCardState, BoardPicking, BoardState, BoardView, CardLook,
-    InspectorState, InspectorView, JoinLook, JoinState, NoticeCardActions, NoticeCardState,
-    NoticeCardView, NoticeMotion, PairingDialogActions, PairingDialogState, PairingDialogView,
-    PairingHintState, PairingHintView, PermissionsState, PermissionsView, ShelfActions,
-    ShelfCardLook, ShelfCardState, ShelfState, ShelfView, SshOffer, ToastNews, toast as answer,
+    AccessState, AccessView, AirDropNoticeView, BoardCardState, BoardPicking, BoardState,
+    BoardView, CardLook, InspectorState, InspectorView, JoinLook, JoinState, NoticeCardActions,
+    NoticeCardState, NoticeCardView, NoticeMotion, PairingDialogActions, PairingDialogState,
+    PairingDialogView, PairingHintState, PairingHintView, PermissionsState, PermissionsView,
+    ShelfActions, ShelfCardLook, ShelfCardState, ShelfState, ShelfView, SshOffer, ToastNews,
+    toast as answer,
 };
 use crate::pages::log::{LogLevel, LogLine, LogState, LogView};
 use crate::pages::pointer::{PointerActions, PointerState, PointerView};
@@ -81,7 +82,7 @@ struct Story {
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 76] = [
+const STORIES: [Story; 78] = [
     Story {
         key: "window",
         title: "Window: the frame and its rows, with the toolbar sharing and an empty panel",
@@ -312,6 +313,20 @@ const STORIES: [Story; 76] = [
         frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
         pointer: None,
         view: inspector,
+    },
+    Story {
+        key: "inspector-airdrop",
+        title: "Inspector: AirDrop is discoverable on a Wi-Fi connection",
+        frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
+        pointer: None,
+        view: |_| inspector_airdrop(true),
+    },
+    Story {
+        key: "inspector-airdrop-hidden",
+        title: "Inspector: no AirDrop notice",
+        frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
+        pointer: None,
+        view: |_| inspector_airdrop(false),
     },
     Story {
         key: "inspector-this-computer",
@@ -1020,6 +1035,29 @@ fn inspector(_: &Theme) -> AnyElement {
     })
     .on_remove(|_, _, _| {})
     .into_any_element()
+}
+
+fn inspector_airdrop(show: bool) -> AnyElement {
+    let inspector = InspectorView::new(InspectorState {
+        name: "Other computer".into(),
+        os: Os::Windows,
+        address: None,
+        encryption: Some("TLS 1.3 \u{b7} ML-KEM".into()),
+        arranged_on: None,
+        removable: true,
+        key: Default::default(),
+        ssh: None,
+    })
+    .on_remove(|_, _, _| {});
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(20.))
+        .child(inspector)
+        .children(show.then_some(AirDropNoticeView {
+            open: |_: &gpui::ClickEvent, _: &mut Window, _: &mut App| {},
+        }))
+        .into_any_element()
 }
 
 /// The draft dims Remove for this computer, and says no link is secured to it.

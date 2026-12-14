@@ -142,6 +142,7 @@ mod tests {
                 .collect(),
             key_exchange,
             input: burrow_app::InputStatus::Allowed,
+            airdrop_notice: false,
             in_control: burrow_app::InControl::Here,
         }
     }

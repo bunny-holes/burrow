@@ -65,6 +65,11 @@ pub enum Msg {
     InputChecked(InputStatus),
     /// The user asked to see `permission` in the system's settings, whether it is on or not.
     OpenInputSettings(InputPermission),
+    OpenAirDropSettings,
+    AirDropChecked {
+        over_wifi: bool,
+        discoverable: bool,
+    },
     ProgressRead {
         connection: ConnectionId,
         probe: u64,
@@ -179,6 +184,13 @@ impl From<transport::Event> for Msg {
             } => Self::RoundTrip {
                 connection,
                 round_trip,
+            },
+            transport::Event::AirDropChecked {
+                over_wifi,
+                discoverable,
+            } => Self::AirDropChecked {
+                over_wifi,
+                discoverable,
             },
             transport::Event::ClipboardReceived { connection, copied } => {
                 Self::ClipboardReceived { connection, copied }

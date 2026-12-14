@@ -132,6 +132,14 @@ impl Transport for FakeTransport {
         });
     }
 
+    fn can_check_airdrop(&self) -> bool {
+        false
+    }
+
+    fn check_airdrop(&mut self, _: Vec<ConnectionId>) {}
+
+    fn open_airdrop_settings(&self) {}
+
     fn stop(&mut self) {
         lock(&self.network).stop(self.index);
     }

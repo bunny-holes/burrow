@@ -64,6 +64,9 @@ tracing = { version = "0.1", default-features = false, features = ["std"] }
 jeopseon = { git = "https://github.com/bunny-holes/jeopseon", branch = "main" }
 # Core Foundation on macOS, for `burrow-input` to read whether Universal Control is on. The version jeopseon builds.
 core-foundation = "=0.10.1"
+core-foundation-sys = "0.8"
+if-addrs = "0.15"
+system-configuration = "0.8"
 core-graphics = "=0.25.0"
 
 # QUIC for the connection between computers. No default features: they bring `ring` and the platform's certificate verifier,

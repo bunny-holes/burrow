@@ -30,6 +30,36 @@ pub(crate) struct PermissionsView {
 
 const HEADING: &str = "This computer can’t be controlled";
 
+#[derive(IntoElement)]
+pub(crate) struct AirDropNoticeView<F: Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static> {
+    pub(crate) open: F,
+}
+
+impl<F: Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static> RenderOnce
+    for AirDropNoticeView<F>
+{
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        const TITLE: &str = "AirDrop is on";
+        const HELP: &str = "On Wi-Fi, AirDrop can make the pointer stutter on the other computer. Turn AirDrop off while using Burrow.";
+        div()
+            .debug_selector(|| "airdrop-notice".into())
+            .flex()
+            .flex_col()
+            .flex_none()
+            .gap(px(8.))
+            .text_color(cx.global::<Theme>().ink)
+            .child(static_text("airdrop-heading", TITLE, title(TITLE)))
+            .child(static_text(
+                "airdrop-help",
+                HELP,
+                div().font_family(SANS).child(HELP),
+            ))
+            .child(
+                Button::new("open-airdrop-settings", "Open AirDrop & Handoff").on_click(self.open),
+            )
+    }
+}
+
 /// Each permission: what it is called, and the ids of its line and its button.
 const PERMISSIONS: [(InputPermission, &str, &str, &str); 2] = [
     (

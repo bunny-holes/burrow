@@ -23,6 +23,10 @@ pub(super) fn permissions_state(snapshot: &Snapshot) -> PermissionsState {
     }
 }
 
+pub(super) fn shows_airdrop_notice(snapshot: &Snapshot) -> bool {
+    cfg!(target_os = "macos") && snapshot.airdrop_notice
+}
+
 /// The other computers that can't be controlled, independently of which card is selected. Never show an unpaired
 /// claim.
 pub(super) fn access_state(snapshot: &Snapshot) -> Vec<AccessState> {
@@ -603,6 +607,7 @@ mod tests {
             connections: Vec::new(),
             key_exchange: None,
             input: burrow_app::InputStatus::Allowed,
+            airdrop_notice: false,
             in_control: burrow_app::InControl::Here,
         }
     }

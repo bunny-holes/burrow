@@ -11,6 +11,8 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Added
 
+- On macOS, Burrow shows a notice when a peer connection uses Wi-Fi and AirDrop is discoverable,
+  with a button to open AirDrop & Handoff in System Settings. (#100)
 - A Mac in control sends trackpad swipes, pinches and rotations as the fingers move, plus smart zoom.
   The receiving computer cancels an open gesture if control moves or the connection drops. (#61)
 - On macOS, Burrow.app writes its log to `~/Library/Logs/Burrow/burrow.log` as well as standard error, so the log of

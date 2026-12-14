@@ -114,6 +114,8 @@ pub enum Event {
         connection: ConnectionId,
         round_trip: Duration,
     },
+    /// Local facts for the `AirDrop` notice, not a message from a peer.
+    AirDropChecked { over_wifi: bool, discoverable: bool },
     /// What was copied on the other computer, received on its clipboard stream.
     ClipboardReceived {
         connection: ConnectionId,
@@ -153,6 +155,16 @@ pub trait Transport: Send {
     /// Queues a clipboard on its own stream and returns at once. Unknown or closed connections drop it.
     /// Clipboards on one connection arrive in send order. Their order relative to messages is unspecified.
     fn send_clipboard(&mut self, connection: ConnectionId, copied: Copied);
+
+    /// Whether this adapter can check local `AirDrop` and Wi-Fi conditions.
+    fn can_check_airdrop(&self) -> bool;
+
+    /// Checks `AirDrop` discoverability and whether any of these connections uses Wi-Fi.
+    /// Returns at once; `AirDropChecked` follows on supported platforms.
+    fn check_airdrop(&mut self, connections: Vec<ConnectionId>);
+
+    /// Opens the system pane; does not modify the setting.
+    fn open_airdrop_settings(&self);
 
     /// Closes every connection, so each other computer hears `Closed` at once, and stops listening. Nothing reaches
     /// the sink after it returns. Calling it when nothing was started does nothing.

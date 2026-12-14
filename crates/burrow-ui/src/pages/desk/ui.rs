@@ -39,6 +39,8 @@ pub(crate) use pairing_hint_view::PairingHintState;
 #[cfg(debug_assertions)]
 pub(crate) use pairing_hint_view::PairingHintView;
 pub(crate) use pairing_screen::{Namesake, PairingAskState, PairingScreen};
+#[cfg(debug_assertions)]
+pub(crate) use permissions_view::AirDropNoticeView;
 pub(crate) use permissions_view::PermissionsState;
 #[cfg(debug_assertions)]
 pub(crate) use permissions_view::PermissionsView;

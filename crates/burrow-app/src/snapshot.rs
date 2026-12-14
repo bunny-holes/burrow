@@ -49,6 +49,8 @@ pub struct Snapshot {
     pub key_exchange: Option<KeyExchange>,
     /// Whether the OS lets Burrow use the mouse and keyboard.
     pub input: InputStatus,
+    /// This Mac has `AirDrop` discoverable and a peer connected over Wi-Fi.
+    pub airdrop_notice: bool,
     /// Whose mouse and keyboard drive which computer.
     pub in_control: InControl,
 }

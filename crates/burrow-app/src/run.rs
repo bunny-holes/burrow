@@ -38,6 +38,9 @@ pub struct Ports {
 /// moment and nothing comes by then, the message is `Msg::Woke`. It returns after `Msg::Quit`, once every port is
 /// stopped.
 pub fn run(mut state: State, mut ports: Ports, inbox: &Inbox) {
+    if ports.transport.can_check_airdrop() {
+        state.enable_airdrop_checks();
+    }
     let mut effects = Vec::new();
     // What a port answers at once is handled before anything else in the mailbox.
     let mut replies = VecDeque::new();
@@ -114,6 +117,8 @@ fn perform(effect: Effect, ports: &mut Ports, outbox: &Outbox, replies: &mut Vec
             replies.push_back(Msg::InputChecked(status));
         }
         Effect::OpenInputSettings(permission) => ports.input_capture.open_settings(permission),
+        Effect::OpenAirDropSettings => ports.transport.open_airdrop_settings(),
+        Effect::CheckAirDrop(connections) => ports.transport.check_airdrop(connections),
         Effect::ReadProgress { connection, probe } => replies.push_back(Msg::ProgressRead {
             connection,
             probe,
