@@ -24,13 +24,13 @@ quad    #f5f5f3    85,141 294x1
 quad    #f5f5f3    85,142 1x46
 quad    #f5f5f3    378,142 1x46
 quad    #f5f5f3    85,188 294x1
-quad    #fd7f44    85,342 216x36
-quad    #fd7f44    85,342 216x1
-quad    #fd7f44    85,343 1x34
-quad    #fd7f44    300,343 1x34
-quad    #fd7f44    85,377 216x1
+quad    #fcc9c9    85,342 216x36
+quad    #fcc9c9    85,342 216x1
+quad    #fcc9c9    85,343 1x34
+quad    #fcc9c9    300,343 1x34
+quad    #fcc9c9    85,377 216x1
 quad    #88888e    1,398 398x1
 icon    #1a0b06    33,33 24x24
 text    #f5f5f3    98,163.5 91x17     glyphs 5
-icon    #1a0b06    102,352 16x16
-text    #1a0b06    124,359 159.5x10   glyphs 19
+icon    #0d0d0f    102,352 16x16
+text    #0d0d0f    124,359 159.5x10   glyphs 19

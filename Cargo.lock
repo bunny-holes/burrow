@@ -5356,7 +5356,7 @@ dependencies = [
 [[package]]
 name = "saseon"
 version = "0.4.0"
-source = "git+https://github.com/bunny-holes/saseon?branch=main#efbb2a011236c64da77ac9743642bc67877c9d4e"
+source = "git+https://github.com/bunny-holes/saseon?branch=main#ab1cec77a11372f3c3e0bbaf7951ff231379e8ab"
 dependencies = [
  "accesskit",
  "futures",
@@ -5378,7 +5378,7 @@ dependencies = [
 [[package]]
 name = "saseon-os"
 version = "0.4.0"
-source = "git+https://github.com/bunny-holes/saseon?branch=main#efbb2a011236c64da77ac9743642bc67877c9d4e"
+source = "git+https://github.com/bunny-holes/saseon?branch=main#ab1cec77a11372f3c3e0bbaf7951ff231379e8ab"
 dependencies = [
  "block2 0.6.2",
  "objc2 0.6.5",

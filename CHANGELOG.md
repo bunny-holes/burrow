@@ -116,6 +116,11 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
   (#74)
 - **Burrow now connects with `burrow/7` and advertises `v=7`. Earlier builds, including `burrow/6`,
   cannot connect.** Install the same new build on every computer. Keep your desk and pairings. (#68)
+- What cannot be undone is red: the trash button in the panel beside the board (remove a computer, or end its
+  pairing), **Replace the old one** in the pairing dialog, and the question asked before a computer is removed or its
+  pairing ends, whose icon and go-ahead button take the red fill. Under the pointer the trash button fills red;
+  dimmed, as for this computer, it stays grey. The question before pairing over SSH is unchanged. This is saseon's
+  danger look, for which Burrow takes saseon's `main` at `ab1cec7`; nothing else Burrow draws changes. (#103)
 - Burrow takes saseon's `main` at `efbb2a0`. saseon now keeps the debug and pointer windows shown while another app
   is in front, so Burrow no longer does it itself, and its window keys no longer paint three see-through plates;
   nothing Burrow draws changes. (#84)

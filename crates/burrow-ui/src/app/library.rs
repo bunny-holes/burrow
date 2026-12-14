@@ -1376,7 +1376,7 @@ fn ask(_: &Theme) -> AnyElement {
     .into_any_element()
 }
 
-/// The question the draft asks before it takes a computer off the board.
+/// The question the draft asks before it takes a computer off the board, in the danger look as the desk asks it.
 fn ask_remove(_: &Theme) -> AnyElement {
     AskDialog::new(Question {
         icon: Icon::Trash,
@@ -1384,6 +1384,7 @@ fn ask_remove(_: &Theme) -> AnyElement {
         detail: Some("It goes back to the shelf, where it can be placed again.".into()),
         yes: "Remove".into(),
     })
+    .danger()
     .into_any_element()
 }
 
@@ -1537,7 +1538,7 @@ fn inspector_unheard(_: &Theme) -> AnyElement {
     .into_any_element()
 }
 
-/// What Remove asks of a computer nothing answers for: it is not on the shelf to go back to.
+/// What Remove asks of a computer nothing answers for: it is not on the shelf to go back to. In the danger look.
 fn ask_remove_unheard(_: &Theme) -> AnyElement {
     AskDialog::new(Question {
         icon: Icon::Trash,
@@ -1547,6 +1548,7 @@ fn ask_remove_unheard(_: &Theme) -> AnyElement {
         ),
         yes: "End pairing".into(),
     })
+    .danger()
     .into_any_element()
 }
 

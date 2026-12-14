@@ -151,6 +151,7 @@ impl RenderOnce for PairingDialogView {
                 .role(ButtonRole::Check)
                 .selected(replacing)
                 .icon(Icon::Trash)
+                .danger()
                 .on_click(move |event, window, cx| on_replace(event, window, cx));
             if let Some(focus) = &self.replace_focus {
                 button = button.track_focus(focus);
