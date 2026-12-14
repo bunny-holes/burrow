@@ -1,0 +1,18 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Dialog "Pair with able-tei over SSH?"
+    Heading "Pair with able-tei over SSH?"  level=2
+    Label  value="Burrow runs ssh able-tei with your SSH config and keys, and the two Burrows swap keys. SSH asks nothing here, so sign in to able-tei once in a terminal first."
+    Button "Cancel"
+    Button "Pair"
+
+story       0,0 400x266
+ask         0,0 400x266
+ask-icon    21,21 48x48
+ask-title   85,23 294x50
+ask-detail  85,79 294x105
+ask-cancel  178,217 109x36
+ask-yes     295,217 92x36

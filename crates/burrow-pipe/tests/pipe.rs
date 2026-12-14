@@ -85,6 +85,8 @@ fn start_core() -> Core {
         input_capture: Box::new(FakeInputCapture::new()),
         clipboard: Box::new(FakeClipboard::default()),
         input_emulation: Box::new(FakeInputEmulation::new()),
+        commands: Box::new(burrow_testkit::FakeCommands::default()),
+        remote: Box::new(burrow_testkit::SshNetwork::new().remote()),
         clock: Box::new(ManualClock::default()),
     };
     let state = State::new(computer_with_fingerprint(1, "studio"), fingerprint(1));

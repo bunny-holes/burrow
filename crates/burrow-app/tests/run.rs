@@ -5,29 +5,34 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use burrow_app::port::Sink;
+use burrow_app::port::commands::{Answer, Command};
+use burrow_app::port::remote::Host;
 use burrow_app::port::store::Store;
 use burrow_app::port::transport::{ConnectionId, Direction, Event, Message, Transport};
 use burrow_app::port::{discovery, input_capture, input_emulation};
 use burrow_app::{
-    ComputerStatus, Disagreement, DiscoveryStatus, ListeningStatus, Msg, Outbox, Ports, Sharing,
-    Snapshot, State, mailbox, run,
+    ComputerStatus, Disagreement, DiscoveryStatus, InControl, ListeningStatus, Msg, Outbox, Ports,
+    Sharing, Snapshot, State, Toast, mailbox, run,
 };
 use burrow_domain::{
     Arranger, Button, Cell, ComputerId, Edge, Input, KeyCode, Notice, NoticeKind, Placed,
-    PortNumber, PortRange, Press,
+    PortNumber, PortRange, Press, Timestamp,
 };
 use burrow_testkit::build::{
     at, computer, computer_with_fingerprint, fingerprint, id, nearby, port, waiting,
 };
 use burrow_testkit::{
-    FakeClipboard, FakeDiscovery, FakeInputCapture, FakeInputEmulation, FakeTransport, ManualClock,
-    MemoryFolder, NearbyNetwork, RecordingNotifier, RecordingPresenter, Wire, fake_discovery,
+    FakeClipboard, FakeCommands, FakeDiscovery, FakeInputCapture, FakeInputEmulation,
+    FakeTransport, ManualClock, MemoryFolder, NearbyNetwork, RecordingNotifier, RecordingPresenter,
+    SshNetwork, Wire, fake_discovery,
 };
 
 /// Long enough for any machine; a test that waits longer has hung.
 const PATIENCE: Duration = Duration::from_secs(10);
 
 struct Fakes {
+    /// The terminal of this computer: `burrow key`, `burrow trust`, `burrow pair --ssh`, and what SSH relays.
+    commands: FakeCommands,
     clipboard: FakeClipboard,
     presenter: RecordingPresenter,
     notifier: RecordingNotifier,
@@ -45,7 +50,18 @@ fn ports_kept_in(
     transport: FakeTransport,
     folder: &MemoryFolder,
 ) -> (Ports, Fakes) {
+    ports_reaching(discovery, transport, folder, &SshNetwork::new())
+}
+
+/// Like `ports_kept_in`, reaching the hosts of `ssh` over SSH.
+fn ports_reaching(
+    discovery: FakeDiscovery,
+    transport: FakeTransport,
+    folder: &MemoryFolder,
+    ssh: &SshNetwork,
+) -> (Ports, Fakes) {
     let fakes = Fakes {
+        commands: FakeCommands::default(),
         clipboard: FakeClipboard::default(),
         presenter: RecordingPresenter::default(),
         notifier: RecordingNotifier::default(),
@@ -62,6 +78,8 @@ fn ports_kept_in(
         input_capture: Box::new(fakes.input_capture.clone()),
         clipboard: Box::new(fakes.clipboard.clone()),
         input_emulation: Box::new(fakes.input_emulation.clone()),
+        commands: Box::new(fakes.commands.clone()),
+        remote: Box::new(ssh.remote()),
         clock: Box::new(fakes.clock.clone()),
     };
     (ports, fakes)
@@ -111,9 +129,28 @@ fn run_kept_in(
     fingerprint_number: u8,
     folder: &MemoryFolder,
 ) -> Running {
+    run_reaching(
+        wire,
+        network,
+        key,
+        fingerprint_number,
+        folder,
+        &SshNetwork::new(),
+    )
+}
+
+/// Like `run_kept_in`, reaching the hosts of `ssh` over SSH.
+fn run_reaching(
+    wire: &Wire,
+    network: &NearbyNetwork,
+    key: &str,
+    fingerprint_number: u8,
+    folder: &MemoryFolder,
+    ssh: &SshNetwork,
+) -> Running {
     let discovery = network.join();
     let transport = wire.join(fingerprint(fingerprint_number));
-    let (ports, fakes) = ports_kept_in(discovery, transport, folder);
+    let (ports, fakes) = ports_reaching(discovery, transport, folder, ssh);
     let (outbox, inbox) = mailbox();
     let state = State::new(
         computer_with_fingerprint(fingerprint_number, key),
@@ -792,6 +829,68 @@ fn this_computers_own_mouse_takes_control_back_from_the_computer_in_control() {
 }
 
 #[test]
+fn the_button_on_the_computer_the_pointer_went_to_brings_it_back_to_the_other() {
+    let (studio, air) = studio_and_air_side_by_side();
+    studio.fakes.input_capture.cross(Edge::Right);
+    studio.fakes.input_capture.input(click());
+    air.fakes.input_emulation.wait_for_emulated(&[click()]);
+    air.fakes
+        .presenter
+        .wait_for("the pointer window on air", |snapshot| {
+            matches!(snapshot.in_control, InControl::Receiving { .. })
+        });
+
+    air.outbox.send(Msg::BringPointerBack);
+
+    air.fakes.input_emulation.wait_for_releases(1);
+    studio.fakes.input_capture.wait_for_releases(1);
+    for computer in [&studio, &air] {
+        computer
+            .fakes
+            .presenter
+            .wait_for("the pointer window closed", |snapshot| {
+                snapshot.in_control == InControl::Here
+            });
+    }
+    studio.quit();
+    air.quit();
+}
+
+#[test]
+fn the_button_on_the_computer_the_pointer_came_from_brings_it_back() {
+    let (studio, air) = studio_and_air_side_by_side();
+    studio.fakes.input_capture.cross(Edge::Right);
+    studio.fakes.input_capture.input(click());
+    air.fakes.input_emulation.wait_for_emulated(&[click()]);
+
+    studio.outbox.send(Msg::BringPointerBack);
+
+    studio.fakes.input_capture.wait_for_releases(1);
+    air.fakes.input_emulation.wait_for_releases(1);
+    studio.quit();
+    air.quit();
+}
+
+#[test]
+fn the_core_keeps_the_capture_while_it_runs() {
+    let (studio, air) = studio_and_air_side_by_side();
+    studio.fakes.input_capture.cross(Edge::Right);
+    studio.fakes.input_capture.input(click());
+    air.fakes.input_emulation.wait_for_emulated(&[click()]);
+    assert_eq!(studio.fakes.input_capture.keeps(), 0, "no probe due yet");
+
+    // Past the first probe, before the answer is due.
+    studio
+        .fakes
+        .clock
+        .set(Timestamp::from_start(Duration::from_millis(200)));
+
+    studio.fakes.input_capture.wait_for_keeps(1);
+    studio.quit();
+    air.quit();
+}
+
+#[test]
 fn a_computer_that_quits_while_in_control_has_its_keys_let_go() {
     let (studio, air) = studio_and_air_side_by_side();
     studio.fakes.input_capture.cross(Edge::Right);
@@ -1142,4 +1241,142 @@ fn a_move_where_the_two_are_arranged_is_mirrored_and_one_on_the_other_side_is_re
 
     studio.quit();
     air.quit();
+}
+
+/// Air on the network first, then studio, whose SSH config names air as `air` and reaches air's Burrow there.
+fn studio_reaching_air_over_ssh() -> (Running, Running) {
+    let wire = Wire::new();
+    let network = NearbyNetwork::new();
+    let air = run_on_network(&wire, &network, "air", 8);
+    let ssh = SshNetwork::new();
+    ssh.add("air", &air.fakes.commands);
+    let studio = run_reaching(&wire, &network, "studio", 5, &MemoryFolder::new(), &ssh);
+    let _ = studio
+        .fakes
+        .presenter
+        .wait_for("one connection, to air", one_connection_to(8));
+    (studio, air)
+}
+
+#[test]
+fn pair_over_ssh_on_a_waiting_card_pairs_both_desks_without_the_code() {
+    let (studio, air) = studio_reaching_air_over_ssh();
+    studio.outbox.send(Msg::Place {
+        computer: computer_with_fingerprint(8, "air").id,
+        cell: at_cell(3, 1),
+    });
+    let waiting = studio
+        .fakes
+        .presenter
+        .wait_for("air waiting, with its SSH host", |snapshot| {
+            matches!(
+                card_of(snapshot, 8),
+                Some((_, ComputerStatus::Waiting(_), _))
+            )
+        });
+    let air_host = waiting
+        .desk
+        .iter()
+        .find(|on_desk| on_desk.computer.id == computer_with_fingerprint(8, "air").id)
+        .and_then(|on_desk| on_desk.ssh_host.clone());
+    assert_eq!(
+        air_host.map(|host| host.to_string()),
+        Some("air".to_owned())
+    );
+
+    studio.outbox.send(Msg::PairOverSsh {
+        computer: computer_with_fingerprint(8, "air").id,
+        replace: false,
+    });
+
+    let _ = studio.fakes.presenter.wait_for(
+        "air paired where studio's user put it",
+        connected_at(8, at_cell(3, 1), Arranger::ThisComputer),
+    );
+    let paired = air.fakes.presenter.wait_for(
+        "studio paired in the mirrored cell, arranged by studio",
+        connected_at(5, at_cell(1, 1), Arranger::Other),
+    );
+    assert_eq!(paired.pairing, None, "air's code dialog is answered");
+    let _ = studio
+        .fakes
+        .presenter
+        .wait_for("the toast that says so", |snapshot| {
+            matches!(
+                snapshot.toast.as_ref().map(|shown| &shown.toast),
+                Some(Toast::PairedOverSsh { .. })
+            )
+        });
+
+    studio.quit();
+    air.quit();
+}
+
+#[test]
+fn burrow_pair_ssh_in_a_terminal_places_the_other_computer_beside_and_both_desks_agree() {
+    let (studio, air) = studio_reaching_air_over_ssh();
+
+    let answer = studio.fakes.commands.run(Command::PairOverSsh {
+        host: Host::from_claim("air").expect("a test host is valid"),
+        replace: false,
+    });
+
+    assert_eq!(
+        answer,
+        Answer::PairedOverSsh {
+            computer: computer_with_fingerprint(8, "air"),
+            host: Host::from_claim("air").expect("a test host is valid"),
+        }
+    );
+    let _ = studio.fakes.presenter.wait_for(
+        "air beside studio, arranged by studio",
+        connected_at(8, at_cell(3, 1), Arranger::ThisComputer),
+    );
+    let _ = air.fakes.presenter.wait_for(
+        "studio in the mirrored cell",
+        connected_at(5, at_cell(1, 1), Arranger::Other),
+    );
+
+    studio.quit();
+    air.quit();
+}
+
+#[test]
+fn keys_pasted_on_both_computers_pair_them_and_the_smaller_fingerprint_arranges() {
+    let wire = Wire::new();
+    let network = NearbyNetwork::new();
+    let studio = run_on_network(&wire, &network, "studio", 5);
+    let air = run_on_network(&wire, &network, "air", 8);
+    let studio_key = answer_key(&studio);
+    let air_key = answer_key(&air);
+
+    for (running, other_key) in [(&studio, air_key), (&air, studio_key)] {
+        running.outbox.send(Msg::KeyPasted(other_key.to_string()));
+        let _ = running
+            .fakes
+            .presenter
+            .wait_for("asked whether to trust it", |snapshot| {
+                snapshot.trusting.is_some()
+            });
+        running.outbox.send(Msg::TrustPastedKey);
+    }
+
+    let _ = studio.fakes.presenter.wait_for(
+        "air beside studio, arranged by studio",
+        connected_at(8, at_cell(3, 1), Arranger::ThisComputer),
+    );
+    let _ = air.fakes.presenter.wait_for(
+        "studio in the mirrored cell, arranged by studio",
+        connected_at(5, at_cell(1, 1), Arranger::Other),
+    );
+
+    studio.quit();
+    air.quit();
+}
+
+fn answer_key(running: &Running) -> burrow_domain::ComputerKey {
+    match running.fakes.commands.run(Command::Key) {
+        Answer::Key(key) => key,
+        other => panic!("no key: {other:?}"),
+    }
 }

@@ -8,6 +8,7 @@ use burrow_app::port::notifier::Notifier;
 use burrow_app::port::presenter::Presenter;
 use burrow_app::port::store::IdentityKey;
 use burrow_app::{Ports, State, identity_key};
+use burrow_commands::{Endpoint, LocalCommands, SshRemote};
 use burrow_discovery::MdnsDiscovery;
 use burrow_input::{LetGo, SystemInputCapture, SystemInputEmulation};
 use burrow_net::{Identity, QuicTransport};
@@ -25,6 +26,8 @@ pub(crate) struct Core {
     state: State,
     transport: QuicTransport,
     store: FileStore,
+    /// The terminal's `burrow key`, `burrow trust` and `burrow pair --ssh`, at the endpoint of `store`'s folder.
+    commands: LocalCommands,
 }
 
 impl Core {
@@ -45,10 +48,13 @@ impl Core {
             anyhow!("the identity key kept in the data folder cannot be read: {error}")
         })?;
         let fingerprint = identity.fingerprint();
+        let commands =
+            LocalCommands::new(Endpoint::of_data_folder(store.folder()), runtime.clone());
         Ok(Self {
             state: State::new(this_computer::new(fingerprint), fingerprint),
             transport: QuicTransport::new(identity, runtime),
             store,
+            commands,
         })
     }
 
@@ -69,6 +75,8 @@ impl Core {
             clipboard: Box::new(burrow_clipboard::SystemClipboard::default()),
             input_capture: Box::new(SystemInputCapture::new()),
             input_emulation: Box::new(input_emulation),
+            commands: Box::new(self.commands),
+            remote: Box::new(SshRemote::system()),
             clock: Box::new(SystemClock::start()),
         };
         (self.state, ports)

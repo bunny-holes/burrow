@@ -25,6 +25,22 @@ pub(crate) struct InspectorState {
     pub(crate) arranged_on: Option<SharedString>,
     /// Whether it can be taken off the desk. The draft dims Remove for this computer.
     pub(crate) removable: bool,
+    /// Its key, as four lines of four groups of four hex digits: the same lines the other computer shows for itself,
+    /// so the person can see that the two desks trust the same key.
+    pub(crate) key: [SharedString; 4],
+    /// Pairing it over SSH, for a computer not paired now; none for this computer and for one paired.
+    pub(crate) ssh: Option<SshOffer>,
+}
+
+/// What the inspector's Pair over SSH can do for the chosen computer.
+#[derive(Clone, PartialEq, Debug)]
+pub(crate) enum SshOffer {
+    /// A host of the user's SSH config has its name.
+    Ready { host: SharedString },
+    /// A pairing over SSH runs, with this host.
+    Running { host: SharedString },
+    /// No host of the SSH config has its name: the terminal's `burrow pair --ssh <host>` can still pair it.
+    NoHost,
 }
 
 pub(super) const WIDTH: f32 = 260.;
@@ -35,13 +51,18 @@ const LINE_SIZE: f32 = 12.;
 /// The draft's Remove is 44px square with a cut corner; saseon's square button is 36px, so its row keeps the draft's
 /// height and the inspector its size.
 const REMOVE_ROW: f32 = 44.;
+/// The gap between the buttons of that row, as between the draft's.
+const BUTTON_GAP: f32 = 8.;
 
-/// The computer chosen on the board, in words: its name, system and address, how the link to it is protected, and the
-/// button that takes it off the desk, which asks first.
+/// The computer chosen on the board, in words: its name, system and address, how the link to it is protected and its
+/// key; the buttons that pair it without the code (#73), and the one that takes it off the desk, which asks first.
 #[derive(IntoElement)]
 pub(crate) struct InspectorView {
     state: InspectorState,
     on_remove: Option<Callback<ClickEvent>>,
+    on_pair_over_ssh: Option<Callback<ClickEvent>>,
+    on_copy_key: Option<Callback<ClickEvent>>,
+    on_paste_key: Option<Callback<ClickEvent>>,
 }
 
 impl InspectorView {
@@ -49,7 +70,37 @@ impl InspectorView {
         Self {
             state,
             on_remove: None,
+            on_pair_over_ssh: None,
+            on_copy_key: None,
+            on_paste_key: None,
         }
+    }
+
+    /// What Pair over SSH does; it asks first.
+    pub(crate) fn on_pair_over_ssh(
+        mut self,
+        on_pair: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_pair_over_ssh = Some(Box::new(on_pair));
+        self
+    }
+
+    /// What Copy this computer's key does.
+    pub(crate) fn on_copy_key(
+        mut self,
+        on_copy: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_copy_key = Some(Box::new(on_copy));
+        self
+    }
+
+    /// What Paste a key does: the key on the clipboard is asked about before it is trusted.
+    pub(crate) fn on_paste_key(
+        mut self,
+        on_paste: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_paste_key = Some(Box::new(on_paste));
+        self
     }
 
     /// What Remove does; without it the button is drawn only.
@@ -72,6 +123,8 @@ impl RenderOnce for InspectorView {
             encryption,
             arranged_on,
             removable,
+            key,
+            ssh,
         } = self.state;
         let ends_pairing = arranged_on.is_some();
         div()
@@ -100,6 +153,7 @@ impl RenderOnce for InspectorView {
                     .child(heading(name, theme))
                     .child(address_line(os, address, theme))
                     .child(encryption_line(encryption, theme))
+                    .child(key_lines(key, theme))
                     .child(arranged_line(arranged_on, theme)),
             )
             .child(
@@ -107,8 +161,26 @@ impl RenderOnce for InspectorView {
                     .flex()
                     .h(px(REMOVE_ROW))
                     .items_center()
-                    .justify_end()
-                    .gap(px(8.))
+                    .justify_between()
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(BUTTON_GAP))
+                            .children(ssh.map(|offer| ssh_button(&offer, self.on_pair_over_ssh)))
+                            .child(with_action(
+                                Button::icon_only("inspector-copy-key", Icon::Copy, COPY_KEY),
+                                self.on_copy_key,
+                            ))
+                            .child(with_action(
+                                Button::icon_only(
+                                    "inspector-paste-key",
+                                    Icon::Clipboard,
+                                    PASTE_KEY,
+                                ),
+                                self.on_paste_key,
+                            )),
+                    )
                     .child(remove_button(removable, ends_pairing, self.on_remove)),
             )
     }
@@ -173,6 +245,36 @@ fn encryption_line(encryption: Option<SharedString>, theme: Theme) -> impl IntoE
         .aria_label(SharedString::from(format!("Encryption: {how}")))
 }
 
+/// The key: its icon, then the fingerprint in four lines, read out whole.
+fn key_lines(key: [SharedString; 4], theme: Theme) -> impl IntoElement {
+    let said = SharedString::from(format!("Key: {}", key.join(" ")));
+    div()
+        .id("inspector-key")
+        .debug_selector(|| "inspector-key".into())
+        .role(Role::Label)
+        .aria_label(said)
+        .mt(px(4.))
+        .flex()
+        .items_start()
+        .gap(px(8.))
+        .font_family(MONO)
+        .text_size(px(LINE_SIZE))
+        .font_weight(FontWeight::NORMAL)
+        .line_height(px(LINE_SIZE * 1.5))
+        .text_color(theme.ink)
+        .child(
+            // The icon sits on the first line's middle, as on the lines above.
+            div().flex().items_center().h(px(LINE_SIZE * 1.5)).child(
+                svg()
+                    .path(Icon::Keycap.path())
+                    .size(px(LINE_ICON))
+                    .flex_none()
+                    .text_color(theme.ink),
+            ),
+        )
+        .child(div().flex().flex_col().children(key))
+}
+
 /// Why the card does not move here: the other computer arranges the two. The line is kept for every computer, hidden
 /// when none arranges it elsewhere, so choosing another moves nothing.
 fn arranged_line(arranged_on: Option<SharedString>, theme: Theme) -> impl IntoElement {
@@ -193,6 +295,34 @@ fn arranged_line(arranged_on: Option<SharedString>, theme: Theme) -> impl IntoEl
             line.invisible()
         }
     })
+}
+
+const COPY_KEY: &str = "Copy this computer's key";
+const PASTE_KEY: &str = "Paste a key\u{2026}";
+
+/// What Pair over SSH is called, in its tip: what it does, or why it cannot now.
+fn ssh_name(offer: &SshOffer) -> SharedString {
+    match offer {
+        SshOffer::Ready { host } => format!("Pair over SSH\u{2026} ({host})").into(),
+        SshOffer::Running { host } => format!("Pairing over SSH with {host}\u{2026}").into(),
+        SshOffer::NoHost => {
+            "Pair over SSH: no Host in ~/.ssh/config has its name; run burrow pair --ssh <host>"
+                .into()
+        }
+    }
+}
+
+fn ssh_button(offer: &SshOffer, on_pair: Option<Callback<ClickEvent>>) -> Button {
+    let button = Button::icon_only("inspector-pair-ssh", Icon::Link, ssh_name(offer))
+        .disabled(!matches!(offer, SshOffer::Ready { .. }));
+    with_action(button, on_pair)
+}
+
+fn with_action(button: Button, action: Option<Callback<ClickEvent>>) -> Button {
+    match action {
+        Some(action) => button.on_click(move |event, window, cx| action(event, window, cx)),
+        None => button,
+    }
 }
 
 /// What Remove is called: the computer that arranges the two takes the other off, so for one arranged on the other

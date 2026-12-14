@@ -41,6 +41,10 @@ fn start(name: &str, runtime: &Runtime) -> Running {
         input_capture: Box::new(FakeInputCapture::new()),
         clipboard: Box::new(burrow_testkit::FakeClipboard::default()),
         input_emulation: Box::new(FakeInputEmulation::new()),
+
+        commands: Box::new(burrow_testkit::FakeCommands::default()),
+
+        remote: Box::new(burrow_testkit::SshNetwork::new().remote()),
         clock: Box::new(ManualClock::default()),
     };
     let (outbox, inbox) = mailbox();

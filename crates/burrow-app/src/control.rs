@@ -12,6 +12,7 @@ use burrow_domain::{ComputerId, Edge, Fingerprint, Input, Timestamp};
 use crate::effect::Effect;
 use crate::logged::{Beyond, Short, name_of, side};
 use crate::port::transport::{ConnectionId, Message};
+use crate::snapshot::InControl;
 use crate::state::{Control, Phase, State};
 
 /// How long the computer in control may say nothing while keys or buttons it pressed are held down here, before they
@@ -229,11 +230,55 @@ pub(crate) fn check_quiet(state: &mut State, now: Timestamp, effects: &mut Vec<E
     }
 }
 
+/// While sending, asks the other computer how it does, and tells the capture the core still runs: a capture the core
+/// stops keeping is let go without it (`KEEP_FOR`).
 pub(crate) fn probe(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>) {
     if let Control::Sending { to } = state.control
         && let Some(number) = state.return_home.probe(now)
     {
         tell(state, to, Message::Probe(number), effects);
+        effects.push(Effect::KeepCapture);
+    }
+}
+
+/// The user asked for the mouse and keyboard back. On the computer they were sent from, the capture ends and the other
+/// computer hears `Leave`; on the computer they were sent to, what is held down here is let go and the computer in
+/// control hears `Leave`, which ends its capture there. Should that computer not hear it, it stops getting answers to
+/// its probes and comes home by itself (`ReturnHome`).
+pub(crate) fn bring_back(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>) {
+    match state.control {
+        Control::Here => {
+            tracing::debug!("the pointer was asked back while it is here: nothing to do");
+        }
+        Control::Sending { to } => {
+            tracing::info!(
+                fingerprint = %Short(to),
+                "the user asked for the pointer back from {}",
+                name_of(state, to)
+            );
+            let_go(state, now, effects);
+        }
+        Control::Receiving { from } => {
+            tracing::info!(
+                fingerprint = %Short(from),
+                "the user asked for the pointer back from here: telling {}, which is in control",
+                name_of(state, from)
+            );
+            let_go(state, now, effects);
+        }
+    }
+}
+
+/// Which way the mouse and keyboard went, for the screen.
+pub(crate) fn in_control(state: &State) -> InControl {
+    match state.control {
+        Control::Here => InControl::Here,
+        Control::Sending { to } => InControl::Sending {
+            to: name_of(state, to).to_owned(),
+        },
+        Control::Receiving { from } => InControl::Receiving {
+            from: name_of(state, from).to_owned(),
+        },
     }
 }
 

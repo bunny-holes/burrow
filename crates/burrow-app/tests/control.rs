@@ -4,7 +4,7 @@
 use std::net::SocketAddr;
 
 use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Message, Peer};
-use burrow_app::{Changed, Effect, InputStatus, Msg, State, update};
+use burrow_app::{Changed, Effect, InControl, InputStatus, Msg, State, update};
 use burrow_domain::{Arranger, Button, Cell, ComputerId, Edge, Input, KeyCode, Placed, Press};
 use burrow_testkit::build::{
     accepted_on, at, computer_with_fingerprint, fingerprint, pairing_code, port,
@@ -312,7 +312,7 @@ fn crossing_an_edge_sends_enter_over_the_opposite_edge() {
 
     let (changed, effects) = apply_changing(&mut state, Msg::Crossed(Edge::Right));
 
-    assert_eq!(changed, Changed::No);
+    assert_eq!(changed, Changed::Yes, "the pointer window opens");
     assert_eq!(effects, [send(1, Message::Enter { edge: Edge::Left })]);
 }
 
@@ -639,30 +639,48 @@ fn stopping_while_sending_leaves_the_pointer_here_after_starting_again() {
     assert_eq!(effects, []);
 }
 
+/// The screen shows which way the mouse and keyboard went, for the pointer window and its button, and nothing else of
+/// control: no notice, no input. It hears of control only when that changes.
 #[test]
-fn control_changes_nothing_on_the_screen() {
+fn the_screen_hears_only_which_way_control_went() {
     let mut sending = with_air();
     let mut receiving = with_air();
     let before = sending.snapshot();
+    assert_eq!(before.in_control, InControl::Here);
+    let sent = || InControl::Sending { to: "air".into() };
+    let received_from = || InControl::Receiving { from: "air".into() };
     let tells = [
-        (Msg::Crossed(Edge::Right), true),
-        (Msg::Captured(click()), true),
-        (received(1, Message::ReachedEdge { edge: Edge::Left }), true),
-        (received(1, Message::Enter { edge: Edge::Left }), false),
-        (received(1, Message::Input(click())), false),
-        (Msg::Reached(Edge::Right), false),
-        (received(1, Message::Leave), false),
+        (Msg::Crossed(Edge::Right), true, sent()),
+        (Msg::Captured(click()), true, sent()),
+        (
+            received(1, Message::ReachedEdge { edge: Edge::Left }),
+            true,
+            InControl::Here,
+        ),
+        (
+            received(1, Message::Enter { edge: Edge::Left }),
+            false,
+            received_from(),
+        ),
+        (received(1, Message::Input(click())), false, received_from()),
+        (Msg::Reached(Edge::Right), false, received_from()),
+        (received(1, Message::Leave), false, InControl::Here),
     ];
 
-    for (msg, while_sending) in tells {
+    for (msg, while_sending, in_control) in tells {
         let state = if while_sending {
             &mut sending
         } else {
             &mut receiving
         };
+        let was = state.snapshot().in_control;
         let (changed, _) = apply_changing(state, msg.clone());
 
-        assert_eq!(changed, Changed::No, "{msg:?}");
-        assert_eq!(state.snapshot(), before, "{msg:?}");
+        let mut snapshot = state.snapshot();
+        assert_eq!(snapshot.in_control, in_control, "{msg:?}");
+        let went = snapshot.in_control != was;
+        assert_eq!(changed == Changed::Yes, went, "{msg:?}");
+        snapshot.in_control = InControl::Here;
+        assert_eq!(snapshot, before, "{msg:?}");
     }
 }

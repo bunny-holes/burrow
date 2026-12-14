@@ -39,17 +39,13 @@ pub(crate) const RUN: &[&str] = &["service", "run"];
 )]
 pub(crate) const CORE: &[&str] = &["service", "core"];
 
-pub(crate) const USAGE: &str = "\
-usage: burrow                      open the desk
-       burrow service install      put Burrow's service on this computer and start it (as administrator)
-       burrow service uninstall    stop the service and take it off (as administrator)
-       burrow service status       say how the service is";
-
 /// What the arguments after the program's name ask for; `None` when they are not understood.
 pub(crate) fn parse<S: AsRef<str>>(arguments: &[S]) -> Option<Command> {
     let words: Vec<&str> = arguments.iter().map(AsRef::as_ref).collect();
     match words.as_slice() {
         [] => Some(Command::Desk),
+        // An older macOS gives an app opened from Finder its process serial number.
+        [serial] if serial.starts_with("-psn_") => Some(Command::Desk),
         #[cfg(debug_assertions)]
         ["--library"] => Some(Command::Library),
         ["service", "install"] => Some(Command::Service(Service::Install)),
@@ -68,6 +64,7 @@ mod tests {
     #[test]
     fn no_arguments_open_the_desk() {
         assert_eq!(parse::<&str>(&[]), Some(Command::Desk));
+        assert_eq!(parse(&["-psn_0_12345"]), Some(Command::Desk));
     }
 
     #[test]

@@ -44,6 +44,43 @@ pub(crate) struct RemoveAsk {
     pub(crate) yes: SharedString,
 }
 
+/// What the user is asked before Burrow pairs a computer over SSH.
+#[derive(Clone, PartialEq, Debug)]
+pub(crate) struct SshAsk {
+    pub(crate) computer: ComputerId,
+    pub(crate) title: SharedString,
+    pub(crate) detail: SharedString,
+    pub(crate) yes: SharedString,
+    /// The computer of the same name on the desk is this one under an old key, as the detail says.
+    pub(crate) replace: bool,
+}
+
+/// What the user is asked about a pasted key before it is trusted. The core holds the key, so the question stands as
+/// long as the snapshot has it.
+#[derive(Clone, PartialEq, Debug)]
+pub(crate) struct TrustAsk {
+    pub(crate) title: SharedString,
+    pub(crate) detail: SharedString,
+    pub(crate) yes: SharedString,
+}
+
+/// The question the desk asks over the window, before it does what the user pressed.
+#[derive(Clone, PartialEq, Debug)]
+enum Asking {
+    Remove(RemoveAsk),
+    PairOverSsh(SshAsk),
+}
+
+#[cfg(test)]
+impl Asking {
+    fn title(&self) -> &SharedString {
+        match self {
+            Self::Remove(ask) => &ask.title,
+            Self::PairOverSsh(ask) => &ask.title,
+        }
+    }
+}
+
 /// The desk page's content. It draws the last snapshot's board, shelf and chosen computer and holds no rule: that a
 /// computer is on the shelf or in a cell was decided by the core.
 pub(crate) struct DeskScreen {
@@ -52,8 +89,8 @@ pub(crate) struct DeskScreen {
     /// The card the user chose last; the board and the inspector fall back to this computer while it is not on the
     /// desk. How the desk looks, so never sent to the core.
     chosen: Option<ComputerId>,
-    /// The question Remove asks, while it stands over the window.
-    asking: Option<RemoveAsk>,
+    /// The question Remove or Pair over SSH asks, while it stands over the window.
+    asking: Option<Asking>,
     board: BoardState,
     shelf: ShelfState,
     /// None until the first snapshot, so that no name is made up.
@@ -113,10 +150,12 @@ impl DeskScreen {
         self.shelf = api::shelf_state(snapshot);
         self.pairing_hint = api::pairing_hint_state(snapshot);
         // The question goes with the computer it is about, and says what is true now: connected or not, heard or not.
-        self.asking = self
-            .asking
-            .take()
-            .and_then(|asking| api::remove_ask(snapshot, &asking.computer));
+        self.asking = self.asking.take().and_then(|asking| match asking {
+            Asking::Remove(ask) => api::remove_ask(snapshot, &ask.computer).map(Asking::Remove),
+            Asking::PairOverSsh(ask) => {
+                api::ssh_ask(snapshot, &ask.computer).map(Asking::PairOverSsh)
+            }
+        });
         self.toast.update(cx, |toast, cx| toast.show(snapshot, cx));
         // A computer that is no longer new on the shelf (gone, ignored or placed) is not being placed any more.
         if self
@@ -154,53 +193,120 @@ impl DeskScreen {
         cx.notify();
     }
 
+    /// The computer the inspector describes, when it is a card on the board.
+    fn shown(&self) -> Option<ComputerId> {
+        self.board
+            .cards
+            .iter()
+            .find(|card| card.selected)
+            .map(|card| card.id.clone())
+    }
+
     /// The inspector's Remove: asks before the chosen computer comes off the desk.
     fn ask_to_remove(&mut self, cx: &mut Context<Self>) {
         let Some(snapshot) = &self.snapshot else {
             return;
         };
-        let shown = self
-            .board
-            .cards
-            .iter()
-            .find(|card| card.selected)
-            .map(|card| card.id.clone());
-        self.asking = shown.and_then(|computer| api::remove_ask(snapshot, &computer));
+        self.asking = self
+            .shown()
+            .and_then(|computer| api::remove_ask(snapshot, &computer))
+            .map(Asking::Remove);
         cx.notify();
     }
 
-    /// The answer to Remove's question: yes takes the computer off, which the core decides; either way the question
+    /// The inspector's Pair over SSH: asks before Burrow runs `ssh` to the chosen computer.
+    fn ask_to_pair_over_ssh(&mut self, cx: &mut Context<Self>) {
+        let Some(snapshot) = &self.snapshot else {
+            return;
+        };
+        self.asking = self
+            .shown()
+            .and_then(|computer| api::ssh_ask(snapshot, &computer))
+            .map(Asking::PairOverSsh);
+        cx.notify();
+    }
+
+    /// The inspector's Paste a key: what the clipboard holds goes to the core, which asks about a key and says when
+    /// there is none.
+    fn paste_key(&mut self, cx: &mut Context<Self>) {
+        let text = cx
+            .read_from_clipboard()
+            .and_then(|item| item.text())
+            .unwrap_or_default();
+        (self.to_core)(Msg::KeyPasted(text));
+    }
+
+    /// The answer to the question asked: yes does what was pressed, which the core decides; either way the question
     /// goes.
     fn answer(&mut self, yes: bool, cx: &mut Context<Self>) {
         let Some(asking) = self.asking.take() else {
             return;
         };
         if yes {
-            (self.to_core)(Msg::UndoPlace(asking.computer));
+            (self.to_core)(match asking {
+                Asking::Remove(ask) => Msg::UndoPlace(ask.computer),
+                Asking::PairOverSsh(ask) => Msg::PairOverSsh {
+                    computer: ask.computer,
+                    replace: ask.replace,
+                },
+            });
         }
         cx.notify();
     }
 
-    /// Whether Remove's question stands over the window.
-    pub(crate) fn is_asking(&self) -> bool {
-        self.asking.is_some()
+    /// The answer about a pasted key: the core trusts it or forgets it, and the question goes with the next snapshot.
+    fn answer_trust(&mut self, yes: bool) {
+        (self.to_core)(if yes {
+            Msg::TrustPastedKey
+        } else {
+            Msg::ForgetPastedKey
+        });
     }
 
-    /// Escape while Remove asks: as Cancel, nothing comes off.
+    fn trust_ask(&self) -> Option<TrustAsk> {
+        self.snapshot.as_ref().and_then(api::trust_ask)
+    }
+
+    /// Whether a question stands over the window.
+    pub(crate) fn is_asking(&self) -> bool {
+        self.asking.is_some() || self.trust_ask().is_some()
+    }
+
+    /// Escape while a question stands: as Cancel, nothing is done.
     pub(crate) fn stop_asking(&mut self, cx: &mut Context<Self>) {
+        if self.trust_ask().is_some() {
+            self.answer_trust(false);
+            return;
+        }
         self.answer(false, cx);
     }
 
-    /// Remove's question as saseon's ask dialog, for the window to stand over everything; none while nothing is asked.
+    /// The question as saseon's ask dialog, for the window to stand over everything; none while nothing is asked. A
+    /// pasted key is asked about first: the core holds it until it is answered.
     pub(crate) fn ask_dialog(&self, cx: &mut Context<Self>) -> Option<AskDialog> {
-        let asking = self.asking.clone()?;
+        if let Some(trust) = self.trust_ask() {
+            let answer = cx.listener(|desk, yes: &bool, _, _| desk.answer_trust(*yes));
+            return Some(
+                AskDialog::new(Question {
+                    icon: Icon::Lock,
+                    title: trust.title,
+                    detail: Some(trust.detail),
+                    yes: trust.yes,
+                })
+                .on_answer(answer),
+            );
+        }
+        let (icon, title, detail, yes) = match self.asking.clone()? {
+            Asking::Remove(ask) => (Icon::Trash, ask.title, ask.detail, ask.yes),
+            Asking::PairOverSsh(ask) => (Icon::Link, ask.title, ask.detail, ask.yes),
+        };
         let answer = cx.listener(|desk, yes: &bool, _, cx| desk.answer(*yes, cx));
         Some(
             AskDialog::new(Question {
-                icon: Icon::Trash,
-                title: asking.title,
-                detail: Some(asking.detail),
-                yes: asking.yes,
+                icon,
+                title,
+                detail: Some(detail),
+                yes,
             })
             .on_answer(answer),
         )
@@ -448,9 +554,19 @@ impl Render for DeskScreen {
                     .flex_none()
                     .gap(px(20.))
                     .children(self.inspector.clone().map(|inspector| {
-                        InspectorView::new(inspector).on_remove(
-                            cx.listener(|desk, _: &ClickEvent, _, cx| desk.ask_to_remove(cx)),
-                        )
+                        InspectorView::new(inspector)
+                            .on_pair_over_ssh(cx.listener(|desk, _: &ClickEvent, _, cx| {
+                                desk.ask_to_pair_over_ssh(cx);
+                            }))
+                            .on_copy_key(cx.listener(|desk, _: &ClickEvent, _, _| {
+                                (desk.to_core)(Msg::CopyKey);
+                            }))
+                            .on_paste_key(
+                                cx.listener(|desk, _: &ClickEvent, _, cx| desk.paste_key(cx)),
+                            )
+                            .on_remove(
+                                cx.listener(|desk, _: &ClickEvent, _, cx| desk.ask_to_remove(cx)),
+                            )
                     }))
                     .child(
                         div()

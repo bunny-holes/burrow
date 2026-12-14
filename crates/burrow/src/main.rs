@@ -5,7 +5,11 @@
 //! on the computer's own screen, and `burrow` opens the window alone, which talks to it over a pipe.
 
 #![forbid(unsafe_code)]
+// A GUI program on Windows, in every build: Windows opens no console for it. The log goes to a file there (`logging`).
+// Elsewhere the attribute does nothing.
+#![windows_subsystem = "windows"]
 
+mod cli;
 mod clock;
 mod command;
 mod core;
@@ -17,6 +21,8 @@ mod this_computer;
 mod window;
 
 use anyhow::anyhow;
+use burrow_commands::Endpoint;
+use burrow_store::FileStore;
 use tokio::runtime::{Builder, Runtime};
 
 use crate::command::Command;
@@ -26,13 +32,26 @@ use crate::command::Command;
 pub(crate) const APP_ID: &str = "io.github.bunny-holes.burrow";
 pub(crate) const APP_NAME: &str = "Burrow";
 
+/// Debug and release builds share this data folder so this computer keeps the same identity key and desk.
+/// On macOS this is the last part of the bundle id.
+const DATA_FOLDER: &str = "burrow";
+
 fn main() -> anyhow::Result<()> {
-    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    let arguments: Vec<String> = std::env::args_os()
+        .skip(1)
+        .map(|argument| argument.to_string_lossy().into_owned())
+        .collect();
+    // A command from a terminal asks the running app and ends; it opens no window and writes no log.
+    if let Some(cli) = cli::parse(&arguments) {
+        let store = FileStore::in_data_folder(DATA_FOLDER)
+            .map_err(|error| anyhow!("no data folder for this computer: {error}"))?;
+        std::process::exit(cli::run(cli, &Endpoint::of_data_folder(store.folder())));
+    }
     let command = command::parse(&arguments).ok_or_else(|| {
         anyhow!(
-            "`{}` is not understood\n{}",
+            "`{}` is not understood\n\n{}",
             arguments.join(" "),
-            command::USAGE
+            cli::USAGE
         )
     })?;
     match command {
@@ -61,17 +80,19 @@ fn network_runtime() -> anyhow::Result<Runtime> {
         .map_err(|error| anyhow!("no runtime for the network: {error}"))
 }
 
+/// The desk window. A GUI program on Windows has no console to print an error that stops it to, so the log keeps it
+/// too.
+fn open_desk() -> anyhow::Result<()> {
+    logging::start();
+    run_desk().inspect_err(|error| tracing::error!("Burrow could not start: {error:#}"))
+}
+
 /// The window, with the core on a thread of this process.
 #[cfg(not(windows))]
-fn open_desk() -> anyhow::Result<()> {
-    /// Debug and release builds share this data folder so this computer keeps the same identity key and desk.
-    /// On macOS this is the last part of the bundle id.
-    const DATA_FOLDER: &str = "burrow";
-
-    logging::start();
+fn run_desk() -> anyhow::Result<()> {
     let app = application();
     let runtime = network_runtime()?;
-    let store = burrow_store::FileStore::in_data_folder(DATA_FOLDER)
+    let store = FileStore::in_data_folder(DATA_FOLDER)
         .map_err(|error| anyhow!("no data folder for this computer: {error}"))?;
     let core = core::Core::new(store, runtime.handle().clone())?;
     app.run(move |cx| desk::open(cx, core));
@@ -80,8 +101,7 @@ fn open_desk() -> anyhow::Result<()> {
 
 /// The window alone: its core runs in Burrow's service.
 #[cfg(windows)]
-fn open_desk() -> anyhow::Result<()> {
-    logging::start();
+fn run_desk() -> anyhow::Result<()> {
     let runtime = network_runtime()?;
     let core = burrow_pipe::connect(runtime.handle()).map_err(|error| match error {
         burrow_pipe::Error::NoCore => anyhow!(

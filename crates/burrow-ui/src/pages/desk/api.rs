@@ -1,16 +1,19 @@
 //! Presentation transforms: what the core presented, as what the desk draws.
 
+use burrow_app::port::commands::{Refusal, Trusted};
+use burrow_app::port::remote;
 use burrow_app::port::transport::KeyExchange;
 use burrow_app::{ComputerStatus, DeskJoin, Disagreement, OnDesk, Sharing, Snapshot, Toast};
 use burrow_domain::{Arranger, ComputerId, ComputerName, OnShelf, PAIRING_TRIES, Standing};
 use gpui::SharedString;
+use saseon::assets::Icon;
 
 use crate::shared::text::whole_milliseconds;
 
 use super::ui::{
     AccessState, BoardCardState, BoardState, CardLook, InspectorState, JoinLook, JoinState,
     Namesake, NoticeCardState, PairingAskState, PairingHintState, PermissionsState, RemoveAsk,
-    ShelfCardLook, ShelfCardState, ShelfState, ToastNews, ToastState,
+    ShelfCardLook, ShelfCardState, ShelfState, SshAsk, SshOffer, ToastNews, ToastState, TrustAsk,
 };
 
 /// This computer's permissions, whatever they are. While sharing is stopped nothing asks the system, so no answer stands.
@@ -217,10 +220,235 @@ pub(super) fn toast_state(snapshot: &Snapshot) -> Option<ToastState> {
         Toast::Declined(computer) => ToastNews::Declined {
             name: SharedString::from(computer.name.to_string()),
         },
+        Toast::KeyCopied => said(
+            Icon::Copy,
+            "This computer's key is copied.",
+            ["Key copied".into()],
+        ),
+        Toast::NotAKey => said(
+            Icon::Warn,
+            "The clipboard holds no Burrow key.",
+            ["No key on the clipboard".into()],
+        ),
+        Toast::Trusted { computer, how } => {
+            let name = computer.name.to_string();
+            let say = match how {
+                Trusted::AlreadyOnDesk => format!("{name} is on this desk already."),
+                Trusted::Placed(_) | Trusted::Followed(_) => {
+                    format!("{name} is trusted. It pairs once {name} trusts this computer too.")
+                }
+            };
+            let what = if *how == Trusted::AlreadyOnDesk {
+                "on the desk already"
+            } else {
+                "trusted"
+            };
+            said(Icon::Lock, say, [name, what.to_owned()])
+        }
+        Toast::PairedOverSsh { computer, host } => {
+            let name = computer.name.to_string();
+            said(
+                Icon::Link,
+                format!("{name} and this computer trust each other, through SSH to {host}."),
+                [name, "paired over SSH".to_owned()],
+            )
+        }
+        Toast::Refused(refusal) => refused(refusal),
     };
     Some(ToastState {
         number: shown.number,
         news,
+    })
+}
+
+fn said<const N: usize>(icon: Icon, say: impl Into<String>, parts: [String; N]) -> ToastNews {
+    ToastNews::Said {
+        icon,
+        say: SharedString::from(say.into()),
+        parts: parts.into_iter().map(SharedString::from).collect(),
+    }
+}
+
+/// Why a key was not trusted, in a toast's few words, and whole for a screen reader.
+fn refused(refusal: &Refusal) -> ToastNews {
+    match refusal {
+        Refusal::OwnKey => said(
+            Icon::Warn,
+            "That is this computer's own key. Paste it on the other computer.",
+            ["This computer's own key".into()],
+        ),
+        Refusal::DeskFull => said(
+            Icon::Warn,
+            "The desk is full. Take a computer off it first.",
+            ["Desk full".into()],
+        ),
+        Refusal::Busy { host } => said(
+            Icon::Warn,
+            format!("Burrow is pairing over SSH with {host} already."),
+            [format!("Pairing with {host}")],
+        ),
+        Refusal::ReachedItself { host } => said(
+            Icon::Warn,
+            format!("SSH to {host} reached this computer itself. Nothing was trusted."),
+            [host.to_string(), "this computer".into()],
+        ),
+        Refusal::NotTheCard { host, card } => said(
+            Icon::Warn,
+            format!(
+                "The Burrow at {host} has another key than {card} on the network. Nothing was trusted."
+            ),
+            [host.to_string(), format!("not {card}'s key")],
+        ),
+        Refusal::NoHost { card } => said(
+            Icon::Warn,
+            format!("No Host in the SSH config is named {card}."),
+            [format!("No SSH host for {card}")],
+        ),
+        Refusal::Remote {
+            host,
+            error,
+            trusted_here,
+        } => {
+            let (short, why) = remote_words(host, error);
+            let mut parts = vec![host.to_string(), short.to_owned()];
+            let rest = match trusted_here {
+                Some(computer) => {
+                    parts.push(format!("{} trusted here", computer.name));
+                    format!(
+                        "{} is trusted here; paste this computer's key on it too.",
+                        computer.name
+                    )
+                }
+                None => "Nothing was trusted.".to_owned(),
+            };
+            ToastNews::Said {
+                icon: Icon::Warn,
+                say: SharedString::from(format!("{why} {rest}")),
+                parts: parts.into_iter().map(SharedString::from).collect(),
+            }
+        }
+    }
+}
+
+/// What went wrong over SSH: a few words for the toast, and the sentence.
+fn remote_words(host: &remote::Host, error: &remote::Error) -> (&'static str, String) {
+    match error {
+        remote::Error::NoSsh => (
+            "no ssh here",
+            "This computer has no ssh command.".to_owned(),
+        ),
+        remote::Error::SignIn(said) => (
+            "SSH sign-in failed",
+            format!(
+                "SSH could not sign in to {host} without asking: {}. Run ssh {host} once in a terminal.",
+                said.trim_end_matches('.')
+            ),
+        ),
+        remote::Error::NoBurrow => (
+            "no burrow there",
+            format!("{host} has no burrow command on its PATH."),
+        ),
+        remote::Error::NotRunning => (
+            "Burrow not running",
+            format!("Burrow is not running on {host}. Open it there first."),
+        ),
+        remote::Error::Refused(said) => ("said no", format!("Burrow on {host} said: {said}")),
+        remote::Error::Failed(said) => (
+            "SSH failed",
+            format!("SSH to {host} failed: {}.", said.trim_end_matches('.')),
+        ),
+    }
+}
+
+/// A key as the inspector shows it: four lines of four groups of four hex digits.
+fn key_lines(id: &ComputerId) -> [SharedString; 4] {
+    let digits: Vec<char> = id.as_str().chars().collect();
+    let mut lines: [SharedString; 4] = Default::default();
+    for (line, chunk) in lines.iter_mut().zip(digits.chunks(16)) {
+        let groups: Vec<String> = chunk
+            .chunks(4)
+            .map(|group| group.iter().collect())
+            .collect();
+        *line = SharedString::from(groups.join(" "));
+    }
+    lines
+}
+
+/// What Pair over SSH offers for a computer on the desk; none for this computer and for one paired now.
+fn ssh_offer(snapshot: &Snapshot, on_desk: &OnDesk) -> Option<SshOffer> {
+    if matches!(
+        on_desk.status,
+        ComputerStatus::ThisComputer | ComputerStatus::Connected
+    ) {
+        return None;
+    }
+    Some(match (&snapshot.pairing_over_ssh, &on_desk.ssh_host) {
+        (Some(running), _) => SshOffer::Running {
+            host: SharedString::from(running.to_string()),
+        },
+        (None, Some(host)) => SshOffer::Ready {
+            host: SharedString::from(host.to_string()),
+        },
+        (None, None) => SshOffer::NoHost,
+    })
+}
+
+/// What the user is asked before Burrow pairs a computer over SSH: which host it runs `ssh` to, that SSH asks nothing,
+/// and the computer of the same name it replaces, if one is on the desk. None while it cannot start.
+pub(super) fn ssh_ask(snapshot: &Snapshot, computer: &ComputerId) -> Option<SshAsk> {
+    let on_desk = snapshot
+        .desk
+        .iter()
+        .find(|on_desk| &on_desk.computer.id == computer)?;
+    let SshOffer::Ready { host } = ssh_offer(snapshot, on_desk)? else {
+        return None;
+    };
+    let name = &on_desk.computer.name;
+    let replacing = on_desk
+        .namesake
+        .as_ref()
+        .map_or_else(String::new, |namesake| {
+            format!(
+                " {name} takes the place of the {} already on this desk, under an old key.",
+                namesake.name
+            )
+        });
+    let detail = format!(
+        "Burrow runs ssh {host} with your SSH config and keys, and the two Burrows swap keys. SSH asks nothing here, so \
+         sign in to {host} once in a terminal first.{replacing}"
+    );
+    Some(SshAsk {
+        computer: computer.clone(),
+        title: SharedString::from(format!("Pair with {name} over SSH?")),
+        detail: SharedString::from(detail),
+        yes: SharedString::from("Pair"),
+        replace: on_desk.namesake.is_some(),
+    })
+}
+
+/// What the user is asked about a pasted key before it is trusted: whose it is and the key itself, to compare with
+/// what that computer shows.
+pub(super) fn trust_ask(snapshot: &Snapshot) -> Option<TrustAsk> {
+    let asked = snapshot.trusting.as_ref()?;
+    let name = &asked.key.name;
+    let id = ComputerId::from_fingerprint(asked.key.fingerprint);
+    let replacing = asked
+        .namesake
+        .as_ref()
+        .map_or_else(String::new, |namesake| {
+            format!(
+                " It takes the place of the {} already on this desk, under an old key.",
+                namesake.name
+            )
+        });
+    let detail = format!(
+        "Key {}. Trust it only if {name} shows the same key.{replacing}",
+        key_lines(&id).join(" ")
+    );
+    Some(TrustAsk {
+        title: SharedString::from(format!("Trust {name}?")),
+        detail: SharedString::from(detail),
+        yes: SharedString::from("Trust"),
     })
 }
 
@@ -236,6 +464,8 @@ pub(super) fn inspector_state(snapshot: &Snapshot, chosen: Option<&ComputerId>) 
             encryption: None,
             arranged_on: None,
             removable: false,
+            key: key_lines(&computer.id),
+            ssh: None,
         };
     };
     let computer = &on_desk.computer;
@@ -259,6 +489,8 @@ pub(super) fn inspector_state(snapshot: &Snapshot, chosen: Option<&ComputerId>) 
         arranged_on: (on_desk.arranger == Arranger::Other)
             .then(|| SharedString::from(computer.name.to_string())),
         removable: on_desk.status != ComputerStatus::ThisComputer,
+        key: key_lines(&computer.id),
+        ssh: ssh_offer(snapshot, on_desk),
     }
 }
 
@@ -355,18 +587,23 @@ mod tests {
                 round_trips: Vec::new(),
                 disagreement: None,
                 arranger: Arranger::ThisComputer,
+                ssh_host: None,
+                namesake: None,
             }],
             joins: Vec::new(),
             shelf,
             notice: None,
             toast: None,
             pairing: None,
+            trusting: None,
+            pairing_over_ssh: None,
             last_clipboard: None,
             discovery: DiscoveryStatus::Looking,
             listening: ListeningStatus::Off,
             connections: Vec::new(),
             key_exchange: None,
             input: burrow_app::InputStatus::Allowed,
+            in_control: burrow_app::InControl::Here,
         }
     }
 
@@ -448,6 +685,8 @@ mod tests {
             round_trips: Vec::new(),
             disagreement: None,
             arranger,
+            ssh_host: None,
+            namesake: None,
         });
         snapshot
     }
@@ -642,6 +881,8 @@ mod tests {
             round_trips: Vec::new(),
             disagreement: None,
             arranger: Arranger::ThisComputer,
+            ssh_host: None,
+            namesake: None,
         });
 
         let board = board_state(&snapshot, None);
@@ -662,6 +903,8 @@ mod tests {
             round_trips: Vec::new(),
             disagreement: None,
             arranger: Arranger::ThisComputer,
+            ssh_host: None,
+            namesake: None,
         });
 
         let board = board_state(&snapshot, None);
@@ -696,7 +939,20 @@ mod tests {
                 encryption: None,
                 arranged_on: None,
                 removable: false,
+                key: key_lines(&computer("this", "this-mac").id),
+                ssh: None,
             }
+        );
+    }
+
+    #[test]
+    fn a_key_shows_as_four_lines_of_four_groups_of_four_digits() {
+        let id = ComputerId::from_fingerprint(fingerprint(0xab));
+
+        assert_eq!(
+            key_lines(&id),
+            ["abab abab abab abab"; 4].map(SharedString::from),
+            "the same digits the other computer shows for its own key"
         );
     }
 
@@ -746,6 +1002,8 @@ mod tests {
             round_trips: Vec::new(),
             disagreement: None,
             arranger,
+            ssh_host: None,
+            namesake: None,
         }
     }
 
@@ -930,6 +1188,8 @@ mod tests {
                 encryption: Some("TLS 1.3 \u{b7} ML-KEM".into()),
                 arranged_on: Some("macpro-xiyo".into()),
                 removable: true,
+                key: inspector.key.clone(),
+                ssh: None,
             }
         );
     }

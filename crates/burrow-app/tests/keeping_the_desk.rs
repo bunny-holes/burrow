@@ -131,6 +131,8 @@ fn starting_recalls_the_kept_desk_before_listening() {
         effects,
         [
             Effect::RecallDesk,
+            Effect::StartCommands,
+            Effect::ReadSshHosts,
             Effect::Listen(PortRange::AUTO),
             Effect::StartInput,
             Effect::StartClipboard
@@ -160,6 +162,8 @@ fn a_recalled_desk_is_the_desk_again() {
                 round_trips: Vec::new(),
                 disagreement: None,
                 arranger: Arranger::ThisComputer,
+                ssh_host: None,
+                namesake: None,
             },
             OnDesk {
                 computer: air(),
@@ -168,6 +172,8 @@ fn a_recalled_desk_is_the_desk_again() {
                 round_trips: Vec::new(),
                 disagreement: None,
                 arranger: Arranger::ThisComputer,
+                ssh_host: None,
+                namesake: None,
             },
         ]
     );

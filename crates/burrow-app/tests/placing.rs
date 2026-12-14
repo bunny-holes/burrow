@@ -72,6 +72,8 @@ fn this_computer_on_desk() -> OnDesk {
         round_trips: Vec::new(),
         disagreement: None,
         arranger: Arranger::ThisComputer,
+        ssh_host: None,
+        namesake: None,
     }
 }
 
@@ -99,6 +101,8 @@ fn air_on_desk(cell: Cell, status: ComputerStatus) -> OnDesk {
         round_trips: Vec::new(),
         disagreement: None,
         arranger: Arranger::ThisComputer,
+        ssh_host: None,
+        namesake: None,
     }
 }
 

@@ -12,6 +12,7 @@ mod dialing;
 mod effect;
 mod held;
 mod identity;
+mod keys;
 mod logged;
 mod mailbox;
 mod msg;
@@ -27,9 +28,9 @@ pub use mailbox::{Inbox, Outbox, mailbox};
 pub use msg::Msg;
 pub use run::{Ports, run};
 pub use snapshot::{
-    ClipboardSize, ComputerStatus, Connection, DeskJoin, Disagreement, DiscoveryStatus,
+    ClipboardSize, ComputerStatus, Connection, DeskJoin, Disagreement, DiscoveryStatus, InControl,
     InputStatus, LastClipboard, ListeningStatus, OnDesk, PairingAsk, Sharing, Snapshot, Toast,
-    WindowNotice, WindowToast,
+    TrustAsk, WindowNotice, WindowToast,
 };
 pub use state::State;
 pub use update::{Changed, update};

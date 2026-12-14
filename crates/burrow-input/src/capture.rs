@@ -1,5 +1,5 @@
 //! The `InputCapture` port over jeopseon's `Capture`, which runs on a thread of its own. A thread here hears what it
-//! tells, hands it to the core and watches for the release keys.
+//! tells, hands it to the core, and lets the capture go when the release keys are down or the core stops keeping it.
 
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
@@ -7,11 +7,12 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use burrow_app::port::Sink;
-use burrow_app::port::input_capture as port;
+use burrow_app::port::input_capture::{self as port, KEEP_FOR};
 use burrow_domain::{Edge, InputPermission, InputStatus};
 use jeopseon::input::{self, Capture, Permission};
 
 use crate::convert;
+use crate::lease::Lease;
 use crate::release_keys::ReleaseKeys;
 
 /// Where the thread sends what it hears. Emptied on stop, so nothing is sent after it.
@@ -30,6 +31,8 @@ struct Running {
     /// release it, through a weak reference.
     capture: Arc<Mutex<Capture>>,
     sink: SharedSink,
+    /// How long the capture lasts without the core. The core keeps it through the port, the thread reads it.
+    lease: Arc<Mutex<Lease>>,
     hearing: JoinHandle<()>,
 }
 
@@ -78,14 +81,20 @@ impl port::InputCapture for SystemInputCapture {
         }
         let (capture, events) =
             Capture::start(&[]).map_err(|error| convert::capture_error(&error))?;
+        // Burrow is seldom in front when the pointer crosses, and a cursor left in sight where it crossed looks like a
+        // pointer on two computers. The private property this takes may go in a later macOS: then the cursor shows
+        // again, and nothing else changes. Elsewhere it does nothing.
+        capture.allow_private_cursor_hiding(true);
         let capture = Arc::new(Mutex::new(capture));
         let sink: SharedSink = Arc::new(Mutex::new(Some(sink)));
+        let lease = Arc::new(Mutex::new(Lease::default()));
         let hearing = thread::Builder::new()
             .name("burrow-input-capture".to_owned())
             .spawn({
                 let capture = Arc::downgrade(&capture);
                 let sink = Arc::clone(&sink);
-                move || hear(&events, &capture, &sink)
+                let lease = Arc::clone(&lease);
+                move || hear(&events, &capture, &sink, &lease)
             })
             .map_err(|error| {
                 port::Error::Failed(format!("no thread to hear the capture: {error}"))
@@ -94,6 +103,7 @@ impl port::InputCapture for SystemInputCapture {
         self.running = Some(Running {
             capture,
             sink,
+            lease,
             hearing,
         });
         Ok(())
@@ -114,6 +124,12 @@ impl port::InputCapture for SystemInputCapture {
     fn watch_own_input(&mut self, watch: bool) {
         if let Some(capture) = self.capture() {
             capture.watch_own_input(watch);
+        }
+    }
+
+    fn keep(&mut self) {
+        if let Some(running) = &self.running {
+            lock(&running.lease).kept(Instant::now());
         }
     }
 
@@ -166,8 +182,19 @@ fn settings_url(permission: InputPermission) -> &'static str {
 }
 
 /// Hands what the capture tells to the core until the capture is dropped, and releases it when the release keys are
-/// down. The keys are told first: the capture then tells the ups of everything down, and `Released`.
-fn hear(events: &Receiver<input::Event>, capture: &Weak<Mutex<Capture>>, sink: &SharedSink) {
+/// down or when the core has not kept it for `KEEP_FOR`. The keys are told first: the capture then tells the ups of
+/// everything down, and `Released`. This thread waits on nothing of the core's, so it does this while the core hangs.
+fn hear(
+    events: &Receiver<input::Event>,
+    capture: &Weak<Mutex<Capture>>,
+    sink: &SharedSink,
+    lease: &Mutex<Lease>,
+) {
+    let release = || {
+        if let Some(capture) = capture.upgrade() {
+            lock(&capture).release();
+        }
+    };
     let mut release_keys = ReleaseKeys::default();
     let mut check = Instant::now();
     loop {
@@ -183,7 +210,16 @@ fn hear(events: &Receiver<input::Event>, capture: &Weak<Mutex<Capture>>, sink: &
             }
             check = Instant::now() + Duration::from_millis(250);
         }
-        let event = match events.recv_timeout(check.saturating_duration_since(Instant::now())) {
+        let now = Instant::now();
+        if lock(lease).run_out(now) {
+            tracing::warn!(
+                milliseconds = KEEP_FOR.as_millis(),
+                "the core did not keep the capture: the mouse and keyboard come back here"
+            );
+            release();
+        }
+        let wait = lock(lease).wait(now, check.saturating_duration_since(now));
+        let event = match events.recv_timeout(wait) {
             Ok(event) => event,
             Err(RecvTimeoutError::Timeout) => continue,
             Err(RecvTimeoutError::Disconnected) => {
@@ -193,20 +229,31 @@ fn hear(events: &Receiver<input::Event>, capture: &Weak<Mutex<Capture>>, sink: &
                 return;
             }
         };
-        deliver(event, &mut release_keys, sink, || {
-            if let Some(capture) = capture.upgrade() {
-                lock(&capture).release();
-            }
-        });
+        deliver(event, &mut release_keys, lease, sink, release);
     }
 }
 
-fn deliver(event: input::Event, keys: &mut ReleaseKeys, sink: &SharedSink, release: impl FnOnce()) {
+fn deliver(
+    event: input::Event,
+    keys: &mut ReleaseKeys,
+    lease: &Mutex<Lease>,
+    sink: &SharedSink,
+    release: impl FnOnce(),
+) {
     let Some(told) = convert::told(event) else {
         tracing::trace!(?event, "captured, and left out");
         return;
     };
     log(&told);
+    // Before the core hears of it, so a keeping that answers it finds the capture on.
+    match told {
+        port::Event::Crossed { .. } => lock(lease).crossed(Instant::now()),
+        port::Event::Released => lock(lease).ended(),
+        port::Event::Reached { .. }
+        | port::Event::Input(_)
+        | port::Event::OwnInput
+        | port::Event::AccessLost(_) => {}
+    }
     if keys.completed_by(&told) {
         tracing::info!("the release keys take the pointer and keyboard back");
         // No core or network round trip. The ups and Released queue behind this event.
@@ -241,14 +288,29 @@ mod tests {
     #[test]
     fn four_left_modifiers_release_even_when_nobody_is_listening() {
         let mut keys = ReleaseKeys::default();
+        let lease = Mutex::new(Lease::default());
         let sink = Arc::new(Mutex::new(None));
         let mut released = 0;
         for usage in [0xe0, 0xe1, 0xe2, 0xe3] {
             let key = input::Key::from_usage(usage).expect("a left modifier");
             let event = input::Event::Input(input::Input::KeyDown { key, repeat: false });
-            deliver(event, &mut keys, &sink, || released += 1);
+            deliver(event, &mut keys, &lease, &sink, || released += 1);
             assert_eq!(released, i32::from(usage == 0xe3));
         }
+    }
+
+    #[test]
+    fn a_crossing_starts_the_lease_and_the_end_of_the_capture_ends_it() {
+        let mut keys = ReleaseKeys::default();
+        let lease = Mutex::new(Lease::default());
+        let sink = Arc::new(Mutex::new(None));
+        let before = Instant::now();
+        let crossed = input::Event::Crossed(input::Edge::Right);
+        deliver(crossed, &mut keys, &lease, &sink, || {});
+        let until = lock(&lease).until().expect("a crossing starts the lease");
+        assert!(until >= before + KEEP_FOR);
+        deliver(input::Event::Released, &mut keys, &lease, &sink, || {});
+        assert_eq!(lock(&lease).until(), None);
     }
 
     #[cfg(target_os = "macos")]

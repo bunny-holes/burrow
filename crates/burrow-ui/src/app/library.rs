@@ -4,8 +4,8 @@
 use burrow_domain::{Cell, ComputerId, InputStatus, NoticeKind, Os, PairingCode, Toward};
 use gpui::{
     AnyElement, App, AppContext, Bounds, Context, InteractiveElement, IntoElement, ParentElement,
-    Pixels, Render, Size, StatefulInteractiveElement, Styled, Window, WindowBounds, WindowOptions,
-    div, px, size,
+    Pixels, Render, SharedString, Size, StatefulInteractiveElement, Styled, Window, WindowBounds,
+    WindowOptions, div, px, size,
 };
 use saseon::assets;
 use saseon::assets::Icon;
@@ -30,9 +30,10 @@ use crate::pages::desk::{
     InspectorState, InspectorView, JoinLook, JoinState, NoticeCardActions, NoticeCardState,
     NoticeCardView, NoticeMotion, PairingDialogActions, PairingDialogState, PairingDialogView,
     PairingHintState, PairingHintView, PermissionsState, PermissionsView, ShelfActions,
-    ShelfCardLook, ShelfCardState, ShelfState, ShelfView, ToastNews, toast as answer,
+    ShelfCardLook, ShelfCardState, ShelfState, ShelfView, SshOffer, ToastNews, toast as answer,
 };
 use crate::pages::log::{LogLevel, LogLine, LogState, LogView};
+use crate::pages::pointer::{PointerActions, PointerState, PointerView};
 use crate::pages::settings::{PortLook, SettingsState, SettingsView};
 use crate::shared::logo::logo;
 
@@ -80,7 +81,7 @@ struct Story {
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 68] = [
+const STORIES: [Story; 76] = [
     Story {
         key: "window",
         title: "Window: the frame and its rows, with the toolbar sharing and an empty panel",
@@ -90,16 +91,17 @@ const STORIES: [Story; 68] = [
     },
     Story {
         key: "window-minimize-hover",
-        title: "Window: the pointer on Minimize shows the three symbols and the button's name",
+        title: "Window: the pointer on Minimize lights its key and shows its name",
         frame: StoryFrame::Window,
-        // The centre of Minimize, second from the left on macOS and first of the three at the right elsewhere.
+        // The centre of saseon's Minimize key, second from the left on macOS and first of the three at the right
+        // elsewhere.
         pointer: Some((
             if cfg!(target_os = "macos") {
-                50.
+                68.
             } else {
-                1204.
+                1177.
             },
-            20.5,
+            21.,
         )),
         view: window,
     },
@@ -326,6 +328,13 @@ const STORIES: [Story; 68] = [
         view: inspector_arranged,
     },
     Story {
+        key: "inspector-ssh",
+        title: "Inspector: a computer waiting for its code, which Pair over SSH can pair instead",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: inspector_ssh,
+    },
+    Story {
         key: "inspector-unheard",
         title: "Inspector: a computer not heard any more, which Remove takes off",
         frame: StoryFrame::Own,
@@ -434,6 +443,31 @@ const STORIES: [Story; 68] = [
         view: debug_empty,
     },
     Story {
+        key: "pointer-sent",
+        title: "Pointer window: on the computer the mouse and keyboard were sent from",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: |_| pointer("This computer’s mouse and keyboard are on desk-pc."),
+    },
+    Story {
+        key: "pointer-received",
+        title: "Pointer window: on the computer they were sent to",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: |_| pointer("macbook-air is in control of this computer."),
+    },
+    Story {
+        key: "pointer-long-name",
+        title: "Pointer window: a computer name too long for two lines ends in an ellipsis",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: |_| {
+            pointer(
+                "This computer’s mouse and keyboard are on the-design-studio-workstation-on-the-third-floor.",
+            )
+        },
+    },
+    Story {
         key: "switches",
         title: "Switch and option: off, on, and dimmed",
         frame: StoryFrame::Own,
@@ -518,6 +552,20 @@ const STORIES: [Story; 68] = [
         view: toast_arranged,
     },
     Story {
+        key: "toast-paired-over-ssh",
+        title: "Toast: paired over SSH",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: toast_paired_over_ssh,
+    },
+    Story {
+        key: "toast-ssh-failed",
+        title: "Toast: SSH could not sign in without asking",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: toast_ssh_failed,
+    },
+    Story {
         key: "ask",
         title: "Ask: changing the port",
         frame: StoryFrame::Own,
@@ -537,6 +585,20 @@ const STORIES: [Story; 68] = [
         frame: StoryFrame::Own,
         pointer: None,
         view: ask_remove_unheard,
+    },
+    Story {
+        key: "ask-pair-over-ssh",
+        title: "Ask: pairing a computer over SSH",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: ask_pair_over_ssh,
+    },
+    Story {
+        key: "ask-trust-key",
+        title: "Ask: trusting a pasted key",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: ask_trust_key,
     },
     Story {
         key: "pairing",
@@ -953,6 +1015,8 @@ fn inspector(_: Theme) -> AnyElement {
         encryption: Some("TLS 1.3 \u{b7} ML-KEM".into()),
         arranged_on: None,
         removable: true,
+        key: sample_key("4f1c 9a20 77de 03b5"),
+        ssh: None,
     })
     .on_remove(|_, _, _| {})
     .into_any_element()
@@ -967,6 +1031,8 @@ fn inspector_this_computer(_: Theme) -> AnyElement {
         encryption: None,
         arranged_on: None,
         removable: false,
+        key: sample_key("0b6e 51c3 9d82 fa47"),
+        ssh: None,
     })
     .into_any_element()
 }
@@ -1134,6 +1200,17 @@ fn debug(_: Theme) -> AnyElement {
         },
         no_debug_actions(),
     )
+    .into_any_element()
+}
+
+/// The pointer window saying `line`, its button doing nothing.
+fn pointer(line: &'static str) -> AnyElement {
+    PointerView {
+        state: PointerState { line: line.into() },
+        actions: PointerActions {
+            on_bring_back: Box::new(|_, _, _| {}),
+        },
+    }
     .into_any_element()
 }
 
@@ -1415,6 +1492,8 @@ fn inspector_unheard(_: Theme) -> AnyElement {
         encryption: None,
         arranged_on: Some("macpro-xiyo".into()),
         removable: true,
+        key: sample_key("e2a9 6b10 c4f7 3d58"),
+        ssh: Some(SshOffer::NoHost),
     })
     .on_remove(|_, _, _| {})
     .into_any_element()
@@ -1442,8 +1521,91 @@ fn inspector_arranged(_: Theme) -> AnyElement {
         encryption: Some("TLS 1.3 \u{b7} ML-KEM".into()),
         arranged_on: Some("thinkpad".into()),
         removable: true,
+        key: sample_key("7d04 e8b2 19af 6c35"),
+        ssh: None,
     })
     .on_remove(|_, _, _| {})
+    .into_any_element()
+}
+
+/// able-tei, placed here and waiting for its code, which nobody can type there: a Host of the SSH config has its name.
+fn inspector_ssh(_: Theme) -> AnyElement {
+    InspectorView::new(InspectorState {
+        name: "able-tei".into(),
+        os: Os::Windows,
+        address: Some("192.168.0.40".into()),
+        encryption: None,
+        arranged_on: None,
+        removable: true,
+        key: sample_key("9c3e 0a71 f25b 84d6"),
+        ssh: Some(SshOffer::Ready {
+            host: "able-tei".into(),
+        }),
+    })
+    .on_pair_over_ssh(|_, _, _| {})
+    .on_copy_key(|_, _, _| {})
+    .on_paste_key(|_, _, _| {})
+    .on_remove(|_, _, _| {})
+    .into_any_element()
+}
+
+/// A key as the inspector shows it: `first` and three more lines of the same sample.
+fn sample_key(first: &'static str) -> [SharedString; 4] {
+    [
+        first.into(),
+        "a5d1 7e3c 08f9 b264".into(),
+        "3b7a c90e 51d8 f612".into(),
+        "e04f 8a2d 6c95 17b3".into(),
+    ]
+}
+
+/// What Pair over SSH asks first.
+fn ask_pair_over_ssh(_: Theme) -> AnyElement {
+    AskDialog::new(Question {
+        icon: Icon::Link,
+        title: "Pair with able-tei over SSH?".into(),
+        detail: Some(
+            "Burrow runs ssh able-tei with your SSH config and keys, and the two Burrows swap keys. SSH asks \
+             nothing here, so sign in to able-tei once in a terminal first."
+                .into(),
+        ),
+        yes: "Pair".into(),
+    })
+    .into_any_element()
+}
+
+/// What a pasted key asks before it is trusted: the key whole, to compare with what that computer shows.
+fn ask_trust_key(_: Theme) -> AnyElement {
+    AskDialog::new(Question {
+        icon: Icon::Lock,
+        title: "Trust able-tei?".into(),
+        detail: Some(
+            "Key 9c3e 0a71 f25b 84d6 a5d1 7e3c 08f9 b264 3b7a c90e 51d8 f612 e04f 8a2d 6c95 17b3. Trust it only \
+             if able-tei shows the same key."
+                .into(),
+        ),
+        yes: "Trust".into(),
+    })
+    .into_any_element()
+}
+
+fn toast_paired_over_ssh(_: Theme) -> AnyElement {
+    answer(ToastNews::Said {
+        icon: Icon::Link,
+        say: "able-tei and this computer trust each other, through SSH to able-tei.".into(),
+        parts: vec!["able-tei".into(), "paired over SSH".into()],
+    })
+    .into_any_element()
+}
+
+fn toast_ssh_failed(_: Theme) -> AnyElement {
+    answer(ToastNews::Said {
+        icon: Icon::Warn,
+        say: "SSH could not sign in to able-tei without asking: Host key verification failed. Run ssh able-tei \
+              once in a terminal. Nothing was trusted."
+            .into(),
+        parts: vec!["able-tei".into(), "SSH sign-in failed".into()],
+    })
     .into_any_element()
 }
 

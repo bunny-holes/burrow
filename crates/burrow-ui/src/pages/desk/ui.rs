@@ -23,10 +23,10 @@ pub(crate) use board_card_view::{BoardCardState, CardLook};
 #[cfg(debug_assertions)]
 pub(crate) use board_view::{BoardPicking, BoardView};
 pub(crate) use board_view::{BoardState, JoinLook, JoinState};
-pub(crate) use desk_screen::{DeskScreen, RemoveAsk};
-pub(crate) use inspector_view::InspectorState;
+pub(crate) use desk_screen::{DeskScreen, RemoveAsk, SshAsk, TrustAsk};
 #[cfg(debug_assertions)]
 pub(crate) use inspector_view::InspectorView;
+pub(crate) use inspector_view::{InspectorState, SshOffer};
 #[cfg(test)]
 pub(crate) use notice_card_view::NOTICE_FADE;
 pub(crate) use notice_card_view::NoticeCardState;

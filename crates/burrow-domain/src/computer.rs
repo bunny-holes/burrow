@@ -43,14 +43,7 @@ impl ComputerId {
     /// The id this computer tells nearby: its fingerprint in lowercase hex. An id heard over mDNS is still a claim;
     /// only a connection proves the fingerprint.
     pub fn from_fingerprint(fingerprint: Fingerprint) -> Self {
-        const DIGITS: &[u8; 16] = b"0123456789abcdef";
-        let hex = fingerprint
-            .as_bytes()
-            .iter()
-            .flat_map(|byte| [byte >> 4, byte & 0xf])
-            .map(|nibble| char::from(DIGITS[usize::from(nibble)]))
-            .collect();
-        Self(hex)
+        Self(fingerprint.to_string())
     }
 
     /// Whether this id is `fingerprint` written as `from_fingerprint` writes it. Compares in place, so it allocates

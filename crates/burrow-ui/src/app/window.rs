@@ -1,10 +1,12 @@
-//! Opening the window: its size, its options and the frame it draws itself.
+//! Opening the window: its size and its options. saseon's `window::open` takes the system's frame off and the
+//! window draws saseon's (`WindowView`).
 
 mod api;
 mod chrome;
 mod debug_button;
 mod debug_window;
 mod hold_cursor_view;
+mod pointer_window;
 mod run_button_view;
 mod tabs_view;
 mod title_bar_view;
@@ -14,8 +16,7 @@ mod window_view;
 use burrow_app::{Msg, Outbox};
 use burrow_domain::WindowFocus;
 use gpui::{
-    App, AppContext, Bounds, Context, Pixels, Size, Window, WindowBounds, WindowDecorations,
-    WindowOptions, px, size,
+    App, AppContext, Bounds, Context, Pixels, Size, Window, WindowBounds, WindowOptions, px, size,
 };
 use saseon::assets;
 use saseon::theme::follow_look;
@@ -29,6 +30,7 @@ use crate::pages::desk::{DeskScreen, NoticeScreen, PairingScreen};
 
 pub(crate) use api::sharing_state;
 pub(crate) use debug_window::{DebugWindow, open_debug};
+pub(crate) use pointer_window::{PointerWindow, open_pointer};
 // For the Library, which draws the ring on its own; the run button reaches it inside this segment.
 #[cfg(debug_assertions)]
 pub(crate) use hold_cursor_view::HoldCursorView;
@@ -46,20 +48,12 @@ pub(crate) use window_view::{WindowActions, WindowView};
 /// The desk window's size: the draft's window, measured on a 1600px-wide page.
 pub(crate) const DESK_SIZE: Size<Pixels> = size(px(1312.), px(841.));
 
-/// The window has no system frame and its corners are cut, so what lies outside the cut shows what is behind the
-/// window. The app draws the frame (`WindowView`) and moves the window itself.
+/// The desk window stands in the middle of the screen. `saseon::window::open` takes its system frame off.
 fn desk_window_options(cx: &App) -> WindowOptions {
     WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
             None, DESK_SIZE, cx,
         ))),
-        titlebar: None,
-        window_background: gpui::WindowBackgroundAppearance::Transparent,
-        // On macOS the app calls `start_window_move` from its own handle, so the system must not claim the drag.
-        app_owns_titlebar_drag: true,
-        // On X11 and Wayland, the app draws the frame.
-        window_decorations: Some(WindowDecorations::Client),
-        show: chrome::SHOWN_AS_IT_OPENS,
         ..WindowOptions::default()
     }
 }
@@ -67,15 +61,14 @@ fn desk_window_options(cx: &App) -> WindowOptions {
 /// Registers the fonts, opens the desk window and returns the `Presenter` and `Notifier` to give the core. A notice
 /// the core leaves to the OS goes out as a banner, with or without the window. The window tells the core
 /// through `to_core` whenever it gains or loses the OS focus, so the core can choose where a notice shows. The window
-/// has no system frame: it draws the title bar and the cut-corner plate itself. Pressing a banner brings the window
+/// has no system frame: it draws saseon's, the title bar and the cut-corner plate. Pressing a banner brings the window
 /// forward and puts the keyboard focus where the news is (`notifier::answer_presses`).
 pub fn open_desk(cx: &mut App, to_core: Outbox) -> UiAdapters {
     assets::load_fonts(cx);
     let keys_outbox = to_core.clone();
     keymap::bind(cx, move |msg| keys_outbox.send(msg));
     let (adapters, from_core) = notifier::channel();
-    cx.open_window(desk_window_options(cx), move |window, cx| {
-        chrome::frameless(window, cx);
+    saseon::window::open(cx, desk_window_options(cx), move |window, cx| {
         follow_look(theme::SCHEME, None, window, cx);
         let desk_outbox = to_core.clone();
         let desk = cx.new(|cx| DeskScreen::new(move |msg| desk_outbox.send(msg), window, cx));
@@ -174,6 +167,10 @@ mod tests {
             input_capture: Box::new(FakeInputCapture::new()),
             clipboard: Box::new(burrow_testkit::FakeClipboard::default()),
             input_emulation: Box::new(FakeInputEmulation::new()),
+
+            commands: Box::new(burrow_testkit::FakeCommands::default()),
+
+            remote: Box::new(burrow_testkit::SshNetwork::new().remote()),
             clock: Box::new(clock.clone()),
         };
         let thread = thread::spawn(move || {
@@ -253,18 +250,23 @@ mod tests {
                 round_trips: Vec::new(),
                 disagreement: None,
                 arranger: Arranger::ThisComputer,
+                ssh_host: None,
+                namesake: None,
             }],
             joins: Vec::new(),
             shelf,
             notice: None,
             toast: None,
             pairing: None,
+            trusting: None,
+            pairing_over_ssh: None,
             last_clipboard: None,
             discovery: DiscoveryStatus::Looking,
             listening: ListeningStatus::Off,
             connections: Vec::new(),
             key_exchange: None,
             input: burrow_app::InputStatus::Allowed,
+            in_control: burrow_app::InControl::Here,
         }
     }
 
@@ -531,6 +533,8 @@ mod tests {
             round_trips: Vec::new(),
             disagreement: None,
             arranger: Arranger::ThisComputer,
+            ssh_host: None,
+            namesake: None,
         }];
         let mut connections = Vec::new();
         for (n, ((name, status), column)) in (2..).zip(others.iter().zip(COLUMNS)) {
@@ -541,6 +545,8 @@ mod tests {
                 round_trips: Vec::new(),
                 disagreement: None,
                 arranger: Arranger::ThisComputer,
+                ssh_host: None,
+                namesake: None,
             });
             if *status == ComputerStatus::Connected {
                 connections.push(Connection {
@@ -1423,7 +1429,8 @@ mod tests {
 
         assert_near(board, "board", [24., 24., 914., 411.3]);
         // The draft keeps the line that says where a computer is arranged for every computer, hidden when there is none.
-        assert_near(inspector, "inspector", [962., 24., 260., 204.5]);
+        // The key's four lines under the encryption line (#73) are not in the draft: they make it 76px taller.
+        assert_near(inspector, "inspector", [962., 24., 260., 280.5]);
     }
 
     #[gpui::test]
@@ -2054,9 +2061,17 @@ mod tests {
         );
     }
 
-    /// On a Mac this computer's permissions stand below the inspector, so Tab from the shelf passes their two buttons
-    /// before it leaves the desk. The other systems have no such permissions to show.
+    /// Tab from the shelf passes the inspector's Copy and Paste key buttons (its Remove is dimmed for this computer).
+    /// On a Mac this computer's permissions stand below the inspector, so it passes their two buttons too before it
+    /// leaves the desk. The other systems have no such permissions to show.
     fn tab_past_the_permissions(cx: &mut TestAppContext, window: &mut VisualTestContext) {
+        for button in ["inspector-copy-key", "inspector-paste-key"] {
+            press_keys(cx, window, "tab");
+            assert!(
+                ring_is_round_by(window, button, LABELLED_RING),
+                "Tab reaches {button}"
+            );
+        }
         if cfg!(target_os = "macos") {
             for button in ["open-accessibility", "open-input-monitoring"] {
                 press_keys(cx, window, "tab");
@@ -2073,7 +2088,7 @@ mod tests {
         if cfg!(target_os = "macos") {
             ring_is_round_by(window, "open-input-monitoring", LABELLED_RING)
         } else {
-            ring_is_round(window, "shelf-place-pi")
+            ring_is_round_by(window, "inspector-paste-key", LABELLED_RING)
         }
     }
 

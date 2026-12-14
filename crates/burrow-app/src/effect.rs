@@ -1,10 +1,12 @@
 use std::net::SocketAddr;
 
 use burrow_domain::{
-    ClipboardText, Computer, Copied, Edge, Input, InputPermission, Notice, Placed, PortNumber,
-    PortRange,
+    Cell, ClipboardText, Computer, ComputerKey, Copied, Edge, Input, InputPermission, Notice,
+    Placed, PortNumber, PortRange,
 };
 
+use crate::port::commands::{Answer, CommandId};
+use crate::port::remote::Host;
 use crate::port::transport::{ConnectionId, Message};
 
 /// Everything the app wants done. The loop hands each one to a port.
@@ -56,6 +58,8 @@ pub enum Effect {
     },
     /// Give the captured pointer and keyboard back to this computer.
     ReleaseCapture,
+    /// The core runs and the pointer is still sent: hold the capture for another `KEEP_FOR`.
+    KeepCapture,
     /// Whether to be told when this computer's own mouse or keyboard is used: while another computer's input is put in.
     WatchOwnInput(bool),
     /// Put the input of the computer in control into this computer.
@@ -66,4 +70,24 @@ pub enum Effect {
     RecallDesk,
     /// Keep the desk as it is now, for the next start.
     KeepDesk(Vec<Placed>),
+    /// Take commands from a terminal.
+    StartCommands,
+    /// Take no more commands.
+    StopCommands,
+    /// Answer a command from a terminal.
+    Answer {
+        command: CommandId,
+        answer: Answer,
+    },
+    /// Read the hosts of the user's SSH config.
+    ReadSshHosts,
+    /// Ask the Burrow at `host`, over SSH, for its key.
+    FetchRemoteKey(Host),
+    /// Ask the Burrow at `host`, over SSH, to trust this computer's `key`, as `Remote::introduce` says.
+    Introduce {
+        host: Host,
+        key: ComputerKey,
+        at: Option<Cell>,
+        replace: bool,
+    },
 }

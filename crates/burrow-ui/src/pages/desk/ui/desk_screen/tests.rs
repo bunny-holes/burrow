@@ -35,6 +35,8 @@ fn opened(cx: &mut TestAppContext) -> (Entity<DeskScreen>, &mut VisualTestContex
         round_trips: Vec::new(),
         disagreement: None,
         arranger: Arranger::ThisComputer,
+        ssh_host: None,
+        namesake: None,
     });
     snapshot.desk.push(OnDesk {
         computer: computer("tp", "thinkpad"),
@@ -43,6 +45,8 @@ fn opened(cx: &mut TestAppContext) -> (Entity<DeskScreen>, &mut VisualTestContex
         round_trips: Vec::new(),
         disagreement: None,
         arranger: Arranger::Other,
+        ssh_host: None,
+        namesake: None,
     });
     snapshot.shelf = vec![
         waiting("air", "air-13"),
@@ -365,7 +369,7 @@ fn inspected(screen: &Entity<DeskScreen>, window: &mut VisualTestContext) -> Str
 
 fn asked(screen: &Entity<DeskScreen>, window: &mut VisualTestContext) -> Option<String> {
     screen.read_with(window, |screen, _| {
-        screen.asking.as_ref().map(|ask| ask.title.to_string())
+        screen.asking.as_ref().map(|ask| ask.title().to_string())
     })
 }
 
