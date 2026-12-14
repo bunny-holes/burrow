@@ -139,6 +139,12 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Fixed
 
+- A Mac in control keeps the mouse and keyboard on the other computer for as long as the user wants. Before, the capture
+  ended by itself within a second of ordinary movement and the Mac's own cursor moved again: jeopseon took each motion
+  that moved the cursor before it was put back for a hold that failed (bunny-holes/jeopseon#30). The captured cursor is
+  now put back on every motion and, on a Mac, hidden while Burrow is not in front, through a private property of macOS
+  that a later macOS may take away (bunny-holes/jeopseon#33). Why each capture ended is now in the log at `info`, under
+  `jeopseon::input::capture`, with no key code and no position. (#75)
 - The pointer no longer crosses to a computer that cannot put input in and send it back. Both desks
   explain missing permissions. On a Mac, Desk always lists Accessibility and Input Monitoring as on,
   off or checking, each with a button to its System Settings pane, and the Burrow menu has Open
