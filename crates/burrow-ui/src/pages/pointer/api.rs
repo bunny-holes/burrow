@@ -41,6 +41,8 @@ mod tests {
             notice: None,
             toast: None,
             pairing: None,
+            trusting: None,
+            pairing_over_ssh: None,
             last_clipboard: None,
             discovery: DiscoveryStatus::Looking,
             listening: ListeningStatus::Off,

@@ -1,0 +1,18 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Heading "able-tei"  level=3
+  Label "Windows, 192.168.0.40"
+  Label "Encryption: —"
+  Label "Key: 9c3e 0a71 f25b 84d6 a5d1 7e3c 08f9 b264 3b7a c90e 51d8 f612 e04f 8a2d 6c95 17b3"
+  Button "Pair over SSH… (able-tei)"  on_action=Click,Focus
+  Button "Copy this computer's key"  on_action=Click,Focus
+  Button "Paste a key…"  on_action=Click,Focus
+  Button "Remove from layout"  on_action=Click,Focus
+
+story               0,0 260x280.5
+inspector           0,0 260x280.5
+inspector-arranged  21,177.5 218x18
+inspector-remove    203,219.5 36x36

@@ -16,7 +16,7 @@ use crate::port::store;
 use crate::port::transport::{self, ConnectionId, Direction, KeyExchange, Message, Peer};
 use crate::snapshot::{DiscoveryStatus, InputStatus, ListeningStatus, WindowNotice};
 use crate::state::{Control, Phase, State};
-use crate::{clipboard, control, pairing};
+use crate::{clipboard, control, keys, pairing};
 
 /// A connection is steady once it has stood this long. Only a steady one is dialed again when it closes: a computer that
 /// closes every connection at once would otherwise make this one dial it in a loop.
@@ -82,6 +82,27 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
             replacing,
         } => pairing::code_entered(state, now, &computer, code, replacing.as_ref(), effects),
         Msg::DeclinePairing(computer) => pairing::declined_by_user(state, &computer, effects),
+        Msg::CopyKey => keys::copy_key(state, effects),
+        Msg::KeyPasted(text) => keys::pasted(state, &text),
+        Msg::TrustPastedKey => keys::trust_pasted(state, now, effects),
+        Msg::ForgetPastedKey => keys::forget_pasted(state),
+        Msg::PairOverSsh { computer, replace } => {
+            keys::pair_over_ssh(state, &computer, replace, effects)
+        }
+        Msg::SshHosts(hosts) => {
+            tracing::info!(hosts = hosts.len(), "read the hosts of the SSH config");
+            state.ssh_hosts = hosts;
+            Changed::Yes
+        }
+        Msg::RemoteKeyHeard { host, key } => {
+            keys::remote_key_heard(state, now, &host, key, effects)
+        }
+        Msg::Introduced { host, result } => keys::introduced(state, &host, result, effects),
+        Msg::Command { command, asked } => keys::command(state, now, command, asked, effects),
+        Msg::CommandsFailed(error) => {
+            tracing::warn!(%error, "commands from a terminal cannot be taken");
+            Changed::No
+        }
         Msg::DeskRecalled(kept) => desk_recalled(state, kept),
         Msg::DeskNotKept(error) => {
             tracing::warn!(%error, "the desk was not kept, so the next start will not have it");
@@ -195,6 +216,7 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
             effects.push(Effect::StopListening);
             effects.push(Effect::StopInput);
             effects.push(Effect::StopClipboard);
+            effects.push(Effect::StopCommands);
             Changed::No
         }
     }
@@ -233,6 +255,9 @@ fn start(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>) -> Change
     // The kept desk is read before anything is heard, so a computer trusted at an earlier start is on the desk when it
     // is found, and is dialed without being told as news.
     effects.push(Effect::RecallDesk);
+    // A terminal reaches the running app whether it shares or not: the desk can be changed while stopped.
+    effects.push(Effect::StartCommands);
+    effects.push(Effect::ReadSshHosts);
     begin_sharing(state, now, effects);
     Changed::Yes
 }
@@ -721,7 +746,7 @@ pub(crate) fn keep_desk(state: &State, effects: &mut Vec<Effect>) {
 
 /// Every computer on the shelf the user has not ignored is dialed, placed or not. Not when a connection to it stands
 /// or it is being dialed already.
-fn dial(state: &mut State, computer: &ComputerId, effects: &mut Vec<Effect>) {
+pub(crate) fn dial(state: &mut State, computer: &ComputerId, effects: &mut Vec<Effect>) {
     if state.connections.is_connected_to(computer) {
         tracing::debug!(id = %short_id(computer), "not dialing: a connection stands to it");
         return;

@@ -2,10 +2,12 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use burrow_domain::{
-    Cell, ComputerId, Copied, Edge, Input, InputPermission, InputStatus, Nearby, PairingCode,
-    Placed, PortNumber, WindowFocus,
+    Cell, ComputerId, ComputerKey, Copied, Edge, Input, InputPermission, InputStatus, Nearby,
+    PairingCode, Placed, PortNumber, WindowFocus,
 };
 
+use crate::port::commands::{self, Command, CommandId};
+use crate::port::remote::{self, Host};
 use crate::port::transport::{self, ConnectionId, Direction, Message, Peer};
 use crate::port::{clipboard, discovery, input_capture, store};
 
@@ -104,6 +106,39 @@ pub enum Msg {
     },
     /// The user will not pair with a computer that asks.
     DeclinePairing(ComputerId),
+    /// The user asked for this computer's key on the clipboard, to paste on another computer.
+    CopyKey,
+    /// The user pasted text to trust the computer whose key it holds; the window asks before it is trusted.
+    KeyPasted(String),
+    /// The user said yes to trusting the key they pasted.
+    TrustPastedKey,
+    /// The user said no to trusting the key they pasted.
+    ForgetPastedKey,
+    /// The user asked to pair with a computer on the desk over SSH, through the host of their SSH config that has its
+    /// name. `replace` is the user's yes to the window saying it takes the place of the computer of the same name.
+    PairOverSsh {
+        computer: ComputerId,
+        replace: bool,
+    },
+    /// The hosts of the user's SSH config.
+    SshHosts(Vec<Host>),
+    /// What the Burrow at `host` said its key is, over SSH.
+    RemoteKeyHeard {
+        host: Host,
+        key: Result<ComputerKey, remote::Error>,
+    },
+    /// Whether the Burrow at `host` trusts this computer now.
+    Introduced {
+        host: Host,
+        result: Result<(), remote::Error>,
+    },
+    /// The user asked this from a terminal.
+    Command {
+        command: CommandId,
+        asked: Command,
+    },
+    /// Commands from a terminal cannot be taken.
+    CommandsFailed(commands::Error),
     /// What the store answered when asked for the kept desk.
     DeskRecalled(Result<Vec<Placed>, store::Error>),
     /// The desk could not be kept.
@@ -155,6 +190,21 @@ impl From<transport::Event> for Msg {
                 connection,
                 message,
             },
+        }
+    }
+}
+
+impl From<commands::Event> for Msg {
+    fn from(commands::Event::Asked { command, asked }: commands::Event) -> Self {
+        Self::Command { command, asked }
+    }
+}
+
+impl From<remote::Event> for Msg {
+    fn from(event: remote::Event) -> Self {
+        match event {
+            remote::Event::KeyHeard { host, key } => Self::RemoteKeyHeard { host, key },
+            remote::Event::Introduced { host, result } => Self::Introduced { host, result },
         }
     }
 }

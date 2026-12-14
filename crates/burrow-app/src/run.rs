@@ -6,11 +6,13 @@ use crate::msg::Msg;
 use crate::port::Sink;
 use crate::port::clipboard::Clipboard;
 use crate::port::clock::Clock;
+use crate::port::commands::Commands;
 use crate::port::discovery::Discovery;
 use crate::port::input_capture::InputCapture;
 use crate::port::input_emulation::InputEmulation;
 use crate::port::notifier::Notifier;
 use crate::port::presenter::Presenter;
+use crate::port::remote::Remote;
 use crate::port::store::Store;
 use crate::port::transport::Transport;
 use crate::state::State;
@@ -26,6 +28,8 @@ pub struct Ports {
     pub input_capture: Box<dyn InputCapture>,
     pub input_emulation: Box<dyn InputEmulation>,
     pub clipboard: Box<dyn Clipboard>,
+    pub commands: Box<dyn Commands>,
+    pub remote: Box<dyn Remote>,
     pub clock: Box<dyn Clock>,
 }
 
@@ -134,6 +138,25 @@ fn perform(effect: Effect, ports: &mut Ports, outbox: &Outbox, replies: &mut Vec
         Effect::KeepDesk(placed) => {
             replies.extend(ports.store.keep_desk(&placed).err().map(Msg::DeskNotKept));
         }
+        Effect::StartCommands => replies.extend(
+            ports
+                .commands
+                .start(sink_to_core(outbox))
+                .err()
+                .map(Msg::CommandsFailed),
+        ),
+        Effect::StopCommands => ports.commands.stop(),
+        Effect::Answer { command, answer } => ports.commands.answer(command, answer),
+        Effect::ReadSshHosts => replies.push_back(Msg::SshHosts(ports.remote.hosts())),
+        Effect::FetchRemoteKey(host) => ports.remote.fetch_key(&host, sink_to_core(outbox)),
+        Effect::Introduce {
+            host,
+            key,
+            at,
+            replace,
+        } => ports
+            .remote
+            .introduce(&host, &key, at, replace, sink_to_core(outbox)),
     }
 }
 

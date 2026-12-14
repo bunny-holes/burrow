@@ -364,7 +364,8 @@ fn quitting_while_stopped_still_stops_the_ports() {
             Effect::StopDiscovery,
             Effect::StopListening,
             Effect::StopInput,
-            Effect::StopClipboard
+            Effect::StopClipboard,
+            Effect::StopCommands
         ]
     );
 }

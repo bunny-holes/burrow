@@ -1,0 +1,13 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Status "able-tei and this computer trust each other, through SSH to able-tei."
+
+story         0,0 294x50
+toast         0,0 294x50
+toast-icon    9,9 32x32
+toast-part-0  53,14.5 68x21
+toast-part-1  146,14.5 127x21
+toast-rule    133,17 1x16

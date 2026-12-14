@@ -167,6 +167,10 @@ mod tests {
             input_capture: Box::new(FakeInputCapture::new()),
             clipboard: Box::new(burrow_testkit::FakeClipboard::default()),
             input_emulation: Box::new(FakeInputEmulation::new()),
+
+            commands: Box::new(burrow_testkit::FakeCommands::default()),
+
+            remote: Box::new(burrow_testkit::SshNetwork::new().remote()),
             clock: Box::new(clock.clone()),
         };
         let thread = thread::spawn(move || {
@@ -246,12 +250,16 @@ mod tests {
                 round_trips: Vec::new(),
                 disagreement: None,
                 arranger: Arranger::ThisComputer,
+                ssh_host: None,
+                namesake: None,
             }],
             joins: Vec::new(),
             shelf,
             notice: None,
             toast: None,
             pairing: None,
+            trusting: None,
+            pairing_over_ssh: None,
             last_clipboard: None,
             discovery: DiscoveryStatus::Looking,
             listening: ListeningStatus::Off,
@@ -525,6 +533,8 @@ mod tests {
             round_trips: Vec::new(),
             disagreement: None,
             arranger: Arranger::ThisComputer,
+            ssh_host: None,
+            namesake: None,
         }];
         let mut connections = Vec::new();
         for (n, ((name, status), column)) in (2..).zip(others.iter().zip(COLUMNS)) {
@@ -535,6 +545,8 @@ mod tests {
                 round_trips: Vec::new(),
                 disagreement: None,
                 arranger: Arranger::ThisComputer,
+                ssh_host: None,
+                namesake: None,
             });
             if *status == ComputerStatus::Connected {
                 connections.push(Connection {
@@ -1417,7 +1429,8 @@ mod tests {
 
         assert_near(board, "board", [24., 24., 914., 411.3]);
         // The draft keeps the line that says where a computer is arranged for every computer, hidden when there is none.
-        assert_near(inspector, "inspector", [962., 24., 260., 204.5]);
+        // The key's four lines under the encryption line (#73) are not in the draft: they make it 76px taller.
+        assert_near(inspector, "inspector", [962., 24., 260., 280.5]);
     }
 
     #[gpui::test]
@@ -2048,9 +2061,17 @@ mod tests {
         );
     }
 
-    /// On a Mac this computer's permissions stand below the inspector, so Tab from the shelf passes their two buttons
-    /// before it leaves the desk. The other systems have no such permissions to show.
+    /// Tab from the shelf passes the inspector's Copy and Paste key buttons (its Remove is dimmed for this computer).
+    /// On a Mac this computer's permissions stand below the inspector, so it passes their two buttons too before it
+    /// leaves the desk. The other systems have no such permissions to show.
     fn tab_past_the_permissions(cx: &mut TestAppContext, window: &mut VisualTestContext) {
+        for button in ["inspector-copy-key", "inspector-paste-key"] {
+            press_keys(cx, window, "tab");
+            assert!(
+                ring_is_round_by(window, button, LABELLED_RING),
+                "Tab reaches {button}"
+            );
+        }
         if cfg!(target_os = "macos") {
             for button in ["open-accessibility", "open-input-monitoring"] {
                 press_keys(cx, window, "tab");
@@ -2067,7 +2088,7 @@ mod tests {
         if cfg!(target_os = "macos") {
             ring_is_round_by(window, "open-input-monitoring", LABELLED_RING)
         } else {
-            ring_is_round(window, "shelf-place-pi")
+            ring_is_round_by(window, "inspector-paste-key", LABELLED_RING)
         }
     }
 

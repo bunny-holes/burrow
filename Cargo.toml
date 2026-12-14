@@ -16,6 +16,7 @@ publish = false
 burrow-domain = { path = "crates/burrow-domain" }
 burrow-app = { path = "crates/burrow-app" }
 burrow-clipboard = { path = "crates/burrow-clipboard" }
+burrow-commands = { path = "crates/burrow-commands" }
 burrow-discovery = { path = "crates/burrow-discovery" }
 burrow-input = { path = "crates/burrow-input" }
 burrow-net = { path = "crates/burrow-net" }

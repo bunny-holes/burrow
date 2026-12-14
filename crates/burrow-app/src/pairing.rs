@@ -86,7 +86,8 @@ pub(crate) fn greet(state: &State, fingerprint: Fingerprint, effects: &mut Vec<E
     }
 }
 
-/// The user placed a computer from the shelf: a question it asked is answered, and it is told where it stands.
+/// The user placed a computer from the shelf, or trusted its key: a question it asked is answered, and it is told where
+/// it stands.
 pub(crate) fn placed(state: &mut State, id: &ComputerId, effects: &mut Vec<Effect>) {
     state.asks.retain(|ask| &ask.computer.id != id);
     if let Some(fingerprint) = state.connections.fingerprint_of(id) {
@@ -221,7 +222,7 @@ fn follow(
     }
 }
 
-fn stands(followed: &Followed) -> Cell {
+pub(crate) fn stands(followed: &Followed) -> Cell {
     match followed {
         Followed::AsAsked(cell) | Followed::Taken { stands: cell, .. } => *cell,
     }
@@ -229,7 +230,7 @@ fn stands(followed: &Followed) -> Cell {
 
 /// Answers a computer that arranges the two and asked for `asked` of its desk: `Accepted` when it stands in the mirror
 /// here, `Taken` when another computer does. Whether what is known of their disagreeing changed.
-fn answer(
+pub(crate) fn answer(
     state: &mut State,
     fingerprint: Fingerprint,
     id: &ComputerId,
@@ -450,22 +451,36 @@ pub(crate) fn code_entered(
     if let Some(old) = replacing {
         replace(state, now, &ask.computer, old, effects);
     }
+    let _ = accept(state, ask, "the right code", effects);
+    Changed::Yes
+}
+
+/// The user said yes to a computer that asks, with its code or its key: it is placed in the mirror of the cell it has
+/// this one in, and the two are paired. Where it stands; none when no cell of the desk is free, and then it is
+/// declined.
+pub(crate) fn accept(
+    state: &mut State,
+    ask: Ask,
+    because: &str,
+    effects: &mut Vec<Effect>,
+) -> Option<Cell> {
+    let fingerprint = ask.fingerprint;
     let name = ask.computer.name.clone();
     let id = ask.computer.id.clone();
     let Some(followed) = state.desk.follow(ask.computer, ask.cell.mirrored()) else {
-        tracing::info!(%name, "the right code, but no cell of the desk is free: declined");
+        tracing::info!(%name, "{because}, but no cell of the desk is free: declined");
         keep_desk(state, effects);
         say(state, fingerprint, Message::Decline, effects);
-        return Changed::Yes;
+        return None;
     };
     let cell = stands(&followed);
-    tracing::info!(%name, column = cell.column(), row = cell.row(), "the right code: placed on the desk, arranged by it, paired");
+    tracing::info!(%name, column = cell.column(), row = cell.row(), "{because}: placed on the desk, arranged by it, paired");
     keep_desk(state, effects);
     // The user paired them just now, so that is no news to announce.
     state.connections.pair(fingerprint);
     let _ = answer(state, fingerprint, &id, ask.cell, &followed, effects);
     say(state, fingerprint, Message::Access(state.input), effects);
-    Changed::Yes
+    Some(cell)
 }
 
 /// The computer on this desk that may be `computer` under a key it had before: its name and system, and no connection
@@ -479,7 +494,7 @@ pub(crate) fn namesake<'a>(state: &'a State, computer: &Computer) -> Option<&'a 
 
 /// The user said `new` is the computer `old` was, under a new key: `old` comes off the desk and is trusted no more, so
 /// `new` can take its place. Only a namesake is replaced.
-fn replace(
+pub(crate) fn replace(
     state: &mut State,
     now: Timestamp,
     new: &Computer,

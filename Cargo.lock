@@ -769,6 +769,7 @@ dependencies = [
  "async-channel",
  "burrow-app",
  "burrow-clipboard",
+ "burrow-commands",
  "burrow-discovery",
  "burrow-domain",
  "burrow-input",
@@ -808,6 +809,22 @@ dependencies = [
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
  "tracing",
+]
+
+[[package]]
+name = "burrow-commands"
+version = "2.0.0-next.1"
+dependencies = [
+ "burrow-app",
+ "burrow-domain",
+ "burrow-testkit",
+ "insta",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "windows 0.62.2",
 ]
 
 [[package]]

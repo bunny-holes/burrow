@@ -15,6 +15,45 @@ Each end derives the code after establishing TLS. The code stays off the network
 A connection awaiting approval can carry pairing messages only. Three wrong entries,
 two minutes, **Decline** or Escape end the request. The card returns to the shelf.
 
+## Pair without the code
+
+Use these when nobody can type the code on the other computer: it has no screen in front of you,
+or you reach it only over SSH or remote desktop. Both still need Burrow running for the signed-in user.
+
+### Over SSH
+
+If this computer can already sign in with `ssh <host>` without a password prompt (a key in your agent, the host
+in your known hosts), Burrow can swap the two keys through it.
+
+- **On the desk:** choose the computer's card. When a `Host` in `~/.ssh/config` has its name, the panel beside the
+  board offers **Pair over SSH…** (the link button). Confirm the host in the dialog.
+- **In a terminal:** `burrow pair --ssh <host>`. On a Mac, the command is
+  `/Applications/Burrow.app/Contents/MacOS/burrow`.
+
+Burrow runs `ssh -T -o BatchMode=yes <host> burrow relay` with your own SSH config. SSH checks the host key as it
+always does and never asks anything. If it would ask, the pairing stops and says so: run `ssh <host>` once in a
+terminal first. Only the two public keys cross; no private key leaves either computer. When the pairing starts from a
+card, the key that comes back over SSH must be the key that computer proved on the network connection. Otherwise
+nothing is trusted. Each desk then has the other, beside each other, mirrored as with the code.
+
+The other computer needs `burrow` on its `PATH` for SSH sessions, or Burrow.app in `/Applications` on a Mac. On
+Windows, add the folder that holds `burrow.exe` to your user `Path`. SSH runs outside the signed-in session there;
+`burrow relay` still reaches the Burrow running in it.
+
+### By key
+
+Each computer has a key: its fingerprint in full, shown in the panel beside the board in four lines.
+
+1. On one computer, choose **Copy this computer's key** (the copy button), or run `burrow key`.
+2. Bring the text to the other computer, choose **Paste a key…** there, compare the key with the one the first
+   computer shows, and confirm. Or run `burrow trust <key>`. `ssh <host> burrow key | burrow trust -` does both in one
+   line.
+3. Do the same the other way round, or pair over SSH from either side. The two pair as soon as each trusts the
+   other.
+
+A bare fingerprint works too: `burrow trust <64 hex digits> --name <name>`. `--replace` says the computer of the
+same name already on the desk is this one under an old key, as **Replace the old one** does for the code.
+
 ## A computer with a new key
 
 A computer that gets a new identity key asks again as a new computer. If its old key is still

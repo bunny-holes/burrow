@@ -88,6 +88,8 @@ fn starting_listens_on_the_automatic_range() {
         effects,
         [
             Effect::RecallDesk,
+            Effect::StartCommands,
+            Effect::ReadSshHosts,
             Effect::Listen(PortRange::AUTO),
             Effect::StartInput,
             Effect::StartClipboard
@@ -259,7 +261,8 @@ fn quitting_stops_listening() {
             Effect::StopDiscovery,
             Effect::StopListening,
             Effect::StopInput,
-            Effect::StopClipboard
+            Effect::StopClipboard,
+            Effect::StopCommands
         ]
     );
 }
