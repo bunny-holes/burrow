@@ -1,6 +1,7 @@
 //! Finding computers nearby, and telling them about this one.
 
 use burrow_domain::{Computer, ComputerId, Nearby, PortNumber};
+use serde::{Deserialize, Serialize};
 
 use super::Sink;
 
@@ -11,7 +12,7 @@ pub enum Event {
     Gone(ComputerId),
 }
 
-#[derive(Clone, PartialEq, Eq, Debug, thiserror::Error)]
+#[derive(Clone, PartialEq, Eq, Debug, thiserror::Error, Serialize, Deserialize)]
 pub enum Error {
     /// The OS asks the user first, such as macOS for the local network. Says where to allow it.
     #[error("Burrow needs a permission to look nearby: {0}")]

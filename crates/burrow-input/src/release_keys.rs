@@ -31,7 +31,7 @@ impl ReleaseKeys {
                 self.down[index] = press == Press::Down;
                 !before && self.all_down()
             }
-            Event::Crossed { .. } | Event::Released => {
+            Event::Crossed { .. } | Event::Released | Event::AccessLost(_) => {
                 *self = Self::default();
                 false
             }

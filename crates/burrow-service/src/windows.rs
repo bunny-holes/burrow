@@ -1,0 +1,35 @@
+//! The Windows end: the service as the Service Control Manager runs it, the core's process, and installing.
+
+mod core;
+mod install;
+mod service;
+
+use std::os::windows::io::AsRawHandle;
+
+use windows::Win32::Foundation::HANDLE;
+
+pub use install::{Status, install, status, uninstall};
+pub use service::{Config, run};
+
+/// The service's name, the one Burrow 1.x's service had too: installing replaces that one.
+const NAME: &str = "Burrow";
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error(
+        "this needs an administrator: run it from a terminal opened with \"Run as administrator\""
+    )]
+    NotAdministrator,
+    #[error("{0}")]
+    Failed(String),
+}
+
+impl Error {
+    fn failed(what: &str, error: impl std::fmt::Display) -> Self {
+        Self::Failed(format!("{what}: {error}"))
+    }
+}
+
+fn handle(object: &impl AsRawHandle) -> HANDLE {
+    HANDLE(object.as_raw_handle())
+}

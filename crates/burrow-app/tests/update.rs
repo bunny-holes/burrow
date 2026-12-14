@@ -52,7 +52,10 @@ fn the_snapshot_puts_this_computer_in_the_middle_of_the_desk() {
             cell: Cell::MIDDLE,
             status: ComputerStatus::ThisComputer,
             round_trips: Vec::new(),
+            disagreement: None,
             arranger: Arranger::ThisComputer,
+            ssh_host: None,
+            namesake: None,
         }]
     );
 }
@@ -64,6 +67,8 @@ fn this_computer_is_told_nearby_only_once_it_listens() {
         effects,
         [
             Effect::RecallDesk,
+            Effect::StartCommands,
+            Effect::ReadSshHosts,
             Effect::Listen(PortRange::AUTO),
             Effect::StartInput,
             Effect::StartClipboard
@@ -367,7 +372,8 @@ fn quitting_takes_this_computer_off_the_network_and_then_nothing_happens() {
             Effect::StopDiscovery,
             Effect::StopListening,
             Effect::StopInput,
-            Effect::StopClipboard
+            Effect::StopClipboard,
+            Effect::StopCommands
         ]
     );
     assert!(state.has_quit());

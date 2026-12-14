@@ -17,11 +17,28 @@ Burrow는 근처 컴퓨터 발견, 연결과 연결 끊김, 클립보드 용량 
 
 ## 기록 <!-- Log -->
 
-기록 탭에는 아직 실시간 기록이 없습니다. 터미널에서 Burrow를 실행하면 표준 오류로 진단 내용을 볼 수 있습니다.
-기본 수준은 `info`입니다. 네트워크 내용을 더 보려면 POSIX 셸에서 다음 명령을 실행하세요.
+기록 탭에는 아직 실시간 기록이 없습니다. Burrow는 진단 내용을 표준 오류에 씁니다. macOS의 Burrow.app은
+`~/Library/Logs/Burrow/burrow.log`에도 쓰며, 콘솔 앱의 로그 보고서에서 볼 수 있습니다. 시작할 때마다 새 파일을 쓰고
+그 전 것은 `burrow.previous.log`로 남깁니다. 기본 수준은 `info`입니다. 네트워크 내용을 더 보려면 POSIX 셸에서 다음 명령을 실행하세요.
 
 ```sh
 BURROW_LOG=burrow_net=debug,info cargo run --locked -p burrow
 ```
+
+Mac에서는 `BURROW_LOG=burrow_net=debug,info cargo xtask try`로 설치한 앱에 수준을 전합니다.
+
+Windows에서 Burrow는 콘솔 창을 열지 않습니다. 기록은 `%LOCALAPPDATA%\Burrow\logs\burrow.log`에도 쓰고,
+직전 실행의 기록은 같은 곳에 `burrow.previous.log`로 남깁니다. 시작하다 멈춘 오류도 이 파일에 있습니다.
+Burrow가 도는 동안 기록을 따라 보려면 PowerShell을 쓰세요.
+
+```powershell
+Get-Content -Wait "$env:LOCALAPPDATA\Burrow\logs\burrow.log"
+```
+
+수준을 정하려면 Burrow를 시작하기 전에 `BURROW_LOG`를 설정하세요. 예: `$env:BURROW_LOG = "burrow_net=debug,info"`.
+
+Windows의 서비스와 서비스가 돌리는 코어에는 터미널이 없습니다. 둘은 관리자가 읽을 수 있는 `%ProgramData%\io.github.bunny-holes.burrow`에
+`service.log`와 `core.log`를 씁니다. 4 MiB를 넘은 파일은 다음에 프로세스가 시작할 때 `<이름>.old`로 남습니다. 수준을 바꾸려면
+`BURROW_LOG`를 시스템 환경 변수로 두고 서비스를 다시 시작하세요(`Restart-Service Burrow`).
 
 발췌한 기록은 공유하기 전에 검토하세요. 컴퓨터 이름, 주소, 로컬 경로를 지우고 신원 파일은 보고서에 넣지 마세요.

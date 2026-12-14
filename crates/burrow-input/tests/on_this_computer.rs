@@ -18,6 +18,10 @@ use burrow_input::{SystemInputCapture, SystemInputEmulation};
 #[ignore = "needs a desktop, and on macOS Accessibility and Input Monitoring"]
 fn the_capture_starts_again_and_tells_nothing_once_stopped() {
     let mut capture = SystemInputCapture::new();
+    assert!(
+        capture.permissions().controllable(),
+        "grant input access before running this test"
+    );
     let (told, heard) = mpsc::channel();
     let sink = Sink::new(move |event| {
         let _ = told.send(event);
@@ -42,7 +46,7 @@ fn the_capture_starts_again_and_tells_nothing_once_stopped() {
 }
 
 #[test]
-#[ignore = "needs a desktop, and on macOS Accessibility"]
+#[ignore = "needs a desktop, and on macOS Accessibility and Input Monitoring"]
 fn the_emulator_puts_in_and_lets_go_in_time() {
     let mut emulation = SystemInputEmulation::new();
     let let_go = emulation.letting_go();
@@ -55,6 +59,17 @@ fn the_emulator_puts_in_and_lets_go_in_time() {
     );
     emulation.start().expect("the emulator starts");
     emulation.emulate(Input::Motion { dx: 0.0, dy: 0.0 });
+    #[cfg(target_os = "macos")]
+    {
+        let started = std::time::Instant::now();
+        while !emulation.take_progress() {
+            assert!(
+                started.elapsed() < Duration::from_secs(1),
+                "no input reached the session"
+            );
+            std::thread::yield_now();
+        }
+    }
     emulation.emulate(Input::KeyRepeat { key: f19 });
     emulation.emulate(Input::Key {
         key: f19,

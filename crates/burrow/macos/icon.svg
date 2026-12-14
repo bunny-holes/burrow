@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- The app icon: the logo of design/src/lib/components/Logo.svelte in its light colours, on Apple's 824-unit grid
-     of a 1024 canvas. scripts/bundle-macos.sh renders it into the bundle's icon. -->
+     of a 1024 canvas. cargo xtask bundle renders it into the bundle's icon. -->
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
 	<g transform="translate(100 100) scale(25.75)">
 		<path d="M.5 .5H25L31.5 7V31.5H.5Z" fill="#f16222" stroke="#0d0d0f" />

@@ -1,12 +1,30 @@
 use std::fmt;
 use std::net::SocketAddr;
 
+use serde::{Deserialize, Serialize};
+
 use crate::fingerprint::Fingerprint;
 
 /// Who a computer is, as it tells the network: its fingerprint written in hex (`from_fingerprint`). An id the
 /// network claims is checked only for its shape (`from_claim`): it is shown, never believed.
-#[derive(Clone, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
 pub struct ComputerId(String);
+
+/// Read back only in the shape `from_claim` takes: what is read may come from another process.
+impl TryFrom<String> for ComputerId {
+    type Error = &'static str;
+
+    fn try_from(claim: String) -> Result<Self, Self::Error> {
+        Self::from_claim(&claim).ok_or("not the shape of a computer id")
+    }
+}
+
+impl From<ComputerId> for String {
+    fn from(id: ComputerId) -> Self {
+        id.0
+    }
+}
 
 impl ComputerId {
     /// The longest id: a SHA-256 fingerprint written in hex.
@@ -25,14 +43,7 @@ impl ComputerId {
     /// The id this computer tells nearby: its fingerprint in lowercase hex. An id heard over mDNS is still a claim;
     /// only a connection proves the fingerprint.
     pub fn from_fingerprint(fingerprint: Fingerprint) -> Self {
-        const DIGITS: &[u8; 16] = b"0123456789abcdef";
-        let hex = fingerprint
-            .as_bytes()
-            .iter()
-            .flat_map(|byte| [byte >> 4, byte & 0xf])
-            .map(|nibble| char::from(DIGITS[usize::from(nibble)]))
-            .collect();
-        Self(hex)
+        Self(fingerprint.to_string())
     }
 
     /// Whether this id is `fingerprint` written as `from_fingerprint` writes it. Compares in place, so it allocates
@@ -59,8 +70,24 @@ fn lower_hex(nibble: u8) -> u8 {
 }
 
 /// A computer's name as people see it, cleaned: it comes off the network and becomes an OS notification's title.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
 pub struct ComputerName(String);
+
+/// Read back cleaned as `from_claim` cleans it: what is read may come from another process.
+impl TryFrom<String> for ComputerName {
+    type Error = &'static str;
+
+    fn try_from(claim: String) -> Result<Self, Self::Error> {
+        Self::from_claim(&claim).ok_or("an empty computer name")
+    }
+}
+
+impl From<ComputerName> for String {
+    fn from(name: ComputerName) -> Self {
+        name.0
+    }
+}
 
 impl ComputerName {
     /// As long as an mDNS name may be.
@@ -90,7 +117,7 @@ impl fmt::Display for ComputerName {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum Os {
     Mac,
     Windows,
@@ -100,7 +127,7 @@ pub enum Os {
 }
 
 /// A computer: this one, or one on the network.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct Computer {
     pub id: ComputerId,
     pub name: ComputerName,
@@ -108,7 +135,7 @@ pub struct Computer {
 }
 
 /// A computer heard nearby, and where it was heard. One computer may answer on several addresses.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct Nearby {
     pub computer: Computer,
     /// Where that computer waits for connections, as its record says: the port it told, on each address it was heard

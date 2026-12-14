@@ -26,7 +26,7 @@ jobs:
         run: |
           pkgid=$(cargo pkgid --locked -p burrow)
           [[ "${pkgid##*[#@]}" == "${GITHUB_REF_NAME#v}" ]]
-          bundle=$(scripts/bundle-macos.sh --release)
+          bundle=$(cargo xtask bundle --release --ad-hoc)
           cd target/release
           archive="burrow-${GITHUB_REF_NAME#v}-macos-arm64.zip"
           ditto -c -k --keepParent "$bundle" "$archive"

@@ -13,6 +13,7 @@ cargo build --locked -p burrow
 cargo run --locked -p burrow
 ```
 
+macOS에서는 이렇게 실행해 화면만 보세요. 마우스와 키보드를 쓰려면 아래처럼 써 보세요.
 두 컴퓨터에서 `git rev-parse HEAD`를 실행해 같은 커밋을 사용하는지 확인하세요.
 
 디버그 빌드와 릴리스 빌드는 이 컴퓨터의 신원 키와 배치판, 권한을 함께 씁니다.
@@ -24,25 +25,45 @@ cargo run --locked -p burrow
 cargo run --locked -p burrow -- --library
 ```
 
-macOS에서 시스템 알림을 받으려면 디버그 번들을 빌드하고 여세요.
+## Mac에서 빌드 써 보기 <!-- Try a build on a Mac -->
+
+macOS는 손쉬운 사용과 입력 모니터링 권한을 요청한 앱에 줍니다. Burrow가 빌드를 바꿔도 권한을 유지하려면
+팀의 Developer ID로 서명한 `/Applications/Burrow.app` 하나여야 합니다. 실제 Mac에서는 모든 빌드를 이 명령으로
+써 보세요. `target/debug/burrow`나 다른 사본에는 권한을 주지 마세요.
 
 ```sh
-scripts/bundle-macos.sh
-open target/debug/Burrow.app
+cargo xtask try                    # 이 Mac
+cargo xtask try studio laptop      # 이 Mac과 ssh로 각 호스트
+cargo xtask try --dry-run studio   # 빌드하고 서명한 뒤 할 일만 출력
 ```
 
-스크립트는 기본으로 임시 서명을 합니다. 다시 빌드해도 권한을 유지하려면 `BURROW_SIGN_IDENTITY`에 로컬 코드 서명 ID를 지정하세요.
-스크립트는 `--release` 옵션도 받습니다.
+명령은 `target/debug/Burrow.app`을 빌드하고 서명합니다(릴리스 빌드는 `--release`). 그리고 Mac마다 다음을 합니다.
+
+- Burrow를 종료합니다. Burrow는 먼저 마우스와 키보드를 놓습니다.
+- Spotlight가 찾은 Burrow 번들 ID의 다른 사본을 모두 `~/BurrowBackup/`에 zip으로 남기고 지워 하나만 남깁니다.
+  `target` 폴더 아래의 빌드는 그대로 두고 Launch Services에서만 지웁니다.
+- 번들을 `/Applications/Burrow.app`으로 설치하고 서명을 확인한 뒤 등록합니다.
+- `open`으로 엽니다. 그래서 macOS는 터미널이나 ssh가 아니라 Burrow의 이름으로 권한을 요청합니다.
+- 켜진 권한을 알려 줍니다. 예: `Studio: Input Monitoring: off — allow Burrow in System
+  Settings › Privacy & Security › Input Monitoring`.
+
+`--reset-permissions`는 먼저 Burrow의 두 권한을 지워 처음부터 시작합니다. 호스트는 `ssh`가 암호 없이
+로그인하는 이름이어야 하고, 그 Mac에 사용자가 로그인해 있어야 합니다. `BURROW_LOG`를 지정하면 연 앱에 전해집니다.
+Burrow는 [기록](diagnostics.md)을 `~/Library/Logs/Burrow/burrow.log`에 씁니다.
+
+서명 신원은 `BURROW_SIGN_IDENTITY`나 키체인에 하나 있는 팀 `FN2KZ2J47B`의 Developer ID Application입니다.
+없으면 명령이 멈추고, 임시 서명한 빌드는 설치하지 않습니다. `cargo xtask bundle`은 번들만 빌드하고 서명해 경로를
+출력합니다. 미리 보기 워크플로는 `cargo xtask bundle --release --ad-hoc`을 씁니다.
 
 ## 검사 <!-- Checks -->
 
 ```sh
-scripts/check.sh
+cargo xtask check
 cargo nextest run --workspace --locked --run-ignored only --test-threads 1
 reuse lint
 ```
 
-스크립트는 서식, Clippy, 워크스페이스 테스트와 cargo-deny를 실행합니다.
+첫 명령은 서식, Clippy, 워크스페이스 테스트와 cargo-deny를 실행합니다.
 두 번째 명령은 운영체제나 네트워크가 필요한 테스트를 실행합니다. 클립보드 테스트가 시스템 클립보드를 덮어쓸 수 있으므로 시험 환경을 사용하세요.
 하나씩 실행하면 서로 간섭하지 않습니다. 변경에 필요한 검사는 [AGENTS.md](../../AGENTS.md)를 보세요.
 

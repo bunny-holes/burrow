@@ -1,7 +1,6 @@
 //! Starting and stopping the mouse and keyboard with sharing, and what the core does with what they tell. `update` only.
 
-use burrow_app::port::{input_capture, input_emulation};
-use burrow_app::{Changed, Effect, Msg, State, update};
+use burrow_app::{Changed, Effect, InputStatus, Msg, State, update};
 use burrow_domain::{Button, Edge, Input, Press};
 use burrow_testkit::build::{at, computer, fingerprint, port};
 
@@ -86,22 +85,52 @@ fn quitting_stops_them() {
 }
 
 #[test]
-fn a_failure_that_needs_no_permission_changes_nothing_on_the_screen() {
-    // A permission refused is shown and tried again: `input_safety.rs`.
+fn even_a_failure_that_needs_no_permission_blocks_control() {
     let mut state = started();
-    let before = state.snapshot();
-    let failed = [
-        Msg::CaptureFailed(input_capture::Error::Failed("no tap".to_owned())),
-        Msg::EmulationFailed(input_emulation::Error::Failed("no source".to_owned())),
+    let (changed, effects) = apply_at(&mut state, 2, Msg::InputChecked(InputStatus::Unavailable));
+    assert_eq!(changed, Changed::Yes);
+    assert_eq!(effects, [Effect::StopInput]);
+    assert_eq!(state.snapshot().input, InputStatus::Unavailable);
+}
+
+/// Both settings panes, each asked for once.
+fn open_both_settings(state: &mut State) -> Vec<Effect> {
+    use burrow_domain::InputPermission::{Accessibility, InputMonitoring};
+    [Accessibility, InputMonitoring]
+        .into_iter()
+        .flat_map(|permission| {
+            let (changed, effects) = apply_at(state, 1, Msg::OpenInputSettings(permission));
+            assert_eq!(changed, Changed::No);
+            effects
+        })
+        .collect()
+}
+
+#[test]
+fn each_permission_opens_its_settings_whether_it_is_on_or_not() {
+    use burrow_domain::InputPermission::{Accessibility, InputMonitoring};
+    let both = [
+        Effect::OpenInputSettings(Accessibility),
+        Effect::OpenInputSettings(InputMonitoring),
     ];
-
-    for msg in failed {
-        let (changed, effects) = apply_at(&mut state, 2, msg.clone());
-
-        assert_eq!(changed, Changed::No, "{msg:?}");
-        assert_eq!(effects, [], "{msg:?}");
-        assert_eq!(state.snapshot(), before, "{msg:?}");
+    let mut state = started();
+    assert_eq!(open_both_settings(&mut state), both, "while checking");
+    for status in [
+        InputStatus::Allowed,
+        InputStatus::MissingAccessibility,
+        InputStatus::MissingInputMonitoring,
+        InputStatus::MissingBoth,
+        InputStatus::Unavailable,
+    ] {
+        let _ = apply_at(&mut state, 1, Msg::InputChecked(status));
+        assert_eq!(open_both_settings(&mut state), both, "{status:?}");
     }
+    let _ = apply_at(&mut state, 1, Msg::StopSharing);
+    assert_eq!(
+        open_both_settings(&mut state),
+        both,
+        "while sharing is stopped"
+    );
 }
 
 #[test]

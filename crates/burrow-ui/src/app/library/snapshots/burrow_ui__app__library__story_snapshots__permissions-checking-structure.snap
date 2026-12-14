@@ -1,0 +1,15 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Label  value="Permissions on this computer"
+  Label  value="Accessibility: checking"
+  Button "Open Accessibility"  on_action=Click,Focus
+  Label  value="Input Monitoring: checking"
+  Button "Open Input Monitoring"  on_action=Click,Focus
+
+story                  0,0 260x162
+permissions            0,0 260x162
+open-accessibility     0,52 186x36
+open-input-monitoring  0,126 211x36

@@ -65,7 +65,7 @@
   "verify": "Download sums.txt from the same release. Replace FILE with the downloaded filename. Compare the result with the SHA-256 value beside that name. Stop if they differ.",
   "unsigned": "Burrow has no Developer ID signature or Apple notarization. If macOS cannot verify the developer, try opening Burrow once. Only if you trust the source and have verified the file, choose Open Anyway in System Settings → Privacy & Security and confirm.",
   "compile": "Install rustup and check out the same commit from main on both computers. Run this command from the repository root.",
-  "sourceMac": "Debug and release builds share the same identity key, desk and permissions. On macOS, use scripts/bundle-macos.sh for notifications. Linux still lacks input and clipboard sharing.",
+  "sourceMac": "Debug and release builds share the same identity key, desk and permissions. On macOS, install the build with cargo xtask try: it keeps one signed Burrow.app, whose permissions survive the next build. Linux still lacks input and clipboard sharing.",
   "downloadTitle": "Download Burrow · 2.0 preview",
   "downloadDescription": "Find the latest Burrow 2.0 preview or build Burrow from source.",
   "releaseSource": "Burrow / GitHub Releases",

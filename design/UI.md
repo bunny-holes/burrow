@@ -6,14 +6,14 @@ Read this before touching `burrow-ui`. The rules for the core are in `AGENTS.md`
 
 FSD v2.1 (https://feature-sliced.design) organises `burrow-ui` only. Its layers are the crate's top-level modules, top to bottom:
 
-| Layer      | Holds                                                                                                                                                                                                                            |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `app`      | Segments named by purpose: `window` (setup and chrome), `theme`, `keymap`, `tray`, `notifier` (the `Presenter` and `Notifier` adapters), `root` (the root view), `library` (debug builds only)                                   |
-| `pages`    | One slice per screen: `desk`, `settings`, `log`, `debug` (the user-facing debug window, `PLAN.md` §5)                                                                                                                            |
-| `widgets`  | A self-contained block that two or more slices above use                                                                                                                                                                         |
-| `features` | Something the user does, used by two or more slices above                                                                                                                                                                        |
-| `entities` | How one business thing looks, where several slices show it                                                                                                                                                                       |
-| `shared`   | Nothing with business words, and Burrow's own: the logo and its colours, how a round trip reads. The line language (theme tokens, fonts, drawing, icons, buttons, fields, switches) is the `saseon` crate's (bunny-holes/saseon) |
+| Layer      | Holds                                                                                                                                                                                                                                                                           |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app`      | Segments named by purpose: `window` (opening and setting up the window), `theme`, `keymap`, `tray`, `notifier` (the `Presenter` and `Notifier` adapters), `root` (the root view), `library` (debug builds only)                                                                 |
+| `pages`    | One slice per screen: `desk`, `settings`, `log`, `debug` (the user-facing debug window, `PLAN.md` §5)                                                                                                                                                                           |
+| `widgets`  | A self-contained block that two or more slices above use                                                                                                                                                                                                                        |
+| `features` | Something the user does, used by two or more slices above                                                                                                                                                                                                                       |
+| `entities` | How one business thing looks, where several slices show it                                                                                                                                                                                                                      |
+| `shared`   | Burrow's own only: the logo and its colours, how a round trip reads. Everything without business words (theme tokens, fonts, drawing, icons, every control, the window's frame, strip and keys) is the `saseon` crate's (bunny-holes/saseon): Burrow draws nothing saseon lacks |
 
 - `widgets`, `features` and `entities` exist only once the ladder below sends code there.
 - A slice imports only from layers strictly below its own. Slices on the same layer never import each other. `app` and `shared` have no slices, and their segments may use each other.
@@ -40,7 +40,7 @@ FSD v2.1 (https://feature-sliced.design) organises `burrow-ui` only. Its layers 
 ## Where code is born, and when it moves
 
 1. It is born in the page that uses it. Much of it never leaves.
-2. It moves down only when a second slice uses it. How one business thing looks goes to `entities`; something the user does goes to `features`; a self-contained block goes to `widgets`. A part goes to `shared` only when it has no business words (in its name, fields, the types it uses, or default text: its words are required fields) and has two call sites or is a named part of the Svelte draft. Such a part that another app could use goes to saseon instead: change it there, tag it, bump the tag here.
+2. It moves down only when a second slice uses it. How one business thing looks goes to `entities`; something the user does goes to `features`; a self-contained block goes to `widgets`. A part with no business words (in its name, fields, the types it uses, or default text: its words are required fields) is not born here at all: it is made in saseon, generic and with its tests, merged into saseon's `main` and taken here with `cargo update -p saseon`, since Burrow draws nothing saseon lacks (`AGENTS.md`). `shared` keeps only Burrow's own.
 3. When unsure, it goes to the higher layer (`widgets`).
 4. When its users drop to one, it moves back up in the next change that touches it. Users are distinct slices on higher layers; `app` counts as one, the Library as none.
 
@@ -61,7 +61,7 @@ Ask from the top; the first yes decides.
 - Colours, sizes and fonts come from saseon's theme tokens (`saseon::theme`). Outside `shared/theme.rs`, which holds only Burrow's own logo colours, gpui colour constructors (`rgb`, `rgba`, `hsla`, `opaque_grey`, `black`, `white`, `red`, `green`, `blue`, `yellow`, `transparent_black`, `transparent_white`) and `Rgba { … }` / `Hsla { … }` literals are violations.
 - Light and dark are switched in `app::theme` only.
 - The Library (`app::library`, debug builds, `--library`) is this app's stories: every saseon and `shared` View in all its states, and every slice View in the states it can be in (an empty, a full and an offline shelf).
-- Porting `design/gpui`: theme, draw and assets go to saseon; chrome to `app::window`; the tray to `app::tray`; the Library to `app::library`; the prototype's part functions become `RenderOnce` Views when ported; everything else starts in the page that uses it.
+- Porting `design/gpui`: theme, draw, assets and the window's chrome go to saseon; opening the window (`saseon::window::open`) to `app::window`; the tray to `app::tray`; the Library to `app::library`; the prototype's part functions become `RenderOnce` Views when ported; everything else starts in the page that uses it.
 
 ## Porting the draft
 
@@ -94,6 +94,6 @@ The app looks like the draft, and its screens come before the features behind th
 
 ## Architecture test rules for `burrow-ui`
 
-In `crates/burrow-testkit/tests/architecture/ui_rules.rs`: `LAYER_IMPORT_UPWARD`, `CROSS_SLICE_IMPORT`, `SEGMENT_NOT_PRIVATE`, `CORE_IN_VIEW` (files ending `_view.rs`), `RAW_COLOR_LITERAL` (gpui colour constructors and `Rgba`/`Hsla` literals outside `shared/theme.rs`). They are prefix matches on paths, which the full-path rule above makes possible. Reaching inside a slice needs no rule: the compiler refuses it.
+In `crates/burrow-testkit/tests/architecture/ui_rules.rs`: `LAYER_IMPORT_UPWARD`, `CROSS_SLICE_IMPORT`, `SEGMENT_NOT_PRIVATE`, `CORE_IN_VIEW` (files ending `_view.rs`), `RAW_COLOR_LITERAL` (gpui colour constructors and `Rgba`/`Hsla` literals outside `shared/theme.rs`), `WINDOW_FRAME_OUTSIDE_SASEON` (setting up a window's frame by hand, `WindowDecorations`, `WindowBackgroundAppearance`, `app_owns_titlebar_drag`, `setStyleMask`: `saseon::window::open` does it). They are prefix matches on paths, which the full-path rule above makes possible. Reaching inside a slice needs no rule: the compiler refuses it.
 
 The rules read text line by line, not Rust syntax. A comment line is skipped, but a comment after code or a string is read, and a `super::` path is not followed, since the full-path rule keeps it inside one slice. A finding that is not a real use is a bug in the scan: fix the scan.

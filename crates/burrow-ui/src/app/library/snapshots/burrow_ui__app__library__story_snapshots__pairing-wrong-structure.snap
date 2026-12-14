@@ -8,7 +8,7 @@ Window
     Label  value="Type the code thinkpad shows."
     TextInput "Pairing code"  placeholder="000 000" value=""
     Status "Wrong code. 2 tries left."
-    Button "Decline"  on_action=Click
+    Button "Decline"  on_action=Click,Focus
 
 story            0,0 400x274
 pairing          0,0 400x274
@@ -17,4 +17,4 @@ pairing-title    85,23 294x50
 pairing-line     85,79 294x21
 pairing-code     85,116 294x48
 pairing-status   85,172 294x20
-pairing-decline  270,225 117x36
+pairing-decline  272,225 115x36

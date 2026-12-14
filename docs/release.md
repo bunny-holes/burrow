@@ -22,12 +22,12 @@ The [plan](../design/PLAN.md) describes the preview sequence.
 
 Use the reviewed commit on `main`. Set the workspace version and lockfile to the intended
 preview before tagging. On an Apple silicon Mac the following commands reproduce the files
-without publishing them. Leave `BURROW_SIGN_IDENTITY` unset.
+without publishing them, signed ad hoc as the workflow signs them.
 
 ```sh
 pkgid=$(cargo pkgid --locked -p burrow)
 version=${pkgid##*[#@]}
-bundle=$(scripts/bundle-macos.sh --release)
+bundle=$(cargo xtask bundle --release --ad-hoc)
 cd target/release
 archive="burrow-$version-macos-arm64.zip"
 ditto -c -k --keepParent "$bundle" "$archive"
@@ -37,8 +37,8 @@ shasum -a 256 "$archive" > sums.txt
 After the release checks, pushing the matching `v2.0.0-next.N` tag triggers
 `.github/workflows/preview.yml`. It checks that the commit belongs to `main`, the package
 version matches and the runner is arm64. It builds the same ZIP and checksums on macOS.
-The bundle is unsigned for distribution. The script applies an ad hoc signature only,
-without Developer ID signing or Apple notarization.
+The bundle is unsigned for distribution. `cargo xtask bundle --ad-hoc` applies an ad hoc signature
+only, without Developer ID signing or Apple notarization.
 
 The workflow uses only the repository's built-in GitHub token. It attaches both files
 with `gh release create --verify-tag --prerelease --latest=false`. Verify that the preview

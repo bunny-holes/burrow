@@ -1,0 +1,10 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Dialog "Pointer"
+    Label  value="macbook-air is in control of this computer."
+    Button "Bring the pointer back"  on_action=Click,Focus
+
+story  0,0 280x128

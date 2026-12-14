@@ -20,12 +20,32 @@ the footer. Press it again to close the floating Debug window.
 
 ## Log
 
-The Log tab has no live lines yet. Run Burrow from a terminal to read diagnostics on standard error.
-The default level is `info`. To include more network detail in a POSIX shell, run
+The Log tab has no live lines yet. Burrow writes diagnostics to standard error. On macOS, Burrow.app also
+writes them to `~/Library/Logs/Burrow/burrow.log`, which Console lists under Log Reports. Each start begins
+a new file and keeps the one before as `burrow.previous.log`. The default level is `info`. To include more
+network detail in a POSIX shell, run
 
 ```sh
 BURROW_LOG=burrow_net=debug,info cargo run --locked -p burrow
 ```
+
+On a Mac, `BURROW_LOG=burrow_net=debug,info cargo xtask try` passes the level to the installed app.
+
+On Windows, Burrow opens no console window. It also writes the log to
+`%LOCALAPPDATA%\Burrow\logs\burrow.log` and keeps the previous run's log as `burrow.previous.log` there.
+An error that stops Burrow at start is in that file too. To follow the log while Burrow runs, use PowerShell.
+
+```powershell
+Get-Content -Wait "$env:LOCALAPPDATA\Burrow\logs\burrow.log"
+```
+
+To set the level there, set `BURROW_LOG` before you start Burrow, for example
+`$env:BURROW_LOG = "burrow_net=debug,info"`.
+
+On Windows the service and the core it runs have no terminal. They write `service.log` and `core.log` in
+`%ProgramData%\io.github.bunny-holes.burrow`, which an administrator can read. A file past 4 MiB is kept as
+`<name>.old` the next time the process starts. To change the level, set `BURROW_LOG` as a system environment variable
+and restart the service (`Restart-Service Burrow`).
 
 Review any excerpt before sharing it. Remove computer names, addresses and local paths.
 Keep identity files out of reports.

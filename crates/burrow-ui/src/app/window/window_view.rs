@@ -8,16 +8,15 @@ use gpui::{
 };
 use saseon::a11y::static_text;
 use saseon::callback::Callback;
-use saseon::draw::{Corner, Cut, mark, plate};
+use saseon::draw::{Cut, plate};
 use saseon::text::micro;
 use saseon::theme::Theme;
+use saseon::ui::window_frame::{WINDOW_CUT, WindowFrame};
 
 use super::debug_button::DebugButton;
 use super::run_button_view::RunActions;
 use crate::app::window::{Page, TabsActions, TabsView, TitleBarView, ToolbarState, ToolbarView};
 
-/// How much the window's top right and bottom left corners are cut.
-const WINDOW_CUT: f32 = 30.;
 const FOOTER_HEIGHT: f32 = 36.;
 /// How high the toast floats over the window's bottom: the draft's `bottom-14`.
 const TOAST_LIFT: f32 = 56.;
@@ -116,97 +115,79 @@ impl RenderOnce for WindowView {
             run,
         } = self.actions;
         let open = self.toolbar.page;
-        // The 1px padding keeps the rows inside the plate's line, as the draft's border does.
-        div()
-            .relative()
-            .size_full()
-            .p(px(1.))
-            .child(plate(
-                Cut::top_right_and_bottom_left(WINDOW_CUT),
-                Some(theme.panel),
-                Some(theme.ink),
-            ))
+        WindowFrame::new()
+            .child(TitleBarView::new(on_close))
+            .child(ToolbarView::new(self.toolbar, run))
             .child(
                 div()
-                    .relative()
-                    .size_full()
                     .flex()
-                    .flex_col()
-                    .child(mark(Corner::TopLeft, theme.hair))
-                    .child(mark(Corner::BottomRight, theme.hair))
-                    .child(TitleBarView::new(on_close))
-                    .child(ToolbarView::new(self.toolbar, run))
+                    .flex_1()
+                    .min_h(px(0.))
+                    .child(
+                        TabsView::new(
+                            open,
+                            TabsActions {
+                                on_select: on_select_page,
+                            },
+                        )
+                        .shelf_waiting(self.shelf_waiting),
+                    )
                     .child(
                         div()
-                            .flex()
+                            .debug_selector(|| "window-panel".to_owned())
+                            .relative()
                             .flex_1()
-                            .min_h(px(0.))
-                            .child(
-                                TabsView::new(
-                                    open,
-                                    TabsActions {
-                                        on_select: on_select_page,
-                                    },
-                                )
-                                .shelf_waiting(self.shelf_waiting),
-                            )
+                            .min_w(px(0.))
                             .child(
                                 div()
-                                    .debug_selector(|| "window-panel".to_owned())
-                                    .relative()
-                                    .flex_1()
-                                    .min_w(px(0.))
-                                    .child(
-                                        div()
-                                            .id("tab-panel")
-                                            .role(Role::TabPanel)
-                                            .aria_label(open.name())
-                                            .size_full()
-                                            // The draft's tabpanel is `md:p-6`: every page stands 24px inside it.
-                                            .p(px(24.))
-                                            .child(self.panel),
-                                    )
-                                    .children(self.notice),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .debug_selector(|| "window-footer".to_owned())
-                            .flex()
-                            .flex_none()
-                            .items_center()
-                            .gap(px(16.))
-                            .min_h(px(FOOTER_HEIGHT))
-                            .pl(px(48.))
-                            .pr(px(20.))
-                            .border_t_1()
-                            .border_color(theme.hair)
-                            .text_color(theme.muted)
-                            .child(DebugButton::new(self.debug_open, on_toggle_debug, theme))
-                            // Drawn in capitals, read as the version is written.
-                            .child(static_text(
-                                "app-version",
-                                VERSION,
-                                micro(&VERSION.to_uppercase())
-                                    .debug_selector(|| "app-version".to_owned())
-                                    .ml_auto(),
-                            )),
-                    )
-                    .when_some(self.toast, |window, toast| {
-                        window.child(
-                            div()
-                                .absolute()
-                                .left_0()
-                                .right_0()
-                                .bottom(px(TOAST_LIFT))
-                                .flex()
-                                .justify_center()
-                                .child(toast),
-                        )
-                    }),
+                                    .id("tab-panel")
+                                    .role(Role::TabPanel)
+                                    .aria_label(open.name())
+                                    .size_full()
+                                    // The draft's tabpanel is `md:p-6`: every page stands 24px inside it.
+                                    .p(px(24.))
+                                    .child(self.panel),
+                            )
+                            .children(self.notice),
+                    ),
             )
-            .when_some(self.dialog, |window, dialog| {
+            .child(
+                div()
+                    .debug_selector(|| "window-footer".to_owned())
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .gap(px(16.))
+                    .min_h(px(FOOTER_HEIGHT))
+                    .pl(px(48.))
+                    .pr(px(20.))
+                    .border_t_1()
+                    .border_color(theme.hair)
+                    .text_color(theme.muted)
+                    .child(DebugButton::new(self.debug_open, on_toggle_debug, theme))
+                    // Drawn in capitals, read as the version is written.
+                    .child(static_text(
+                        "app-version",
+                        VERSION,
+                        micro(&VERSION.to_uppercase())
+                            .debug_selector(|| "app-version".to_owned())
+                            .ml_auto(),
+                    )),
+            )
+            .when_some(self.toast, |window, toast| {
                 window.child(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .right_0()
+                        .bottom(px(TOAST_LIFT))
+                        .flex()
+                        .justify_center()
+                        .child(toast),
+                )
+            })
+            .when_some(self.dialog, |frame, dialog| {
+                frame.over(
                     div()
                         .id("window-veil")
                         .debug_selector(|| "window-veil".to_owned())

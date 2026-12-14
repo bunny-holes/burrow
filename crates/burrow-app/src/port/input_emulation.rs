@@ -12,6 +12,9 @@ pub enum Error {
 }
 
 pub trait InputEmulation: Send {
+    /// Whether the OS showed input since the previous check, not just a submission to the queue.
+    fn take_progress(&mut self) -> bool;
+
     /// Readies the OS's way in. Asks for nothing yet: the OS asks the user when it needs to.
     fn start(&mut self) -> Result<(), Error>;
 

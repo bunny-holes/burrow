@@ -5,9 +5,9 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
+use burrow_app::port::input_capture;
 use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Message, Peer};
-use burrow_app::port::{input_capture, input_emulation};
-use burrow_app::{Changed, Effect, InputStatus, Msg, State, update};
+use burrow_app::{Changed, Effect, InControl, InputStatus, Msg, State, update};
 use burrow_domain::{
     Arranger, Button, Cell, Edge, Gesture, GesturePhase, Input, KeyCode, Placed, Press,
     SystemMotion, Timestamp,
@@ -111,6 +111,7 @@ fn with_air() -> State {
         fingerprint(STUDIO),
     );
     let _ = apply(&mut state, 0, Msg::Started);
+    let _ = apply(&mut state, 0, Msg::InputChecked(InputStatus::Allowed));
     let _ = apply(&mut state, 0, Msg::Listening(port(24800)));
     let desk = vec![
         Placed {
@@ -132,6 +133,11 @@ fn with_air() -> State {
     );
     // Air holds studio on its desk too: the two are paired.
     let _ = apply(&mut state, 0, accepted_on(connection()));
+    apply(
+        &mut state,
+        0,
+        received(Message::Access(InputStatus::Allowed)),
+    );
     state
 }
 
@@ -177,13 +183,12 @@ fn a_swipe_keeps_its_steps_and_stays_alive_while_the_fingers_pause() {
     }
     assert_eq!(
         apply(&mut state, 1100, Msg::Woke),
-        [send(Message::KeepAlive)]
+        [send(Message::Probe(1)), Effect::KeepCapture]
     );
     assert_eq!(
         apply(&mut state, 1110, Msg::Captured(ended)),
         [send(Message::Input(ended))]
     );
-    assert_eq!(state.wake_at(), None);
 }
 
 #[test]
@@ -233,7 +238,13 @@ fn a_late_gesture_cannot_resume_after_silence() {
         apply(&mut state, 1000, from_air(began)),
         [Effect::Emulate(began)]
     );
-    assert_eq!(apply(&mut state, 1100, received(Message::KeepAlive)), []);
+    assert_eq!(
+        apply(&mut state, 1100, received(Message::Probe(1))),
+        [Effect::ReadProgress {
+            connection: connection(),
+            probe: 1
+        }]
+    );
     assert_eq!(state.wake_at(), Some(at(1500)));
     assert_eq!(
         apply(&mut state, 1500, from_air(changed)),
@@ -283,11 +294,17 @@ fn a_keep_alive_or_a_repeat_keeps_a_held_key_down() {
     let mut state = receiving_from_air();
     let _ = apply(&mut state, 1000, from_air(t_down()));
 
-    let kept = apply(&mut state, 1300, received(Message::KeepAlive));
+    let kept = apply(&mut state, 1300, received(Message::Probe(1)));
     let not_quiet = apply(&mut state, 1500, Msg::Woke);
     let repeat = apply(&mut state, 1600, from_air(t_repeat()));
 
-    assert_eq!(kept, []);
+    assert_eq!(
+        kept,
+        [Effect::ReadProgress {
+            connection: connection(),
+            probe: 1
+        }]
+    );
     assert_eq!(not_quiet, []);
     assert_eq!(
         repeat,
@@ -299,12 +316,12 @@ fn a_keep_alive_or_a_repeat_keeps_a_held_key_down() {
 
 #[test]
 fn a_late_repeat_or_keep_alive_cannot_beat_the_wake_up() {
-    for late in [from_air(t_repeat()), received(Message::KeepAlive)] {
+    for late in [from_air(t_repeat()), received(Message::Probe(1))] {
         let mut state = receiving_from_air();
         let _ = apply(&mut state, 1000, from_air(t_down()));
 
         // The mailbox can deliver a message at the deadline before it reports a timeout.
-        assert_eq!(apply(&mut state, 1400, late), [Effect::ReleaseEmulated]);
+        assert_eq!(apply(&mut state, 1400, late)[0], Effect::ReleaseEmulated);
         assert_eq!(state.wake_at(), None);
         assert_eq!(apply(&mut state, 1401, Msg::Woke), []);
     }
@@ -359,7 +376,13 @@ fn a_new_press_after_local_takeover_and_reentry_allows_repeats_and_dragging_agai
         assert_eq!(apply(&mut state, 2020, from_air(input)), []);
     }
     for time in (2100..=3000).step_by(100) {
-        assert_eq!(apply(&mut state, time, received(Message::KeepAlive)), []);
+        assert_eq!(
+            apply(&mut state, time, received(Message::Probe(time))),
+            [Effect::ReadProgress {
+                connection: connection(),
+                probe: time
+            }]
+        );
     }
     for input in [t_repeat(), motion(), t_up(), left(Press::Up)] {
         assert_eq!(
@@ -383,6 +406,11 @@ fn a_replacement_connection_keeps_pairing_but_needs_its_own_enter_and_presses() 
 
     let replaced = apply(&mut state, 1100, connected_to_air(new, Direction::Dialed));
     assert!(replaced.contains(&Effect::ReleaseEmulated), "{replaced:?}");
+    apply(
+        &mut state,
+        1100,
+        on_new(Message::Access(InputStatus::Allowed)),
+    );
     assert_eq!(state.wake_at(), None);
     assert_eq!(
         apply(&mut state, 1110, on_new(Message::Input(t_down()))),
@@ -421,6 +449,19 @@ fn replacing_the_connection_while_sending_returns_the_capture() {
     let new = ConnectionId::new(2);
     let replaced = apply(&mut state, 1100, connected_to_air(new, Direction::Dialed));
     assert!(replaced.contains(&Effect::ReleaseCapture), "{replaced:?}");
+    assert!(replaced.contains(&Effect::WatchEdges(vec![])));
+    assert_eq!(
+        apply(
+            &mut state,
+            1101,
+            received(Message::Access(InputStatus::Allowed))
+        ),
+        []
+    );
+    assert_eq!(
+        apply(&mut state, 1102, Msg::Crossed(Edge::Right)),
+        [Effect::ReleaseCapture]
+    );
     assert!(!replaced.contains(&Effect::Send {
         connection: new,
         message: Message::Leave,
@@ -467,11 +508,11 @@ fn the_computer_in_control_says_it_is_there_while_a_key_is_held() {
     let _ = apply(&mut state, 1150, Msg::Captured(t_up()));
 
     assert_eq!(early, []);
-    assert_eq!(kept, [send(Message::KeepAlive)]);
+    assert_eq!(kept, [send(Message::Probe(1)), Effect::KeepCapture]);
     assert_eq!(
         state.wake_at(),
-        None,
-        "nothing is held: nothing to keep alive"
+        Some(at(1200)),
+        "even an idle pointer needs answers"
     );
 }
 
@@ -532,7 +573,10 @@ fn this_computers_own_input_takes_control_back() {
 fn own_input_while_nobody_else_is_in_control_changes_nothing() {
     let mut state = sending_to_air();
 
-    assert_eq!(apply(&mut state, 1100, Msg::OwnInput), []);
+    assert_eq!(
+        apply(&mut state, 1100, Msg::OwnInput),
+        [send(Message::Probe(1)), Effect::KeepCapture]
+    );
 }
 
 #[test]
@@ -600,6 +644,15 @@ fn reaching_back_right_after_coming_in_stays_quietly() {
 #[test]
 fn the_pointer_that_came_back_does_not_cross_again_at_once() {
     let mut state = sending_to_air();
+    apply(&mut state, 1500, Msg::Woke);
+    apply(
+        &mut state,
+        1510,
+        received(Message::Progress {
+            probe: 1,
+            put_in: true,
+        }),
+    );
     let _ = apply(
         &mut state,
         2000,
@@ -647,42 +700,188 @@ fn quitting_while_sending_gives_the_pointer_back_and_says_leave_first() {
 }
 
 #[test]
+fn the_core_keeps_the_capture_with_each_probe_and_only_while_sending() {
+    let mut state = sending_to_air();
+    assert_eq!(apply(&mut state, 1050, Msg::Woke), [], "no probe due yet");
+    for probe in 1..=3 {
+        let now = 1000 + 100 * probe;
+        assert_eq!(
+            apply(&mut state, now, Msg::Woke),
+            [send(Message::Probe(probe)), Effect::KeepCapture]
+        );
+        let _ = apply(
+            &mut state,
+            now,
+            received(Message::Progress {
+                probe,
+                put_in: true,
+            }),
+        );
+    }
+    let _ = apply(&mut state, 1350, received(Message::Leave));
+    assert_eq!(
+        apply(&mut state, 1400, Msg::Woke),
+        [],
+        "back here: nothing to keep"
+    );
+}
+
+#[test]
+fn the_button_on_the_computer_the_pointer_came_from_lets_go_and_says_leave() {
+    let mut state = sending_to_air();
+    let _ = apply(&mut state, 1000, Msg::Captured(t_down()));
+
+    let (changed, effects) = apply_changing(&mut state, 1050, Msg::BringPointerBack);
+
+    assert_eq!(effects, [Effect::ReleaseCapture, send(Message::Leave)]);
+    assert_eq!(changed, Changed::Yes, "the pointer window closes");
+    assert_eq!(state.snapshot().in_control, InControl::Here);
+    assert_eq!(
+        state.wake_at(),
+        None,
+        "no probe and no keeping once back here"
+    );
+    assert_eq!(apply(&mut state, 1060, Msg::Captured(t_up())), []);
+}
+
+#[test]
+fn the_button_on_the_computer_the_pointer_went_to_lets_go_here_and_tells_the_computer_in_control() {
+    let mut state = receiving_from_air();
+    let _ = apply(&mut state, 1000, from_air(t_down()));
+    assert_eq!(
+        state.snapshot().in_control,
+        InControl::Receiving { from: "air".into() }
+    );
+
+    let (changed, effects) = apply_changing(&mut state, 1050, Msg::BringPointerBack);
+
+    assert_eq!(
+        effects,
+        [
+            Effect::ReleaseEmulated,
+            send(Message::Leave),
+            Effect::WatchOwnInput(false)
+        ]
+    );
+    assert_eq!(changed, Changed::Yes, "the pointer window closes");
+    assert_eq!(
+        apply(&mut state, 1060, from_air(t_down())),
+        [],
+        "air is no longer in control"
+    );
+}
+
+#[test]
+fn the_button_while_the_pointer_is_here_changes_nothing() {
+    let mut state = with_air();
+
+    let (changed, effects) = apply_changing(&mut state, 1000, Msg::BringPointerBack);
+
+    assert_eq!(effects, []);
+    assert_eq!(changed, Changed::No);
+}
+
+#[test]
+fn a_silent_peer_returns_the_pointer_even_with_a_busy_mailbox_and_no_key_down() {
+    let mut state = sending_to_air();
+    assert_eq!(
+        apply(&mut state, 1100, Msg::Woke),
+        [send(Message::Probe(1)), Effect::KeepCapture]
+    );
+    let effects = apply(&mut state, 1600, Msg::Captured(motion()));
+    assert_eq!(effects, [Effect::ReleaseCapture, send(Message::Leave)]);
+    assert_eq!(state.wake_at(), None);
+}
+
+#[test]
+fn a_peer_answering_but_putting_nothing_in_returns_control_after_one_second() {
+    let mut state = sending_to_air();
+    for probe in 1..=9 {
+        let now = 1000 + 100 * probe;
+        assert_eq!(
+            apply(&mut state, now, Msg::Woke),
+            [send(Message::Probe(probe)), Effect::KeepCapture]
+        );
+        assert_eq!(
+            apply(
+                &mut state,
+                now,
+                received(Message::Progress {
+                    probe,
+                    put_in: false
+                })
+            ),
+            []
+        );
+    }
+    assert_eq!(
+        apply(&mut state, 2000, Msg::Woke),
+        [Effect::ReleaseCapture, send(Message::Leave)]
+    );
+}
+
+#[test]
+fn the_receiver_reports_os_progress_not_just_input_arriving() {
+    let mut state = receiving_from_air();
+    apply(&mut state, 1001, from_air(motion()));
+    for put_in in [false, true] {
+        let probe = 1 + u64::from(put_in);
+        let read = apply(&mut state, 1100, received(Message::Probe(probe)));
+        assert_eq!(
+            read,
+            [Effect::ReadProgress {
+                connection: connection(),
+                probe
+            }]
+        );
+        let reported = apply(
+            &mut state,
+            1100,
+            Msg::ProgressRead {
+                connection: connection(),
+                probe,
+                put_in,
+            },
+        );
+        assert_eq!(reported, [send(Message::Progress { probe, put_in })]);
+    }
+}
+
+#[test]
 fn a_refused_permission_is_shown_and_tried_again_until_allowed() {
     let mut state = with_air();
 
     let (shown, _) = apply_changing(
         &mut state,
         0,
-        Msg::CaptureFailed(input_capture::Error::PermissionNeeded(
-            "Accessibility".to_owned(),
-        )),
+        Msg::InputChecked(InputStatus::MissingAccessibility),
     );
     let (again, _) = apply_changing(
         &mut state,
         0,
-        Msg::EmulationFailed(input_emulation::Error::PermissionNeeded(
-            "Accessibility".to_owned(),
-        )),
+        Msg::InputChecked(InputStatus::MissingAccessibility),
     );
     assert_eq!(shown, Changed::Yes);
     assert_eq!(again, Changed::No, "said once");
-    assert_eq!(
-        state.snapshot().input,
-        InputStatus::PermissionNeeded("Accessibility".to_owned())
-    );
+    assert_eq!(state.snapshot().input, InputStatus::MissingAccessibility);
     assert_eq!(state.wake_at(), Some(at(2000)));
 
     let early = apply(&mut state, 1999, Msg::Woke);
     let retried = apply(&mut state, 2000, Msg::Woke);
-    let (allowed, _) = apply_changing(&mut state, 2000, Msg::InputReady);
+    let (allowed, restored) =
+        apply_changing(&mut state, 2000, Msg::InputChecked(InputStatus::Allowed));
 
     assert_eq!(early, []);
     assert_eq!(
-        retried,
-        [Effect::StartInput, Effect::WatchEdges(vec![Edge::Right])],
+        restored,
+        [
+            send(Message::Access(InputStatus::Allowed)),
+            Effect::WatchEdges(vec![Edge::Right])
+        ],
         "the edges are watched again on the capture started again"
     );
     assert_eq!(allowed, Changed::Yes);
+    assert_eq!(retried, [Effect::StartInput]);
     assert_eq!(state.snapshot().input, InputStatus::Allowed);
     assert_eq!(state.wake_at(), None);
 }
@@ -693,9 +892,7 @@ fn a_permission_is_not_tried_again_while_sharing_is_stopped() {
     let _ = apply(
         &mut state,
         0,
-        Msg::CaptureFailed(input_capture::Error::PermissionNeeded(
-            "Input Monitoring".to_owned(),
-        )),
+        Msg::InputChecked(InputStatus::MissingInputMonitoring),
     );
 
     let _ = apply(&mut state, 500, Msg::StopSharing);

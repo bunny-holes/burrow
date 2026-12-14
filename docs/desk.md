@@ -12,7 +12,12 @@ marks a shared edge. A hatched card is offline. A diagonal neighbour or a gap le
 Move the pointer through the joined edge and type in a window on the other computer. To return,
 move back through the facing edge. The computer supplying the keyboard and mouse stays in control
 while the pointer is away. The toolbar's **In control** field currently shows **No access**
-when a permission is missing and a dash otherwise.
+when a local permission is missing and a dash otherwise. A broken join is closed to input.
+Both desks say which computer needs permission. On a Mac, this computer's permissions always stand
+below the inspector: Accessibility and Input Monitoring, each **On**, **Off** or **Checking…** (a dash
+while sharing is stopped), with **Open Accessibility** and **Open Input Monitoring** to go to its
+System Settings pane. The **Burrow** menu opens the same panes with **Open Accessibility Settings…**
+and **Open Input Monitoring Settings…**. A change there shows up while sharing, without a restart.
 
 ## Use a Mac trackpad
 
@@ -28,13 +33,25 @@ mid-gesture, Burrow cancels the gesture on the receiving computer.
 
 ## Take control back
 
+While the mouse and keyboard are away from their own computer, a small window stands over every other
+window on both computers. It says where they are and has **Bring the pointer back**. On the receiving
+computer the pointer is there to press it: Burrow lets go of what is held down there and tells the
+sending computer, which releases its capture. The **Burrow** menu has **Bring the Pointer Back** too,
+and on a Mac so does Burrow's menu in the Dock.
+
 Use the receiving computer's own mouse or keyboard to take control there. To release captured
-input at the sending computer, hold all four **left** modifiers together.
+input immediately at the sending computer, hold all four **left** modifiers together.
+This works locally without waiting for the other computer to answer.
 
 | Keyboard | Keys |
 | --- | --- |
 | Mac | Control + Shift + Option + Command |
 | Windows | Ctrl + Shift + Alt + Windows |
+
+Burrow also releases capture on disconnection or loss of access, after **600 ms** without a reply,
+or if no input reaches the other system in the first **second** after crossing. After that first
+input, you can leave the pointer still while the other computer continues to answer. Should Burrow
+itself stop responding on the sending computer, the capture is released after a **second**.
 
 Releasing input keeps the pairing. To stop sharing altogether, hold the toolbar power button
 for **0.8 seconds** until the ring fills. You can also focus the button and hold Space or Enter.

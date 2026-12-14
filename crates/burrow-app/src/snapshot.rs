@@ -2,14 +2,19 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use burrow_domain::{
-    Arranger, Cell, Computer, Fingerprint, Join, Notice, OnShelf, PairingCode, PortNumber,
+    Arranger, Cell, Computer, ComputerKey, ComputerName, Fingerprint, Join, Notice, OnShelf,
+    PairingCode, PortNumber,
 };
+use serde::{Deserialize, Serialize};
 
+use crate::port::commands::{Refusal, Trusted};
 use crate::port::discovery;
+use crate::port::remote::Host;
 use crate::port::transport::{self, KeyExchange, Peer};
+pub use burrow_domain::InputStatus;
 
 /// What the screen shows, as plain values. Handed over only when it changed.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct Snapshot {
     pub this_computer: Computer,
     /// This computer's fingerprint, for the user to read out when a computer is first trusted.
@@ -28,6 +33,10 @@ pub struct Snapshot {
     pub toast: Option<WindowToast>,
     /// A computer that placed this one asks the user to place it too, the first of any that ask.
     pub pairing: Option<PairingAsk>,
+    /// The key the user pasted, which waits for their yes before it is trusted.
+    pub trusting: Option<TrustAsk>,
+    /// The host a pairing over SSH runs with, while it runs.
+    pub pairing_over_ssh: Option<Host>,
     /// The last clipboard that crossed between computers, shown in the debug window without its contents.
     pub last_clipboard: Option<LastClipboard>,
     pub discovery: DiscoveryStatus,
@@ -40,34 +49,36 @@ pub struct Snapshot {
     pub key_exchange: Option<KeyExchange>,
     /// Whether the OS lets Burrow use the mouse and keyboard.
     pub input: InputStatus,
+    /// Whose mouse and keyboard drive which computer.
+    pub in_control: InControl,
 }
 
-/// Whether the OS lets Burrow capture this computer's mouse and keyboard and put another's in.
-#[derive(Clone, PartialEq, Eq, Debug, Default)]
-pub enum InputStatus {
-    /// Allowed, or not asked yet: nothing to show.
-    #[default]
-    Allowed,
-    /// The OS asks the user first, and this says where to allow it. The core tries again every few seconds, so the
-    /// app need not be started again once it is allowed.
-    PermissionNeeded(String),
+/// Whose mouse and keyboard drive which computer, by the other computer's name.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum InControl {
+    /// Each computer has its own.
+    Here,
+    /// This computer's mouse and keyboard drive the computer named `to`.
+    Sending { to: String },
+    /// The computer named `from` drives this one.
+    Receiving { from: String },
 }
 
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct LastClipboard {
     pub from: Computer,
     pub size: ClipboardSize,
 }
 
 /// Whether text crossed the connection or only its byte count did.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum ClipboardSize {
     Text { bytes: u64 },
     TooBig { bytes: u64 },
 }
 
 /// Whether this computer shares with the desk. The user turns it on and off; it is on from the start.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum Sharing {
     On,
     /// Not listening, not told to computers nearby, and no connection stands.
@@ -75,7 +86,7 @@ pub enum Sharing {
 }
 
 /// A computer on the desk as the screen shows it.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct OnDesk {
     pub computer: Computer,
     pub cell: Cell,
@@ -85,10 +96,29 @@ pub struct OnDesk {
     pub status: ComputerStatus,
     /// The round trips measured on its connection, oldest first, at most 40. Empty unless it is connected and measured.
     pub round_trips: Vec<Duration>,
+    /// Where this desk and the other computer's disagree on where the two stand; none while they agree.
+    pub disagreement: Option<Disagreement>,
+    /// The host of the user's SSH config that has its name, through which it can be paired without the code.
+    pub ssh_host: Option<Host>,
+    /// Another computer on this desk with its name and system, and no connection now: maybe it under a key it had
+    /// before. Pairing it over SSH takes that one's place, as the window says first.
+    pub namesake: Option<Computer>,
 }
 
-/// A join on the desk as the screen shows it: live when neither end is offline (the draft's `findLinks`).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+/// How the desks of two paired computers disagree on where they stand. Neither puts a computer over another, so only
+/// the person settles it: by taking the computer in the way off its desk, or by moving the pair on the computer that
+/// arranges it.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum Disagreement {
+    /// It arranges the two and has this computer where, mirrored, `by` stands on this desk; so it stands elsewhere
+    /// here, and moves to that cell once it is free.
+    Here { by: Computer },
+    /// This computer arranges the two, and on the other computer's desk `by` stands where this one belongs.
+    There { by: ComputerName },
+}
+
+/// A join is live only when input can cross it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct DeskJoin {
     pub join: Join,
     pub live: bool,
@@ -98,7 +128,7 @@ pub struct DeskJoin {
 }
 
 /// Whether a computer on the desk is this one, connected, waiting to be paired, or out of reach.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum ComputerStatus {
     ThisComputer,
     /// A connection to it stands and it placed this computer too, so the two are paired. Being on the desk is what makes
@@ -110,36 +140,57 @@ pub enum ComputerStatus {
 }
 
 /// A computer that placed this one on its desk asks the user to place it too, with the code it shows.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct PairingAsk {
     /// Named as it named itself.
     pub computer: Computer,
     /// How many wrong codes were typed for it so far.
     pub wrong: u8,
+    /// A computer on this desk with its name and system, and no connection now: maybe the same computer under a key it
+    /// had before. Only the user can say it is; then the code replaces it.
+    pub namesake: Option<Computer>,
+}
+
+/// A key the user pasted, before they say yes to trusting it.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct TrustAsk {
+    pub key: ComputerKey,
+    /// A computer on this desk with its name and system, and no connection now: trusting the key takes its place.
+    pub namesake: Option<Computer>,
 }
 
 /// A toast for the window, numbered so that the same news again starts it over.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct WindowToast {
     pub number: u64,
     pub toast: Toast,
 }
 
 /// What a toast says: the answer to something the user did.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum Toast {
     /// The computer the user placed will not place this one, so it went back to the shelf.
     Declined(Computer),
+    /// This computer's key is on the clipboard.
+    KeyCopied,
+    /// What was pasted holds no key.
+    NotAKey,
+    /// A key the user gave is trusted, which did this.
+    Trusted { computer: Computer, how: Trusted },
+    /// Each of the two computers trusts the other now, after swapping keys over SSH.
+    PairedOverSsh { computer: Computer, host: Host },
+    /// A key was not trusted, or a pairing over SSH did not end in both computers trusting each other.
+    Refused(Refusal),
 }
 
 /// A notice for the window, numbered so that the same news again starts it over.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct WindowNotice {
     pub number: u64,
     pub notice: Notice,
 }
 
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum DiscoveryStatus {
     Off,
     Looking,
@@ -147,7 +198,7 @@ pub enum DiscoveryStatus {
     Failed(discovery::Error),
 }
 
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum ListeningStatus {
     Off,
     On(PortNumber),
@@ -156,8 +207,9 @@ pub enum ListeningStatus {
 }
 
 /// A connection as the screen shows it.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct Connection {
     pub peer: Peer,
     pub address: SocketAddr,
+    pub input: InputStatus,
 }

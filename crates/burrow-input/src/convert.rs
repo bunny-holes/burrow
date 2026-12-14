@@ -229,13 +229,22 @@ pub(crate) fn emulation_error(error: &jeop::Error) -> input_emulation::Error {
     }
 }
 
-fn where_to_allow(permission: Permission) -> String {
-    let setting = match permission {
-        Permission::Accessibility => " › Accessibility",
-        Permission::InputMonitoring => " › Input Monitoring",
-        _ => "",
-    };
-    format!("allow Burrow in System Settings › Privacy & Security{setting}")
+pub(crate) fn where_to_allow(permission: Permission) -> String {
+    match setting(permission) {
+        Some(setting) => {
+            format!("allow Burrow in System Settings › Privacy & Security › {setting}")
+        }
+        None => "allow Burrow in System Settings › Privacy & Security".to_owned(),
+    }
+}
+
+/// The name System Settings › Privacy & Security gives `permission`.
+pub(crate) fn setting(permission: Permission) -> Option<&'static str> {
+    match permission {
+        Permission::Accessibility => Some("Accessibility"),
+        Permission::InputMonitoring => Some("Input Monitoring"),
+        _ => None,
+    }
 }
 
 #[cfg(test)]

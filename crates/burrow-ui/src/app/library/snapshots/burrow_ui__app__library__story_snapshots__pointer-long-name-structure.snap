@@ -1,0 +1,10 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Dialog "Pointer"
+    Label  value="This computer’s mouse and keyboard are on the-design-studio-workstation-on-the-third-floor."
+    Button "Bring the pointer back"  on_action=Click,Focus
+
+story  0,0 280x128

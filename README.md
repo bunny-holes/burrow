@@ -38,7 +38,8 @@ Update both computers together. This build uses `burrow/6` and cannot connect to
 
 1. Run the same build on both computers. Sharing starts when Burrow opens.
 2. On the shelf, choose **Place** and pick an empty cell next to this computer. Enter the code on the other computer.
-3. Move across the shared edge. To release captured input, hold left Control, Shift, Alt and Meta together.
+3. Move across the shared edge. To bring the pointer back, press **Bring the pointer back** in the small window
+   over the screen, or hold left Control, Shift, Alt and Meta together.
 4. Hold the power button for 0.8 seconds to stop sharing. This also stops [clipboard sharing](docs/clipboard.md).
 
 ## Build from source
@@ -52,7 +53,9 @@ From a checkout of `main` with rustup and the [platform prerequisites](docs/buil
 cargo run --locked -p burrow
 ```
 
-On macOS, use `scripts/bundle-macos.sh` to [build a bundle](docs/build.md) for system notifications.
+On macOS, run it this way only to look at it. To use the mouse and keyboard, install it with
+`cargo xtask try` ([try a build on a Mac](docs/build.md)): it keeps one signed
+`/Applications/Burrow.app`, whose permissions survive the next build.
 
 ## Documentation
 

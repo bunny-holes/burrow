@@ -14,9 +14,13 @@ burrow-domain.workspace = true
 jeopseon = { workspace = true, features = ["input"] }
 tracing.workspace = true
 
-# Whether Universal Control is on, read from its preferences.
+# Universal Control preferences and confirmation of input arriving in the session.
 [target.'cfg(target_os = "macos")'.dependencies]
 core-foundation.workspace = true
+core-graphics.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = ["Win32_UI_Input_KeyboardAndMouse"] }
 
 [lints]
 workspace = true

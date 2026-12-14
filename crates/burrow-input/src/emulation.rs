@@ -8,13 +8,15 @@ use burrow_domain::Input;
 use jeopseon::input::{Emulator, Releaser};
 
 use crate::convert;
+use crate::progress::Progress;
 
 /// The releaser of the emulator running now, for `LetGo`.
 type Current = Arc<Mutex<Option<Releaser>>>;
 
 /// The `InputEmulation` port over jeopseon. Each start makes an emulator and stop ends it.
 pub struct SystemInputEmulation {
-    emulator: Option<Emulator>,
+    emulator: Option<(Emulator, Progress)>,
+    first: bool,
     current: Current,
 }
 
@@ -22,6 +24,7 @@ impl SystemInputEmulation {
     pub fn new() -> Self {
         Self {
             emulator: None,
+            first: true,
             current: Arc::default(),
         }
     }
@@ -56,19 +59,31 @@ impl LetGo {
 }
 
 impl port::InputEmulation for SystemInputEmulation {
+    fn take_progress(&mut self) -> bool {
+        self.emulator
+            .as_mut()
+            .is_some_and(|(_, progress)| progress.take())
+    }
+
     fn start(&mut self) -> Result<(), port::Error> {
         self.stop();
         let emulator = Emulator::start().map_err(|error| convert::emulation_error(&error))?;
+        let progress = Progress::start()?;
         *lock(&self.current) = Some(emulator.releaser());
-        self.emulator = Some(emulator);
+        self.emulator = Some((emulator, progress));
+        self.first = true;
         tracing::info!("putting in the mouse and keyboard is ready");
         Ok(())
     }
 
     fn emulate(&mut self, input: Input) {
-        let Some(emulator) = &self.emulator else {
+        let Some((emulator, progress)) = &mut self.emulator else {
             return;
         };
+        if std::mem::take(&mut self.first) {
+            // Discard progress from before this crossing, including automatic key releases.
+            progress.take();
+        }
         tracing::trace!(?input, "putting in");
         if let Some(input) = convert::to_put_in(input) {
             emulator.put(input);
@@ -78,7 +93,8 @@ impl port::InputEmulation for SystemInputEmulation {
     }
 
     fn release_all(&mut self) {
-        if let Some(emulator) = &self.emulator {
+        if let Some((emulator, _)) = &self.emulator {
+            self.first = true;
             emulator.release_all();
             tracing::info!("asked to release keys and buttons and cancel any open gesture");
         }

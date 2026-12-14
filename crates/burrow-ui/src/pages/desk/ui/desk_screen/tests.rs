@@ -1,11 +1,13 @@
 use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
-use burrow_app::{ComputerStatus, Msg, OnDesk, State};
+use burrow_app::{ComputerStatus, InputStatus, Msg, OnDesk, Sharing, State};
+#[cfg(target_os = "macos")]
+use burrow_domain::InputPermission;
 use burrow_domain::{Arranger, Cell, DESK_COLUMNS, DESK_ROWS, Edge};
 use burrow_testkit::build::{computer, fingerprint, id, ignored, placed, waiting};
 use gpui::{
-    Bounds, Modifiers, MouseButton, Pixels, Point, TestAppContext, VisualTestContext, point,
+    Bounds, Entity, Modifiers, MouseButton, Pixels, Point, TestAppContext, VisualTestContext, point,
 };
 use saseon::theme::{Look, Scheme, Theme};
 
@@ -19,20 +21,32 @@ fn cell(column: u8, row: u8) -> Cell {
 /// Studio in the middle, desk-pc placed here and offline, and thinkpad, which placed studio on its own desk and so
 /// arranges the two.
 fn desk(cx: &mut TestAppContext) -> (&mut VisualTestContext, Receiver<Msg>) {
+    let (_, window, messages) = opened(cx);
+    (window, messages)
+}
+
+/// The desk of [`desk`], with the screen itself.
+fn opened(cx: &mut TestAppContext) -> (Entity<DeskScreen>, &mut VisualTestContext, Receiver<Msg>) {
     let mut snapshot = State::new(computer("studio", "studio-mac"), fingerprint(1)).snapshot();
     snapshot.desk.push(OnDesk {
         computer: computer("pc", "desk-pc"),
         cell: cell(3, 1),
         status: ComputerStatus::Offline,
         round_trips: Vec::new(),
+        disagreement: None,
         arranger: Arranger::ThisComputer,
+        ssh_host: None,
+        namesake: None,
     });
     snapshot.desk.push(OnDesk {
         computer: computer("tp", "thinkpad"),
         cell: cell(1, 1),
         status: ComputerStatus::Connected,
         round_trips: Vec::new(),
+        disagreement: None,
         arranger: Arranger::Other,
+        ssh_host: None,
+        namesake: None,
     });
     snapshot.shelf = vec![
         waiting("air", "air-13"),
@@ -41,7 +55,7 @@ fn desk(cx: &mut TestAppContext) -> (&mut VisualTestContext, Receiver<Msg>) {
     ];
     let (sent, messages) = mpsc::channel();
     cx.update(|cx| cx.set_global(Theme::new(&Scheme::SASEON, Look::Light)));
-    let (_, window) = cx.add_window_view(|window, cx| {
+    let (screen, window) = cx.add_window_view(|window, cx| {
         let mut screen = DeskScreen::new(
             move |msg| sent.send(msg).expect("the test is listening"),
             window,
@@ -50,7 +64,7 @@ fn desk(cx: &mut TestAppContext) -> (&mut VisualTestContext, Receiver<Msg>) {
         screen.show(&snapshot, cx);
         screen
     });
-    (window, messages)
+    (screen, window, messages)
 }
 
 fn bounds(window: &mut VisualTestContext, key: &'static str) -> Bounds<Pixels> {
@@ -335,4 +349,236 @@ fn the_toast_goes_after_a_moment(cx: &mut TestAppContext) {
     window.run_until_parked();
 
     assert_eq!(toast_shown(window), None);
+}
+
+/// Presses the card and lets it go where it was, as a click.
+fn click_card(window: &mut VisualTestContext, key: &'static str) {
+    let at = bounds(window, key).center();
+    window.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+    window.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+}
+
+fn inspected(screen: &Entity<DeskScreen>, window: &mut VisualTestContext) -> String {
+    screen.read_with(window, |screen, _| {
+        screen
+            .inspector
+            .as_ref()
+            .map_or_else(String::new, |inspector| inspector.name.to_string())
+    })
+}
+
+fn asked(screen: &Entity<DeskScreen>, window: &mut VisualTestContext) -> Option<String> {
+    screen.read_with(window, |screen, _| {
+        screen.asking.as_ref().map(|ask| ask.title().to_string())
+    })
+}
+
+#[gpui::test]
+fn a_card_pressed_is_the_one_the_inspector_describes(cx: &mut TestAppContext) {
+    let (screen, window, messages) = opened(cx);
+    assert_eq!(inspected(&screen, window), "studio-mac");
+
+    click_card(window, "board-card-pc");
+    assert_eq!(inspected(&screen, window), "desk-pc");
+    click_card(window, "board-card-tp");
+
+    assert_eq!(inspected(&screen, window), "thinkpad");
+    let selected = screen.read_with(window, |screen, _| {
+        screen
+            .board
+            .cards
+            .iter()
+            .filter(|card| card.selected)
+            .map(|card| card.name.to_string())
+            .collect::<Vec<_>>()
+    });
+    assert_eq!(selected, ["thinkpad"]);
+    assert!(
+        messages.try_iter().next().is_none(),
+        "choosing is the screen's own"
+    );
+}
+
+/// Shows the desk again with sharing and this computer's permissions as given, as a new snapshot from the core would.
+fn show_input(
+    screen: &Entity<DeskScreen>,
+    window: &mut VisualTestContext,
+    sharing: Sharing,
+    input: InputStatus,
+) {
+    screen.update(window, |desk, cx| {
+        let mut snapshot = desk.snapshot.clone().expect("a desk is shown");
+        snapshot.sharing = sharing;
+        snapshot.input = input;
+        desk.show(&snapshot, cx);
+    });
+    window.run_until_parked();
+}
+
+/// What the permissions on this computer read to assistive technology, line by line.
+#[cfg(target_os = "macos")]
+fn permission_lines(window: &mut VisualTestContext) -> Vec<String> {
+    saseon::testing::a11y_tree(window)
+        .lines()
+        .map(str::trim)
+        .filter(|line| {
+            [
+                "Accessibility",
+                "Input Monitoring",
+                "This computer",
+                "Permissions",
+            ]
+            .iter()
+            .any(|word| line.contains(word))
+        })
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Every state this computer's permissions can be shown in: sharing stopped, then each answer of the system.
+const EVERY_INPUT: [(Sharing, InputStatus); 7] = [
+    (Sharing::Stopped, InputStatus::Checking),
+    (Sharing::On, InputStatus::Checking),
+    (Sharing::On, InputStatus::Allowed),
+    (Sharing::On, InputStatus::MissingAccessibility),
+    (Sharing::On, InputStatus::MissingInputMonitoring),
+    (Sharing::On, InputStatus::MissingBoth),
+    (Sharing::On, InputStatus::Unavailable),
+];
+
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn each_permission_button_asks_for_its_own_settings_pane_in_every_state(cx: &mut TestAppContext) {
+    let (screen, window, messages) = opened(cx);
+    let before = bounds(window, "board");
+    for (sharing, input) in EVERY_INPUT {
+        show_input(&screen, window, sharing, input);
+        assert_eq!(bounds(window, "board"), before, "{sharing:?} {input:?}");
+        for (id, permission) in [
+            ("open-accessibility", InputPermission::Accessibility),
+            ("open-input-monitoring", InputPermission::InputMonitoring),
+        ] {
+            let button = bounds(window, id);
+            window.simulate_click(button.center(), Modifiers::none());
+            assert_eq!(
+                messages.try_recv(),
+                Ok(Msg::OpenInputSettings(permission)),
+                "{sharing:?} {input:?}"
+            );
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn the_permissions_follow_what_the_system_says_without_a_restart(cx: &mut TestAppContext) {
+    let (screen, window, _) = opened(cx);
+    assert_eq!(
+        permission_lines(window),
+        [
+            r#"Label  value="Permissions on this computer""#,
+            r#"Label  value="Accessibility: not checked while sharing is stopped""#,
+            r#"Button "Open Accessibility"  on_action=Click,Focus"#,
+            r#"Label  value="Input Monitoring: not checked while sharing is stopped""#,
+            r#"Button "Open Input Monitoring"  on_action=Click,Focus"#,
+        ]
+    );
+
+    show_input(&screen, window, Sharing::On, InputStatus::MissingBoth);
+    assert_eq!(
+        permission_lines(window),
+        [
+            r#"Label  value="This computer can’t be controlled""#,
+            r#"Label  value="In System Settings → Privacy & Security, turn on Burrow under Accessibility and Input Monitoring.""#,
+            r#"Label  value="Accessibility: off""#,
+            r#"Button "Open Accessibility"  on_action=Click,Focus"#,
+            r#"Label  value="Input Monitoring: off""#,
+            r#"Button "Open Input Monitoring"  on_action=Click,Focus"#,
+        ]
+    );
+
+    // Back from System Settings: the core checks again and presents what it found.
+    show_input(&screen, window, Sharing::On, InputStatus::Allowed);
+    assert_eq!(
+        permission_lines(window),
+        [
+            r#"Label  value="Permissions on this computer""#,
+            r#"Label  value="Accessibility: on""#,
+            r#"Button "Open Accessibility"  on_action=Click,Focus"#,
+            r#"Label  value="Input Monitoring: on""#,
+            r#"Button "Open Input Monitoring"  on_action=Click,Focus"#,
+        ]
+    );
+}
+
+/// The other systems ask for no such permission, so there is nothing to show or open.
+#[cfg(not(target_os = "macos"))]
+#[gpui::test]
+fn no_permissions_are_shown_where_the_system_asks_for_none(cx: &mut TestAppContext) {
+    let (screen, window, _) = opened(cx);
+    for (sharing, input) in EVERY_INPUT {
+        show_input(&screen, window, sharing, input);
+        assert_eq!(window.debug_bounds("permissions"), None);
+        assert_eq!(window.debug_bounds("open-accessibility"), None);
+    }
+}
+
+#[gpui::test]
+fn remove_asks_first_and_yes_takes_the_computer_off(cx: &mut TestAppContext) {
+    let (screen, window, messages) = opened(cx);
+    click_card(window, "board-card-pc");
+
+    let remove = bounds(window, "inspector-remove");
+    window.simulate_click(remove.center(), Modifiers::none());
+    assert_eq!(asked(&screen, window).as_deref(), Some("Remove desk-pc?"));
+    assert!(screen.update(window, |screen, cx| screen.ask_dialog(cx).is_some()));
+    assert!(
+        messages.try_iter().next().is_none(),
+        "nothing comes off before the answer"
+    );
+    screen.update(window, |screen, cx| screen.answer(true, cx));
+
+    assert_eq!(
+        messages.try_iter().collect::<Vec<_>>(),
+        [Msg::UndoPlace(id("pc"))]
+    );
+    assert_eq!(asked(&screen, window), None);
+}
+
+#[gpui::test]
+fn remove_of_a_computer_arranged_on_the_other_ends_the_pairing(cx: &mut TestAppContext) {
+    let (screen, window, _) = opened(cx);
+    click_card(window, "board-card-tp");
+
+    let remove = bounds(window, "inspector-remove");
+    window.simulate_click(remove.center(), Modifiers::none());
+
+    assert_eq!(
+        asked(&screen, window).as_deref(),
+        Some("End pairing with thinkpad?")
+    );
+}
+
+#[gpui::test]
+fn cancel_takes_nothing_off(cx: &mut TestAppContext) {
+    let (screen, window, messages) = opened(cx);
+    click_card(window, "board-card-pc");
+    let remove = bounds(window, "inspector-remove");
+    window.simulate_click(remove.center(), Modifiers::none());
+
+    screen.update(window, DeskScreen::stop_asking);
+
+    assert_eq!(asked(&screen, window), None);
+    assert!(messages.try_iter().next().is_none());
+}
+
+#[gpui::test]
+fn this_computer_cannot_be_removed(cx: &mut TestAppContext) {
+    let (screen, window, messages) = opened(cx);
+
+    let remove = bounds(window, "inspector-remove");
+    window.simulate_click(remove.center(), Modifiers::none());
+
+    assert_eq!(asked(&screen, window), None);
+    assert!(messages.try_iter().next().is_none());
 }

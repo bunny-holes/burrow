@@ -15,7 +15,7 @@ use crate::shared::theme::{accent_on_panel2, accent_text};
 const LOOKS: [(Look, &str); 2] = [(Look::Light, "light"), (Look::Dark, "dark")];
 
 const INK_TEXT: &str = "ink on panel: names, titles, values, the log's lines, a typed code";
-const INK_HEAD: &str = "ink on panel2: the debug window's head";
+const INK_HEAD: &str = "ink on panel2: the debug window's head, the desk window's title on hover";
 const MUTED_TEXT: &str = "muted on panel: details, micro lines, a log line's time, a name offline, placed or ignored, a code to type";
 const MUTED_ON_PANEL2: &str = "muted on panel2: a number field's unit, a join's latency";
 const ACCENT_TEXT: &str = "accent text on panel, 700 in light: the log's count of warnings";
@@ -31,12 +31,16 @@ const FAINT_ONACCENT: &str = "onaccent at 75% on accent: a notice's disconnected
 const MUTED_MARK: &str =
     "muted on panel: a closed tab's icon, an OS icon, a quiet button, the placed ring";
 const ACCENT_MARK: &str = "accent on panel: a new computer's line and ring, a shelf card's brackets, the tab dot, a warn mark, the sparkline";
-const ACCENT_ON_PANEL2: &str = "accent on panel2, 600 in light: the open tab's bar, a free cell, a live join, a board card's ring and brackets";
+const ACCENT_ON_PANEL2: &str = "accent on panel2, 600 in light: tab bar and focus ring, free cell, live join, card ring and brackets";
 const INK_ON_PANEL2: &str = "ink on panel2: the open tab's icon";
 const HAIR_MARK: &str = "hair on panel: an ignored computer's line and icon, the log's info mark";
 const IGNORED_RING: &str = "muted at 75% on panel: an ignored computer's ring";
 const DOWN_JOIN: &str = "muted at 75% on panel2: a join that is down";
 const TAKEN_HATCH: &str = "muted at 80% on panel2: a taken cell's hatching";
+const DISAGREE_MARK: &str =
+    "muted at 80% on panel: the mark on a card whose desks disagree, connected or waiting";
+const DISAGREE_MARK_OFFLINE: &str =
+    "muted at 80% on panel2: the mark on an offline card whose desks disagree";
 const TAKEN_CROSS: &str =
     "on_veil on veil over panel2: the cross on a taken cell under the pointer";
 
@@ -45,7 +49,7 @@ const TAKEN_CROSS: &str =
 const FAINT_RING: f32 = 0.75;
 
 /// The pairs Burrow's views draw, in the colours and shares the draft gives them.
-fn pairs_drawn(theme: &Theme) -> [Pair; 21] {
+fn pairs_drawn(theme: &Theme) -> [Pair; 23] {
     let pair = |what, fore, back, need| Pair {
         what,
         fore,
@@ -111,6 +115,19 @@ fn pairs_drawn(theme: &Theme) -> [Pair; 21] {
         ),
         pair(
             TAKEN_HATCH,
+            theme.muted.opacity(0.8),
+            theme.panel2,
+            Need::Graphic,
+        ),
+        // saseon's status mark draws in muted, and the card's icon row shows it at 80%.
+        pair(
+            DISAGREE_MARK,
+            theme.muted.opacity(0.8),
+            theme.panel,
+            Need::Graphic,
+        ),
+        pair(
+            DISAGREE_MARK_OFFLINE,
             theme.muted.opacity(0.8),
             theme.panel2,
             Need::Graphic,

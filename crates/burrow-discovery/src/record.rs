@@ -10,7 +10,7 @@ use jeopseon::discovery::{Error, Found, InstanceName, Service, ServiceType, Txt}
 const SERVICE_TYPE: &str = "_burrow._udp.local.";
 
 /// The TXT `v` this version tells. Only the handshake decides whether the versions match.
-const PROTOCOL_VERSION: &str = "6";
+const PROTOCOL_VERSION: &str = "8";
 
 /// One TXT pair is at most 255 bytes, and `name=` takes five of them. A 63-character emoji name is 252 bytes.
 const NAME_MAX_BYTES: usize = 250;
@@ -146,7 +146,7 @@ mod tests {
             told.txt.iter().collect::<Vec<_>>(),
             [
                 ("id", "studio"),
-                ("v", "6"),
+                ("v", "8"),
                 ("os", "mac"),
                 ("name", "studio-mac")
             ]
@@ -174,7 +174,7 @@ mod tests {
     fn even_an_older_version_is_found_nearby() {
         let heard = nearby(found(&[
             ("id", "air"),
-            ("v", "5"),
+            ("v", "7"),
             ("os", "windows"),
             ("name", "air-13"),
         ]));

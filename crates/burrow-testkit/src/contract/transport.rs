@@ -203,6 +203,16 @@ pub fn messages_reach_the_other_computer_in_the_order_sent(mut join: impl FnMut(
             cell: Cell::new(3, 1).expect("on the board"),
         },
         Message::Accepted,
+        Message::Access(burrow_domain::InputStatus::Allowed),
+        Message::Probe(42),
+        Message::Progress {
+            probe: 42,
+            put_in: false,
+        },
+        Message::Taken {
+            cell: Cell::new(3, 1).expect("on the board"),
+            by: ComputerName::from_claim("macpro-xiyo").expect("a name"),
+        },
         Message::Enter { edge: Edge::Left },
         Message::Input(Input::Motion { dx: 3.5, dy: -1.0 }),
         Message::Input(Input::Key {

@@ -1,10 +1,12 @@
 //! What the user does with the mouse, trackpad and keyboard, and where the pointer crosses between computers.
 
+use serde::{Deserialize, Serialize};
+
 use crate::Gesture;
 
 /// A side of a computer's screen. The pointer leaves a screen over one of its sides for the computer placed next to it
 /// on that side of the desk.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
 pub enum Edge {
     Left,
     Right,

@@ -3,26 +3,32 @@
 
 #![forbid(unsafe_code)]
 
+mod access;
 mod clipboard;
 mod computer;
 mod desk;
 mod fingerprint;
 mod gesture;
 mod input;
+mod key;
 mod notice;
 mod pairing;
 mod port_number;
+mod return_home;
 mod shelf;
 mod time;
 
+pub use access::{InputPermission, InputStatus};
 pub use clipboard::{CLIPBOARD_LIMIT, ClipboardText, Copied, TooBig};
 pub use computer::{Computer, ComputerId, ComputerName, Nearby, Os};
-pub use desk::{Arranger, Cell, DESK_COLUMNS, DESK_ROWS, Desk, Join, Placed, Toward};
+pub use desk::{Arranger, Cell, DESK_COLUMNS, DESK_ROWS, Desk, Followed, Join, Placed, Toward};
 pub use fingerprint::Fingerprint;
 pub use gesture::{Gesture, GesturePhase, OpenGesture, SystemMotion};
 pub use input::{Button, Edge, Input, KeyCode, Press};
+pub use key::{ComputerKey, KeyError};
 pub use notice::{Delivery, Notice, NoticeKind, STARTUP_QUIET, WindowFocus, is_startup_burst};
 pub use pairing::{PAIRING_PATIENCE, PAIRING_TRIES, PairingCode};
 pub use port_number::{PortNumber, PortRange};
+pub use return_home::ReturnHome;
 pub use shelf::{Heard, OnShelf, SHELF_CAPACITY, Shelf, Standing};
 pub use time::Timestamp;

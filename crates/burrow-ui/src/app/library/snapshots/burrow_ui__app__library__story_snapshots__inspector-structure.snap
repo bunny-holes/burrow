@@ -6,9 +6,12 @@ Window
   Heading "desk-pc"  level=3
   Label "Windows, 192.168.0.21"
   Label "Encryption: TLS 1.3 · ML-KEM"
-  Button "Remove from layout"
+  Label "Key: 4f1c 9a20 77de 03b5 a5d1 7e3c 08f9 b264 3b7a c90e 51d8 f612 e04f 8a2d 6c95 17b3"
+  Button "Copy this computer's key"
+  Button "Paste a key…"
+  Button "Remove from layout"  on_action=Click,Focus
 
-story               0,0 260x204.5
-inspector           0,0 260x204.5
-inspector-arranged  21,101.5 218x18
-inspector-remove    195,139.5 44x44
+story               0,0 260x280.5
+inspector           0,0 260x280.5
+inspector-arranged  21,177.5 218x18
+inspector-remove    203,219.5 36x36

@@ -1,9 +1,16 @@
 //! Capturing this computer's mouse and keyboard: once the pointer crosses an edge that leads to another computer, what
 //! the user does goes there instead.
 
-use burrow_domain::{Edge, Input};
+use std::time::Duration;
+
+use burrow_domain::{Edge, Input, InputPermission, InputStatus};
 
 use super::Sink;
+
+/// How long a capture lasts without `keep`. Whatever else holds it, a capture the core stops keeping is let go after
+/// this, so a core that hangs cannot keep the user's pointer and keyboard: the core keeps it with every probe it sends
+/// (`ReturnHome`), ten times as often.
+pub const KEEP_FOR: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Event {
@@ -22,6 +29,8 @@ pub enum Event {
     /// This computer's own mouse or keyboard was used while `watch_own_input` asked for it: a person here, not input
     /// another computer had put in. Told once for each asking.
     OwnInput,
+    /// A permission was revoked while capture was running.
+    AccessLost(InputStatus),
 }
 
 #[derive(Clone, PartialEq, Eq, Debug, thiserror::Error)]
@@ -34,6 +43,11 @@ pub enum Error {
 }
 
 pub trait InputCapture: Send {
+    /// Check both permissions with the OS, even if starting failed at the first one.
+    fn permissions(&self) -> InputStatus;
+
+    fn open_settings(&self, permission: InputPermission);
+
     /// Starts, watching no edge. What happens goes to `sink`. Starting again stops first.
     fn start(&mut self, sink: Sink<Event>) -> Result<(), Error>;
 
@@ -45,6 +59,11 @@ pub trait InputCapture: Send {
 
     /// Whether to tell the next use of this computer's own mouse or keyboard (`Event::OwnInput`). Returns at once.
     fn watch_own_input(&mut self, watch: bool);
+
+    /// The core still runs and still sends: the capture holds for another `KEEP_FOR`. A capture not kept within
+    /// `KEEP_FOR` of its crossing or of the last keeping is released, with no core and no network, as the release keys
+    /// release it. Returns at once.
+    fn keep(&mut self);
 
     /// Releases what it holds and stops. Nothing reaches the sink after it returns. Calling it when nothing was
     /// started does nothing.
