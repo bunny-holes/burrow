@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use burrow_app::port::Sink;
 use burrow_app::port::transport::{
-    ConnectionId, Direction, Error, Event, KeyExchange, Message, Peer, Transport,
+    ConnectionId, Direction, Error, Event, KeyExchange, Message, Peer, Transport, WifiCheck,
 };
 use burrow_domain::{Copied, Fingerprint, PairingCode, PortNumber, PortRange};
 
@@ -53,6 +53,7 @@ impl Wire {
         FakeTransport {
             network: Arc::clone(&self.network),
             index,
+            over_wifi: false,
         }
     }
 }
@@ -61,6 +62,7 @@ impl Wire {
 pub struct FakeTransport {
     network: Arc<Mutex<Network>>,
     index: usize,
+    over_wifi: bool,
 }
 
 /// Every computer that ever joined, by the index `join` gave it, and the connections standing between them.
@@ -132,12 +134,38 @@ impl Transport for FakeTransport {
         });
     }
 
+    /// Answers on the calling thread: every connection asked about that stands goes over Wi-Fi when this computer was
+    /// made `over_wifi`, and none does otherwise.
+    fn check_wifi(&mut self, check: WifiCheck, connections: Vec<ConnectionId>) {
+        let network = lock(&self.network);
+        let over_wifi = connections
+            .into_iter()
+            .filter(|&connection| {
+                self.over_wifi
+                    && network
+                        .other_end(End {
+                            computer: self.index,
+                            connection,
+                        })
+                        .is_some()
+            })
+            .collect();
+        network.deliver(self.index, Event::WifiChecked { check, over_wifi });
+    }
+
     fn stop(&mut self) {
         lock(&self.network).stop(self.index);
     }
 }
 
 impl FakeTransport {
+    /// Every connection of this computer goes over Wi-Fi, as `check_wifi` says.
+    #[must_use]
+    pub fn over_wifi(mut self) -> Self {
+        self.over_wifi = true;
+        self
+    }
+
     fn deliver_to_other_end(
         &self,
         connection: ConnectionId,

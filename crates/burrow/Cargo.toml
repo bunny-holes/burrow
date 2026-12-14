@@ -11,6 +11,7 @@ publish.workspace = true
 [dependencies]
 burrow-domain.workspace = true
 burrow-app.workspace = true
+burrow-airdrop.workspace = true
 burrow-discovery.workspace = true
 burrow-clipboard.workspace = true
 burrow-commands.workspace = true

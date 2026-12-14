@@ -17,7 +17,7 @@ use std::time::Duration;
 pub(crate) const PATIENCE: Duration = Duration::from_secs(10);
 
 pub use fake::{
-    FakeClipboard, FakeCommands, FakeDiscovery, FakeInputCapture, FakeInputEmulation, FakeRemote,
-    FakeStore, FakeTransport, ManualClock, MemoryFolder, NearbyNetwork, RecordingNotifier,
-    RecordingPresenter, SshNetwork, Wire, fake_discovery,
+    FakeAirDrop, FakeClipboard, FakeCommands, FakeDiscovery, FakeInputCapture, FakeInputEmulation,
+    FakeRemote, FakeStore, FakeTransport, ManualClock, MemoryFolder, NearbyNetwork,
+    RecordingNotifier, RecordingPresenter, SshNetwork, Wire, fake_discovery,
 };

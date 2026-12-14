@@ -11,6 +11,11 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Added
 
+- On macOS, a notice below the inspector says that AirDrop makes the pointer stutter while AirDrop lets nearby
+  devices find this Mac and a connection to another computer goes over Wi-Fi. Its button **Open AirDrop & Handoff**
+  opens that pane of System Settings; Burrow never changes the setting. Burrow reads AirDrop every two seconds while a
+  connection stands, and then which interface each connection leaves by now, so the notice goes once AirDrop is off or
+  the last connection over Wi-Fi has moved to Ethernet or closed. (#100)
 - A Mac in control sends trackpad swipes, pinches and rotations as the fingers move, plus smart zoom.
   The receiving computer cancels an open gesture if control moves or the connection drops. (#61)
 - On macOS, Burrow.app writes its log to `~/Library/Logs/Burrow/burrow.log` as well as standard error, so the log of
@@ -93,6 +98,10 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Changed
 
+- **On Windows, the window and Burrow's service speak pipe protocol 2, and refuse a build that speaks another.** The
+  snapshot the core sends has a new field, so a window and a core of two builds of one version would otherwise misread
+  each other. To move: run `burrow service install` from the new build, as after every build, and open the desk with
+  `C:\Program Files\Burrow\burrow.exe`. (#100)
 - **Burrow now connects with `burrow/8` and advertises `v=8` nearby. Earlier builds, including `burrow/7`,
   cannot connect.** Install the same new build on every computer. Keep your desk and pairings. (#61)
 - **On Windows, `burrow` opens only the window, and only while Burrow's service runs, in the session on the

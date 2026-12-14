@@ -73,6 +73,7 @@ impl Core {
             notifier,
             store: Box::new(self.store),
             clipboard: Box::new(burrow_clipboard::SystemClipboard::default()),
+            airdrop: Box::new(burrow_airdrop::SystemAirDrop),
             input_capture: Box::new(SystemInputCapture::new()),
             input_emulation: Box::new(input_emulation),
             commands: Box::new(self.commands),

@@ -98,9 +98,8 @@ fn ring(name: &str) -> Option<Ring> {
         "burrow-domain" | "burrow-service" | "xtask" => Some(Ring::Uses(&[])),
         "burrow-app" => Some(Ring::Uses(&["burrow-domain"])),
         "burrow-discovery" | "burrow-net" | "burrow-input" | "burrow-clipboard"
-        | "burrow-commands" | "burrow-store" | "burrow-ui" | "burrow-pipe" | "burrow-testkit" => {
-            Some(Ring::Uses(CORE))
-        }
+        | "burrow-airdrop" | "burrow-commands" | "burrow-store" | "burrow-ui" | "burrow-pipe"
+        | "burrow-testkit" => Some(Ring::Uses(CORE)),
         "burrow" => Some(Ring::UsesAll),
         _ => None,
     }

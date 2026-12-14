@@ -12,6 +12,8 @@ publish.workspace = true
 aws-lc-rs.workspace = true
 burrow-app.workspace = true
 burrow-domain.workspace = true
+# Its `link-local` feature lists `fe80::` addresses too, which a connection between two computers on one link can use.
+if-addrs = { workspace = true, features = ["link-local"] }
 postcard.workspace = true
 quinn.workspace = true
 quinn-proto.workspace = true
@@ -23,6 +25,10 @@ socket2.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["rt", "sync", "time"] }
 tracing.workspace = true
+
+# Which interface is Wi-Fi.
+[target.'cfg(target_os = "macos")'.dependencies]
+system-configuration.workspace = true
 
 [dev-dependencies]
 burrow-testkit.workspace = true

@@ -14,12 +14,14 @@ use burrow_domain::{Computer, ComputerId, Nearby, Notice, PortNumber, Timestamp}
 
 use crate::PATIENCE;
 
+mod airdrop;
 mod clipboard;
 mod input;
 mod remote;
 mod store;
 mod transport;
 
+pub use airdrop::FakeAirDrop;
 pub use clipboard::FakeClipboard;
 pub use input::{FakeInputCapture, FakeInputEmulation};
 pub use remote::{FakeCommands, FakeRemote, SshNetwork};

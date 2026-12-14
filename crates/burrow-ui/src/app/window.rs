@@ -165,6 +165,7 @@ mod tests {
             store: Box::new(MemoryFolder::new().open()),
             input_capture: Box::new(FakeInputCapture::new()),
             clipboard: Box::new(burrow_testkit::FakeClipboard::default()),
+            airdrop: Box::new(burrow_testkit::FakeAirDrop::default()),
             input_emulation: Box::new(FakeInputEmulation::new()),
 
             commands: Box::new(burrow_testkit::FakeCommands::default()),
@@ -265,6 +266,7 @@ mod tests {
             connections: Vec::new(),
             key_exchange: None,
             input: burrow_app::InputStatus::Allowed,
+            airdrop_notice: false,
             in_control: burrow_app::InControl::Here,
         }
     }

@@ -129,3 +129,9 @@ fn a_clipboard_to_a_closed_connection_is_dropped() {
     let wire = Wire::new();
     transport::a_clipboard_to_a_closed_connection_is_dropped(|| join(&wire));
 }
+
+#[test]
+fn a_wifi_check_answers_under_its_number_and_loopback_is_no_wifi() {
+    let wire = Wire::new();
+    transport::a_wifi_check_answers_under_its_number_and_loopback_is_no_wifi(|| join(&wire));
+}

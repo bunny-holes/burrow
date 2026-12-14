@@ -127,6 +127,8 @@ fn selectors() -> Vec<String> {
             "inspector",
             "inspector-arranged",
             "inspector-remove",
+            "airdrop-notice",
+            "open-airdrop-settings",
             "permissions",
             "open-accessibility",
             "open-input-monitoring",

@@ -140,3 +140,9 @@ fn a_clipboard_does_not_hold_up_messages() {
 fn a_clipboard_to_a_closed_connection_is_dropped() {
     transport::a_clipboard_to_a_closed_connection_is_dropped(join);
 }
+
+#[test]
+#[ignore = "needs UDP sockets on loopback"]
+fn a_wifi_check_answers_under_its_number_and_loopback_is_no_wifi() {
+    transport::a_wifi_check_answers_under_its_number_and_loopback_is_no_wifi(join);
+}

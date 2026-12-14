@@ -1,0 +1,17 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Heading "Other computer"  level=3
+  Label "Windows, —"
+  Label "Encryption: TLS 1.3 · ML-KEM"
+  Label "Key:    "
+  Button "Copy this computer's key"
+  Button "Paste a key…"
+  Button "Remove from layout"  on_action=Click,Focus
+
+story               0,0 260x280.5
+inspector           0,0 260x280.5
+inspector-arranged  21,177.5 218x18
+inspector-remove    203,219.5 36x36

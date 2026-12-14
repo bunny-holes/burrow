@@ -21,6 +21,22 @@ impl ConnectionId {
     }
 }
 
+/// One asking of `Transport::check_wifi`. The core numbers them in order, so an answer that comes after a newer one is
+/// known for what it is.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
+pub struct WifiCheck(u64);
+
+impl WifiCheck {
+    pub const fn new(number: u64) -> Self {
+        Self(number)
+    }
+
+    #[must_use]
+    pub const fn next(self) -> Self {
+        Self(self.0 + 1)
+    }
+}
+
 /// Who is at the other end of a connection, as TLS proved it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct Peer {
@@ -114,6 +130,11 @@ pub enum Event {
         connection: ConnectionId,
         round_trip: Duration,
     },
+    /// The answer to `check_wifi`: which of the connections asked about go over Wi-Fi now.
+    WifiChecked {
+        check: WifiCheck,
+        over_wifi: Vec<ConnectionId>,
+    },
     /// What was copied on the other computer, received on its clipboard stream.
     ClipboardReceived {
         connection: ConnectionId,
@@ -153,6 +174,13 @@ pub trait Transport: Send {
     /// Queues a clipboard on its own stream and returns at once. Unknown or closed connections drop it.
     /// Clipboards on one connection arrive in send order. Their order relative to messages is unspecified.
     fn send_clipboard(&mut self, connection: ConnectionId, copied: Copied);
+
+    /// Finds which of `connections` go over Wi-Fi now: through the interface their packets leave by today, not the one
+    /// a connection stood on, as a connection can move. Returns at once; one `WifiChecked` with the same `check`
+    /// follows. It names only connections asked about that stand and go over Wi-Fi for sure: one whose way out cannot
+    /// be told is left out, and so is every connection where the system does not say which interface is Wi-Fi. Does
+    /// nothing when not started.
+    fn check_wifi(&mut self, check: WifiCheck, connections: Vec<ConnectionId>);
 
     /// Closes every connection, so each other computer hears `Closed` at once, and stops listening. Nothing reaches
     /// the sink after it returns. Calling it when nothing was started does nothing.

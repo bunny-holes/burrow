@@ -84,6 +84,7 @@ fn start_core() -> Core {
         store: Box::new(MemoryFolder::new().open()),
         input_capture: Box::new(FakeInputCapture::new()),
         clipboard: Box::new(FakeClipboard::default()),
+        airdrop: Box::new(burrow_testkit::FakeAirDrop::default()),
         input_emulation: Box::new(FakeInputEmulation::new()),
         commands: Box::new(burrow_testkit::FakeCommands::default()),
         remote: Box::new(burrow_testkit::SshNetwork::new().remote()),

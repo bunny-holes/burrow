@@ -12,6 +12,7 @@ mod peer;
 mod quic;
 mod socket;
 mod tls;
+mod wifi;
 mod wire;
 
 #[cfg(test)]

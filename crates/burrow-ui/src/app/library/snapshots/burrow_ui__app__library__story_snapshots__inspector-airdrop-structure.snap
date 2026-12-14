@@ -1,0 +1,22 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Heading "Other computer"  level=3
+  Label "Windows, —"
+  Label "Encryption: TLS 1.3 · ML-KEM"
+  Label "Key:    "
+  Button "Copy this computer's key"
+  Button "Paste a key…"
+  Button "Remove from layout"  on_action=Click,Focus
+  Label  value="AirDrop is on"
+  Label  value="On Wi-Fi, AirDrop can make the pointer stutter on the other computer. Turn AirDrop off while using Burrow."
+  Button "Open AirDrop & Handoff"  on_action=Click,Focus
+
+story                  0,0 260x506.5
+inspector              0,0 260x280.5
+inspector-arranged     21,177.5 218x18
+inspector-remove       203,219.5 36x36
+airdrop-notice         0,300.5 260x206
+open-airdrop-settings  0,470.5 260x36

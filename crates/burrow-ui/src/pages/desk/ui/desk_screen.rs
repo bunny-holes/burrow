@@ -10,6 +10,7 @@ use saseon::assets::Icon;
 use saseon::ui::ask_dialog::{AskDialog, Question};
 
 use super::access_view::AccessView;
+use super::airdrop_notice_view::AirDropNoticeView;
 use super::board_card_view::BoardCardState;
 use super::board_view::{BoardInput, BoardPicking, BoardState, BoardView};
 use super::inspector_view::{InspectorState, InspectorView};
@@ -578,6 +579,18 @@ impl Render for DeskScreen {
                             .flex()
                             .flex_col()
                             .gap(px(20.))
+                            .when(
+                                self.snapshot
+                                    .as_ref()
+                                    .is_some_and(|snapshot| snapshot.airdrop_notice),
+                                |list| {
+                                    list.child(AirDropNoticeView {
+                                        open: cx.listener(|desk, _: &ClickEvent, _, _| {
+                                            (desk.to_core)(Msg::OpenAirDropSettings);
+                                        }),
+                                    })
+                                },
+                            )
                             // Only macOS asks for these permissions, and only it has their panes.
                             .when(cfg!(target_os = "macos"), |list| {
                                 list.children(self.snapshot.as_ref().map(|snapshot| {

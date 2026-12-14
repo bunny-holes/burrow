@@ -6,9 +6,10 @@ use burrow_domain::{
     PairingCode, Placed, PortNumber, WindowFocus,
 };
 
+use crate::port::airdrop::{self, Visibility};
 use crate::port::commands::{self, Command, CommandId};
 use crate::port::remote::{self, Host};
-use crate::port::transport::{self, ConnectionId, Direction, Message, Peer};
+use crate::port::transport::{self, ConnectionId, Direction, Message, Peer, WifiCheck};
 use crate::port::{clipboard, discovery, input_capture, store};
 
 /// Everything that happens to the app.
@@ -65,6 +66,15 @@ pub enum Msg {
     InputChecked(InputStatus),
     /// The user asked to see `permission` in the system's settings, whether it is on or not.
     OpenInputSettings(InputPermission),
+    /// The user asked to see `AirDrop`'s pane in the system's settings, from the notice that `AirDrop` is on.
+    OpenAirDropSettings,
+    /// Whether `AirDrop` lets nearby devices find this computer, as one check read it.
+    AirDropChecked(Visibility),
+    /// Which of the connections one Wi-Fi check asked about go over Wi-Fi now.
+    WifiChecked {
+        check: WifiCheck,
+        over_wifi: Vec<ConnectionId>,
+    },
     ProgressRead {
         connection: ConnectionId,
         probe: u64,
@@ -180,6 +190,9 @@ impl From<transport::Event> for Msg {
                 connection,
                 round_trip,
             },
+            transport::Event::WifiChecked { check, over_wifi } => {
+                Self::WifiChecked { check, over_wifi }
+            }
             transport::Event::ClipboardReceived { connection, copied } => {
                 Self::ClipboardReceived { connection, copied }
             }
@@ -191,6 +204,12 @@ impl From<transport::Event> for Msg {
                 message,
             },
         }
+    }
+}
+
+impl From<airdrop::Event> for Msg {
+    fn from(airdrop::Event::Checked(visibility): airdrop::Event) -> Self {
+        Self::AirDropChecked(visibility)
     }
 }
 

@@ -8,7 +8,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use burrow_app::port::Sink;
-use burrow_app::port::transport::{ConnectionId, Direction, Error, Event, Message, Transport};
+use burrow_app::port::transport::{
+    ConnectionId, Direction, Error, Event, Message, Transport, WifiCheck,
+};
 use burrow_domain::{Copied, Fingerprint, PortNumber, PortRange};
 use quinn::crypto::rustls::{HandshakeData, QuicClientConfig, QuicServerConfig};
 use quinn::{
@@ -23,7 +25,7 @@ use crate::identity::Identity;
 use crate::peer::{PeerError, Proved, peer_from};
 use crate::socket;
 use crate::tls::{TlsError, client_config, server_config};
-use crate::wire;
+use crate::{wifi, wire};
 
 /// How often a connection says it is still there when nothing else is sent.
 const KEEP_ALIVE: Duration = Duration::from_secs(1);
@@ -165,6 +167,28 @@ impl Transport for QuicTransport {
     fn send_clipboard(&mut self, connection: ConnectionId, copied: Copied) {
         self.queue(connection, |standing| {
             standing.clipboards.send(copied).is_ok()
+        });
+    }
+
+    fn check_wifi(&mut self, check: WifiCheck, connections: Vec<ConnectionId>) {
+        let Some(running) = &self.running else {
+            return;
+        };
+        let shared = Arc::clone(&running.shared);
+        // Listing interfaces and asking the kernel for routes block, if briefly.
+        self.runtime.spawn_blocking(move || {
+            let paths = connections.into_iter().filter_map(|id| {
+                let connection = shared.standing(id)?;
+                Some((
+                    id,
+                    wifi::Path {
+                        setup: connection.local_ip(),
+                        peer: canonical(connection.remote_address()),
+                    },
+                ))
+            });
+            let over_wifi = wifi::over_wifi(paths);
+            shared.outlet.send(Event::WifiChecked { check, over_wifi });
         });
     }
 

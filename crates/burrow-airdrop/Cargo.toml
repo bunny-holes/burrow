@@ -1,0 +1,21 @@
+[package]
+name = "burrow-airdrop"
+description = "The AirDrop port over macOS's own setting: read, never changed, and its pane in System Settings."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+burrow-app.workspace = true
+
+# The preference AirDrop keeps, read in the user's own scope.
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation.workspace = true
+core-foundation-sys.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

@@ -4,6 +4,7 @@ use crate::effect::Effect;
 use crate::mailbox::{Inbox, Outbox};
 use crate::msg::Msg;
 use crate::port::Sink;
+use crate::port::airdrop::AirDrop;
 use crate::port::clipboard::Clipboard;
 use crate::port::clock::Clock;
 use crate::port::commands::Commands;
@@ -28,6 +29,7 @@ pub struct Ports {
     pub input_capture: Box<dyn InputCapture>,
     pub input_emulation: Box<dyn InputEmulation>,
     pub clipboard: Box<dyn Clipboard>,
+    pub airdrop: Box<dyn AirDrop>,
     pub commands: Box<dyn Commands>,
     pub remote: Box<dyn Remote>,
     pub clock: Box<dyn Clock>,
@@ -38,6 +40,9 @@ pub struct Ports {
 /// moment and nothing comes by then, the message is `Msg::Woke`. It returns after `Msg::Quit`, once every port is
 /// stopped.
 pub fn run(mut state: State, mut ports: Ports, inbox: &Inbox) {
+    if ports.airdrop.exists() {
+        state.watch_airdrop();
+    }
     let mut effects = Vec::new();
     // What a port answers at once is handled before anything else in the mailbox.
     let mut replies = VecDeque::new();
@@ -114,6 +119,9 @@ fn perform(effect: Effect, ports: &mut Ports, outbox: &Outbox, replies: &mut Vec
             replies.push_back(Msg::InputChecked(status));
         }
         Effect::OpenInputSettings(permission) => ports.input_capture.open_settings(permission),
+        Effect::OpenAirDropSettings => ports.airdrop.open_settings(),
+        Effect::CheckAirDrop => ports.airdrop.check(sink_to_core(outbox)),
+        Effect::CheckWifi { check, connections } => ports.transport.check_wifi(check, connections),
         Effect::ReadProgress { connection, probe } => replies.push_back(Msg::ProgressRead {
             connection,
             probe,

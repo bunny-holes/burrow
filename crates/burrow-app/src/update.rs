@@ -16,7 +16,7 @@ use crate::port::store;
 use crate::port::transport::{self, ConnectionId, Direction, KeyExchange, Message, Peer};
 use crate::snapshot::{DiscoveryStatus, InputStatus, ListeningStatus, WindowNotice};
 use crate::state::{Control, Phase, State};
-use crate::{clipboard, control, keys, pairing};
+use crate::{airdrop, clipboard, control, keys, pairing};
 
 /// A connection is steady once it has stood this long. Only a steady one is dialed again when it closes: a computer that
 /// closes every connection at once would otherwise make this one dial it in a loop.
@@ -40,6 +40,7 @@ pub fn update(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Eff
     let control = state.control;
     control::check_quiet(state, now, effects);
     let decided = decide(state, now, msg, effects);
+    let airdrop = airdrop::watch(state, now, effects);
     control::probe(state, now, effects);
     retry_input(state, now, effects);
     let expired = pairing::expire(state, now, effects);
@@ -51,7 +52,7 @@ pub fn update(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Eff
     } else {
         Changed::Yes
     };
-    if [decided, expired, settled, went].contains(&Changed::Yes) {
+    if [decided, airdrop, expired, settled, went].contains(&Changed::Yes) {
         Changed::Yes
     } else {
         Changed::No
@@ -180,6 +181,9 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
             effects.push(Effect::OpenInputSettings(permission));
             Changed::No
         }
+        Msg::OpenAirDropSettings => airdrop::open_settings(state, effects),
+        Msg::AirDropChecked(visibility) => airdrop::checked(state, visibility, effects),
+        Msg::WifiChecked { check, over_wifi } => airdrop::wifi_checked(state, check, over_wifi),
         Msg::ProgressRead {
             connection,
             probe,
@@ -244,6 +248,8 @@ fn is_told_by_a_port(msg: &Msg) -> bool {
             | Msg::CaptureReleased
             | Msg::OwnInput
             | Msg::InputChecked(_)
+            | Msg::AirDropChecked(_)
+            | Msg::WifiChecked { .. }
             | Msg::ProgressRead { .. }
     )
 }

@@ -446,6 +446,28 @@ const EVERY_INPUT: [(Sharing, InputStatus); 7] = [
     (Sharing::On, InputStatus::Unavailable),
 ];
 
+#[gpui::test]
+fn the_airdrop_notice_follows_the_snapshot_and_only_asks_to_open_settings(cx: &mut TestAppContext) {
+    let (screen, window, messages) = opened(cx);
+    let board = bounds(window, "board");
+    for show in [false, true, false] {
+        screen.update(window, |desk, cx| {
+            let mut snapshot = desk.snapshot.clone().expect("a desk is shown");
+            snapshot.sharing = Sharing::On;
+            snapshot.airdrop_notice = show;
+            desk.show(&snapshot, cx);
+        });
+        window.run_until_parked();
+        assert_eq!(bounds(window, "board"), board);
+        assert_eq!(window.debug_bounds("airdrop-notice").is_some(), show);
+        if show {
+            let button = bounds(window, "open-airdrop-settings");
+            window.simulate_click(button.center(), Modifiers::none());
+            assert_eq!(messages.try_recv(), Ok(Msg::OpenAirDropSettings));
+        }
+    }
+}
+
 #[cfg(target_os = "macos")]
 #[gpui::test]
 fn each_permission_button_asks_for_its_own_settings_pane_in_every_state(cx: &mut TestAppContext) {
