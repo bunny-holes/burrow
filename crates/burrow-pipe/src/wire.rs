@@ -188,7 +188,7 @@ mod tests {
 
     use burrow_app::State;
     use burrow_domain::{Computer, ComputerName, Fingerprint, Os};
-    use tokio::io::duplex;
+    use tokio::io::{DuplexStream, duplex};
 
     use super::*;
 
@@ -286,6 +286,70 @@ mod tests {
             hex
         });
         insta::assert_snapshot!(format!("protocol {PROTOCOL}\n{hex}"));
+    }
+
+    /// The hello of the build before this one: the same version, the protocol before.
+    fn the_build_before() -> Hello {
+        Hello {
+            protocol: PROTOCOL - 1,
+            ..Hello::this_build()
+        }
+    }
+
+    /// One window opens the pipe, and then nobody.
+    struct OneWindow(Option<DuplexStream>);
+
+    impl crate::Listen for OneWindow {
+        type Window = DuplexStream;
+
+        async fn accept(&mut self) -> io::Result<DuplexStream> {
+            match self.0.take() {
+                Some(window) => Ok(window),
+                None => std::future::pending().await,
+            }
+        }
+
+        fn admit(&self, _window: &DuplexStream) -> Result<(), Refusal> {
+            Ok(())
+        }
+
+        fn hang_up(&mut self, _window: DuplexStream) {}
+    }
+
+    #[tokio::test]
+    async fn a_core_refuses_a_window_of_another_protocol() {
+        let (mut window, core_side) = duplex(64 * 1024);
+        let (outbox, _inbox) = burrow_app::mailbox();
+        let _end = crate::serve(
+            &tokio::runtime::Handle::current(),
+            OneWindow(Some(core_side)),
+            outbox,
+        );
+
+        write(&mut window, &FromWindow::Hello(the_build_before()))
+            .await
+            .expect("the hello is written");
+        let answer: ToWindow = super::read(&mut window).await.expect("the core answers");
+
+        assert_eq!(answer, ToWindow::Refused(Refusal::OtherBuild));
+    }
+
+    #[tokio::test]
+    async fn a_window_refuses_a_core_of_another_protocol() {
+        let (window, mut core) = duplex(64 * 1024);
+        let core_answers = async {
+            let _hello: FromWindow = super::read(&mut core).await.expect("the window says hello");
+            write(&mut core, &ToWindow::Welcome(the_build_before()))
+                .await
+                .expect("the welcome is written");
+        };
+
+        let (greeted, ()) = tokio::join!(crate::greet(window), core_answers);
+
+        assert!(matches!(
+            greeted,
+            Err(crate::Error::Refused(Refusal::OtherBuild))
+        ));
     }
 
     #[tokio::test]
