@@ -72,6 +72,14 @@ enum Asking {
     PairOverSsh(SshAsk),
 }
 
+impl Asking {
+    /// Whether yes cannot be undone: removing a computer, or ending its pairing. Such a question is asked in saseon's
+    /// danger look.
+    fn destroys(&self) -> bool {
+        matches!(self, Self::Remove(_))
+    }
+}
+
 #[cfg(test)]
 impl Asking {
     fn title(&self) -> &SharedString {
@@ -297,7 +305,9 @@ impl DeskScreen {
                 .on_answer(answer),
             );
         }
-        let (icon, title, detail, yes) = match self.asking.clone()? {
+        let asking = self.asking.clone()?;
+        let danger = asking.destroys();
+        let (icon, title, detail, yes) = match asking {
             Asking::Remove(ask) => (Icon::Trash, ask.title, ask.detail, ask.yes),
             Asking::PairOverSsh(ask) => (Icon::Link, ask.title, ask.detail, ask.yes),
         };
@@ -309,6 +319,7 @@ impl DeskScreen {
                 detail: Some(detail),
                 yes,
             })
+            .when(danger, AskDialog::danger)
             .on_answer(answer),
         )
     }

@@ -25,12 +25,12 @@ quad    #0d0d0f    85,142 1x46
 quad    #0d0d0f    378,142 1x46
 quad    #0d0d0f    85,188 294x1
 quad    #f5f5f3    85,342 216x36
-quad    #0d0d0f    85,342 216x1
-quad    #0d0d0f    85,343 1x34
-quad    #0d0d0f    300,343 1x34
-quad    #0d0d0f    85,377 216x1
+quad    #981a1a    85,342 216x1
+quad    #981a1a    85,343 1x34
+quad    #981a1a    300,343 1x34
+quad    #981a1a    85,377 216x1
 quad    #88888e    1,398 398x1
 icon    #1a0b06    33,33 24x24
 text    #5a5a5f    98,163.5 129.5x17  glyphs 7
-icon    #0d0d0f    102,352 16x16
-text    #0d0d0f    124,359 159.5x10   glyphs 19
+icon    #981a1a    102,352 16x16
+text    #981a1a    124,359 159.5x10   glyphs 19
