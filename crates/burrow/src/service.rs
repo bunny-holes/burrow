@@ -7,6 +7,7 @@ use burrow_pipe::Listen;
 use burrow_store::FileStore;
 use tokio::runtime::Runtime;
 
+#[cfg(not(windows))]
 use crate::command::Service;
 use crate::core::Core;
 
