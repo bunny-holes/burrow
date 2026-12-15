@@ -1,6 +1,6 @@
 //! Every Library story kept as text, so a change of look shows as a diff in review (`design/UI.md`, "Tests"): what a
 //! screen reader is told and where the boxes stand, once, since light and dark change only colours; and everything a frame
-//! draws, in light and dark, with no GPU and no window, on any OS. The formats are `saseon::testing`'s. The snapshots are
+//! draws, in light and dark, with no GPU and no window, on any OS. The formats are `saseon::test`'s. The snapshots are
 //! in `snapshots/` beside this file; a change made on purpose is taken with `INSTA_UPDATE=always` or `cargo insta review`.
 
 use std::sync::LazyLock;
@@ -12,14 +12,14 @@ use gpui::{
     ParentElement as _, PlatformInput, Render, Styled as _, TestAppContext, VisualTestContext,
     Window, div, point, px, size,
 };
-use saseon::assets::{self, Assets};
-use saseon::testing::{self, SceneTest};
-use saseon::theme::{Look, Theme};
+use saseon::assets::Assets;
+use saseon::test::{self, SceneTest};
+use saseon::theme::{Theme, ThemeMode};
 
 use super::{PLACED, SEVEN, STORIES, Story, StoryFrame, THREE, framed};
 use crate::app::theme::SCHEME;
 
-const LOOKS: [(Look, &str); 2] = [(Look::Light, "light"), (Look::Dark, "dark")];
+const LOOKS: [(ThemeMode, &str); 2] = [(ThemeMode::Light, "light"), (ThemeMode::Dark, "dark")];
 
 /// The window a scene is drawn in: big enough for every story, which stands at its top left at its own size.
 const WINDOW: (f32, f32) = (1600., 1200.);
@@ -196,7 +196,7 @@ fn selectors() -> Vec<String> {
 }
 
 /// The story's tree and the boxes it draws, in `look`, with the pointer where the story wants it and the clock run.
-fn structure(cx: &mut TestAppContext, story: &'static Story, look: Look) -> String {
+fn structure(cx: &mut TestAppContext, story: &'static Story, look: ThemeMode) -> String {
     cx.update(|cx| {
         cx.set_global(Theme::new(SCHEME, look));
         cx.set_reduce_motion(true);
@@ -217,8 +217,8 @@ fn structure(cx: &mut TestAppContext, story: &'static Story, look: Look) -> Stri
         .collect();
     format!(
         "{}\n{}",
-        testing::a11y_tree(&mut window),
-        testing::boxes(&mut window, &drawn)
+        test::a11y_tree(&mut window),
+        test::boxes(&mut window, &drawn)
     )
 }
 
@@ -233,11 +233,11 @@ fn snapshot_key(story: &Story) -> String {
 
 #[gpui::test]
 fn every_story_keeps_its_tree_and_boxes(cx: &mut TestAppContext) {
-    cx.update(assets::load_fonts);
+    cx.update(saseon::init);
     for story in &STORIES {
-        let light = structure(cx, story, Look::Light);
+        let light = structure(cx, story, ThemeMode::Light);
         assert_eq!(
-            structure(cx, story, Look::Dark),
+            structure(cx, story, ThemeMode::Dark),
             light,
             "{}: dark changes the colours only",
             story.key
@@ -254,7 +254,7 @@ fn every_story_keeps_its_scene_in_each_look() {
     for (look, look_name) in LOOKS {
         let mut scene = SceneTest::new(Assets);
         scene.app().update(|cx| {
-            assets::load_fonts(cx);
+            saseon::init(cx);
             cx.set_global(Theme::new(SCHEME, look));
             // A new ring's outer circle then stands whole, as in the pictures, instead of at some point of its sweep.
             cx.set_reduce_motion(true);

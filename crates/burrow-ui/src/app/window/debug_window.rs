@@ -3,12 +3,14 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, AppContext as _, Bounds, Context, Entity, IntoElement, Pixels, PlatformDisplay, Render,
-    Size, Subscription, Task, Window, WindowBounds, WindowHandle, WindowKind, WindowOptions, point,
-    px,
+    AnyWindowHandle, App, AppContext as _, Bounds, Context, Entity, IntoElement, Pixels,
+    PlatformDisplay, Render, Size, Subscription, Task, Window, WindowBounds, WindowKind,
+    WindowOptions, point, px,
 };
 
-use crate::pages::debug::DebugScreen;
+use saseon::window_border::set_window_border;
+
+use crate::pages::debug::{DebugScreen, debug_border};
 
 /// How far the window stands from the bottom right corner of the screen's usable area, as the draft's `right-6
 /// bottom-6`.
@@ -47,7 +49,7 @@ impl Render for DebugWindow {
 }
 
 /// The window floats over the others without taking the keyboard focus: the footer's button, which opened it, keeps
-/// it. It starts at the bottom right of `display`. `saseon::window::open` takes its system frame off, as the desk
+/// it. It starts at the bottom right of `display`. `saseon::open_window` takes its system frame off, as the desk
 /// window's.
 fn debug_window_options(
     display: Option<Rc<dyn PlatformDisplay>>,
@@ -85,9 +87,10 @@ pub(crate) fn open_debug(
     display: Option<Rc<dyn PlatformDisplay>>,
     screen: Entity<DebugScreen>,
     cx: &mut App,
-) -> Task<gpui::Result<WindowHandle<DebugWindow>>> {
+) -> Task<gpui::Result<(AnyWindowHandle, Entity<DebugWindow>)>> {
     let options = debug_window_options(display, screen.read(cx).window_size(), cx);
-    saseon::window::open(cx, options, |window, cx| {
+    saseon::open_window(options, cx, |window, cx| {
+        set_window_border(window, cx, debug_border);
         cx.new(|cx| DebugWindow::new(screen, window, cx))
     })
 }

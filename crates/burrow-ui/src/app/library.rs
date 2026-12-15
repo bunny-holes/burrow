@@ -7,14 +7,14 @@ use gpui::{
     Pixels, Render, SharedString, Size, StatefulInteractiveElement, Styled, Window, WindowBounds,
     WindowOptions, div, px, size,
 };
-use saseon::assets;
-use saseon::assets::Icon;
-use saseon::theme::{Theme, follow_look};
-use saseon::ui::ask_dialog::{AskDialog, Question};
-use saseon::ui::option_row::OptionRow;
-use saseon::ui::tip::TipLabel;
-use saseon::ui::toast::Toast;
-use saseon::ui::toggle::Toggle;
+use saseon::Disableable as _;
+use saseon::IconName;
+use saseon::WindowBorder;
+use saseon::dialog::AlertDialog;
+use saseon::notification::Notification;
+use saseon::switch::Switch;
+use saseon::theme::Theme;
+use saseon::tooltip::TooltipLabel;
 
 use crate::app::motion;
 use crate::app::theme;
@@ -23,7 +23,8 @@ use crate::app::window::{
     TabsView, ToolbarFacts, ToolbarState, ToolbarView, WindowActions, WindowView,
 };
 use crate::pages::debug::{
-    ComputerLink, DebugActions, DebugComputer, DebugFacts, DebugState, DebugView,
+    ComputerLink, DebugActions, DebugComputer, DebugFacts, DebugState, DebugView, debug_border,
+    debug_window_size,
 };
 use crate::pages::desk::{
     AccessState, AccessView, AirDropNoticeView, BoardCardState, BoardPicking, BoardState,
@@ -34,7 +35,9 @@ use crate::pages::desk::{
     toast as answer,
 };
 use crate::pages::log::{LogLevel, LogLine, LogState, LogView};
-use crate::pages::pointer::{PointerActions, PointerState, PointerView};
+use crate::pages::pointer::{
+    POINTER_WINDOW_SIZE, PointerActions, PointerState, PointerView, pointer_border,
+};
 use crate::pages::settings::{PortLook, SettingsState, SettingsView};
 use crate::shared::logo::logo;
 
@@ -702,7 +705,7 @@ const LIBRARY_SIZE: Size<Pixels> = size(px(1400.), px(900.));
 /// Registers the fonts and opens the Library window, at a size that shows the window story whole. The frame comes with
 /// the system.
 pub fn open_library(cx: &mut App) {
-    assets::load_fonts(cx);
+    saseon::init(cx);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
             None,
@@ -712,7 +715,7 @@ pub fn open_library(cx: &mut App) {
         ..WindowOptions::default()
     };
     cx.open_window(options, |window, cx| {
-        follow_look(theme::SCHEME, None, window, cx);
+        Theme::sync_system_appearance(theme::SCHEME, None, window, cx);
         cx.new(|cx| {
             motion::follow_reduced_motion(window, cx);
             Library
@@ -723,19 +726,26 @@ pub fn open_library(cx: &mut App) {
 
 struct Library;
 
+/// The keys of the Library's window, which has no saseon root to move the focus on Tab, so Burrow's keys do.
+pub(crate) const LIBRARY_KEYS: &str = "Library";
+
 impl Render for Library {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
-        div().size_full().bg(theme.ground).child(
-            div().id("library").size_full().overflow_y_scroll().child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(28.))
-                    .p(px(24.))
-                    .children(STORIES.iter().map(|story| self::story(story, &theme))),
-            ),
-        )
+        div()
+            .key_context(LIBRARY_KEYS)
+            .size_full()
+            .bg(theme.ground)
+            .child(
+                div().id("library").size_full().overflow_y_scroll().child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(28.))
+                        .p(px(24.))
+                        .children(STORIES.iter().map(|story| self::story(story, &theme))),
+                ),
+            )
     }
 }
 
@@ -779,14 +789,20 @@ fn window_actions() -> WindowActions {
     }
 }
 
+/// The desk window as it stands on the screen: the view in the edge saseon's root draws round it.
+fn desk_window(view: WindowView) -> AnyElement {
+    WindowBorder::new()
+        .maximized(false)
+        .child(view)
+        .into_any_element()
+}
+
 fn window(_: &Theme) -> AnyElement {
-    WindowView::new(window_actions(), sharing_toolbar(), div()).into_any_element()
+    desk_window(WindowView::new(window_actions(), sharing_toolbar(), div()))
 }
 
 fn window_debug_open(_: &Theme) -> AnyElement {
-    WindowView::new(window_actions(), sharing_toolbar(), div())
-        .debug_open(true)
-        .into_any_element()
+    desk_window(WindowView::new(window_actions(), sharing_toolbar(), div()).debug_open(true))
 }
 
 fn toolbar_sharing(_: &Theme) -> AnyElement {
@@ -823,7 +839,7 @@ fn tabs(open: Page, shelf_waiting: bool) -> AnyElement {
 }
 
 fn tip(_: &Theme) -> AnyElement {
-    TipLabel::new("Latency").into_any_element()
+    TooltipLabel::new("Latency").into_any_element()
 }
 
 /// The toolbar of the draft's window as it opens, sharing with one of two computers. The draft's sample values live
@@ -1219,62 +1235,73 @@ fn draft_debug_facts() -> DebugFacts {
 
 /// The draft's debug window as it opens: desk-pc answering and thinkpad not. Its sample values live only here.
 fn debug(_: &Theme) -> AnyElement {
-    DebugView::new(
-        DebugState {
-            computers: vec![
-                DebugComputer {
-                    name: "desk-pc".into(),
-                    link: ComputerLink::Live {
-                        latency: "2 ms".into(),
-                        samples: (0..40).map(|index| PING[index % PING.len()]).collect(),
-                    },
+    debug_window(DebugState {
+        computers: vec![
+            DebugComputer {
+                name: "desk-pc".into(),
+                link: ComputerLink::Live {
+                    latency: "2 ms".into(),
+                    samples: (0..40).map(|index| PING[index % PING.len()]).collect(),
                 },
-                DebugComputer {
-                    name: "thinkpad".into(),
-                    link: ComputerLink::Offline,
-                },
-            ],
-            facts: draft_debug_facts(),
-        },
-        no_debug_actions(),
-    )
-    .into_any_element()
+            },
+            DebugComputer {
+                name: "thinkpad".into(),
+                link: ComputerLink::Offline,
+            },
+        ],
+        facts: draft_debug_facts(),
+    })
 }
 
 /// The pointer window saying `line`, its button doing nothing.
 fn pointer(line: &'static str) -> AnyElement {
-    PointerView {
-        state: PointerState { line: line.into() },
-        actions: PointerActions {
-            on_bring_back: Box::new(|_, _, _| {}),
-        },
-    }
-    .into_any_element()
+    div()
+        .w(POINTER_WINDOW_SIZE.width)
+        .h(POINTER_WINDOW_SIZE.height)
+        .child(
+            pointer_border(WindowBorder::new().maximized(false)).child(PointerView {
+                state: PointerState { line: line.into() },
+                actions: PointerActions {
+                    on_bring_back: Box::new(|_, _, _| {}),
+                },
+            }),
+        )
+        .into_any_element()
+}
+
+/// The debug window as it stands on the screen: the view in the edge saseon's root draws round it, at the window's
+/// size.
+fn debug_window(state: DebugState) -> AnyElement {
+    let size = debug_window_size(&state);
+    div()
+        .w(size.width)
+        .h(size.height)
+        .child(
+            debug_border(WindowBorder::new().maximized(false))
+                .child(DebugView::new(state, no_debug_actions())),
+        )
+        .into_any_element()
 }
 
 /// desk-pc connected but not yet measured, which the draft has no picture of (its `lat === null`), and thinkpad not.
 fn debug_measuring(_: &Theme) -> AnyElement {
-    DebugView::new(
-        DebugState {
-            computers: vec![
-                DebugComputer {
-                    name: "desk-pc".into(),
-                    link: ComputerLink::Measuring,
-                },
-                DebugComputer {
-                    name: "thinkpad".into(),
-                    link: ComputerLink::Offline,
-                },
-            ],
-            facts: draft_debug_facts(),
-        },
-        no_debug_actions(),
-    )
-    .into_any_element()
+    debug_window(DebugState {
+        computers: vec![
+            DebugComputer {
+                name: "desk-pc".into(),
+                link: ComputerLink::Measuring,
+            },
+            DebugComputer {
+                name: "thinkpad".into(),
+                link: ComputerLink::Offline,
+            },
+        ],
+        facts: draft_debug_facts(),
+    })
 }
 
 fn debug_empty(_: &Theme) -> AnyElement {
-    DebugView::new(DebugState::default(), no_debug_actions()).into_any_element()
+    debug_window(DebugState::default())
 }
 
 fn no_debug_actions() -> DebugActions {
@@ -1293,10 +1320,19 @@ fn switches(_: &Theme) -> AnyElement {
             div()
                 .flex()
                 .gap(px(16.))
-                .child(Toggle::new("Off"))
-                .child(Toggle::new("On").checked(true))
-                .child(Toggle::new("Off, dimmed").disabled(true))
-                .child(Toggle::new("On, dimmed").checked(true).disabled(true)),
+                .child(Switch::new("Off").accessibility_label("Off"))
+                .child(Switch::new("On").accessibility_label("On").checked(true))
+                .child(
+                    Switch::new("Off, dimmed")
+                        .accessibility_label("Off, dimmed")
+                        .disabled(true),
+                )
+                .child(
+                    Switch::new("On, dimmed")
+                        .accessibility_label("On, dimmed")
+                        .checked(true)
+                        .disabled(true),
+                ),
         )
         .child(
             div()
@@ -1304,12 +1340,21 @@ fn switches(_: &Theme) -> AnyElement {
                 .flex_col()
                 .gap(px(20.))
                 .w(px(547.))
-                .child(OptionRow::new(Icon::Cursor, "Relative mouse movement"))
                 .child(
-                    OptionRow::new(Icon::Keycap, "Scroll Lock keeps the cursor here").checked(true),
+                    Switch::new("Relative mouse movement")
+                        .label("Relative mouse movement")
+                        .icon(IconName::Cursor),
                 )
                 .child(
-                    OptionRow::new(Icon::Warn, "Tell me when it is too big to share")
+                    Switch::new("Scroll Lock keeps the cursor here")
+                        .label("Scroll Lock keeps the cursor here")
+                        .icon(IconName::Keycap)
+                        .checked(true),
+                )
+                .child(
+                    Switch::new("Tell me when it is too big to share")
+                        .label("Tell me when it is too big to share")
+                        .icon(IconName::Warn)
                         .checked(true)
                         .disabled(true),
                 ),
@@ -1360,31 +1405,31 @@ fn hold_cursor_held(_: &Theme) -> AnyElement {
 
 /// The answer the draft gives when the port goes back to Auto.
 fn toast(_: &Theme) -> AnyElement {
-    Toast::new(Icon::Port, "Port is now automatic.")
+    Notification::new()
+        .icon(IconName::Port)
+        .accessibility_label("Port is now automatic.")
         .part("Auto")
         .into_any_element()
 }
 
 /// The question the draft asks before it changes the port.
 fn ask(_: &Theme) -> AnyElement {
-    AskDialog::new(Question {
-        icon: Icon::Port,
-        title: "Change the port?".into(),
-        detail: Some("Connected computers drop for a moment and come back on the new port.".into()),
-        yes: "Change".into(),
-    })
-    .into_any_element()
+    AlertDialog::new()
+        .icon(IconName::Port)
+        .title("Change the port?")
+        .description("Connected computers drop for a moment and come back on the new port.")
+        .ok_text("Change")
+        .into_any_element()
 }
 
 /// The question the draft asks before it takes a computer off the board.
 fn ask_remove(_: &Theme) -> AnyElement {
-    AskDialog::new(Question {
-        icon: Icon::Trash,
-        title: "Remove desk-pc?".into(),
-        detail: Some("It goes back to the shelf, where it can be placed again.".into()),
-        yes: "Remove".into(),
-    })
-    .into_any_element()
+    AlertDialog::new()
+        .icon(IconName::Trash)
+        .title("Remove desk-pc?")
+        .description("It goes back to the shelf, where it can be placed again.")
+        .ok_text("Remove")
+        .into_any_element()
 }
 
 fn logos(theme: &Theme) -> AnyElement {
@@ -1539,15 +1584,12 @@ fn inspector_unheard(_: &Theme) -> AnyElement {
 
 /// What Remove asks of a computer nothing answers for: it is not on the shelf to go back to.
 fn ask_remove_unheard(_: &Theme) -> AnyElement {
-    AskDialog::new(Question {
-        icon: Icon::Trash,
-        title: "End pairing with macpro-xiyo?".into(),
-        detail: Some(
-            "It is not heard nearby, so it leaves the desk and is trusted no more.".into(),
-        ),
-        yes: "End pairing".into(),
-    })
-    .into_any_element()
+    AlertDialog::new()
+        .icon(IconName::Trash)
+        .title("End pairing with macpro-xiyo?")
+        .description("It is not heard nearby, so it leaves the desk and is trusted no more.")
+        .ok_text("End pairing")
+        .into_any_element()
 }
 
 /// thinkpad placed this computer on its desk, so it arranges the two: its line says so and Remove ends the pairing.
@@ -1599,37 +1641,29 @@ fn sample_key(first: &'static str) -> [SharedString; 4] {
 
 /// What Pair over SSH asks first.
 fn ask_pair_over_ssh(_: &Theme) -> AnyElement {
-    AskDialog::new(Question {
-        icon: Icon::Link,
-        title: "Pair with able-tei over SSH?".into(),
-        detail: Some(
-            "Burrow runs ssh able-tei with your SSH config and keys, and the two Burrows swap keys. SSH asks \
-             nothing here, so sign in to able-tei once in a terminal first."
-                .into(),
-        ),
-        yes: "Pair".into(),
-    })
+    AlertDialog::new()
+        .icon(IconName::Link)
+        .title("Pair with able-tei over SSH?")
+        .description("Burrow runs ssh able-tei with your SSH config and keys, and the two Burrows swap keys. SSH asks \
+             nothing here, so sign in to able-tei once in a terminal first.")
+        .ok_text("Pair")
     .into_any_element()
 }
 
 /// What a pasted key asks before it is trusted: the key whole, to compare with what that computer shows.
 fn ask_trust_key(_: &Theme) -> AnyElement {
-    AskDialog::new(Question {
-        icon: Icon::Lock,
-        title: "Trust able-tei?".into(),
-        detail: Some(
-            "Key 9c3e 0a71 f25b 84d6 a5d1 7e3c 08f9 b264 3b7a c90e 51d8 f612 e04f 8a2d 6c95 17b3. Trust it only \
-             if able-tei shows the same key."
-                .into(),
-        ),
-        yes: "Trust".into(),
-    })
+    AlertDialog::new()
+        .icon(IconName::Lock)
+        .title("Trust able-tei?")
+        .description("Key 9c3e 0a71 f25b 84d6 a5d1 7e3c 08f9 b264 3b7a c90e 51d8 f612 e04f 8a2d 6c95 17b3. Trust it only \
+             if able-tei shows the same key.")
+        .ok_text("Trust")
     .into_any_element()
 }
 
 fn toast_paired_over_ssh(_: &Theme) -> AnyElement {
     answer(ToastNews::Said {
-        icon: Icon::Link,
+        icon: IconName::Link,
         say: "able-tei and this computer trust each other, through SSH to able-tei.".into(),
         parts: vec!["able-tei".into(), "paired over SSH".into()],
     })
@@ -1638,7 +1672,7 @@ fn toast_paired_over_ssh(_: &Theme) -> AnyElement {
 
 fn toast_ssh_failed(_: &Theme) -> AnyElement {
     answer(ToastNews::Said {
-        icon: Icon::Warn,
+        icon: IconName::Warn,
         say: "SSH could not sign in to able-tei without asking: Host key verification failed. Run ssh able-tei \
               once in a terminal. Nothing was trusted."
             .into(),
@@ -1719,17 +1753,20 @@ fn pairing_wrong(_: &Theme) -> AnyElement {
 }
 
 fn window_pairing(_: &Theme) -> AnyElement {
-    WindowView::new(window_actions(), sharing_toolbar(), div())
-        .dialog(pairing_dialog("", None))
-        .into_any_element()
+    desk_window(
+        WindowView::new(window_actions(), sharing_toolbar(), div())
+            .dialog(pairing_dialog("", None)),
+    )
 }
 
 fn window_toast(_: &Theme) -> AnyElement {
-    WindowView::new(window_actions(), sharing_toolbar(), div())
-        .toast(answer(ToastNews::Declined {
-            name: "air-13".into(),
-        }))
-        .into_any_element()
+    desk_window(
+        WindowView::new(window_actions(), sharing_toolbar(), div()).toast(answer(
+            ToastNews::Declined {
+                name: "air-13".into(),
+            },
+        )),
+    )
 }
 
 /// The stories show the shelf and press nothing.

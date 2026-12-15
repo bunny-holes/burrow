@@ -6,7 +6,7 @@ use burrow_app::port::transport::KeyExchange;
 use burrow_app::{ComputerStatus, DeskJoin, Disagreement, OnDesk, Sharing, Snapshot, Toast};
 use burrow_domain::{Arranger, ComputerId, ComputerName, OnShelf, PAIRING_TRIES, Standing};
 use gpui::SharedString;
-use saseon::assets::Icon;
+use saseon::IconName;
 
 use crate::shared::text::whole_milliseconds;
 
@@ -221,12 +221,12 @@ pub(super) fn toast_state(snapshot: &Snapshot) -> Option<ToastState> {
             name: SharedString::from(computer.name.to_string()),
         },
         Toast::KeyCopied => said(
-            Icon::Copy,
+            IconName::Copy,
             "This computer's key is copied.",
             ["Key copied".into()],
         ),
         Toast::NotAKey => said(
-            Icon::Warn,
+            IconName::Warn,
             "The clipboard holds no Burrow key.",
             ["No key on the clipboard".into()],
         ),
@@ -243,12 +243,12 @@ pub(super) fn toast_state(snapshot: &Snapshot) -> Option<ToastState> {
             } else {
                 "trusted"
             };
-            said(Icon::Lock, say, [name, what.to_owned()])
+            said(IconName::Lock, say, [name, what.to_owned()])
         }
         Toast::PairedOverSsh { computer, host } => {
             let name = computer.name.to_string();
             said(
-                Icon::Link,
+                IconName::Link,
                 format!("{name} and this computer trust each other, through SSH to {host}."),
                 [name, "paired over SSH".to_owned()],
             )
@@ -261,7 +261,7 @@ pub(super) fn toast_state(snapshot: &Snapshot) -> Option<ToastState> {
     })
 }
 
-fn said<const N: usize>(icon: Icon, say: impl Into<String>, parts: [String; N]) -> ToastNews {
+fn said<const N: usize>(icon: IconName, say: impl Into<String>, parts: [String; N]) -> ToastNews {
     ToastNews::Said {
         icon,
         say: SharedString::from(say.into()),
@@ -273,34 +273,34 @@ fn said<const N: usize>(icon: Icon, say: impl Into<String>, parts: [String; N]) 
 fn refused(refusal: &Refusal) -> ToastNews {
     match refusal {
         Refusal::OwnKey => said(
-            Icon::Warn,
+            IconName::Warn,
             "That is this computer's own key. Paste it on the other computer.",
             ["This computer's own key".into()],
         ),
         Refusal::DeskFull => said(
-            Icon::Warn,
+            IconName::Warn,
             "The desk is full. Take a computer off it first.",
             ["Desk full".into()],
         ),
         Refusal::Busy { host } => said(
-            Icon::Warn,
+            IconName::Warn,
             format!("Burrow is pairing over SSH with {host} already."),
             [format!("Pairing with {host}")],
         ),
         Refusal::ReachedItself { host } => said(
-            Icon::Warn,
+            IconName::Warn,
             format!("SSH to {host} reached this computer itself. Nothing was trusted."),
             [host.to_string(), "this computer".into()],
         ),
         Refusal::NotTheCard { host, card } => said(
-            Icon::Warn,
+            IconName::Warn,
             format!(
                 "The Burrow at {host} has another key than {card} on the network. Nothing was trusted."
             ),
             [host.to_string(), format!("not {card}'s key")],
         ),
         Refusal::NoHost { card } => said(
-            Icon::Warn,
+            IconName::Warn,
             format!("No Host in the SSH config is named {card}."),
             [format!("No SSH host for {card}")],
         ),
@@ -322,7 +322,7 @@ fn refused(refusal: &Refusal) -> ToastNews {
                 None => "Nothing was trusted.".to_owned(),
             };
             ToastNews::Said {
-                icon: Icon::Warn,
+                icon: IconName::Warn,
                 say: SharedString::from(format!("{why} {rest}")),
                 parts: parts.into_iter().map(SharedString::from).collect(),
             }

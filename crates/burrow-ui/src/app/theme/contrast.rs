@@ -1,18 +1,18 @@
 //! The contrast of every pair of colours Burrow's own views pick on saseon's theme tokens, in light and dark, kept as a
-//! table (`saseon::testing::contrast_table`). saseon checks the pairs its controls draw; these are the ones Burrow chooses
+//! table (`saseon::test::contrast_table`). saseon checks the pairs its controls draw; these are the ones Burrow chooses
 //! itself. A disabled control, the logo and the lines that only divide (a panel's border, the board's grid, the corner
 //! marks) need no contrast (WCAG 2.2, 1.4.3 and 1.4.11), so they are not here.
 
 use std::collections::BTreeSet;
 
 use gpui::Hsla;
-use saseon::testing::{self, Need, Pair};
-use saseon::theme::{Look, Theme};
+use saseon::test::{self, Need, Pair};
+use saseon::theme::{Theme, ThemeMode};
 
 use super::SCHEME;
 use crate::shared::theme::{accent_on_panel2, accent_text};
 
-const LOOKS: [(Look, &str); 2] = [(Look::Light, "light"), (Look::Dark, "dark")];
+const LOOKS: [(ThemeMode, &str); 2] = [(ThemeMode::Light, "light"), (ThemeMode::Dark, "dark")];
 
 const INK_TEXT: &str = "ink on panel: names, titles, values, the log's lines, a typed code";
 const INK_HEAD: &str = "ink on panel2: the debug window's head, the desk window's title on hover";
@@ -143,9 +143,9 @@ fn pairs_drawn(theme: &Theme) -> [Pair; 23] {
 
 /// The pairs under what they need today, by look, with why and where they are to be fixed. A pair that falls under its
 /// need fails the test, and so does one of these once it passes. None is: #27 fixed the last five.
-const UNDER: [(Look, &str, &str); 0] = [];
+const UNDER: [(ThemeMode, &str, &str); 0] = [];
 
-fn look_named(look: Look) -> &'static str {
+fn look_named(look: ThemeMode) -> &'static str {
     LOOKS
         .into_iter()
         .find(|(each, _)| *each == look)
@@ -162,7 +162,7 @@ fn every_pair_burrow_draws_has_the_contrast_it_needs_or_is_known_not_to() {
         table.push(' ');
         table.push_str(look_name);
         table.push('\n');
-        table.push_str(&testing::contrast_table(&pairs));
+        table.push_str(&test::contrast_table(&pairs));
         under.extend(
             pairs
                 .iter()

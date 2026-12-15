@@ -2,11 +2,13 @@
 //! are away from their own computer. The desk window's root opens it when they go and closes it when they come back.
 
 use gpui::{
-    App, AppContext as _, Bounds, Context, Entity, IntoElement, Pixels, Render, Size, Task, Window,
-    WindowBounds, WindowHandle, WindowKind, WindowOptions, point, px,
+    AnyWindowHandle, App, AppContext as _, Bounds, Context, Entity, IntoElement, Pixels, Render,
+    Size, Task, Window, WindowBounds, WindowKind, WindowOptions, point, px,
 };
 
-use crate::pages::pointer::{POINTER_WINDOW_SIZE, PointerScreen};
+use saseon::window_border::set_window_border;
+
+use crate::pages::pointer::{POINTER_WINDOW_SIZE, PointerScreen, pointer_border};
 
 /// How far the window stands from the top of the screen's usable area: clear of the menu bar and the window titles
 /// under it, where it is seen at once.
@@ -24,7 +26,7 @@ impl Render for PointerWindow {
 }
 
 /// Above every window, every app's, as GPUI's pop-up is: the system's own menus are the only thing over it. It takes no
-/// keyboard focus as it opens; saseon's `window::open` takes the system frame off, and `chrome` keeps it shown when
+/// keyboard focus as it opens; saseon's `open_window` takes the system frame off, and `chrome` keeps it shown when
 /// another app is in front, which it always is on the computer the pointer went to. It starts at the top middle of the
 /// main screen.
 fn pointer_window_options(cx: &App) -> WindowOptions {
@@ -58,9 +60,12 @@ fn top_middle(area: Bounds<Pixels>, size: Size<Pixels>) -> Bounds<Pixels> {
 pub(crate) fn open_pointer(
     screen: Entity<PointerScreen>,
     cx: &mut App,
-) -> Task<gpui::Result<WindowHandle<PointerWindow>>> {
+) -> Task<gpui::Result<(AnyWindowHandle, Entity<PointerWindow>)>> {
     let options = pointer_window_options(cx);
-    saseon::window::open(cx, options, |_, cx| cx.new(|_| PointerWindow { screen }))
+    saseon::open_window(options, cx, |window, cx| {
+        set_window_border(window, cx, pointer_border);
+        cx.new(|_| PointerWindow { screen })
+    })
 }
 
 #[cfg(test)]

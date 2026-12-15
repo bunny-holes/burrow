@@ -2,16 +2,16 @@
 
 use std::rc::Rc;
 
+use crate::shared::callback::Callback;
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     App, ClickEvent, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, Orientation,
     ParentElement, RenderOnce, Role, StatefulInteractiveElement, Styled, Window, div, px, svg,
 };
-use saseon::assets::Icon;
-use saseon::callback::Callback;
+use saseon::IconName;
 use saseon::draw::{Cut, focus_ring, focus_visible};
 use saseon::theme::Theme;
-use saseon::ui::tip::{Tip, TipAt};
+use saseon::tooltip::{Placement, Tooltip};
 
 use crate::shared::theme::accent_on_panel2;
 
@@ -43,11 +43,11 @@ impl Page {
         }
     }
 
-    pub(crate) fn icon(self) -> Icon {
+    pub(crate) fn icon(self) -> IconName {
         match self {
-            Page::Desk => Icon::Layout,
-            Page::Settings => Icon::Settings,
-            Page::Log => Icon::Log,
+            Page::Desk => IconName::Layout,
+            Page::Settings => IconName::Settings,
+            Page::Log => IconName::Log,
         }
     }
 
@@ -268,11 +268,11 @@ impl RenderOnce for Tab {
                     )
                     // The tab touches the frame, so put the keyboard ring around the icon inside it.
                     .when(ring, |icon| {
-                        icon.child(focus_ring(Cut::default(), accent_on_panel2(&theme)))
+                        icon.child(focus_ring(Cut::default(), theme.ring))
                     }),
             )
             .when(named, |tab| {
-                tab.child(Tip::new(page.name()).at(TipAt::Right))
+                tab.child(Tooltip::new(page.name()).placement(Placement::Right))
             })
     }
 }

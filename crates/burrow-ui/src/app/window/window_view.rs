@@ -1,17 +1,17 @@
 //! The desk window as the draft's `AppWindow` frames it: the plate, the title bar, the toolbar, the tabs beside the panel
 //! and the footer. The tabs choose the page the panel shows.
 
+use crate::shared::callback::Callback;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, ClickEvent, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
     StatefulInteractiveElement, Styled, Window, div, px,
 };
 use saseon::a11y::static_text;
-use saseon::callback::Callback;
 use saseon::draw::{Cut, plate};
-use saseon::text::micro;
+use saseon::label::Label;
 use saseon::theme::Theme;
-use saseon::ui::window_frame::{WINDOW_CUT, WindowFrame};
+use saseon::window_border::WINDOW_CUT;
 
 use super::debug_button::DebugButton;
 use super::run_button_view::RunActions;
@@ -115,7 +115,12 @@ impl RenderOnce for WindowView {
             run,
         } = self.actions;
         let open = self.toolbar.page;
-        WindowFrame::new()
+        // saseon's root draws the window's edge round this; the rows fill the window inside it.
+        div()
+            .relative()
+            .size_full()
+            .flex()
+            .flex_col()
             .child(TitleBarView::new(on_close))
             .child(ToolbarView::new(self.toolbar, run))
             .child(
@@ -169,7 +174,7 @@ impl RenderOnce for WindowView {
                     .child(static_text(
                         "app-version",
                         VERSION,
-                        micro(&VERSION.to_uppercase())
+                        Label::micro(VERSION.to_uppercase())
                             .debug_selector(|| "app-version".to_owned())
                             .ml_auto(),
                     )),
@@ -187,7 +192,7 @@ impl RenderOnce for WindowView {
                 )
             })
             .when_some(self.dialog, |frame, dialog| {
-                frame.over(
+                frame.child(
                     div()
                         .id("window-veil")
                         .debug_selector(|| "window-veil".to_owned())

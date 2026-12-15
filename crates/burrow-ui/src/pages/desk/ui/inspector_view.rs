@@ -1,14 +1,15 @@
+use crate::shared::callback::Callback;
 use burrow_domain::Os;
 use gpui::{
     App, ClickEvent, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
     SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, svg,
 };
-use saseon::assets::Icon;
-use saseon::callback::Callback;
+use saseon::Disableable as _;
+use saseon::IconName;
+use saseon::button::Button;
 use saseon::draw::{Corner, Cut, marks_inside_plate, plate};
 use saseon::text::NO_VALUE;
 use saseon::theme::{DISPLAY, MONO, Theme};
-use saseon::ui::button::Button;
 
 use crate::pages::desk::lib::{os_icon, os_name};
 
@@ -169,13 +170,13 @@ impl RenderOnce for InspectorView {
                             .gap(px(BUTTON_GAP))
                             .children(ssh.map(|offer| ssh_button(&offer, self.on_pair_over_ssh)))
                             .child(with_action(
-                                Button::icon_only("inspector-copy-key", Icon::Copy, COPY_KEY),
+                                Button::icon_only("inspector-copy-key", IconName::Copy, COPY_KEY),
                                 self.on_copy_key,
                             ))
                             .child(with_action(
                                 Button::icon_only(
                                     "inspector-paste-key",
-                                    Icon::Clipboard,
+                                    IconName::Clipboard,
                                     PASTE_KEY,
                                 ),
                                 self.on_paste_key,
@@ -202,7 +203,7 @@ fn heading(name: SharedString, theme: &Theme) -> impl IntoElement {
 }
 
 /// A line under the name: an icon and a value in the mono font.
-fn line(icon: Icon, text: SharedString, color: gpui::Hsla) -> gpui::Div {
+fn line(icon: IconName, text: SharedString, color: gpui::Hsla) -> gpui::Div {
     div()
         .mt(px(4.))
         .flex()
@@ -239,7 +240,7 @@ fn encryption_line(encryption: Option<SharedString>, theme: &Theme) -> impl Into
         theme.muted
     };
     let how = encryption.unwrap_or_else(|| NO_VALUE.into());
-    line(Icon::Lock, how.clone(), color)
+    line(IconName::Lock, how.clone(), color)
         .id("inspector-encryption")
         .role(Role::Label)
         .aria_label(SharedString::from(format!("Encryption: {how}")))
@@ -266,7 +267,7 @@ fn key_lines(key: [SharedString; 4], theme: &Theme) -> impl IntoElement {
             // The icon sits on the first line's middle, as on the lines above.
             div().flex().items_center().h(px(LINE_SIZE * 1.5)).child(
                 svg()
-                    .path(Icon::Keycap.path())
+                    .path(IconName::Keycap.path())
                     .size(px(LINE_ICON))
                     .flex_none()
                     .text_color(theme.ink),
@@ -281,7 +282,7 @@ fn arranged_line(arranged_on: Option<SharedString>, theme: &Theme) -> impl IntoE
     let shown = arranged_on.is_some();
     let on = arranged_on.unwrap_or_default();
     line(
-        Icon::Layout,
+        IconName::Layout,
         SharedString::from(format!("Arranged on {on}")),
         theme.muted,
     )
@@ -313,7 +314,7 @@ fn ssh_name(offer: &SshOffer) -> SharedString {
 }
 
 fn ssh_button(offer: &SshOffer, on_pair: Option<Callback<ClickEvent>>) -> Button {
-    let button = Button::icon_only("inspector-pair-ssh", Icon::Link, ssh_name(offer))
+    let button = Button::icon_only("inspector-pair-ssh", IconName::Link, ssh_name(offer))
         .disabled(!matches!(offer, SshOffer::Ready { .. }));
     with_action(button, on_pair)
 }
@@ -343,8 +344,12 @@ fn remove_button(
     ends_pairing: bool,
     on_remove: Option<Callback<ClickEvent>>,
 ) -> Button {
-    let button = Button::icon_only("inspector-remove", Icon::Trash, remove_name(ends_pairing))
-        .disabled(!removable);
+    let button = Button::icon_only(
+        "inspector-remove",
+        IconName::Trash,
+        remove_name(ends_pairing),
+    )
+    .disabled(!removable);
     match on_remove {
         Some(on_remove) => button.on_click(move |event, window, cx| on_remove(event, window, cx)),
         None => button,

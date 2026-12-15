@@ -110,7 +110,7 @@ fn a_window_framed_by_hand_fails_and_one_saseon_opens_passes() -> anyhow::Result
     assert_eq!(
         report(&violations),
         "✗ WINDOW_FRAME_OUTSIDE_SASEON crates/burrow-ui/src/app/window.rs:7 — `WindowDecorations` sets up the window's \
-         frame: open the window with saseon::window::open, which takes the system frame off"
+         frame: open the window with saseon::open_window, which takes the system frame off"
     );
     Ok(())
 }

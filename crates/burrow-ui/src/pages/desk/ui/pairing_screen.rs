@@ -34,8 +34,9 @@ pub(crate) struct PairingScreen {
     /// Whether the user said the computer that asks replaces its namesake on the desk. Never so before the user says
     /// it: a name proves nothing.
     replacing: bool,
+    /// Holds the dialog's controls, so Tab can tell when the focus would leave them.
+    dialog_focus: FocusHandle,
     code_focus: FocusHandle,
-    replace_focus: FocusHandle,
     decline_focus: FocusHandle,
     /// Set when an ask comes, so the frame that first draws it puts the focus in the code.
     focus_code: bool,
@@ -48,8 +49,8 @@ impl PairingScreen {
             ask: None,
             typed: String::new(),
             replacing: false,
+            dialog_focus: cx.focus_handle(),
             code_focus: cx.focus_handle(),
-            replace_focus: cx.focus_handle(),
             decline_focus: cx.focus_handle(),
             focus_code: false,
             to_core: Box::new(to_core),
@@ -91,38 +92,35 @@ impl PairingScreen {
     }
 
     /// Tab and Shift-Tab while the dialog is open: the dialog keeps the focus, going round the code, the offer to
-    /// replace when there is one, and Decline.
+    /// replace when there is one, and Decline. The focus goes to the next stop in the window, and where that is outside
+    /// the dialog, it goes round to the first stop, or the last going back.
     pub(crate) fn move_focus(
         &mut self,
         forward: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let offered = self.ask.as_ref().is_some_and(|ask| ask.namesake.is_some());
-        let mut stops = vec![&self.code_focus];
-        if offered {
-            stops.push(&self.replace_focus);
+        if forward {
+            window.focus_next(cx);
+        } else {
+            window.focus_prev(cx);
         }
-        stops.push(&self.decline_focus);
-        let next = match stops.iter().position(|stop| stop.is_focused(window)) {
-            Some(at) if forward => (at + 1) % stops.len(),
-            Some(at) => (at + stops.len() - 1) % stops.len(),
-            None => 0,
-        };
-        stops[next].clone().focus(window, cx);
+        if !self.dialog_focus.contains_focused(window, cx) {
+            let round = if forward {
+                &self.code_focus
+            } else {
+                &self.decline_focus
+            };
+            round.focus(window, cx);
+        }
     }
 
-    /// The offer's button: the user says the computer that asks is the one of the same name, or takes it back. Pressed
-    /// with the pointer it hands the focus back to the code, so the digits typed next go there; from the keyboard the
-    /// focus stays, as a check box's does.
-    fn toggle_replacing(
-        &mut self,
-        event: &ClickEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.replacing = !self.replacing;
-        if !event.is_keyboard() {
+    /// The offer's check box: the user says the computer that asks is the one of the same name, or takes it back.
+    /// Pressed with the pointer it hands the focus back to the code, so the digits typed next go there; from the
+    /// keyboard the focus stays, as a check box's does.
+    fn set_replacing(&mut self, checked: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.replacing = checked;
+        if !window.last_input_was_keyboard() {
             self.code_focus.focus(window, cx);
         }
         cx.notify();
@@ -170,7 +168,9 @@ impl PairingScreen {
     fn actions(cx: &mut Context<Self>) -> PairingDialogActions {
         PairingDialogActions {
             on_key: Box::new(cx.listener(Self::key)),
-            on_replace: Box::new(cx.listener(Self::toggle_replacing)),
+            on_replace: Box::new(cx.listener(|pairing, checked: &bool, window, cx| {
+                pairing.set_replacing(*checked, window, cx);
+            })),
             on_decline: Box::new(cx.listener(|pairing, _: &ClickEvent, _, cx| pairing.decline(cx))),
         }
     }
@@ -195,7 +195,7 @@ impl Render for PairingScreen {
             },
             Self::actions(cx),
         )
-        .focus(&self.code_focus, &self.replace_focus, &self.decline_focus)
+        .focus(&self.dialog_focus, &self.code_focus, &self.decline_focus)
         .into_any_element()
     }
 }
@@ -207,7 +207,7 @@ mod tests {
     use burrow_app::{PairingAsk, State};
     use burrow_testkit::build::{computer, fingerprint, id, pairing_code};
     use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext};
-    use saseon::theme::{Look, Scheme, Theme};
+    use saseon::theme::{Scheme, Theme, ThemeMode};
 
     use super::*;
 
@@ -246,7 +246,7 @@ mod tests {
         Receiver<Msg>,
     ) {
         let (sent, messages) = mpsc::channel();
-        cx.update(|cx| cx.set_global(Theme::new(&Scheme::SASEON, Look::Light)));
+        cx.update(|cx| cx.set_global(Theme::new(&Scheme::SASEON, ThemeMode::Light)));
         let (screen, window) = cx.add_window_view(|_, cx| {
             let mut screen = PairingScreen::new(
                 move |msg| sent.send(msg).expect("the test is listening"),
@@ -399,13 +399,17 @@ mod tests {
         let focused = |window: &mut VisualTestContext| {
             window.update(|window, cx| {
                 let screen = screen.read(cx);
-                [
-                    &screen.code_focus,
-                    &screen.replace_focus,
-                    &screen.decline_focus,
-                ]
-                .iter()
-                .position(|focus| focus.is_focused(window))
+                // The offer is saseon's check box, which keeps its focus: it is the stop between the other two.
+                if screen.code_focus.is_focused(window) {
+                    Some(0)
+                } else if screen.decline_focus.is_focused(window) {
+                    Some(2)
+                } else {
+                    screen
+                        .dialog_focus
+                        .contains_focused(window, cx)
+                        .then_some(1)
+                }
             })
         };
         let move_focus = |window: &mut VisualTestContext, forward| {

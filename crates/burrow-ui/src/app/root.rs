@@ -4,8 +4,8 @@ use std::mem;
 
 use burrow_app::{Msg, Outbox, Snapshot};
 use gpui::{
-    AnyElement, App, AppContext as _, ClickEvent, Context, Entity, FocusHandle, IntoElement,
-    Pixels, Point, Render, Subscription, Task, Window, WindowHandle,
+    AnyElement, AnyWindowHandle, App, AppContext as _, ClickEvent, Context, Entity, FocusHandle,
+    IntoElement, Pixels, Point, Render, Subscription, Task, Window,
 };
 
 use crate::app::window::{
@@ -27,7 +27,7 @@ enum DebugWindowState {
         _task: Task<()>,
     },
     Open {
-        window: WindowHandle<DebugWindow>,
+        window: AnyWindowHandle,
         /// Hears the window go, whichever way it closes, so the footer's button is not left pressed.
         _released: Subscription,
     },
@@ -49,7 +49,7 @@ enum PointerWindowState {
         _task: Task<()>,
     },
     Open {
-        window: WindowHandle<PointerWindow>,
+        window: AnyWindowHandle,
         /// Hears the window go, should the system close it, so the next change of control opens it again.
         _released: Subscription,
     },
@@ -175,35 +175,25 @@ impl Root {
         cx.notify();
     }
 
-    /// Escape declines a computer that asks to pair, as the dialog's Decline does, and answers Remove's question as
-    /// Cancel does; with no dialog it ends a drag or choosing a cell with the Place button.
+    /// Escape declines a computer that asks to pair, as the dialog's Decline does; with no dialog it ends a drag or
+    /// choosing a cell with the Place button. A question in saseon's ask dialog takes Escape itself, as Cancel.
     pub(crate) fn cancel(&mut self, cx: &mut Context<Self>) {
         if self.pairing.read(cx).is_open() {
             self.pairing.update(cx, PairingScreen::decline);
             return;
         }
-        if self.desk.read(cx).is_asking() {
-            self.desk.update(cx, DeskScreen::stop_asking);
-            return;
-        }
         self.desk.update(cx, DeskScreen::stop_picking);
     }
 
-    /// Tab and Shift-Tab: the focus goes to the next stop, or while the pairing dialog is open, stays inside it.
+    /// Tab and Shift-Tab in the pairing dialog: the focus stays inside it. Elsewhere saseon's root moves it.
     pub(crate) fn move_focus(
         &mut self,
         forward: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.pairing.read(cx).is_open() {
-            self.pairing
-                .update(cx, |pairing, cx| pairing.move_focus(forward, window, cx));
-        } else if forward {
-            window.focus_next(cx);
-        } else {
-            window.focus_prev(cx);
-        }
+        self.pairing
+            .update(cx, |pairing, cx| pairing.move_focus(forward, window, cx));
     }
 
     /// The footer's debug button: opens the debug window where this window's screen is, or closes it.
@@ -256,10 +246,10 @@ impl Root {
 
     fn pointer_window_opened(
         &mut self,
-        opened: gpui::Result<WindowHandle<PointerWindow>>,
+        opened: gpui::Result<(AnyWindowHandle, Entity<PointerWindow>)>,
         cx: &mut Context<Self>,
     ) {
-        self.pointer = match opened.and_then(|window| Ok((window, window.entity(cx)?))) {
+        self.pointer = match opened {
             Ok((window, view)) => PointerWindowState::Open {
                 window,
                 _released: cx.observe_release(&view, |root, _, cx| {
@@ -283,10 +273,10 @@ impl Root {
 
     fn debug_window_opened(
         &mut self,
-        opened: gpui::Result<WindowHandle<DebugWindow>>,
+        opened: gpui::Result<(AnyWindowHandle, Entity<DebugWindow>)>,
         cx: &mut Context<Self>,
     ) {
-        self.debug = match opened.and_then(|window| Ok((window, window.entity(cx)?))) {
+        self.debug = match opened {
             Ok((window, view)) => DebugWindowState::Open {
                 window,
                 _released: cx.observe_release(&view, |root, _, cx| {
@@ -426,7 +416,12 @@ impl Root {
 }
 
 impl Render for Root {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // A question the desk asks goes over the window in saseon's dialog, once this frame is drawn.
+        let desk = self.desk.clone();
+        window.defer(cx, move |window, cx| {
+            desk.update(cx, |desk, cx| desk.put_question(window, cx));
+        });
         // Until the tray exists, a window with no way back is the end of the app; once it does, Close hides to the tray.
         let to_core = self.to_core.clone();
         let toolbar = ToolbarState {
@@ -460,15 +455,12 @@ impl Render for Root {
         if self.pairing.read(cx).is_open() {
             return view.dialog(self.pairing.clone());
         }
-        match self.desk.update(cx, |desk, cx| desk.ask_dialog(cx)) {
-            Some(ask) => view.dialog(ask),
-            None => view,
-        }
+        view
     }
 }
 
 /// Closes the debug or the pointer window, unless it has closed itself in the meantime.
-fn close_window<V: 'static>(window: WindowHandle<V>, cx: &mut App) {
+fn close_window(window: AnyWindowHandle, cx: &mut App) {
     window
         .update(cx, |_, window, _| window.remove_window())
         .ok();
