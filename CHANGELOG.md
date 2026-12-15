@@ -98,6 +98,10 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Changed
 
+- Burrow follows saseon `main` at `95005a3`. What people see: the offer to replace an old pairing is a checkbox,
+  every focus ring is drawn in saseon's ring colour, a question (trust or confirm) opens as saseon's alert dialog over
+  the window, and the window's border with its corner marks is saseon's. Tab moves through the pairing dialog and the
+  desk as before; Escape answers no or closes the dialog. (#107)
 - **On Windows, the window and Burrow's service speak pipe protocol 2, and refuse a build that speaks another.** The
   snapshot the core sends has a new field, so a window and a core of two builds of one version would otherwise misread
   each other. To move: run `burrow service install` from the new build, as after every build, and open the desk with

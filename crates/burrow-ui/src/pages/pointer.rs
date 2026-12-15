@@ -4,7 +4,7 @@
 mod api;
 mod ui;
 
-pub(crate) use ui::{POINTER_WINDOW_SIZE, PointerScreen};
+pub(crate) use ui::{POINTER_WINDOW_SIZE, PointerScreen, pointer_border};
 // For the Library, which draws the window in both directions.
 #[cfg(debug_assertions)]
 pub(crate) use ui::{PointerActions, PointerState, PointerView};

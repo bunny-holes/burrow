@@ -5,8 +5,8 @@ use gpui::{
     Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
     prelude::FluentBuilder as _, px, svg,
 };
+use saseon::IconName;
 use saseon::a11y::disabled;
-use saseon::assets::Icon;
 use saseon::draw::{Cut, plate};
 use saseon::theme::{MONO, Theme};
 
@@ -119,14 +119,14 @@ fn head(lines: usize, warnings: usize, theme: &Theme) -> impl IntoElement {
         .child(count(
             "log-count",
             format!("{lines} lines"),
-            Icon::Log,
+            IconName::Log,
             (theme.muted, theme.ink),
             lines,
         ))
         .child(count(
             "log-warnings",
             format!("{warnings} warnings"),
-            Icon::Warn,
+            IconName::Warn,
             (warning_color, warning_color),
             warnings,
         ))
@@ -137,7 +137,7 @@ fn head(lines: usize, warnings: usize, theme: &Theme) -> impl IntoElement {
 fn count(
     id: &'static str,
     name: String,
-    icon: Icon,
+    icon: IconName,
     (icon_color, number_color): (Hsla, Hsla),
     number: usize,
 ) -> impl IntoElement {
@@ -178,7 +178,7 @@ fn copy_button(theme: &Theme) -> impl IntoElement {
             ))
             .child(
                 svg()
-                    .path(Icon::Copy.path())
+                    .path(IconName::Copy.path())
                     .size(px(COPY_ICON))
                     .flex_none()
                     .text_color(theme.ink),
@@ -210,9 +210,9 @@ fn list(lines: &[LogLine], theme: &Theme) -> impl IntoElement {
 fn row(index: usize, line: &LogLine, theme: &Theme) -> impl IntoElement {
     let warn = line.level == LogLevel::Warn;
     let (icon, icon_color) = if warn {
-        (Icon::Warn, theme.accent)
+        (IconName::Warn, theme.accent)
     } else {
-        (Icon::Info, theme.hair)
+        (IconName::Info, theme.hair)
     };
     div()
         .id(("log-line", index))
@@ -265,7 +265,7 @@ mod tests {
     use serde_json::Value;
 
     use super::*;
-    use saseon::theme::{Look, Scheme};
+    use saseon::theme::{Scheme, ThemeMode};
 
     struct Page(LogState);
 
@@ -338,7 +338,7 @@ mod tests {
 
     /// The tree of the page in a window, as GPUI dumps it for a screen reader's first look.
     fn nodes_of(cx: &mut TestAppContext, state: LogState) -> Vec<Value> {
-        cx.update(|cx| cx.set_global(Theme::new(&Scheme::SASEON, Look::Light)));
+        cx.update(|cx| cx.set_global(Theme::new(&Scheme::SASEON, ThemeMode::Light)));
         let (_page, window) = cx.add_window_view(|_, _| Page(state));
         let mut window: VisualTestContext = window.clone();
         window.simulate_accessibility_activation();
@@ -371,7 +371,7 @@ mod tests {
         state: LogState,
         selector: &'static str,
     ) -> Option<gpui::Bounds<gpui::Pixels>> {
-        cx.update(|cx| cx.set_global(Theme::new(&Scheme::SASEON, Look::Light)));
+        cx.update(|cx| cx.set_global(Theme::new(&Scheme::SASEON, ThemeMode::Light)));
         let (_page, window) = cx.add_window_view(|_, _| Page(state));
         let mut window: VisualTestContext = window.clone();
         window.run_until_parked();
@@ -413,7 +413,7 @@ mod tests {
     #[test]
     fn copy_is_drawn_only() {
         let mut node = accesskit::Node::new(Role::Button);
-        copy_button(&Theme::new(&Scheme::SASEON, Look::Light))
+        copy_button(&Theme::new(&Scheme::SASEON, ThemeMode::Light))
             .into_element()
             .write_a11y_info(&mut node);
 

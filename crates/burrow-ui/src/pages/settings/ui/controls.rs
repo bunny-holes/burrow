@@ -7,9 +7,10 @@ use gpui::{
     SharedString, StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _,
     px, svg,
 };
+use saseon::IconName;
 use saseon::a11y::{disabled, static_text};
-use saseon::assets::Icon;
-use saseon::text::{NO_VALUE, micro, spaced_line};
+use saseon::label::Label;
+use saseon::text::NO_VALUE;
 use saseon::theme::{MONO, Theme};
 
 use super::settings_view::PortLook;
@@ -59,7 +60,7 @@ pub(super) fn radio(label: &'static str, checked: bool, theme: &Theme) -> impl I
             .line_height(px(18.))
             .when(checked, |radio| radio.bg(theme.plate))
             .text_color(if checked { theme.onplate } else { theme.muted })
-            .child(spaced_line(label.to_uppercase(), RADIO_SPACING_EM)),
+            .child(Label::new(label.to_uppercase()).letter_spacing(RADIO_SPACING_EM)),
     )
 }
 
@@ -84,7 +85,7 @@ pub(super) fn range_box(port: PortLook, theme: &Theme) -> AnyElement {
         .text_color(theme.muted)
         .child(
             svg()
-                .path(Icon::Port.path())
+                .path(IconName::Port.path())
                 .size(px(16.))
                 .flex_none()
                 .text_color(theme.muted),
@@ -161,7 +162,7 @@ pub(super) fn number_field(
             .border_1()
             .border_color(theme.ink)
             .bg(theme.panel2)
-            .child(micro(unit).text_color(theme.muted)),
+            .child(Label::micro(unit).text_color(theme.muted)),
     )
 }
 
@@ -181,7 +182,7 @@ pub(super) fn labelled_number(
         .child(static_text(
             format!("{id}-name"),
             name,
-            micro(&name.to_uppercase()).text_color(theme.muted),
+            Label::micro(name.to_uppercase()).text_color(theme.muted),
         ))
         .child(number_field(id, name, value, unit, theme))
 }

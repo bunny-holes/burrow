@@ -43,7 +43,7 @@ importers:
         version: 18.4.1
       saseon:
         specifier: github:bunny-holes/saseon#main&path:/web
-        version: https://codeload.github.com/bunny-holes/saseon/tar.gz/449abbe6b288ec6eca540af8aaed612d00657519#path:/web(@skeletonlabs/skeleton@5.0.7(tailwindcss@4.3.5))(tailwindcss@4.3.5)
+        version: https://codeload.github.com/bunny-holes/saseon/tar.gz/95005a30b8ad5c960cd83e2bdaf840b50882e471#path:/web(@skeletonlabs/skeleton@5.0.7(tailwindcss@4.3.5))(tailwindcss@4.3.5)
       svelte:
         specifier: ^5.60.2
         version: 5.60.2
@@ -1368,8 +1368,8 @@ packages:
     resolution: {integrity: sha512-xal3CZX1Xlo/k4ApwCFrHVACi9fBqJ7V+mwhBsuf/1IOKbBy098Fex+Wa/5QMubw09pSZ/u8EY8PWgevJsXp1A==}
     engines: {node: '>=6'}
 
-  saseon@https://codeload.github.com/bunny-holes/saseon/tar.gz/449abbe6b288ec6eca540af8aaed612d00657519#path:/web:
-    resolution: {gitHosted: true, integrity: sha512-BbvMVC9QDOl4s0RE4q/F4+3TLnm9Jp0ucXV4CWgZ3CPHeLEpQ6ni7HHUHj+f50z7CIL4wwGVcsGkrLkpP+hJuA==, path: /web, tarball: https://codeload.github.com/bunny-holes/saseon/tar.gz/449abbe6b288ec6eca540af8aaed612d00657519}
+  saseon@https://codeload.github.com/bunny-holes/saseon/tar.gz/95005a30b8ad5c960cd83e2bdaf840b50882e471#path:/web:
+    resolution: {gitHosted: true, integrity: sha512-FTolOq2ZBHAAVwXvjRTdPd6nIF2qI//IOZFN3yHdNOvT8WwqIJw3qlO+AGyg0ET5lvjsAHu88Wt/82cJSuojkA==, path: /web, tarball: https://codeload.github.com/bunny-holes/saseon/tar.gz/95005a30b8ad5c960cd83e2bdaf840b50882e471}
     version: 0.4.0
     peerDependencies:
       '@skeletonlabs/skeleton': ^5.0.7
@@ -2482,7 +2482,7 @@ snapshots:
     dependencies:
       mri: 1.2.0
 
-  saseon@https://codeload.github.com/bunny-holes/saseon/tar.gz/449abbe6b288ec6eca540af8aaed612d00657519#path:/web(@skeletonlabs/skeleton@5.0.7(tailwindcss@4.3.5))(tailwindcss@4.3.5):
+  saseon@https://codeload.github.com/bunny-holes/saseon/tar.gz/95005a30b8ad5c960cd83e2bdaf840b50882e471#path:/web(@skeletonlabs/skeleton@5.0.7(tailwindcss@4.3.5))(tailwindcss@4.3.5):
     dependencies:
       '@skeletonlabs/skeleton': 5.0.7(tailwindcss@4.3.5)
       tailwindcss: 4.3.5

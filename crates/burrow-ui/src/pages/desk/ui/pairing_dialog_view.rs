@@ -1,18 +1,19 @@
 //! The draft's pairing dialog (`design/src/lib/components/PairingDialog.svelte`): a computer that placed this one asks
 //! to be placed too, and its user types here the code that computer shows.
 
+use crate::shared::callback::Callback;
 use gpui::{
     App, BoxShadow, ClickEvent, FocusHandle, FontWeight, InteractiveElement, IntoElement,
     KeyDownEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement,
     Styled, Window, div, point, prelude::FluentBuilder, px, svg,
 };
+use saseon::IconName;
 use saseon::a11y::static_text;
-use saseon::assets::Icon;
-use saseon::callback::Callback;
+use saseon::button::{Button, ButtonVariants as _};
+use saseon::checkbox::Checkbox;
 use saseon::draw::{Cut, focus_ring, plate};
-use saseon::text::spaced_line;
+use saseon::label::Label;
 use saseon::theme::{DISPLAY, MONO, SANS, Theme};
-use saseon::ui::button::{Button, ButtonRole};
 
 #[derive(Clone, PartialEq, Debug)]
 pub(crate) struct PairingDialogState {
@@ -34,10 +35,13 @@ pub(crate) struct PairingDialogState {
 pub(crate) struct PairingDialogActions {
     /// A key went down in the code.
     pub(crate) on_key: Callback<KeyDownEvent>,
-    /// The user checked or cleared replacing the computer of the same name.
-    pub(crate) on_replace: Callback<ClickEvent>,
+    /// The user checked replacing the computer of the same name, or cleared it: whether it is checked now.
+    pub(crate) on_replace: Callback<bool>,
     pub(crate) on_decline: Callback<ClickEvent>,
 }
+
+/// The keys of the dialog, which take Tab and Shift-Tab before the window's root does, so the focus stays inside.
+pub(crate) const DIALOG_KEYS: &str = "PairingDialog";
 
 /// What the code shows before a digit is typed, and how a screen reader is told the code is written.
 const PLACEHOLDER: &str = "000 000";
@@ -82,8 +86,8 @@ const FOOTER_PADDING: f32 = 12.;
 pub(crate) struct PairingDialogView {
     state: PairingDialogState,
     actions: PairingDialogActions,
+    dialog_focus: Option<FocusHandle>,
     code_focus: Option<FocusHandle>,
-    replace_focus: Option<FocusHandle>,
     decline_focus: Option<FocusHandle>,
 }
 
@@ -92,21 +96,22 @@ impl PairingDialogView {
         Self {
             state,
             actions,
+            dialog_focus: None,
             code_focus: None,
-            replace_focus: None,
             decline_focus: None,
         }
     }
 
-    /// The focus the code, the offer to replace and the Decline button take, so the keyboard reaches each.
+    /// The focus the dialog holds its controls in, and the focus the code and the Decline button take, so the keyboard
+    /// reaches each; the offer to replace, saseon's check box, keeps its own.
     pub(crate) fn focus(
         mut self,
+        dialog: &FocusHandle,
         code: &FocusHandle,
-        replace: &FocusHandle,
         decline: &FocusHandle,
     ) -> Self {
+        self.dialog_focus = Some(dialog.clone());
         self.code_focus = Some(code.clone());
-        self.replace_focus = Some(replace.clone());
         self.decline_focus = Some(decline.clone());
         self
     }
@@ -141,24 +146,25 @@ impl RenderOnce for PairingDialogView {
         // The draft's ghost `.cmd`, saseon's button.
         let mut decline = Button::new("pairing-decline", "Decline")
             .ghost()
-            .icon(Icon::Close)
+            .icon(IconName::Close)
             .on_click(move |event, window, cx| on_decline(event, window, cx));
         if let Some(focus) = &self.decline_focus {
             decline = decline.track_focus(&focus.clone().tab_stop(true));
         }
         let offer = replace.map(|replacing| {
-            let mut button = Button::new("pairing-replace", "Replace the old one")
-                .role(ButtonRole::Check)
-                .selected(replacing)
-                .icon(Icon::Trash)
-                .on_click(move |event, window, cx| on_replace(event, window, cx));
-            if let Some(focus) = &self.replace_focus {
-                button = button.track_focus(focus);
-            }
-            replace_offer(&name, button, &theme)
+            let check = Checkbox::new("pairing-replace")
+                .label("Replace the old one")
+                .checked(replacing)
+                .on_click(move |checked, window, cx| on_replace(checked, window, cx));
+            replace_offer(&name, check, &theme)
         });
-        div()
-            .id("pairing")
+        let dialog = div().id("pairing");
+        let dialog = match &self.dialog_focus {
+            Some(focus) => dialog.track_focus(focus),
+            None => dialog,
+        };
+        dialog
+            .key_context(DIALOG_KEYS)
             .role(Role::Dialog)
             .aria_label(title.clone())
             .debug_selector(|| "pairing".to_owned())
@@ -223,7 +229,7 @@ fn icon_box(theme: &Theme) -> impl IntoElement {
         .bg(theme.accent)
         .child(
             svg()
-                .path(Icon::Link.path())
+                .path(IconName::Link.path())
                 .size(px(ICON))
                 .flex_none()
                 .text_color(theme.onaccent),
@@ -277,7 +283,7 @@ fn code_field(typed: SharedString, focused: bool, theme: &Theme) -> gpui::Statef
     } else {
         (SharedString::from(grouped(&typed)), theme.ink)
     };
-    let text = spaced_line(shown, CODE_SPACING);
+    let text = Label::new(shown).letter_spacing(CODE_SPACING);
     let caret = focused.then(|| {
         div()
             .w(px(CARET_WIDTH))
@@ -324,7 +330,7 @@ fn code_field(typed: SharedString, focused: bool, theme: &Theme) -> gpui::Statef
                     .left(px(-1.))
                     .right(px(-1.))
                     .bottom(px(-1.))
-                    .child(focus_ring(Cut::default(), theme.accent)),
+                    .child(focus_ring(Cut::default(), theme.ring)),
             )
         })
 }
@@ -353,7 +359,7 @@ fn status(wrong: Option<SharedString>) -> impl IntoElement {
 /// A computer of the same name and system stands on the desk with another key: the same computer with a new key, or
 /// another computer. Only the user can say which, so this says what replacing does and offers it; checked, the right
 /// code replaces the old one.
-fn replace_offer(name: &SharedString, button: Button, theme: &Theme) -> impl IntoElement {
+fn replace_offer(name: &SharedString, check: Checkbox, theme: &Theme) -> impl IntoElement {
     let said = SharedString::from(format!(
         "This desk already has a {name} with another key. If it is this computer, replace the old one: \
          it leaves the desk and is trusted no more."
@@ -373,7 +379,7 @@ fn replace_offer(name: &SharedString, button: Button, theme: &Theme) -> impl Int
         .items_start()
         .gap(px(REPLACE_GAP))
         .child(static_text("pairing-namesake", said, text))
-        .child(button)
+        .child(check)
 }
 
 #[cfg(test)]

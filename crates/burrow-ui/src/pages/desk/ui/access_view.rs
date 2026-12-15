@@ -4,7 +4,7 @@ use gpui::{
     div, px,
 };
 use saseon::a11y::static_text;
-use saseon::text::title;
+use saseon::label::Label;
 use saseon::theme::{SANS, Theme};
 
 /// Another computer on the desk that can't be controlled. Only directions can be given from here: the buttons to its
@@ -51,7 +51,7 @@ impl RenderOnce for AccessView {
             .child(static_text(
                 "access-heading",
                 heading.clone(),
-                title(heading),
+                Label::title(heading),
             ))
             .child(static_text(
                 "access-help",

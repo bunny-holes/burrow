@@ -1,11 +1,11 @@
 use std::rc::Rc;
 
+use crate::shared::callback::Callback;
 use burrow_domain::ComputerId;
 use gpui::{
     App, FocusHandle, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, relative,
 };
-use saseon::callback::Callback;
 use saseon::draw::{Cut, focus_ring, focus_visible};
 use saseon::theme::Theme;
 
@@ -111,7 +111,7 @@ impl RenderOnce for ShelfView {
             .relative()
             .w_full()
             .when(ring, |frame| {
-                frame.child(focus_ring(Cut::default(), theme.accent))
+                frame.child(focus_ring(Cut::default(), theme.ring))
             })
             .child(self.scrolling_shelf(&theme))
     }

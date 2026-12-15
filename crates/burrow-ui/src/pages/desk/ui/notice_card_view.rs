@@ -1,16 +1,16 @@
 use std::time::Duration;
 
+use crate::shared::callback::Callback;
 use burrow_domain::NoticeKind;
 use gpui::{
     Animation, AnimationExt, AnyElement, App, BoxShadow, ClickEvent, FocusHandle,
     InteractiveElement, IntoElement, ParentElement, RenderOnce, SharedString,
     StatefulInteractiveElement, Styled, Window, div, point, prelude::FluentBuilder, px, svg,
 };
-use saseon::assets::Icon;
-use saseon::callback::Callback;
+use saseon::IconName;
 use saseon::draw::{Cut, NewRing, focus_ring, focus_visible, live_ring, offline_ring, plate};
+use saseon::label::Label;
 use saseon::motion;
-use saseon::text::micro;
 use saseon::theme::{DISPLAY, Theme};
 
 /// How long the notice takes to arrive and to leave, as in the web draft.
@@ -108,7 +108,7 @@ impl RenderOnce for NoticeCardView {
             .when_some(focus, |card, handle| {
                 card.track_focus(&handle)
                     .when(focus_visible(&handle, window), |card| {
-                        card.child(focus_ring(Cut::bottom_right(CUT), theme.accent))
+                        card.child(focus_ring(Cut::bottom_right(CUT), theme.ring))
                     })
             })
             .when(live, |card| {
@@ -162,7 +162,7 @@ impl RenderOnce for NoticeCardView {
                             .child(name),
                     )
                     .child(
-                        micro(line(kind))
+                        Label::micro(line(kind))
                             .truncate()
                             .text_color(theme.onplate.opacity(0.7)),
                     ),
@@ -207,7 +207,7 @@ fn symbol(kind: NoticeKind, theme: &Theme) -> AnyElement {
         NoticeKind::FoundNearby => NewRing::new(22., theme.onaccent).into_any_element(),
         NoticeKind::Connected => live_ring(22., theme.onaccent).into_any_element(),
         NoticeKind::ClipboardTooBig => svg()
-            .path(Icon::Clipboard.path())
+            .path(IconName::Clipboard.path())
             .size(px(22.))
             .text_color(theme.onaccent)
             .into_any_element(),
@@ -215,7 +215,7 @@ fn symbol(kind: NoticeKind, theme: &Theme) -> AnyElement {
             offline_ring(22., theme.onaccent).into_any_element()
         }
         NoticeKind::PairingAsked => svg()
-            .path(Icon::Link.path())
+            .path(IconName::Link.path())
             .size(px(22.))
             .text_color(theme.onaccent)
             .into_any_element(),
@@ -228,7 +228,7 @@ fn symbol(kind: NoticeKind, theme: &Theme) -> AnyElement {
 fn arrow(kind: NoticeKind, theme: &Theme) -> AnyElement {
     match kind {
         NoticeKind::FoundNearby | NoticeKind::PairingEnded => svg()
-            .path(Icon::ArrowUp.path())
+            .path(IconName::ArrowUp.path())
             .ml_auto()
             .size(px(18.))
             .flex_none()

@@ -1,4 +1,4 @@
-//! Opening the window: its size and its options. saseon's `window::open` takes the system's frame off and the
+//! Opening the window: its size and its options. saseon's `open_window` takes the system's frame off and the
 //! window draws saseon's (`WindowView`).
 
 mod api;
@@ -17,8 +17,7 @@ use burrow_domain::WindowFocus;
 use gpui::{
     App, AppContext, Bounds, Context, Pixels, Size, Window, WindowBounds, WindowOptions, px, size,
 };
-use saseon::assets;
-use saseon::theme::follow_look;
+use saseon::Theme;
 
 use crate::app::keymap;
 use crate::app::motion;
@@ -47,7 +46,7 @@ pub(crate) use window_view::{WindowActions, WindowView};
 /// The desk window's size: the draft's window, measured on a 1600px-wide page.
 pub(crate) const DESK_SIZE: Size<Pixels> = size(px(1312.), px(841.));
 
-/// The desk window stands in the middle of the screen. `saseon::window::open` takes its system frame off.
+/// The desk window stands in the middle of the screen. `saseon::open_window` takes its system frame off.
 fn desk_window_options(cx: &App) -> WindowOptions {
     WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
@@ -63,12 +62,12 @@ fn desk_window_options(cx: &App) -> WindowOptions {
 /// has no system frame: it draws saseon's, the title bar and the cut-corner plate. Pressing a banner brings the window
 /// forward and puts the keyboard focus where the news is (`notifier::answer_presses`).
 pub fn open_desk(cx: &mut App, to_core: Outbox) -> UiAdapters {
-    assets::load_fonts(cx);
+    saseon::init(cx);
     let keys_outbox = to_core.clone();
     keymap::bind(cx, move |msg| keys_outbox.send(msg));
     let (adapters, from_core) = notifier::channel();
-    saseon::window::open(cx, desk_window_options(cx), move |window, cx| {
-        follow_look(theme::SCHEME, None, window, cx);
+    saseon::open_window(desk_window_options(cx), cx, move |window, cx| {
+        Theme::sync_system_appearance(theme::SCHEME, None, window, cx);
         let desk_outbox = to_core.clone();
         let desk = cx.new(|cx| DeskScreen::new(move |msg| desk_outbox.send(msg), window, cx));
         let notice = cx.new(|cx| NoticeScreen::new(window, cx));
@@ -133,9 +132,9 @@ mod tests {
         RecordingNotifier, RecordingPresenter, Wire, fake_discovery,
     };
     use gpui::{
-        Bounds, InputEvent, KeyUpEvent, Keystroke, Modifiers, MouseButton, Pixels,
-        SystemNotification, SystemNotificationResponse, TestAppContext, VisualTestContext,
-        WindowHandle, point, px,
+        AnyWindowHandle, Bounds, Entity, InputEvent, KeyUpEvent, Keystroke, Modifiers, MouseButton,
+        Pixels, SystemNotification, SystemNotificationResponse, TestAppContext, VisualTestContext,
+        point, px,
     };
     use std::time::Duration;
 
@@ -276,7 +275,7 @@ mod tests {
         let (to_core, _inbox) = mailbox();
         let presenter = cx.update(|cx| open_desk(cx, to_core)).presenter;
         cx.run_until_parked();
-        let window = VisualTestContext::from_window(the_desk_window(cx).into(), cx);
+        let window = VisualTestContext::from_window(the_desk_window(cx), cx);
         (presenter, window)
     }
 
@@ -338,18 +337,21 @@ mod tests {
         window.debug_bounds("notice")
     }
 
-    fn the_desk_window(cx: &TestAppContext) -> WindowHandle<Root> {
+    fn the_desk_window(cx: &TestAppContext) -> AnyWindowHandle {
         let windows = cx.windows();
         assert_eq!(windows.len(), 1, "one window is open");
         windows[0]
-            .downcast::<Root>()
+    }
+
+    /// The desk window's root view, which stands under saseon's root.
+    fn the_root(cx: &TestAppContext) -> Entity<Root> {
+        let window = the_desk_window(cx);
+        cx.read(|cx| saseon::window::view::<Root>(window, cx))
             .expect("the window shows the root view")
     }
 
     fn card_names(cx: &TestAppContext) -> Vec<String> {
-        the_desk_window(cx)
-            .read_with(cx, Root::card_names)
-            .expect("the window is open")
+        the_root(cx).read_with(cx, Root::card_names)
     }
 
     #[gpui::test]
@@ -655,7 +657,7 @@ mod tests {
         let nodes = accessibility_nodes(&mut window);
         let latency = node_named(&nodes, "Label", "Latency").expect("Latency is in the tree");
         assert_eq!(latency["aria"]["value"], "3 ms");
-        let mut debug = VisualTestContext::from_window(the_debug_window(cx).into(), cx);
+        let mut debug = VisualTestContext::from_window(the_debug_window(cx), cx);
         let nodes = accessibility_nodes(&mut debug);
         assert!(
             node_named(&nodes, "ListItem", "desk-pc 3 ms").is_some(),
@@ -865,7 +867,7 @@ mod tests {
         let core = start_core(inbox);
         let mut ui = cx.update(|cx| open_desk(cx, to_core.clone()));
         cx.run_until_parked();
-        let window = VisualTestContext::from_window(the_desk_window(cx).into(), cx);
+        let window = VisualTestContext::from_window(the_desk_window(cx), cx);
         let first = core.presenter.wait_for("the core sharing", |snapshot| {
             snapshot.sharing == Sharing::On
         });
@@ -1366,7 +1368,7 @@ mod tests {
         let core = start_core(inbox);
         let _ui = cx.update(|cx| open_desk(cx, to_core));
         cx.run_until_parked();
-        let mut window = VisualTestContext::from_window(the_desk_window(cx).into(), cx);
+        let mut window = VisualTestContext::from_window(the_desk_window(cx), cx);
         let close = row_bounds(&mut window, "window-bar-close");
 
         window.simulate_click(close.center(), Modifiers::none());
@@ -1561,7 +1563,7 @@ mod tests {
         cx.run_until_parked();
 
         assert_eq!(card_names(cx), ["air-13", "pi-zero"]);
-        let mut window = VisualTestContext::from_window(the_desk_window(cx).into(), cx);
+        let mut window = VisualTestContext::from_window(the_desk_window(cx), cx);
         assert!(window.debug_bounds("shelf-card-air").is_some());
         assert!(window.debug_bounds("shelf-card-pi").is_some());
     }
@@ -1684,7 +1686,7 @@ mod tests {
         activate(cx);
 
         core.network.hear(&nearby("air", "air-13"));
-        let mut window = VisualTestContext::from_window(the_desk_window(cx).into(), cx);
+        let mut window = VisualTestContext::from_window(the_desk_window(cx), cx);
         window.deactivate_window();
         core.network.hear(&nearby("pi", "pi-zero"));
         let (snapshot, left_to_the_os) = core.quit(&to_core);
@@ -1835,8 +1837,11 @@ mod tests {
     }
 
     fn shelf_is_focused(cx: &mut TestAppContext) -> bool {
+        let root = the_root(cx);
         the_desk_window(cx)
-            .update(cx, |root, window, cx| root.shelf_is_focused(window, cx))
+            .update(cx, |_, window, cx| {
+                root.read(cx).shelf_is_focused(window, cx)
+            })
             .expect("the window is open")
     }
 
@@ -2020,8 +2025,11 @@ mod tests {
     }
 
     fn notice_is_focused(cx: &mut TestAppContext) -> bool {
+        let root = the_root(cx);
         the_desk_window(cx)
-            .update(cx, |root, window, cx| root.notice_is_focused(window, cx))
+            .update(cx, |_, window, cx| {
+                root.read(cx).notice_is_focused(window, cx)
+            })
             .expect("the window is open")
     }
 
@@ -2486,7 +2494,7 @@ mod tests {
     #[gpui::test]
     fn pressing_a_banner_on_another_page_opens_the_desk(cx: &mut TestAppContext) {
         let mut ui = the_desk_with_an_app_identity(cx);
-        let mut window = VisualTestContext::from_window(the_desk_window(cx).into(), cx);
+        let mut window = VisualTestContext::from_window(the_desk_window(cx), cx);
         press_tab(&mut window, "tab-log");
         assert!(open_page_is(&mut window, "Log"), "the Log is open");
         assert!(!window_is_active(cx), "the window starts behind");
@@ -2595,7 +2603,7 @@ mod tests {
     #[gpui::test]
     fn the_clipboard_too_big_banner_opens_the_desk(cx: &mut TestAppContext) {
         let mut ui = the_desk_with_an_app_identity(cx);
-        let mut window = VisualTestContext::from_window(the_desk_window(cx).into(), cx);
+        let mut window = VisualTestContext::from_window(the_desk_window(cx), cx);
         press_tab(&mut window, "tab-log");
         ui.notifier
             .notify(&news_of(NoticeKind::ClipboardTooBig, "desk", "desk-pc"));
@@ -2616,7 +2624,7 @@ mod tests {
     #[gpui::test]
     fn pressing_a_disconnected_banner_on_another_page_opens_the_desk(cx: &mut TestAppContext) {
         let mut ui = the_desk_with_an_app_identity(cx);
-        let mut window = VisualTestContext::from_window(the_desk_window(cx).into(), cx);
+        let mut window = VisualTestContext::from_window(the_desk_window(cx), cx);
         press_tab(&mut window, "tab-log");
         assert!(open_page_is(&mut window, "Log"), "the Log is open");
         assert!(!window_is_active(cx), "the window starts behind");
@@ -2690,7 +2698,7 @@ mod tests {
         let core = start_core(inbox);
         let mut ui = cx.update(|cx| open_desk(cx, to_core.clone()));
         cx.run_until_parked();
-        let window = VisualTestContext::from_window(the_desk_window(cx).into(), cx);
+        let window = VisualTestContext::from_window(the_desk_window(cx), cx);
         core.network.hear(&nearby("pi", "pi-zero"));
         ui.presenter
             .present(snapshot_with(vec![waiting("pi", "pi-zero")]));
@@ -2957,8 +2965,8 @@ mod tests {
         let nodes = accessibility_nodes(&mut window);
         assert!(node_named(&nodes, "Dialog", "Remove pi-zero?").is_some());
         assert!(
-            window.debug_bounds("window-veil").is_some(),
-            "the question stands over a veil"
+            window.debug_bounds("ask").is_some(),
+            "the question stands over the window, in saseon's dialog layer"
         );
         press_keys(cx, &mut window, "escape");
 
@@ -3073,7 +3081,7 @@ mod tests {
         let _ui = cx.update(|cx| open_desk(cx, to_core));
         cx.run_until_parked();
 
-        cx.dispatch_action(the_desk_window(cx).into(), keymap::Quit);
+        cx.dispatch_action(the_desk_window(cx), keymap::Quit);
 
         // Nothing else sends Quit, so the join returns only if the action did.
         core.thread
@@ -3088,7 +3096,7 @@ mod tests {
         let core = start_core(inbox);
         let _ui = cx.update(|cx| open_desk(cx, to_core));
         cx.run_until_parked();
-        let mut window = VisualTestContext::from_window(the_desk_window(cx).into(), cx);
+        let mut window = VisualTestContext::from_window(the_desk_window(cx), cx);
 
         window.simulate_keystrokes("cmd-q");
 
@@ -3097,11 +3105,13 @@ mod tests {
             .expect("the core loop ends when Cmd-Q is pressed");
     }
 
-    fn the_debug_window(cx: &TestAppContext) -> WindowHandle<DebugWindow> {
-        cx.windows()
-            .into_iter()
-            .find_map(|window| window.downcast::<DebugWindow>())
-            .expect("the debug window is open")
+    fn the_debug_window(cx: &TestAppContext) -> AnyWindowHandle {
+        cx.read(|cx| {
+            cx.windows()
+                .into_iter()
+                .find(|&window| saseon::window::view::<DebugWindow>(window, cx).is_some())
+        })
+        .expect("the debug window is open")
     }
 
     /// Whether the footer's button shows the debug window open.
@@ -3120,7 +3130,7 @@ mod tests {
         press_button(&mut window, "debug-window");
 
         assert_eq!(cx.windows().len(), 2, "the debug window is a second window");
-        let mut debug = VisualTestContext::from_window(the_debug_window(cx).into(), cx);
+        let mut debug = VisualTestContext::from_window(the_debug_window(cx), cx);
         let nodes = accessibility_nodes(&mut debug);
         assert!(
             node_named(&nodes, "Dialog", "Debug").is_some(),
@@ -3152,7 +3162,7 @@ mod tests {
     ) {
         let (_presenter, mut window) = the_desk(cx);
         press_button(&mut window, "debug-window");
-        let mut debug = VisualTestContext::from_window(the_debug_window(cx).into(), cx);
+        let mut debug = VisualTestContext::from_window(the_debug_window(cx), cx);
 
         press_button(&mut debug, "debug-close");
 
@@ -3273,7 +3283,7 @@ mod tests {
 
         press_button(&mut window, "debug-window");
 
-        let mut debug = VisualTestContext::from_window(the_debug_window(cx).into(), cx);
+        let mut debug = VisualTestContext::from_window(the_debug_window(cx), cx);
         assert!(debug_window_tells(&mut debug, "24801 auto"));
     }
 
@@ -3281,7 +3291,7 @@ mod tests {
     fn a_snapshot_while_the_debug_window_is_open_shows_in_it(cx: &mut TestAppContext) {
         let (mut presenter, mut window) = the_desk(cx);
         press_button(&mut window, "debug-window");
-        let mut debug = VisualTestContext::from_window(the_debug_window(cx).into(), cx);
+        let mut debug = VisualTestContext::from_window(the_debug_window(cx), cx);
         assert!(!debug_window_tells(&mut debug, "24801 auto"));
 
         presenter.present(one_of_two_connected());
@@ -3329,7 +3339,7 @@ mod tests {
         let core = start_core(inbox);
         let mut ui = cx.update(|cx| open_desk(cx, to_core.clone()));
         cx.run_until_parked();
-        let window = VisualTestContext::from_window(the_desk_window(cx).into(), cx);
+        let window = VisualTestContext::from_window(the_desk_window(cx), cx);
         // The keys go to the window the user is in.
         activate(cx);
         let connection = ConnectionId::new(1);

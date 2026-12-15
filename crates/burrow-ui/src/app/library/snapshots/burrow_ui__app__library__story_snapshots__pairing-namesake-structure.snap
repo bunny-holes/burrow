@@ -11,12 +11,12 @@ Window
     CheckBox "Replace the old one"  on_action=Click,Focus toggled=False
     Button "Decline"  on_action=Click,Focus
 
-story             0,0 400x460
-pairing           0,0 400x460
+story             0,0 400x446
+pairing           0,0 400x446
 pairing-icon      21,21 48x48
 pairing-title     85,23 294x75
 pairing-line      85,104 294x21
 pairing-code      85,141 294x48
 pairing-namesake  85,225 294x105
-pairing-replace   85,342 216x36
-pairing-decline   272,411 115x36
+pairing-replace   85,342 197x22
+pairing-decline   272,397 115x36

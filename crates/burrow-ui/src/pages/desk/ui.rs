@@ -36,6 +36,7 @@ pub(crate) use notice_card_view::NoticeCardState;
 #[cfg(debug_assertions)]
 pub(crate) use notice_card_view::{NoticeCardActions, NoticeCardView, NoticeMotion};
 pub(crate) use notice_screen::{NoticeScreen, ShowDesk, ShowShelf};
+pub(crate) use pairing_dialog_view::DIALOG_KEYS as PAIRING_DIALOG_KEYS;
 #[cfg(debug_assertions)]
 pub(crate) use pairing_dialog_view::{PairingDialogActions, PairingDialogState, PairingDialogView};
 pub(crate) use pairing_hint_view::PairingHintState;

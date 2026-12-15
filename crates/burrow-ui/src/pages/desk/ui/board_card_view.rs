@@ -6,10 +6,10 @@ use gpui::{
     SharedString, Stateful, StatefulInteractiveElement, Styled, Toggled, Window, div,
     prelude::FluentBuilder, px, relative,
 };
-use saseon::assets::Icon;
+use saseon::Icon;
+use saseon::IconName;
 use saseon::draw::{Border, Cut, edged_plate, focus_ring, focus_visible, hatch};
 use saseon::theme::{MONO, Theme};
-use saseon::ui::StatusMark;
 
 use super::board_view::{BoardInput, OnBoardInput};
 use super::card_face::{PLATE_CUT, brackets, glyph, icon_row, name_label, name_text};
@@ -107,10 +107,7 @@ impl RenderOnce for BoardCardView {
         let pressed_id = id.clone();
         face.track_focus(&focus)
             .when(focus_visible(&focus, window), |face| {
-                face.child(focus_ring(
-                    Cut::top_right(PLATE_CUT),
-                    accent_on_panel2(&theme),
-                ))
+                face.child(focus_ring(Cut::top_right(PLATE_CUT), theme.ring))
             })
             .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                 pressing(&BoardInput::Pressed(pressed_id.clone()), window, cx);
@@ -200,10 +197,12 @@ fn card(state: BoardCardState, theme: &Theme) -> Stateful<Div> {
         .child(
             icon_row(os, foreground)
                 .opacity(0.8)
-                .when(in_control, |row| row.child(glyph(Icon::Cursor, foreground)))
+                .when(in_control, |row| {
+                    row.child(glyph(IconName::Cursor, foreground))
+                })
                 // saseon's mark of a state: a warning glyph whose tip and name say how the desks disagree.
                 .when_some(disagrees, |row, said| {
-                    row.child(StatusMark::new(mark_key, Icon::Warn, said))
+                    row.child(Icon::new(mark_key, IconName::Warn).accessibility_label(said))
                 }),
         )
         .map(|card| match look {
@@ -275,7 +274,7 @@ mod tests {
     use gpui::Element;
 
     use super::*;
-    use saseon::theme::{Look, Scheme};
+    use saseon::theme::{Scheme, ThemeMode};
 
     fn this_computer() -> BoardCardState {
         BoardCardState {
@@ -296,9 +295,12 @@ mod tests {
     fn the_board_card_is_enabled_and_names_its_cell() {
         let mut node = accesskit::Node::new(Role::Button);
 
-        card(this_computer(), &Theme::new(&Scheme::SASEON, Look::Light))
-            .into_element()
-            .write_a11y_info(&mut node);
+        card(
+            this_computer(),
+            &Theme::new(&Scheme::SASEON, ThemeMode::Light),
+        )
+        .into_element()
+        .write_a11y_info(&mut node);
 
         assert!(!node.is_disabled());
         assert_eq!(
@@ -319,7 +321,7 @@ mod tests {
         };
         let mut node = accesskit::Node::new(Role::Button);
 
-        card(state, &Theme::new(&Scheme::SASEON, Look::Light))
+        card(state, &Theme::new(&Scheme::SASEON, ThemeMode::Light))
             .into_element()
             .write_a11y_info(&mut node);
 
@@ -352,7 +354,7 @@ mod tests {
         };
         let label = |state| {
             let mut node = accesskit::Node::new(Role::Button);
-            card(state, &Theme::new(&Scheme::SASEON, Look::Light))
+            card(state, &Theme::new(&Scheme::SASEON, ThemeMode::Light))
                 .into_element()
                 .write_a11y_info(&mut node);
             node.label().map(str::to_owned)
@@ -383,7 +385,7 @@ mod tests {
         };
         let mut node = accesskit::Node::new(Role::Button);
 
-        card(state, &Theme::new(&Scheme::SASEON, Look::Light))
+        card(state, &Theme::new(&Scheme::SASEON, ThemeMode::Light))
             .into_element()
             .write_a11y_info(&mut node);
 

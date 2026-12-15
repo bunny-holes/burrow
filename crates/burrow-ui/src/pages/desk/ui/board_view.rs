@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use crate::shared::callback::Callback;
 use burrow_domain::{Cell, ComputerId, DESK_COLUMNS, DESK_ROWS, Edge, Toward};
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, ContentMask, CursorStyle, Div, FontWeight,
@@ -8,9 +9,8 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, canvas, div, point, prelude::FluentBuilder, px,
     relative, size, svg,
 };
+use saseon::IconName;
 use saseon::a11y::disabled;
-use saseon::assets::Icon;
-use saseon::callback::Callback;
 use saseon::draw::{Cut, circle, focus_ring, focus_visible, hatch_lines, polygon};
 use saseon::theme::{DISPLAY, MONO, Theme};
 
@@ -369,7 +369,7 @@ impl RenderOnce for FreeCell {
                         .left(px(-BORDER))
                         .right(px(-BORDER))
                         .bottom(px(-BORDER))
-                        .child(focus_ring(Cut::default(), accent_on_panel2(&theme))),
+                        .child(focus_ring(Cut::default(), theme.ring)),
                 )
             })
             .when(over, |free| {
@@ -386,7 +386,7 @@ impl RenderOnce for FreeCell {
             .when(!over, |free| {
                 free.child(
                     svg()
-                        .path(Icon::Crosshair.path())
+                        .path(IconName::Crosshair.path())
                         .size(px(FREE_ICON))
                         .text_color(accent_on_panel2(&theme)),
                 )
@@ -694,7 +694,7 @@ mod tests {
 
     use super::*;
     use crate::pages::desk::ui::board_card_view::CardLook;
-    use saseon::theme::{Look, Scheme};
+    use saseon::theme::{Scheme, ThemeMode};
 
     const CELL_WIDTH: f32 = 182.4;
     const CELL_HEIGHT: f32 = 409. / 3.;
@@ -735,7 +735,7 @@ mod tests {
             cell(2, 1),
             "studio-mac",
             false,
-            &Theme::new(&Scheme::SASEON, Look::Light),
+            &Theme::new(&Scheme::SASEON, ThemeMode::Light),
         )
         .into_element()
         .write_a11y_info(&mut node);
@@ -800,7 +800,7 @@ mod tests {
     }
 
     fn drawn(cx: &mut TestAppContext, joins: Vec<JoinState>) -> VisualTestContext {
-        cx.update(|cx| cx.set_global(Theme::new(&Scheme::SASEON, Look::Light)));
+        cx.update(|cx| cx.set_global(Theme::new(&Scheme::SASEON, ThemeMode::Light)));
         let (_probe, window) = cx.add_window_view(|_, _| Probe { joins });
         window.run_until_parked();
         window.clone()

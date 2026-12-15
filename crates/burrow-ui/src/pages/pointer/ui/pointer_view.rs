@@ -1,14 +1,15 @@
 //! The pointer window's view.
 
+use crate::shared::callback::Callback;
 use gpui::{
     App, ClickEvent, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, RenderOnce,
     Role, SharedString, Size, StatefulInteractiveElement as _, Styled as _, Window, div, px, size,
 };
+use saseon::WindowBorder;
 use saseon::a11y::static_text;
-use saseon::callback::Callback;
-use saseon::draw::{Cut, plate};
+use saseon::button::{Button, ButtonVariants as _};
+use saseon::draw::Cut;
 use saseon::theme::{SANS, Theme};
-use saseon::ui::button::Button;
 
 /// The window's width, which fits the line of a long computer name in two lines.
 const WIDTH: f32 = 280.;
@@ -16,8 +17,11 @@ const WIDTH: f32 = 280.;
 /// The room round the content and between the line and the button.
 const PADDING: f32 = 16.;
 
-/// The edge the plate draws without taking room.
+/// The edge the window's plate draws, inside which the view stands.
 const LINE: f32 = 1.;
+
+/// The window's top right corner is cut this much, as the debug window's.
+const CUT: f32 = 14.;
 
 /// The line's text, as the pairing dialog's line under its title.
 const LINE_SIZE: f32 = 14.;
@@ -35,6 +39,11 @@ pub(crate) const POINTER_WINDOW_SIZE: Size<Pixels> = size(
     px(WIDTH),
     px(2. * LINE + 2. * PADDING + TEXT_HEIGHT + PADDING + BUTTON_HEIGHT),
 );
+
+/// The pointer window's edge, which saseon's root draws round the view: cut at the top right and with no marks.
+pub(crate) fn pointer_border(border: WindowBorder) -> WindowBorder {
+    border.cut(Cut::top_right(CUT)).marks(false)
+}
 
 /// Where the mouse and keyboard are while they are not this computer's own, already written for people.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -67,17 +76,12 @@ impl RenderOnce for PointerView {
             .aria_label("Pointer")
             .debug_selector(|| "pointer".into())
             .relative()
-            .w(px(WIDTH))
+            .w_full()
             .flex()
             .flex_col()
             .gap(px(PADDING))
-            .p(px(LINE + PADDING))
+            .p(px(PADDING))
             .text_color(theme.ink)
-            .child(plate(
-                Cut::top_right(14.),
-                Some(theme.panel),
-                Some(theme.ink),
-            ))
             .child(static_text(
                 "pointer-line",
                 state.line.clone(),
