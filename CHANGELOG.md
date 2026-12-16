@@ -217,6 +217,8 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
   jeopseon's `main` at `aa9350c`: its advertiser and browser share one mDNS daemon instead of running one each, and
   this computer no longer tells its own IPv6 link-local addresses, which mdns-sd told on every interface, not only
   their own. So two Burrow computers still reach each other on IPv4 or on IPv6 that is not link-local. (#24)
+- A toast is an alert to assistive technology, as saseon's notifications now are (it was a status); toasts pushed
+  together stack at the top right, the newest over the others.
 
 ### Fixed
 

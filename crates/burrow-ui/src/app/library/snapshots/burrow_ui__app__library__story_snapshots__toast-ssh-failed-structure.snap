@@ -3,7 +3,7 @@ source: crates/burrow-ui/src/app/library/story_snapshots.rs
 expression: light
 ---
 Window
-  Status "SSH could not sign in to able-tei without asking: Host key verification failed. Run ssh able-tei once in a terminal. Nothing was trusted."
+  Alert "SSH could not sign in to able-tei without asking: Host key verification failed. Run ssh able-tei once in a terminal. Nothing was trusted."
 
 story         0,0 319x50
 toast         0,0 319x50
