@@ -151,7 +151,7 @@ impl RenderOnce for DebugView {
             .w_full()
             .flex()
             .flex_col()
-            .text_color(theme.ink)
+            .text_color(theme.ink())
             .child(head(self.actions, &theme))
             .child(computers(&self.state.computers, &theme))
             .child(facts(&self.state.facts, &theme))
@@ -175,7 +175,7 @@ fn head(actions: DebugActions, theme: &Theme) -> impl IntoElement {
         .h(px(HEAD_HEIGHT))
         .pr(px(4.))
         .border_b_1()
-        .border_color(theme.hair)
+        .border_color(theme.hair())
         .child(
             // Hidden until the pointer is on the head. It is a child so that it takes the head's cut corner.
             div()
@@ -185,7 +185,7 @@ fn head(actions: DebugActions, theme: &Theme) -> impl IntoElement {
                 .size_full()
                 .invisible()
                 .group_hover("debug-head", gpui::Styled::visible)
-                .child(plate(Cut::top_right(HEAD_CUT), Some(theme.panel2), None)),
+                .child(plate(Cut::top_right(HEAD_CUT), Some(theme.panel2()), None)),
         )
         .child(
             div()
@@ -205,12 +205,12 @@ fn head(actions: DebugActions, theme: &Theme) -> impl IntoElement {
                         .path(IconName::Pulse.path())
                         .size(px(HEAD_ICON))
                         .flex_none()
-                        .text_color(theme.ink),
+                        .text_color(theme.ink()),
                 )
                 .child(static_text(
                     "debug-title",
                     "Debug",
-                    Label::micro("DEBUG").text_color(theme.ink),
+                    Label::micro("DEBUG").text_color(theme.ink()),
                 )),
         )
         .child(CloseButton {
@@ -241,7 +241,7 @@ impl RenderOnce for CloseButton {
             .relative()
             .cursor_pointer()
             .on_click(move |event, window, cx| on_close(event, window, cx))
-            .children(ring.then(|| focus_ring(Cut::default(), theme.ring)))
+            .children(ring.then(|| focus_ring(Cut::default(), theme.ring())))
     }
 }
 
@@ -263,9 +263,9 @@ fn close_frame(theme: &Theme) -> Stateful<Div> {
                 .path(IconName::Close.path())
                 .size(px(HEAD_ICON))
                 .flex_none()
-                .text_color(theme.muted)
+                .text_color(theme.muted())
                 // The icon is what changes colour, so the hover is the button's but the style is the icon's.
-                .group_hover("debug-close", move |style| style.text_color(theme.ink)),
+                .group_hover("debug-close", move |style| style.text_color(theme.ink())),
         )
 }
 
@@ -288,22 +288,22 @@ fn computers(computers: &[DebugComputer], theme: &Theme) -> impl IntoElement {
 fn computer_row(index: usize, computer: &DebugComputer, theme: &Theme) -> impl IntoElement {
     let (ring, samples, latency, color) = match &computer.link {
         ComputerLink::Live { latency, samples } => (
-            live_ring(RING_SIZE, theme.ink).into_any_element(),
+            live_ring(RING_SIZE, theme.ink()).into_any_element(),
             samples.clone(),
             latency.clone(),
-            theme.ink,
+            theme.ink(),
         ),
         ComputerLink::Measuring => (
-            live_ring(RING_SIZE, theme.ink).into_any_element(),
+            live_ring(RING_SIZE, theme.ink()).into_any_element(),
             Vec::new(),
             SharedString::from(NO_VALUE),
-            theme.muted,
+            theme.muted(),
         ),
         ComputerLink::Offline => (
-            offline_ring(RING_SIZE, theme.ink).into_any_element(),
+            offline_ring(RING_SIZE, theme.ink()).into_any_element(),
             Vec::new(),
             SharedString::from(NO_VALUE),
-            theme.muted,
+            theme.muted(),
         ),
     };
     div()
@@ -336,7 +336,7 @@ fn computer_row(index: usize, computer: &DebugComputer, theme: &Theme) -> impl I
                 .text_color(color)
                 .child(computer.name.clone()),
         )
-        .child(sparkline(samples, theme.accent, theme.faint))
+        .child(sparkline(samples, theme.accent(), theme.faint()))
         .child(
             div()
                 .debug_selector(|| "debug-latency".into())
@@ -369,7 +369,7 @@ fn facts(facts: &DebugFacts, theme: &Theme) -> impl IntoElement {
         .gap(px(FACT_GAP))
         .p(px(PADDING))
         .border_t_1()
-        .border_color(theme.hair)
+        .border_color(theme.hair())
         .font_family(MONO)
         .font_weight(FontWeight::NORMAL)
         .text_size(px(FACT_SIZE))
@@ -397,7 +397,7 @@ fn fact_term(index: usize, name: &'static str, theme: &Theme) -> impl IntoElemen
         .aria_label(name)
         .flex_none()
         .w(px(FACT_TERM_WIDTH))
-        .text_color(theme.muted)
+        .text_color(theme.muted())
         .child(name)
 }
 
@@ -424,7 +424,7 @@ fn fact_row(
                 .flex_1()
                 .min_w(px(0.))
                 .truncate()
-                .text_color(theme.ink)
+                .text_color(theme.ink())
                 .child(value),
         )
 }
@@ -450,7 +450,7 @@ fn fingerprint_row(index: usize, value: Option<&SharedString>, theme: &Theme) ->
                 .flex()
                 .items_center()
                 .gap(px(8.))
-                .text_color(theme.ink)
+                .text_color(theme.ink())
                 .child(div().min_w(px(0.)).truncate().child(value))
                 .child(copy_button(theme)),
         )
@@ -474,7 +474,7 @@ fn copy_button(theme: &Theme) -> impl IntoElement {
                     .path(IconName::Copy.path())
                     .size(px(COPY_ICON))
                     .flex_none()
-                    .text_color(theme.muted),
+                    .text_color(theme.muted()),
             ),
     )
 }

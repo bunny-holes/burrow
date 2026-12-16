@@ -173,10 +173,10 @@ impl RenderOnce for PairingDialogView {
             .flex()
             .flex_col()
             .p(px(BORDER))
-            .text_color(theme.ink)
+            .text_color(theme.ink())
             // The box shadow is a rectangle, so it ignores the cut corner that the draft's shadow follows.
             .shadow(vec![BoxShadow {
-                color: theme.deep_shadow,
+                color: theme.deep_shadow(),
                 offset: point(px(0.), px(SHADOW_DROP)),
                 blur_radius: px(SHADOW_BLUR),
                 spread_radius: px(0.),
@@ -184,8 +184,8 @@ impl RenderOnce for PairingDialogView {
             }])
             .child(plate(
                 Cut::bottom_right(CUT),
-                Some(theme.panel),
-                Some(theme.ink),
+                Some(theme.panel()),
+                Some(theme.ink()),
             ))
             .child(
                 div()
@@ -212,7 +212,7 @@ impl RenderOnce for PairingDialogView {
                     .justify_end()
                     .p(px(FOOTER_PADDING))
                     .border_t_1()
-                    .border_color(theme.hair)
+                    .border_color(theme.hair())
                     .child(decline),
             )
     }
@@ -226,13 +226,13 @@ fn icon_box(theme: &Theme) -> impl IntoElement {
         .flex()
         .items_center()
         .justify_center()
-        .bg(theme.accent)
+        .bg(theme.accent())
         .child(
             svg()
                 .path(IconName::Link.path())
                 .size(px(ICON))
                 .flex_none()
-                .text_color(theme.onaccent),
+                .text_color(theme.onaccent()),
         )
 }
 
@@ -260,7 +260,7 @@ fn line(name: &SharedString, theme: &Theme) -> impl IntoElement {
         .font_weight(FontWeight::NORMAL)
         .text_size(px(LINE_SIZE))
         .line_height(px(LINE_HEIGHT))
-        .text_color(theme.muted)
+        .text_color(theme.muted())
         .child(said.clone());
     static_text("pairing-line", said, text)
 }
@@ -279,9 +279,9 @@ fn grouped(typed: &str) -> String {
 fn code_field(typed: SharedString, focused: bool, theme: &Theme) -> gpui::Stateful<gpui::Div> {
     let empty = typed.is_empty();
     let (shown, color) = if empty {
-        (SharedString::from(PLACEHOLDER), theme.muted)
+        (SharedString::from(PLACEHOLDER), theme.muted())
     } else {
-        (SharedString::from(grouped(&typed)), theme.ink)
+        (SharedString::from(grouped(&typed)), theme.ink())
     };
     let text = Label::new(shown).letter_spacing(CODE_SPACING);
     let caret = focused.then(|| {
@@ -289,7 +289,7 @@ fn code_field(typed: SharedString, focused: bool, theme: &Theme) -> gpui::Statef
             .w(px(CARET_WIDTH))
             .h(px(CODE_SIZE * 1.25))
             .flex_none()
-            .bg(theme.ink)
+            .bg(theme.ink())
     });
     div()
         .id("pairing-code")
@@ -306,8 +306,8 @@ fn code_field(typed: SharedString, focused: bool, theme: &Theme) -> gpui::Statef
         .items_center()
         .px(px(CODE_PADDING))
         .border_1()
-        .border_color(theme.ink)
-        .bg(theme.panel)
+        .border_color(theme.ink())
+        .bg(theme.panel())
         .cursor_text()
         .font_family(MONO)
         .text_size(px(CODE_SIZE))
@@ -330,7 +330,7 @@ fn code_field(typed: SharedString, focused: bool, theme: &Theme) -> gpui::Statef
                     .left(px(-1.))
                     .right(px(-1.))
                     .bottom(px(-1.))
-                    .child(focus_ring(Cut::default(), theme.ring)),
+                    .child(focus_ring(Cut::default(), theme.ring())),
             )
         })
 }
@@ -370,7 +370,7 @@ fn replace_offer(name: &SharedString, check: Checkbox, theme: &Theme) -> impl In
         .font_weight(FontWeight::NORMAL)
         .text_size(px(LINE_SIZE))
         .line_height(px(LINE_HEIGHT))
-        .text_color(theme.muted)
+        .text_color(theme.muted())
         .child(said.clone());
     div()
         .mt(px(REPLACE_TOP))

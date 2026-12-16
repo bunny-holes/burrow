@@ -47,7 +47,7 @@ impl RenderOnce for AccessView {
             .flex_col()
             .flex_none()
             .gap(px(8.))
-            .text_color(cx.global::<Theme>().ink)
+            .text_color(cx.global::<Theme>().ink())
             .child(static_text(
                 "access-heading",
                 heading.clone(),

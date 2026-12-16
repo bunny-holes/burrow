@@ -15,7 +15,8 @@ mod window_view;
 use burrow_app::{Msg, Outbox};
 use burrow_domain::WindowFocus;
 use gpui::{
-    App, AppContext, Bounds, Context, Pixels, Size, Window, WindowBounds, WindowOptions, px, size,
+    App, AppContext, Bounds, Context, Pixels, Size, TitlebarOptions, Window, WindowBounds,
+    WindowOptions, px, size,
 };
 use saseon::Theme;
 
@@ -52,6 +53,11 @@ fn desk_window_options(cx: &App) -> WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
             None, DESK_SIZE, cx,
         ))),
+        // The desk draws its own title bar (`TitleBarView`), so saseon draws no strip above it.
+        titlebar: Some(TitlebarOptions {
+            appears_transparent: true,
+            ..TitlebarOptions::default()
+        }),
         ..WindowOptions::default()
     }
 }
@@ -2963,7 +2969,7 @@ mod tests {
 
         press_button(&mut window, "inspector-remove");
         let nodes = accessibility_nodes(&mut window);
-        assert!(node_named(&nodes, "Dialog", "Remove pi-zero?").is_some());
+        assert!(node_named(&nodes, "AlertDialog", "Remove pi-zero?").is_some());
         assert!(
             window.debug_bounds("ask").is_some(),
             "the question stands over the window, in saseon's dialog layer"

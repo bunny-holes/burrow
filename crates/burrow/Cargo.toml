@@ -22,7 +22,7 @@ burrow-service.workspace = true
 burrow-store.workspace = true
 burrow-ui.workspace = true
 gpui.workspace = true
-gpui_platform.workspace = true
+saseon.workspace = true
 async-channel.workspace = true
 anyhow.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread"] }

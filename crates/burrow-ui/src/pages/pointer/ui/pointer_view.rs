@@ -81,7 +81,7 @@ impl RenderOnce for PointerView {
             .flex_col()
             .gap(px(PADDING))
             .p(px(PADDING))
-            .text_color(theme.ink)
+            .text_color(theme.ink())
             .child(static_text(
                 "pointer-line",
                 state.line.clone(),

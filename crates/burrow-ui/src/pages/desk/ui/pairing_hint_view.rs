@@ -69,13 +69,13 @@ fn hint(icon: IconName, said: SharedString, theme: &Theme) -> gpui::Stateful<gpu
         .font_weight(FontWeight::MEDIUM)
         .text_size(px(TEXT_SIZE))
         .line_height(px(TEXT_SIZE * 1.5))
-        .text_color(theme.ink)
+        .text_color(theme.ink())
         .child(
             svg()
                 .path(icon.path())
                 .size(px(ICON))
                 .flex_none()
-                .text_color(theme.ink),
+                .text_color(theme.ink()),
         )
 }
 

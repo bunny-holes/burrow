@@ -34,7 +34,7 @@ pub(super) fn port_choice(port: PortLook, theme: &Theme) -> impl IntoElement {
         .ml_auto()
         .flex()
         .border_1()
-        .border_color(theme.ink)
+        .border_color(theme.ink())
         .child(radio("Auto", matches!(port, PortLook::Auto { .. }), theme))
         .child(radio("Manual", matches!(port, PortLook::Manual(_)), theme))
 }
@@ -58,8 +58,12 @@ pub(super) fn radio(label: &'static str, checked: bool, theme: &Theme) -> impl I
             .text_size(px(RADIO_SIZE))
             .font_weight(FontWeight::NORMAL)
             .line_height(px(18.))
-            .when(checked, |radio| radio.bg(theme.plate))
-            .text_color(if checked { theme.onplate } else { theme.muted })
+            .when(checked, |radio| radio.bg(theme.plate()))
+            .text_color(if checked {
+                theme.onplate()
+            } else {
+                theme.muted()
+            })
             .child(Label::new(label.to_uppercase()).letter_spacing(RADIO_SPACING_EM)),
     )
 }
@@ -78,17 +82,17 @@ pub(super) fn range_box(port: PortLook, theme: &Theme) -> AnyElement {
         .h(px(BOX_HEIGHT))
         .px(px(12.))
         .border_1()
-        .border_color(theme.faint)
+        .border_color(theme.faint())
         .font_family(MONO)
         .text_size(px(14.))
         .line_height(px(21.))
-        .text_color(theme.muted)
+        .text_color(theme.muted())
         .child(
             svg()
                 .path(IconName::Port.path())
                 .size(px(16.))
                 .flex_none()
-                .text_color(theme.muted),
+                .text_color(theme.muted()),
         )
         .child(text.clone());
     match port {
@@ -133,11 +137,11 @@ pub(super) fn field(
             .border_t_1()
             .border_b_1()
             .border_l_1()
-            .border_color(theme.ink)
-            .bg(theme.panel)
+            .border_color(theme.ink())
+            .bg(theme.panel())
             .font_family(MONO)
             .text_size(px(15.))
-            .text_color(theme.ink)
+            .text_color(theme.ink())
             .children(value.map(|value| value.to_string())),
     )
 }
@@ -160,9 +164,9 @@ pub(super) fn number_field(
             .min_w(px(UNIT_MIN_WIDTH))
             .px(px(8.))
             .border_1()
-            .border_color(theme.ink)
-            .bg(theme.panel2)
-            .child(Label::micro(unit).text_color(theme.muted)),
+            .border_color(theme.ink())
+            .bg(theme.panel2())
+            .child(Label::micro(unit).text_color(theme.muted())),
     )
 }
 
@@ -182,7 +186,7 @@ pub(super) fn labelled_number(
         .child(static_text(
             format!("{id}-name"),
             name,
-            Label::micro(name.to_uppercase()).text_color(theme.muted),
+            Label::micro(name.to_uppercase()).text_color(theme.muted()),
         ))
         .child(number_field(id, name, value, unit, theme))
 }

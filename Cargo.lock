@@ -841,8 +841,8 @@ dependencies = [
  "burrow-testkit",
  "burrow-ui",
  "gethostname",
- "gpui",
- "gpui_platform",
+ "saseon",
+ "saseon-gpui",
  "tempfile",
  "tokio",
  "tracing",
@@ -1021,12 +1021,10 @@ dependencies = [
  "burrow-app",
  "burrow-domain",
  "burrow-testkit",
- "gpui",
- "gpui_platform",
- "gpui_platform_apple",
  "insta",
  "objc2 0.6.5",
  "saseon",
+ "saseon-gpui",
  "serde_json",
  "windows 0.62.2",
 ]
@@ -1919,7 +1917,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -5314,7 +5312,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -5746,7 +5744,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -5820,8 +5818,32 @@ dependencies = [
 
 [[package]]
 name = "saseon"
-version = "0.4.0"
-source = "git+https://github.com/bunny-holes/saseon?branch=main#95005a30b8ad5c960cd83e2bdaf840b50882e471"
+version = "0.6.0"
+source = "git+https://github.com/bunny-holes/saseon?branch=main#a93a39d5820369e8f6a0c14f8c585b50bdd1ab98"
+dependencies = [
+ "accesskit 0.24.1",
+ "gpui",
+ "gpui-base",
+ "jiff 1.1.1",
+ "saseon-assets",
+ "saseon-core",
+ "saseon-kit",
+ "saseon-test",
+ "saseon-theme",
+]
+
+[[package]]
+name = "saseon-assets"
+version = "0.6.0"
+source = "git+https://github.com/bunny-holes/saseon?branch=main#a93a39d5820369e8f6a0c14f8c585b50bdd1ab98"
+dependencies = [
+ "gpui",
+]
+
+[[package]]
+name = "saseon-core"
+version = "0.6.0"
+source = "git+https://github.com/bunny-holes/saseon?branch=main#a93a39d5820369e8f6a0c14f8c585b50bdd1ab98"
 dependencies = [
  "accesskit 0.24.1",
  "futures",
@@ -5838,13 +5860,21 @@ dependencies = [
  "raw-window-handle",
  "saseon-kit",
  "saseon-os",
- "serde_json",
+ "saseon-test",
+]
+
+[[package]]
+name = "saseon-gpui"
+version = "0.6.0"
+source = "git+https://github.com/bunny-holes/saseon?branch=main#a93a39d5820369e8f6a0c14f8c585b50bdd1ab98"
+dependencies = [
+ "gpui",
 ]
 
 [[package]]
 name = "saseon-kit"
-version = "0.4.0"
-source = "git+https://github.com/bunny-holes/saseon?branch=main#95005a30b8ad5c960cd83e2bdaf840b50882e471"
+version = "0.6.0"
+source = "git+https://github.com/bunny-holes/saseon?branch=main#a93a39d5820369e8f6a0c14f8c585b50bdd1ab98"
 dependencies = [
  "gpui",
  "gpui-base",
@@ -5852,8 +5882,8 @@ dependencies = [
 
 [[package]]
 name = "saseon-os"
-version = "0.4.0"
-source = "git+https://github.com/bunny-holes/saseon?branch=main#95005a30b8ad5c960cd83e2bdaf840b50882e471"
+version = "0.6.0"
+source = "git+https://github.com/bunny-holes/saseon?branch=main#a93a39d5820369e8f6a0c14f8c585b50bdd1ab98"
 dependencies = [
  "block2 0.6.2",
  "objc2 0.6.5",
@@ -5861,6 +5891,28 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "objc2-ui-kit",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "saseon-test"
+version = "0.6.0"
+source = "git+https://github.com/bunny-holes/saseon?branch=main#a93a39d5820369e8f6a0c14f8c585b50bdd1ab98"
+dependencies = [
+ "accesskit 0.24.1",
+ "gpui",
+ "gpui-base",
+ "image",
+ "saseon-kit",
+ "saseon-theme",
+ "serde_json",
+]
+
+[[package]]
+name = "saseon-theme"
+version = "0.6.0"
+source = "git+https://github.com/bunny-holes/saseon?branch=main#a93a39d5820369e8f6a0c14f8c585b50bdd1ab98"
+dependencies = [
+ "gpui",
 ]
 
 [[package]]
@@ -6465,7 +6517,7 @@ dependencies = [
  "getrandom 0.4.4",
  "once_cell",
  "rustix",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -7522,7 +7574,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]

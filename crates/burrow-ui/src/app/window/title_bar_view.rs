@@ -39,7 +39,7 @@ impl RenderOnce for TitleBarView {
             .child(static_text(
                 "title-bar-name",
                 "Burrow",
-                Label::micro("BURROW").text_color(theme.ink),
+                Label::micro("BURROW").text_color(theme.ink()),
             ))
     }
 }

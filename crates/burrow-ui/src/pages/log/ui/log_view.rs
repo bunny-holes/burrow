@@ -88,8 +88,8 @@ impl RenderOnce for LogView {
             .p(px(1.))
             .child(plate(
                 Cut::top_right(16.),
-                Some(theme.panel),
-                Some(theme.ink),
+                Some(theme.panel()),
+                Some(theme.ink()),
             ))
             .child(head(lines.len(), warnings, &theme))
             .child(list(&lines, &theme))
@@ -100,7 +100,7 @@ fn head(lines: usize, warnings: usize, theme: &Theme) -> impl IntoElement {
     let warning_color = if warnings > 0 {
         accent_text(theme)
     } else {
-        theme.muted
+        theme.muted()
     };
     div()
         .flex()
@@ -110,17 +110,17 @@ fn head(lines: usize, warnings: usize, theme: &Theme) -> impl IntoElement {
         .pr(px(8.))
         .pl(px(16.))
         .border_b_1()
-        .border_color(theme.hair)
+        .border_color(theme.hair())
         .font_family(MONO)
         .text_size(px(TEXT_SIZE))
         .font_weight(FontWeight::NORMAL)
         .line_height(px(TEXT_SIZE * 1.5))
-        .text_color(theme.ink)
+        .text_color(theme.ink())
         .child(count(
             "log-count",
             format!("{lines} lines"),
             IconName::Log,
-            (theme.muted, theme.ink),
+            (theme.muted(), theme.ink()),
             lines,
         ))
         .child(count(
@@ -173,15 +173,15 @@ fn copy_button(theme: &Theme) -> impl IntoElement {
             .size(px(COPY_SIZE))
             .child(plate(
                 Cut::top_right(9.),
-                Some(theme.panel),
-                Some(theme.ink),
+                Some(theme.panel()),
+                Some(theme.ink()),
             ))
             .child(
                 svg()
                     .path(IconName::Copy.path())
                     .size(px(COPY_ICON))
                     .flex_none()
-                    .text_color(theme.ink),
+                    .text_color(theme.ink()),
             ),
     )
 }
@@ -198,7 +198,7 @@ fn list(lines: &[LogLine], theme: &Theme) -> impl IntoElement {
         .text_size(px(TEXT_SIZE))
         .font_weight(FontWeight::NORMAL)
         .line_height(px(TEXT_SIZE * 2.))
-        .text_color(theme.ink)
+        .text_color(theme.ink())
         .children(
             lines
                 .iter()
@@ -210,9 +210,9 @@ fn list(lines: &[LogLine], theme: &Theme) -> impl IntoElement {
 fn row(index: usize, line: &LogLine, theme: &Theme) -> impl IntoElement {
     let warn = line.level == LogLevel::Warn;
     let (icon, icon_color) = if warn {
-        (IconName::Warn, theme.accent)
+        (IconName::Warn, theme.accent())
     } else {
-        (IconName::Info, theme.hair)
+        (IconName::Info, theme.hair())
     };
     div()
         .id(("log-line", index))
@@ -240,13 +240,13 @@ fn row(index: usize, line: &LogLine, theme: &Theme) -> impl IntoElement {
                     .bottom(px(6.))
                     .left_0()
                     .w(px(3.))
-                    .bg(theme.accent),
+                    .bg(theme.accent()),
             )
         })
         .child(
             div()
                 .flex_none()
-                .text_color(theme.muted)
+                .text_color(theme.muted())
                 .child(line.time.clone()),
         )
         .child(

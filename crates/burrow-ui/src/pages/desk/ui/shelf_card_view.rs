@@ -62,22 +62,22 @@ impl Face {
     fn of(look: ShelfCardLook, theme: &Theme) -> Self {
         match look {
             ShelfCardLook::New => Self {
-                fill: Some(theme.panel),
-                border: Border::Solid(theme.accent),
-                name: theme.ink,
-                icon: theme.muted,
+                fill: Some(theme.panel()),
+                border: Border::Solid(theme.accent()),
+                name: theme.ink(),
+                icon: theme.muted(),
             },
             ShelfCardLook::Ignored => Self {
                 fill: None,
-                border: Border::Dashed(theme.hair),
-                name: theme.muted,
-                icon: theme.hair,
+                border: Border::Dashed(theme.hair()),
+                name: theme.muted(),
+                icon: theme.hair(),
             },
             ShelfCardLook::Placed => Self {
                 fill: None,
-                border: Border::Dashed(theme.hair),
-                name: theme.muted,
-                icon: theme.muted,
+                border: Border::Dashed(theme.hair()),
+                name: theme.muted(),
+                icon: theme.muted(),
             },
         }
     }
@@ -152,7 +152,7 @@ impl RenderOnce for ShelfCardView {
             .size_full()
             .child(plate)
             .when(self.picked || self.dragging, |card| {
-                card.child(brackets(theme.accent))
+                card.child(brackets(theme.accent()))
             })
             .child(
                 // Centred under the card, 5px below it.
@@ -174,9 +174,9 @@ impl RenderOnce for ShelfCardView {
 fn ring(look: ShelfCardLook, theme: &Theme) -> AnyElement {
     const SIZE: f32 = 14.;
     match look {
-        ShelfCardLook::New => NewRing::new(SIZE, theme.accent).into_any_element(),
-        ShelfCardLook::Ignored => empty_ring(SIZE, theme.muted).into_any_element(),
-        ShelfCardLook::Placed => live_ring(SIZE, theme.muted).into_any_element(),
+        ShelfCardLook::New => NewRing::new(SIZE, theme.accent()).into_any_element(),
+        ShelfCardLook::Ignored => empty_ring(SIZE, theme.muted()).into_any_element(),
+        ShelfCardLook::Placed => live_ring(SIZE, theme.muted()).into_any_element(),
     }
 }
 
@@ -239,11 +239,11 @@ impl Control {
             icon,
             line: None,
             fill: None,
-            color: theme.muted,
+            color: theme.muted(),
             hover: Hover {
                 fill: None,
                 line: None,
-                color: theme.ink,
+                color: theme.ink(),
             },
             toggled: None,
         }
@@ -258,27 +258,27 @@ impl Control {
             (format!("Place {name}"), "Place")
         };
         let (line, fill, color, hover, toggled) = if picked {
-            let darker = theme.hover(theme.accent);
+            let darker = theme.hover(theme.accent());
             (
-                theme.accent,
-                Some(theme.accent),
-                theme.onaccent,
+                theme.accent(),
+                Some(theme.accent()),
+                theme.onaccent(),
                 Hover {
                     fill: Some(darker),
                     line: Some(darker),
-                    color: theme.onaccent,
+                    color: theme.onaccent(),
                 },
                 Toggled::True,
             )
         } else {
             (
-                theme.ink,
+                theme.ink(),
                 None,
-                theme.ink,
+                theme.ink(),
                 Hover {
-                    fill: Some(theme.panel2),
+                    fill: Some(theme.panel2()),
                     line: None,
-                    color: theme.ink,
+                    color: theme.ink(),
                 },
                 Toggled::False,
             )
@@ -423,7 +423,7 @@ impl RenderOnce for Button {
                         .left(px(-BORDER))
                         .right(px(-BORDER))
                         .bottom(px(-BORDER))
-                        .child(focus_ring(Cut::default(), self.theme.ring)),
+                        .child(focus_ring(Cut::default(), self.theme.ring())),
                 )
             })
             .when(named, |button| {

@@ -117,7 +117,7 @@ impl RenderOnce for ToolbarView {
             .px(px(20.))
             .py(px(16.))
             .border_b_1()
-            .border_color(theme.hair)
+            .border_color(theme.hair())
             .child(title(page, &theme))
             .child(
                 div()
@@ -156,7 +156,7 @@ fn title(page: Page, theme: &Theme) -> impl IntoElement {
                     svg()
                         .path(page.icon().path())
                         .size(px(TITLE_ICON_SIZE))
-                        .text_color(theme.ink),
+                        .text_color(theme.ink()),
                 ),
         )
         .child(
@@ -166,7 +166,7 @@ fn title(page: Page, theme: &Theme) -> impl IntoElement {
                 .text_size(px(TITLE_SIZE))
                 .font_weight(FontWeight::SEMIBOLD)
                 .line_height(px(TITLE_SIZE))
-                .text_color(theme.ink)
+                .text_color(theme.ink())
                 .child(page.name()),
         )
 }
@@ -196,8 +196,8 @@ fn status_line(said: SharedString) -> impl IntoElement {
 /// always muted.
 fn fact_row(facts: ToolbarFacts, running: &Running, theme: &Theme) -> impl IntoElement {
     let value_color = match running {
-        Running::On { .. } => theme.ink,
-        Running::Off => theme.muted,
+        Running::On { .. } => theme.ink(),
+        Running::Off => theme.muted(),
     };
     div()
         .flex()
@@ -267,7 +267,7 @@ impl RenderOnce for Fact {
                     .path(icon.path())
                     .size(px(FACT_ICON_SIZE))
                     .flex_none()
-                    .text_color(theme.muted),
+                    .text_color(theme.muted()),
             )
             .child(div().truncate().child(value))
             .when(named, |fact| fact.child(Tooltip::new(name)))

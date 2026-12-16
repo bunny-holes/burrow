@@ -7,6 +7,8 @@ Window
     Tab "Desk"  on_action=Click,Focus position_in_set=1 selected=true size_of_set=3
     Tab "Settings"  on_action=Click,Focus position_in_set=2 selected=false size_of_set=3
     Tab "Log"  on_action=Click,Focus position_in_set=3 selected=false size_of_set=3
+  Tooltip
+    Label  value=Settings
 
 story              0,0 64x682
 window-tabs        0,0 64x682

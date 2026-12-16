@@ -126,12 +126,12 @@ fn section(
         .p(px(SECTION_PADDING))
         .child(plate(
             Cut::top_right(SECTION_CUT),
-            Some(theme.panel),
-            Some(theme.hair),
+            Some(theme.panel()),
+            Some(theme.hair()),
         ))
         .child(marks_inside_plate(
             &[Corner::TopLeft, Corner::BottomRight, Corner::BottomLeft],
-            theme.hair,
+            theme.hair(),
         ))
         .child(title_line(id, icon, title, theme))
         .child(body)
@@ -155,13 +155,13 @@ fn title_line(
         .text_size(px(TITLE_SIZE))
         .font_weight(FontWeight::SEMIBOLD)
         .line_height(px(TITLE_SIZE * 1.5))
-        .text_color(theme.ink)
+        .text_color(theme.ink())
         .child(
             svg()
                 .path(icon.path())
                 .size(px(22.))
                 .flex_none()
-                .text_color(theme.ink),
+                .text_color(theme.ink()),
         )
         .child(SharedString::from(title))
 }
@@ -192,7 +192,7 @@ fn network(port: PortLook, theme: &Theme) -> impl IntoElement {
                 .child(static_text(
                     "settings-port-name",
                     "Port",
-                    Label::micro("PORT").text_color(theme.muted),
+                    Label::micro("PORT").text_color(theme.muted()),
                 ))
                 .child(port_choice(port, theme)),
         )

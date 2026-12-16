@@ -735,7 +735,7 @@ impl Render for Library {
         div()
             .key_context(LIBRARY_KEYS)
             .size_full()
-            .bg(theme.ground)
+            .bg(theme.ground())
             .child(
                 div().id("library").size_full().overflow_y_scroll().child(
                     div()
@@ -760,7 +760,7 @@ fn story(story: &'static Story, theme: &Theme) -> impl IntoElement {
         .child(
             div()
                 .text_size(px(12.))
-                .text_color(theme.ink)
+                .text_color(theme.ink())
                 .child(story.title),
         )
         .child(framed(story, theme))
@@ -770,10 +770,10 @@ fn story(story: &'static Story, theme: &Theme) -> impl IntoElement {
 /// size of the part; the window on the page's ground, at its own size.
 fn framed(story: &Story, theme: &Theme) -> impl IntoElement {
     let frame = match story.frame {
-        StoryFrame::Own => div().bg(theme.panel).self_start(),
-        StoryFrame::Draft(width) => div().bg(theme.panel).w(px(width)),
+        StoryFrame::Own => div().bg(theme.panel()).self_start(),
+        StoryFrame::Draft(width) => div().bg(theme.panel()).w(px(width)),
         StoryFrame::Window => div()
-            .bg(theme.ground)
+            .bg(theme.ground())
             .w(DESK_SIZE.width)
             .h(DESK_SIZE.height),
     };

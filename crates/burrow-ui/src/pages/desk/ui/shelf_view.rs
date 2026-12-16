@@ -111,7 +111,7 @@ impl RenderOnce for ShelfView {
             .relative()
             .w_full()
             .when(ring, |frame| {
-                frame.child(focus_ring(Cut::default(), theme.ring))
+                frame.child(focus_ring(Cut::default(), theme.ring()))
             })
             .child(self.scrolling_shelf(&theme))
     }
@@ -135,7 +135,7 @@ impl ShelfView {
             .overflow_x_scroll()
             .border_1()
             .border_dashed()
-            .border_color(theme.hair)
+            .border_color(theme.hair())
             .children((0..cells).map(|index| {
                 div()
                     .w(relative(1. / MIN_CELLS as f32))
@@ -143,7 +143,7 @@ impl ShelfView {
                     .flex()
                     .flex_col()
                     .when(index > 0, |cell| {
-                        cell.border_l_1().border_dashed().border_color(theme.hair)
+                        cell.border_l_1().border_dashed().border_color(theme.hair())
                     })
                     .child(cell_box(
                         cards.next(),

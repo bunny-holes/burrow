@@ -62,14 +62,14 @@ impl RenderOnce for HoldCursorView {
                         let paths = [
                             (
                                 circle(middle, RADIUS, PathBuilder::fill()),
-                                theme.panel.opacity(FILL_OPACITY),
+                                theme.panel().opacity(FILL_OPACITY),
                             ),
                             (
                                 circle(middle, RADIUS, PathBuilder::stroke(px(LINE))),
-                                theme.ink,
+                                theme.ink(),
                             ),
-                            (arc(middle, held), theme.accent.opacity(arc_opacity)),
-                            (circle(middle, DOT, PathBuilder::fill()), theme.ink),
+                            (arc(middle, held), theme.accent().opacity(arc_opacity)),
+                            (circle(middle, DOT, PathBuilder::fill()), theme.ink()),
                         ];
                         for (path, color) in paths {
                             if let Some(path) = path {

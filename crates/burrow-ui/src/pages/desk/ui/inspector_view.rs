@@ -140,12 +140,12 @@ impl RenderOnce for InspectorView {
             .p(px(PADDING))
             .child(plate(
                 Cut::bottom_right(18.),
-                Some(theme.panel),
-                Some(theme.ink),
+                Some(theme.panel()),
+                Some(theme.ink()),
             ))
             .child(marks_inside_plate(
                 &[Corner::TopLeft, Corner::TopRight, Corner::BottomLeft],
-                theme.hair,
+                theme.hair(),
             ))
             .child(
                 div()
@@ -198,7 +198,7 @@ fn heading(name: SharedString, theme: &Theme) -> impl IntoElement {
         .text_size(px(26.))
         .font_weight(FontWeight::SEMIBOLD)
         .line_height(px(32.5))
-        .text_color(theme.ink)
+        .text_color(theme.ink())
         .child(name)
 }
 
@@ -226,7 +226,7 @@ fn line(icon: IconName, text: SharedString, color: gpui::Hsla) -> gpui::Div {
 
 fn address_line(os: Os, address: Option<SharedString>, theme: &Theme) -> impl IntoElement {
     let address = address.unwrap_or_else(|| NO_VALUE.into());
-    line(os_icon(os), address.clone(), theme.muted)
+    line(os_icon(os), address.clone(), theme.muted())
         .id("inspector-address")
         .role(Role::Label)
         .aria_label(SharedString::from(format!("{}, {address}", os_name(os))))
@@ -235,9 +235,9 @@ fn address_line(os: Os, address: Option<SharedString>, theme: &Theme) -> impl In
 /// Ink when a link is secured, muted when none is.
 fn encryption_line(encryption: Option<SharedString>, theme: &Theme) -> impl IntoElement {
     let color = if encryption.is_some() {
-        theme.ink
+        theme.ink()
     } else {
-        theme.muted
+        theme.muted()
     };
     let how = encryption.unwrap_or_else(|| NO_VALUE.into());
     line(IconName::Lock, how.clone(), color)
@@ -262,7 +262,7 @@ fn key_lines(key: [SharedString; 4], theme: &Theme) -> impl IntoElement {
         .text_size(px(LINE_SIZE))
         .font_weight(FontWeight::NORMAL)
         .line_height(px(LINE_SIZE * 1.5))
-        .text_color(theme.ink)
+        .text_color(theme.ink())
         .child(
             // The icon sits on the first line's middle, as on the lines above.
             div().flex().items_center().h(px(LINE_SIZE * 1.5)).child(
@@ -270,7 +270,7 @@ fn key_lines(key: [SharedString; 4], theme: &Theme) -> impl IntoElement {
                     .path(IconName::Keycap.path())
                     .size(px(LINE_ICON))
                     .flex_none()
-                    .text_color(theme.ink),
+                    .text_color(theme.ink()),
             ),
         )
         .child(div().flex().flex_col().children(key))
@@ -284,7 +284,7 @@ fn arranged_line(arranged_on: Option<SharedString>, theme: &Theme) -> impl IntoE
     line(
         IconName::Layout,
         SharedString::from(format!("Arranged on {on}")),
-        theme.muted,
+        theme.muted(),
     )
     .id("inspector-arranged")
     .debug_selector(|| "inspector-arranged".into())

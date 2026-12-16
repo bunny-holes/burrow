@@ -96,19 +96,19 @@ impl RenderOnce for NoticeCardView {
             .pr(px(17.))
             // The box shadow is a rectangle, so it ignores the cut corner that the draft's shadow follows.
             .shadow(vec![BoxShadow {
-                color: theme.shadow,
+                color: theme.shadow(),
                 offset: point(px(0.), px(10.)),
                 blur_radius: px(24.),
                 spread_radius: px(0.),
                 inset: false,
             }])
             .debug_selector(|| "notice".into())
-            .text_color(theme.onplate)
+            .text_color(theme.onplate())
             // A leaving notice is inert, as in the draft: it cannot be pressed, hovered or hit.
             .when_some(focus, |card, handle| {
                 card.track_focus(&handle)
                     .when(focus_visible(&handle, window), |card| {
-                        card.child(focus_ring(Cut::bottom_right(CUT), theme.ring))
+                        card.child(focus_ring(Cut::bottom_right(CUT), theme.ring()))
                     })
             })
             .when(live, |card| {
@@ -120,7 +120,7 @@ impl RenderOnce for NoticeCardView {
                     .on_click(move |event, window, cx| on_press(event, window, cx))
                     .on_hover(move |over, window, cx| on_hover(over, window, cx))
             })
-            .child(plate(Cut::bottom_right(CUT), Some(theme.plate), None))
+            .child(plate(Cut::bottom_right(CUT), Some(theme.plate()), None))
             .child(
                 div()
                     .absolute()
@@ -131,7 +131,7 @@ impl RenderOnce for NoticeCardView {
                     .group_hover("notice", |hovered| hovered.opacity(1.))
                     .child(plate(
                         Cut::bottom_right(CUT),
-                        Some(theme.hover(theme.plate)),
+                        Some(theme.hover(theme.plate())),
                         None,
                     )),
             )
@@ -142,7 +142,7 @@ impl RenderOnce for NoticeCardView {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .bg(theme.accent)
+                    .bg(theme.accent())
                     .child(symbol(kind, &theme)),
             )
             .child(
@@ -164,7 +164,7 @@ impl RenderOnce for NoticeCardView {
                     .child(
                         Label::micro(line(kind))
                             .truncate()
-                            .text_color(theme.onplate.opacity(0.7)),
+                            .text_color(theme.onplate().opacity(0.7)),
                     ),
             )
             .child(arrow(kind, &theme))
@@ -204,20 +204,20 @@ impl RenderOnce for NoticeCardView {
 /// The draft draws a 22px icon in place of the live ring when the notice has its own symbol.
 fn symbol(kind: NoticeKind, theme: &Theme) -> AnyElement {
     match kind {
-        NoticeKind::FoundNearby => NewRing::new(22., theme.onaccent).into_any_element(),
-        NoticeKind::Connected => live_ring(22., theme.onaccent).into_any_element(),
+        NoticeKind::FoundNearby => NewRing::new(22., theme.onaccent()).into_any_element(),
+        NoticeKind::Connected => live_ring(22., theme.onaccent()).into_any_element(),
         NoticeKind::ClipboardTooBig => svg()
             .path(IconName::Clipboard.path())
             .size(px(22.))
-            .text_color(theme.onaccent)
+            .text_color(theme.onaccent())
             .into_any_element(),
         NoticeKind::Disconnected | NoticeKind::PairingEnded => {
-            offline_ring(22., theme.onaccent).into_any_element()
+            offline_ring(22., theme.onaccent()).into_any_element()
         }
         NoticeKind::PairingAsked => svg()
             .path(IconName::Link.path())
             .size(px(22.))
-            .text_color(theme.onaccent)
+            .text_color(theme.onaccent())
             .into_any_element(),
     }
 }
@@ -232,7 +232,7 @@ fn arrow(kind: NoticeKind, theme: &Theme) -> AnyElement {
             .ml_auto()
             .size(px(18.))
             .flex_none()
-            .text_color(theme.onplate)
+            .text_color(theme.onplate())
             .into_any_element(),
         NoticeKind::Connected
         | NoticeKind::Disconnected

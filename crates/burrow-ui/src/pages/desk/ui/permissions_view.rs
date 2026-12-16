@@ -87,7 +87,7 @@ impl RenderOnce for PermissionsView {
             .flex_col()
             .flex_none()
             .gap(px(8.))
-            .text_color(theme.ink)
+            .text_color(theme.ink())
             .map(|view| match why_blocked(input) {
                 Some(why) => view
                     .child(static_text(
@@ -103,7 +103,7 @@ impl RenderOnce for PermissionsView {
                 None => view.child(static_text(
                     "permissions-heading",
                     "Permissions on this computer",
-                    Label::micro("PERMISSIONS ON THIS COMPUTER").text_color(theme.muted),
+                    Label::micro("PERMISSIONS ON THIS COMPUTER").text_color(theme.muted()),
                 )),
             })
             .children(PERMISSIONS.map(|(permission, name, line_id, button_id)| {
@@ -123,9 +123,9 @@ impl RenderOnce for PermissionsView {
                             .flex_none()
                             .font_family(MONO)
                             .text_color(if granted == Granted::Off {
-                                theme.ink
+                                theme.ink()
                             } else {
-                                theme.muted
+                                theme.muted()
                             })
                             .child(shown),
                     );

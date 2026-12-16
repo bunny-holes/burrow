@@ -64,9 +64,9 @@ impl Render for StoryPicture {
 
 fn context_for(appearance: WindowAppearance) -> HeadlessAppContext {
     let mut cx = HeadlessAppContext::with_platform(
-        Arc::new(gpui_platform_apple::AppleTextSystem::new()),
+        Arc::new(saseon::platform::AppleTextSystem::new()),
         Arc::new(Assets),
-        gpui_platform::current_headless_renderer,
+        saseon::platform::current_headless_renderer,
     );
     cx.update(|cx| {
         saseon::init(cx);

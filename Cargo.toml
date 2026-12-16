@@ -27,14 +27,8 @@ burrow-service = { path = "crates/burrow-service" }
 burrow-ui = { path = "crates/burrow-ui" }
 burrow-testkit = { path = "crates/burrow-testkit" }
 
-# GPUI from crates.io, pinned exactly; how to bump it is in design/ARCHITECTURE.md §4.
-gpui = { version = "=0.3.0", default-features = false }
-# The platform the bin runs GPUI on. `font-kit` is the real macOS text system (without it no text is drawn); `wayland` and
-# `x11` are the Linux backends (the defaults have none); the default `multithreaded` is for wasm only.
-gpui_platform = { version = "=0.3.0", default-features = false, features = ["font-kit", "wayland", "x11"] }
-# The macOS text system on its own, for the tests that draw the Library's stories to pictures off the main thread
-# (gpui_platform makes it only through a platform that must live on the main thread).
-gpui_platform_apple = { version = "=0.3.0", default-features = false, features = ["font-kit"] }
+# GPUI as saseon pins it, under the name `gpui` (GPUI's macros write `::gpui`); the platform is `saseon::platform`.
+gpui = { package = "saseon-gpui", git = "https://github.com/bunny-holes/saseon", branch = "main" }
 # The line language the views are drawn in: theme tokens, drawing, fonts, icons and the small controls.
 # Our own crate (bunny-holes/saseon), following its main branch; Cargo.lock holds the commit, and
 # `cargo update -p saseon` takes the latest.

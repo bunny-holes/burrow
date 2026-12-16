@@ -25,7 +25,7 @@ impl<F: Fn(&ClickEvent, &mut Window, &mut App) + 'static> RenderOnce for AirDrop
             .flex_col()
             .flex_none()
             .gap(px(8.))
-            .text_color(cx.global::<Theme>().ink)
+            .text_color(cx.global::<Theme>().ink())
             .child(static_text("airdrop-heading", TITLE, Label::title(TITLE)))
             .child(static_text(
                 "airdrop-help",

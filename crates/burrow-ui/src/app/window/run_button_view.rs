@@ -262,7 +262,7 @@ impl RenderOnce for RunButtonView {
                         .left(px(-BORDER))
                         .right(px(-BORDER))
                         .bottom(px(-BORDER))
-                        .child(focus_ring(Cut::default(), theme.ring)),
+                        .child(focus_ring(Cut::default(), theme.ring())),
                 )
             })
             .when(named, |button| button.child(Tooltip::new(hint)))
@@ -296,16 +296,16 @@ fn face(running: &Running, theme: &Theme) -> Stateful<Div> {
         .border_1();
     match running {
         Running::On { .. } => {
-            let hover = theme.hover(theme.accent);
+            let hover = theme.hover(theme.accent());
             button
-                .border_color(theme.accent)
-                .bg(theme.accent)
+                .border_color(theme.accent())
+                .bg(theme.accent())
                 .hover(move |style| style.border_color(hover).bg(hover))
         }
         Running::Off => button
-            .border_color(theme.ink)
-            .bg(theme.panel)
-            .hover(move |style| style.bg(theme.panel2)),
+            .border_color(theme.ink())
+            .bg(theme.panel())
+            .hover(move |style| style.bg(theme.panel2())),
     }
 }
 
@@ -316,7 +316,7 @@ fn icon(running: &Running, look: RunLook, theme: &Theme) -> AnyElement {
     let (glyph, color, size) = match running {
         Running::On { .. } => (
             IconName::Power,
-            theme.onaccent,
+            theme.onaccent(),
             if held {
                 ICON_SIZE * HELD_ICON_SCALE
             } else {
@@ -325,7 +325,7 @@ fn icon(running: &Running, look: RunLook, theme: &Theme) -> AnyElement {
         ),
         Running::Off => (
             IconName::Off,
-            if held { theme.accent } else { theme.muted },
+            if held { theme.accent() } else { theme.muted() },
             ICON_SIZE,
         ),
     };

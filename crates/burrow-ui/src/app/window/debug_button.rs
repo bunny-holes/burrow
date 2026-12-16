@@ -77,15 +77,15 @@ impl RenderOnce for DebugButton {
                     .path(IconName::Pulse.path())
                     .size(px(ICON_SIZE))
                     .flex_none()
-                    .text_color(if open { theme.accent } else { theme.muted })
+                    .text_color(if open { theme.accent() } else { theme.muted() })
                     // The icon is what changes colour, so the hover is the button's but the style is the icon's. An
                     // open window keeps the accent.
                     .when(!open, |icon| {
-                        icon.group_hover("debug-window", move |style| style.text_color(theme.ink))
+                        icon.group_hover("debug-window", move |style| style.text_color(theme.ink()))
                     }),
             )
             .when(ring, |button| {
-                button.child(focus_ring(Cut::default(), theme.ring))
+                button.child(focus_ring(Cut::default(), theme.ring()))
             })
             .when(named, |button| {
                 button.child(Tooltip::new("Debug window").placement(Placement::Top))

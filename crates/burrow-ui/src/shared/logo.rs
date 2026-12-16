@@ -125,10 +125,10 @@ fn stroke(
 
 fn paint(frame: Frame, theme: &Theme, window: &mut Window) {
     let logo = logo_colors();
-    fill(window, theme.accent, |builder| {
+    fill(window, theme.accent(), |builder| {
         polygon(&plate_corners(frame), builder)
     });
-    stroke(frame, window, theme.ink, |builder| {
+    stroke(frame, window, theme.ink(), |builder| {
         polygon(&plate_corners(frame), builder)
     });
     fill(window, logo.hole, |builder| {
@@ -145,7 +145,7 @@ fn paint(frame: Frame, theme: &Theme, window: &mut Window) {
         fill(window, logo.ear, |builder| {
             ellipse(frame, center, EAR_RADII, axis, builder)
         });
-        stroke(frame, window, theme.onaccent, |builder| {
+        stroke(frame, window, theme.onaccent(), |builder| {
             ellipse(frame, center, EAR_RADII, axis, builder)
         });
     }

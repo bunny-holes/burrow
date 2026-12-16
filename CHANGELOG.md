@@ -98,6 +98,9 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Changed
 
+- Burrow draws with saseon 0.6.0 and reaches GPUI only through it (`saseon-gpui` under the name `gpui`, the platform as
+  `saseon::platform`). The window looks the same; a screen reader now hears a tooltip's words, and the question before
+  removing a computer is an alert dialog. (#109)
 - Burrow follows saseon `main` at `95005a3`. What people see: the offer to replace an old pairing is a checkbox,
   every focus ring is drawn in saseon's ring colour, a question (trust or confirm) opens as saseon's alert dialog over
   the window, and the window's border with its corner marks is saseon's. Tab moves through the pairing dialog and the
