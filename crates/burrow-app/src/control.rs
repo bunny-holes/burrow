@@ -19,10 +19,6 @@ use crate::state::{Control, Phase, State};
 /// Longer than a hiccup of a LAN, short enough that a stuck key types little.
 const QUIET: Duration = Duration::from_millis(400);
 
-/// How long after the pointer came onto this computer over an edge crossing that edge again is not believed. Both
-/// cursors sit at the edge they met at, so a hand that wobbles there would send the pointer to and fro.
-const ARRIVAL_GRACE: Duration = Duration::from_millis(300);
-
 /// More inputs than this from the computer in control within one second is no person: a mouse that reports a thousand
 /// times a second, typing and scrolling at once stay well below it.
 const FLOOD: u32 = 4000;
@@ -50,32 +46,9 @@ impl Flood {
     }
 }
 
-/// The edge the pointer last came onto this computer over, and when.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) struct Arrival {
-    over: Edge,
-    at: Timestamp,
-}
-
-impl Arrival {
-    fn holds_back(self, edge: Edge, now: Timestamp) -> bool {
-        self.over == edge && now.since(self.at) < ARRIVAL_GRACE
-    }
-}
-
-/// This computer's own pointer crossed `edge` of its screen and is captured.
+/// This computer's own pointer crossed `edge` of its screen and is captured. The edge it just came in over is crossed
+/// again at once too: a hand that keeps moving is not stopped there.
 pub(crate) fn crossed(state: &mut State, now: Timestamp, edge: Edge, effects: &mut Vec<Effect>) {
-    if state
-        .arrived
-        .is_some_and(|arrival| arrival.holds_back(edge, now))
-    {
-        tracing::debug!(
-            edge = side(edge),
-            "crossed back over the edge the pointer just came in over: given back"
-        );
-        effects.push(Effect::ReleaseCapture);
-        return;
-    }
     match state.control {
         Control::Here => cross_toward_neighbour(state, now, edge, effects),
         // Using this computer's own mouse takes control back first (`own_input`), so this is a hand here racing it.
@@ -94,7 +67,7 @@ pub(crate) fn crossed(state: &mut State, now: Timestamp, edge: Edge, effects: &m
 
 /// The pointer put in from the computer in control reached `edge` of this computer's screen: that computer decides
 /// where it goes next. Nothing is captured, so nothing is given back.
-pub(crate) fn reached(state: &mut State, now: Timestamp, edge: Edge, effects: &mut Vec<Effect>) {
+pub(crate) fn reached(state: &mut State, edge: Edge, effects: &mut Vec<Effect>) {
     let Control::Receiving { from } = state.control else {
         tracing::debug!(
             edge = side(edge),
@@ -102,16 +75,6 @@ pub(crate) fn reached(state: &mut State, now: Timestamp, edge: Edge, effects: &m
         );
         return;
     };
-    if state
-        .arrived
-        .is_some_and(|arrival| arrival.holds_back(edge, now))
-    {
-        tracing::debug!(
-            edge = side(edge),
-            "the put-in pointer reached the edge it just came in over: staying"
-        );
-        return;
-    }
     tracing::info!(
         fingerprint = %Short(from),
         "the put-in pointer reached this computer's {} edge: telling {}, which is in control",
@@ -448,10 +411,7 @@ fn entered(
         name_of(state, sender)
     );
     set_control(state, now, Control::Receiving { from: sender });
-    state.arrived = Some(Arrival {
-        over: edge,
-        at: now,
-    });
+    state.arrived = Some(edge);
 }
 
 /// Where the pointer goes on from, once it reached an edge of the computer it was sent to.
@@ -493,10 +453,6 @@ fn reached_edge(
             effects.push(Effect::ReleaseCapture);
             tell(state, to, Message::Leave, effects);
             set_control(state, now, Control::Here);
-            state.arrived = Some(Arrival {
-                over: edge.opposite(),
-                at: now,
-            });
         }
         Some(Past::Computer(next)) => {
             tracing::info!(
@@ -611,7 +567,7 @@ pub(crate) fn watch_edges(state: &mut State, effects: &mut Vec<Effect>) {
         .filter(|_| matches!(state.control, Control::Receiving { .. }));
     let wanted = Edge::ALL.map(|edge| {
         sharing
-            && (return_edge.is_some_and(|arrival| arrival.over == edge)
+            && (return_edge == Some(edge)
                 || connected_neighbour(state, &state.this_computer.id, edge).is_some())
     });
     if wanted == state.watched {

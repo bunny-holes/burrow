@@ -154,7 +154,7 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
             Changed::No
         }
         Msg::Reached(edge) => {
-            control::reached(state, now, edge, effects);
+            control::reached(state, edge, effects);
             Changed::No
         }
         Msg::Captured(input) => {

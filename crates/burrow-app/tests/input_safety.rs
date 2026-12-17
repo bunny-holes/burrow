@@ -1,6 +1,6 @@
 //! What keeps the mouse and keyboard safe: what the computer in control holds down here is let go when it leaves, goes
-//! away, goes quiet or floods; this computer's own hand takes control back; the pointer does not bounce at the edge it
-//! just came in over; and the OS's permission is shown and tried again. `update` only.
+//! away, goes quiet or floods; this computer's own hand takes control back; the pointer goes on over the edge it just
+//! came in over; and the OS's permission is shown and tried again. `update` only.
 
 use std::net::SocketAddr;
 use std::time::Duration;
@@ -629,20 +629,16 @@ fn the_count_of_a_flood_starts_over_every_second() {
 }
 
 #[test]
-fn reaching_back_right_after_coming_in_stays_quietly() {
+fn reaching_back_right_after_coming_in_tells_the_computer_in_control_at_once() {
     let mut state = receiving_from_air();
 
-    let wobble = apply(&mut state, 1100, Msg::Reached(Edge::Right));
-    let other_edge = apply(&mut state, 1100, Msg::Reached(Edge::Top));
-    let later = apply(&mut state, 1300, Msg::Reached(Edge::Right));
+    let back = apply(&mut state, 1001, Msg::Reached(Edge::Right));
 
-    assert_eq!(wobble, []);
-    assert_eq!(other_edge, [send(Message::ReachedEdge { edge: Edge::Top })]);
-    assert_eq!(later, [send(Message::ReachedEdge { edge: Edge::Right })]);
+    assert_eq!(back, [send(Message::ReachedEdge { edge: Edge::Right })]);
 }
 
 #[test]
-fn the_pointer_that_came_back_does_not_cross_again_at_once() {
+fn the_pointer_that_came_back_crosses_again_at_once() {
     let mut state = sending_to_air();
     apply(&mut state, 1500, Msg::Woke);
     apply(
@@ -659,11 +655,9 @@ fn the_pointer_that_came_back_does_not_cross_again_at_once() {
         received(Message::ReachedEdge { edge: Edge::Left }),
     );
 
-    let wobble = apply(&mut state, 2100, Msg::Crossed(Edge::Right));
-    let later = apply(&mut state, 2300, Msg::Crossed(Edge::Right));
+    let again = apply(&mut state, 2001, Msg::Crossed(Edge::Right));
 
-    assert_eq!(wobble, [Effect::ReleaseCapture]);
-    assert_eq!(later, [send(Message::Enter { edge: Edge::Left })]);
+    assert_eq!(again, [send(Message::Enter { edge: Edge::Left })]);
 }
 
 #[test]

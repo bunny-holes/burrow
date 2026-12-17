@@ -98,6 +98,8 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Changed
 
+- The pointer crosses back over the edge it just came in over at once. For 300 ms after it came onto a computer, that
+  edge used to give it back and stop it there, so a hand that kept moving stalled and had to push again. (#111)
 - Burrow draws with saseon 0.6.0 and reaches GPUI only through it (`saseon-gpui` under the name `gpui`, the platform as
   `saseon::platform`). The window looks the same; a screen reader now hears a tooltip's words, and the question before
   removing a computer is an alert dialog. (#109)
