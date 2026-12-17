@@ -444,8 +444,7 @@ fn the_put_in_pointer_reaching_an_edge_tells_the_computer_in_control() {
         received(1, Message::Enter { edge: Edge::Right }),
     );
 
-    // Past the grace after coming in over that edge.
-    let (_, effects) = apply_changing_at(&mut state, 2, Msg::Reached(Edge::Right));
+    let (_, effects) = apply_changing_at(&mut state, 1, Msg::Reached(Edge::Right));
 
     assert_eq!(
         effects,

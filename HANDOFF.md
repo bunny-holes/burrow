@@ -301,7 +301,7 @@
 - lan-mouse `input-emulation` 0.4.0으로 돌아가지 않는다. macOS 키 반복 작업이 `notify_waiters`를 잃으면 끝나지 않고, 넣기 스레드가 그 작업을 기다리느라 `release_keys`와 멈춤도 못 해서 Burrow의 떼기가 닿지 않는다(2026-12-11 두 Mac에서 키가 멈췄다. lan-mouse `main`도 그대로). lan-mouse를 로컬에서 고치는 것과 Quartz로 키를 직접 넣는 우회는 해 보다 그만뒀다: 라이브러리를 우회하지 않고, 고친 포크(mousehop)를 거쳐 우리 jeopseon `input`으로 옮겼다(#43).
 - 키 반복은 보내는 쪽 OS의 것을 `Input::KeyRepeat`로 나르고, 받는 쪽(jeopseon `Emulator`)은 스스로 만들지 않는다. Burrow에 반복을 하나 더 만들지 않는다. 쥔 키를 묶는 것은 보내는 쪽 keep-alive(100ms)와 받는 쪽 조용함(400ms)이다(`control.rs`의 상수).
 - macOS에서 Burrow가 넣은 이벤트도 HID 자리로 들어가 이벤트 탭에 보인다. jeopseon은 넣는 입력에 표시(macOS 이벤트 소스 user data, Windows `dwExtraInfo`)를 달아 사람의 것과 가린다(`Reached`, `OwnInput`). 자리나 시간으로 가려내지 않는다.
-- 코어 루프 시험(`tests/run.rs`)에서 넘어온 컴퓨터가 곧바로 되넘기면 도착 유예(300ms) 때문에 넘어가지 않는다. 그 컴퓨터의 `ManualClock`을 1초 넘긴 뒤 넘긴다. 쥔 것이 있을 때 시계를 넘기면 조용함으로 떼기도 한다.
+- 도착 유예(들어온 변을 300ms 동안 다시 넘지 못하게 함)는 #111에서 없앴다. 손이 계속 움직이는데 변에서 멈춰 다시 밀어야 했다(로그에서 돌려준 잡기 112번 중 111번이 돌아온 뒤 99~300ms). 시간으로 되넘기를 막지 않는다.
 
 - `명령 | tail`로 종료 코드를 가리지 않는다. 서식 오류가 커밋에 들어간 적이 있다.
 - git 명령을 동시에 돌리지 않는다(`index.lock` 충돌).
