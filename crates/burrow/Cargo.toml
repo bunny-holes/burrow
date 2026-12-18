@@ -31,6 +31,9 @@ tracing-subscriber.workspace = true
 tracing-appender.workspace = true
 gethostname.workspace = true
 
+[build-dependencies]
+embed-resource.workspace = true
+
 [dev-dependencies]
 burrow-testkit.workspace = true
 tempfile.workspace = true
