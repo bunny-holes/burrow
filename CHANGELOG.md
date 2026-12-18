@@ -11,6 +11,8 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Added
 
+- On Windows, the taskbar and Explorer show Burrow's logo for its window and `burrow.exe`, as the Dock does on a
+  Mac, instead of the default program icon. (#115)
 - On macOS, a notice below the inspector says that AirDrop makes the pointer stutter while AirDrop lets nearby
   devices find this Mac and a connection to another computer goes over Wi-Fi. Its button **Open AirDrop & Handoff**
   opens that pane of System Settings; Burrow never changes the setting. Burrow reads AirDrop every two seconds while a

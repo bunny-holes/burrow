@@ -840,6 +840,7 @@ dependencies = [
  "burrow-store",
  "burrow-testkit",
  "burrow-ui",
+ "embed-resource",
  "gethostname",
  "saseon",
  "saseon-gpui",
