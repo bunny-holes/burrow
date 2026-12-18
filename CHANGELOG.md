@@ -100,6 +100,14 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Changed
 
+- The pointer comes onto the next computer's screen at the same height it left: crossing at the top of one screen
+  comes in at the top of the other, at the middle at the middle, whatever the two screens' sizes. The place is a
+  fraction of the whole screen along that edge, measured over all of a computer's displays. Coming back and handing on
+  to a third computer do the same. Before, the pointer went on from wherever the other computer's cursor was. (#117)
+- **Burrow now connects with `burrow/9` and advertises `v=9` nearby. Earlier builds, including `burrow/8`, cannot
+  connect.** Install the same new build on every computer; on Windows run `burrow service install` from it. Keep your
+  desk and pairings. (#117)
+
 - A Mac that takes the pointer back from another computer lets the trackpad move its cursor again at once, so a
   stroke that keeps going no longer stops for a moment at the edge. Burrow follows jeopseon `main` at `b00709f`
   (jeopseon #43). (#113)

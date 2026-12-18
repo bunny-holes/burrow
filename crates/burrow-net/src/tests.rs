@@ -132,9 +132,9 @@ fn a_computer_without_post_quantum_is_marked_classic() {
 
 #[test]
 fn an_older_protocol_does_not_connect() {
-    assert_eq!(ALPN, b"burrow/8");
-    // 1 had no stream tags, 2 no keep-alive, 3 no pairing code, 4 evdev keys, 5 no taken cell, 6 no probes and 7 no
-    // gestures.
+    assert_eq!(ALPN, b"burrow/9");
+    // 1 had no stream tags, 2 no keep-alive, 3 no pairing code, 4 evdev keys, 5 no taken cell, 6 no probes, 7 no
+    // gestures and 8 no place along the edge.
     for older in [
         b"burrow/1",
         b"burrow/2",
@@ -143,6 +143,7 @@ fn an_older_protocol_does_not_connect() {
         b"burrow/5",
         b"burrow/6",
         b"burrow/7",
+        b"burrow/8",
     ] {
         let (ours, theirs) = (identity(), identity());
         let mut client = client_config(&ours).expect("client config");

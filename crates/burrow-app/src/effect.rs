@@ -1,8 +1,8 @@
 use std::net::SocketAddr;
 
 use burrow_domain::{
-    Cell, ClipboardText, Computer, ComputerKey, Copied, Edge, Input, InputPermission, Notice,
-    Placed, PortNumber, PortRange,
+    Along, Cell, ClipboardText, Computer, ComputerKey, Copied, Edge, Input, InputPermission,
+    Notice, Placed, PortNumber, PortRange,
 };
 
 use crate::port::commands::{Answer, CommandId};
@@ -67,10 +67,21 @@ pub enum Effect {
     },
     /// Give the captured pointer and keyboard back to this computer.
     ReleaseCapture,
+    /// Give the captured pointer and keyboard back to this computer, the cursor coming back in at its `edge`, `along`
+    /// it.
+    ReleaseCaptureTo {
+        edge: Edge,
+        along: Along,
+    },
     /// The core runs and the pointer is still sent: hold the capture for another `KEEP_FOR`.
     KeepCapture,
     /// Whether to be told when this computer's own mouse or keyboard is used: while another computer's input is put in.
     WatchOwnInput(bool),
+    /// Put the cursor where the pointer comes in from the computer in control: at this computer's `edge`, `along` it.
+    Enter {
+        edge: Edge,
+        along: Along,
+    },
     /// Put the input of the computer in control into this computer.
     Emulate(Input),
     /// Cancel any open gesture and release every key and button still down.

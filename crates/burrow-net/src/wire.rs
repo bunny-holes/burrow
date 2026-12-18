@@ -6,7 +6,7 @@
 
 use burrow_app::port::transport::Message;
 use burrow_domain::{
-    Button, CLIPBOARD_LIMIT, Cell, ClipboardText, ComputerName, Copied, Edge, Gesture,
+    Along, Button, CLIPBOARD_LIMIT, Cell, ClipboardText, ComputerName, Copied, Edge, Gesture,
     GesturePhase, Input, InputStatus, KeyCode, Os, Press, SystemMotion,
 };
 use serde::{Deserialize, Serialize};
@@ -116,10 +116,12 @@ pub(crate) fn clipboard(body: &[u8]) -> Result<Copied, WireError> {
 enum Wire<'a> {
     Enter {
         edge: WireEdge,
+        along: f64,
     },
     Input(WireInput),
     ReachedEdge {
         edge: WireEdge,
+        along: f64,
     },
     Leave,
     Probe(u64),
@@ -263,12 +265,14 @@ enum WirePress {
 impl<'a> From<&'a Message> for Wire<'a> {
     fn from(message: &'a Message) -> Self {
         match message {
-            Message::Enter { edge } => Self::Enter {
+            Message::Enter { edge, along } => Self::Enter {
                 edge: (*edge).into(),
+                along: along.fraction(),
             },
             Message::Input(input) => Self::Input((*input).into()),
-            Message::ReachedEdge { edge } => Self::ReachedEdge {
+            Message::ReachedEdge { edge, along } => Self::ReachedEdge {
                 edge: (*edge).into(),
+                along: along.fraction(),
             },
             Message::Leave => Self::Leave,
             Message::Probe(number) => Self::Probe(*number),
@@ -424,9 +428,15 @@ impl From<Input> for WireInput {
 impl Wire<'_> {
     fn checked(self) -> Result<Message, WireError> {
         Ok(match self {
-            Self::Enter { edge } => Message::Enter { edge: edge.into() },
+            Self::Enter { edge, along } => Message::Enter {
+                edge: edge.into(),
+                along: along_of(along)?,
+            },
             Self::Input(input) => Message::Input(input.checked()?),
-            Self::ReachedEdge { edge } => Message::ReachedEdge { edge: edge.into() },
+            Self::ReachedEdge { edge, along } => Message::ReachedEdge {
+                edge: edge.into(),
+                along: along_of(along)?,
+            },
             Self::Leave => Message::Leave,
             Self::Probe(number) => Message::Probe(number),
             Self::Progress { probe, put_in } => Message::Progress { probe, put_in },
@@ -487,6 +497,15 @@ fn key_of(usage: u16) -> Result<KeyCode, WireError> {
     KeyCode::from_usage(usage).ok_or(WireError::Value("a key"))
 }
 
+/// A place along an edge is a fraction from 0 to 1; the sender measured it so, and anything else is not one.
+fn along_of(along: f64) -> Result<Along, WireError> {
+    (0.0..=1.0)
+        .contains(&along)
+        .then(|| Along::new(along))
+        .flatten()
+        .ok_or(WireError::Value("a place along an edge"))
+}
+
 fn finite(number: f64, what: &'static str) -> Result<f64, WireError> {
     if number.is_finite() {
         Ok(number)
@@ -518,7 +537,13 @@ mod tests {
     /// One of each message, and every kind of input.
     fn every_message() -> Vec<(&'static str, Message)> {
         vec![
-            ("enter", Message::Enter { edge: Edge::Left }),
+            (
+                "enter",
+                Message::Enter {
+                    edge: Edge::Left,
+                    along: Along::new(0.25).expect("a fraction"),
+                },
+            ),
             (
                 "motion",
                 Message::Input(Input::Motion { dx: 3.5, dy: -1.0 }),
@@ -582,7 +607,13 @@ mod tests {
                 "smart_zoom",
                 Message::Input(Input::Gesture(Gesture::SmartZoom)),
             ),
-            ("reached_edge", Message::ReachedEdge { edge: Edge::Bottom }),
+            (
+                "reached_edge",
+                Message::ReachedEdge {
+                    edge: Edge::Bottom,
+                    along: Along::END,
+                },
+            ),
             ("leave", Message::Leave),
             ("probe", Message::Probe(17)),
             (
@@ -699,6 +730,31 @@ mod tests {
         }))
         .expect("written");
         assert!(matches!(message(&scroll), Err(WireError::Value(_))));
+    }
+
+    #[test]
+    fn a_place_along_an_edge_past_its_ends_or_not_a_number_is_refused() {
+        for along in [f64::NAN, f64::INFINITY, -0.01, 1.01] {
+            for wire in [
+                Wire::Enter {
+                    edge: WireEdge::Left,
+                    along,
+                },
+                Wire::ReachedEdge {
+                    edge: WireEdge::Right,
+                    along,
+                },
+            ] {
+                let body = postcard::to_stdvec(&wire).expect("written");
+                assert!(
+                    matches!(
+                        message(&body),
+                        Err(WireError::Value("a place along an edge"))
+                    ),
+                    "{along}"
+                );
+            }
+        }
     }
 
     #[test]

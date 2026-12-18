@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use burrow_domain::{Edge, Input, InputPermission, InputStatus};
+use burrow_domain::{Along, Edge, Input, InputPermission, InputStatus};
 
 use super::Sink;
 
@@ -14,12 +14,13 @@ pub const KEEP_FOR: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Event {
-    /// This computer's own pointer crossed `edge` of its screen. From now on the pointer and keyboard are captured:
-    /// this computer's cursor stays at the edge, and what the user does comes as `Input` until `Released`.
-    Crossed { edge: Edge },
-    /// The pointer, moved by input put in from another computer, reached `edge` of this computer's screen. Nothing is
-    /// captured. Told once each time it gets there.
-    Reached { edge: Edge },
+    /// This computer's own pointer crossed `edge` of its screen, there `along` it. From now on the pointer and keyboard
+    /// are captured: this computer's cursor stays at the edge, and what the user does comes as `Input` until
+    /// `Released`.
+    Crossed { edge: Edge, along: Along },
+    /// The pointer, moved by input put in from another computer, reached `edge` of this computer's screen, there `along`
+    /// it. Nothing is captured. Told once each time it gets there, and again after each `InputEmulation::enter`.
+    Reached { edge: Edge, along: Along },
     /// What the user did while captured.
     Input(Input),
     /// The capture ended: the user took the pointer and keyboard back with the release keys (left Control, Shift, Alt
@@ -56,6 +57,10 @@ pub trait InputCapture: Send {
 
     /// Gives the pointer and keyboard back to this computer, the cursor where it crossed. Returns at once.
     fn release(&mut self);
+
+    /// Gives the pointer and keyboard back to this computer, the cursor at its screen's `edge`, `along` it: where the
+    /// pointer comes back from another computer. Returns at once.
+    fn release_to(&mut self, edge: Edge, along: Along);
 
     /// Whether to tell the next use of this computer's own mouse or keyboard (`Event::OwnInput`). Returns at once.
     fn watch_own_input(&mut self, watch: bool);

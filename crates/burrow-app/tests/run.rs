@@ -17,7 +17,7 @@ use burrow_app::{
     Sharing, Snapshot, State, Toast, mailbox, run,
 };
 use burrow_domain::{
-    Arranger, Button, Cell, ComputerId, Edge, Gesture, GesturePhase, Input, KeyCode, Nearby,
+    Along, Arranger, Button, Cell, ComputerId, Edge, Gesture, GesturePhase, Input, KeyCode, Nearby,
     Notice, NoticeKind, Placed, PortNumber, PortRange, Press, Timestamp,
 };
 use burrow_testkit::build::{
@@ -759,15 +759,28 @@ fn studio_and_air_side_by_side() -> (Running, Running) {
 fn the_pointer_crosses_to_the_computer_beside_and_comes_back() {
     let (studio, air) = studio_and_air_side_by_side();
 
-    studio.fakes.input_capture.cross(Edge::Right);
+    studio
+        .fakes
+        .input_capture
+        .cross_at(Edge::Right, Along::START);
     studio.fakes.input_capture.input(click());
     air.fakes.input_emulation.wait_for_emulated(&[click()]);
+    assert_eq!(
+        air.fakes.input_emulation.entered(),
+        [(Edge::Left, Along::START)],
+        "crossed at the top of studio's right edge, it comes in at the top of air's left edge"
+    );
 
     // Past the moment after coming in when crossing back is taken for the pointer resting on the edge.
     air.fakes.clock.set(at(1));
-    air.fakes.input_capture.reach(Edge::Left);
+    air.fakes.input_capture.reach_at(Edge::Left, Along::END);
     studio.fakes.input_capture.wait_for_releases(1);
     air.fakes.input_emulation.wait_for_releases(1);
+    assert_eq!(
+        studio.fakes.input_capture.released_to(),
+        [(Edge::Right, Along::END)],
+        "back at the bottom of air's left edge, it comes in at the bottom of studio's right edge"
+    );
 
     // The same on studio, which the pointer came back to.
     studio.fakes.clock.set(at(1));

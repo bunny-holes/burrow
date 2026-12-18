@@ -2,17 +2,21 @@
 //! as it is; what is left is the shape of the events.
 
 use burrow_app::port::{input_capture, input_emulation};
-use burrow_domain::{Button, Edge, Gesture, GesturePhase, Input, KeyCode, Press, SystemMotion};
+use burrow_domain::{
+    Along, Button, Edge, Gesture, GesturePhase, Input, KeyCode, Press, SystemMotion,
+};
 use jeopseon::input::{self as jeop, Permission};
 
 /// What the capture told, as the port's event. `None` for what the port has no word for.
 pub(crate) fn told(event: jeop::Event) -> Option<input_capture::Event> {
     Some(match event {
-        jeop::Event::Crossed(edge) => input_capture::Event::Crossed {
+        jeop::Event::Crossed { edge, along } => input_capture::Event::Crossed {
             edge: edge_of(edge),
+            along: along_of(along),
         },
-        jeop::Event::Reached(edge) => input_capture::Event::Reached {
+        jeop::Event::Reached { edge, along } => input_capture::Event::Reached {
             edge: edge_of(edge),
+            along: along_of(along),
         },
         jeop::Event::Input(input) => input_capture::Event::Input(captured(input)?),
         jeop::Event::Released => input_capture::Event::Released,
@@ -193,7 +197,13 @@ pub(crate) fn edges_to_watch(edges: &[Edge]) -> Vec<jeop::Edge> {
     edges.iter().copied().map(edge_to).collect()
 }
 
-fn edge_to(edge: Edge) -> jeop::Edge {
+/// jeopseon measures along an edge as the domain does, from 0 to 1, and never says a number that is not finite; were
+/// it to, the middle is as good a place as any.
+fn along_of(along: f64) -> Along {
+    Along::new(along).unwrap_or(Along::MIDDLE)
+}
+
+pub(crate) fn edge_to(edge: Edge) -> jeop::Edge {
     match edge {
         Edge::Left => jeop::Edge::Left,
         Edge::Right => jeop::Edge::Right,
@@ -389,12 +399,24 @@ mod tests {
         let a = jeop::Key::from_usage(0x04).expect("0x04 is a key");
 
         assert_eq!(
-            told(jeop::Event::Crossed(jeop::Edge::Right)),
-            Some(input_capture::Event::Crossed { edge: Edge::Right })
+            told(jeop::Event::Crossed {
+                edge: jeop::Edge::Right,
+                along: 0.25
+            }),
+            Some(input_capture::Event::Crossed {
+                edge: Edge::Right,
+                along: Along::new(0.25).expect("a fraction")
+            })
         );
         assert_eq!(
-            told(jeop::Event::Reached(jeop::Edge::Top)),
-            Some(input_capture::Event::Reached { edge: Edge::Top })
+            told(jeop::Event::Reached {
+                edge: jeop::Edge::Top,
+                along: f64::NAN
+            }),
+            Some(input_capture::Event::Reached {
+                edge: Edge::Top,
+                along: Along::MIDDLE
+            })
         );
         assert_eq!(
             told(jeop::Event::Input(jeop::Input::KeyUp(a))),

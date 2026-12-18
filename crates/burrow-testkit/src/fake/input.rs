@@ -6,7 +6,7 @@ use std::sync::Arc;
 use burrow_app::port::Sink;
 use burrow_app::port::input_capture::{self, InputCapture};
 use burrow_app::port::input_emulation::{self, InputEmulation};
-use burrow_domain::{Edge, Input, InputPermission, InputStatus};
+use burrow_domain::{Along, Edge, Input, InputPermission, InputStatus};
 
 use super::Observed;
 
@@ -20,6 +20,7 @@ struct CaptureRecord {
     stops: usize,
     watched: Vec<Edge>,
     releases: usize,
+    released_to: Vec<(Edge, Along)>,
     watching_own_input: bool,
     keeps: usize,
 }
@@ -45,14 +46,24 @@ impl FakeInputCapture {
         self
     }
 
-    /// The pointer crosses `edge`: capture begins.
+    /// The pointer crosses the middle of `edge`: capture begins.
     pub fn cross(&self, edge: Edge) {
-        self.tell(input_capture::Event::Crossed { edge });
+        self.cross_at(edge, Along::MIDDLE);
     }
 
-    /// The pointer another computer's input moves reaches `edge`: nothing is captured.
+    /// The pointer crosses `edge`, there `along` it: capture begins.
+    pub fn cross_at(&self, edge: Edge, along: Along) {
+        self.tell(input_capture::Event::Crossed { edge, along });
+    }
+
+    /// The pointer another computer's input moves reaches the middle of `edge`: nothing is captured.
     pub fn reach(&self, edge: Edge) {
-        self.tell(input_capture::Event::Reached { edge });
+        self.reach_at(edge, Along::MIDDLE);
+    }
+
+    /// The pointer another computer's input moves reaches `edge`, there `along` it: nothing is captured.
+    pub fn reach_at(&self, edge: Edge, along: Along) {
+        self.tell(input_capture::Event::Reached { edge, along });
     }
 
     /// The user does `input` while captured.
@@ -109,9 +120,14 @@ impl FakeInputCapture {
         self.kept.lock().watched.clone()
     }
 
-    /// How many times the core gave the pointer and keyboard back.
+    /// How many times the core gave the pointer and keyboard back, wherever the cursor went.
     pub fn releases(&self) -> usize {
         self.kept.lock().releases
+    }
+
+    /// Where the core gave the cursor back when it said where, in order.
+    pub fn released_to(&self) -> Vec<(Edge, Along)> {
+        self.kept.lock().released_to.clone()
     }
 
     /// How many times the core kept the capture.
@@ -192,6 +208,13 @@ impl InputCapture for FakeInputCapture {
         self.kept.change(|record| record.releases += 1);
     }
 
+    fn release_to(&mut self, edge: Edge, along: Along) {
+        self.kept.change(|record| {
+            record.releases += 1;
+            record.released_to.push((edge, along));
+        });
+    }
+
     fn watch_own_input(&mut self, watch: bool) {
         self.kept.change(|record| record.watching_own_input = watch);
     }
@@ -218,6 +241,7 @@ struct EmulationRecord {
     starts: usize,
     stops: usize,
     emulated: Vec<Input>,
+    entered: Vec<(Edge, Along)>,
     progress: bool,
     releases: usize,
 }
@@ -245,6 +269,11 @@ impl FakeInputEmulation {
     /// Everything put into this computer, in order.
     pub fn emulated(&self) -> Vec<Input> {
         self.kept.lock().emulated.clone()
+    }
+
+    /// Where the cursor was put as the pointer came in, in order.
+    pub fn entered(&self) -> Vec<(Edge, Along)> {
+        self.kept.lock().entered.clone()
     }
 
     /// How many times the core asked to release all input.
@@ -312,6 +341,11 @@ impl InputEmulation for FakeInputEmulation {
             record.emulated.push(input);
             record.progress = true;
         });
+    }
+
+    fn enter(&mut self, edge: Edge, along: Along) {
+        self.kept
+            .change(|record| record.entered.push((edge, along)));
     }
 
     fn release_all(&mut self) {
