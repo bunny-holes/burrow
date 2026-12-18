@@ -35,9 +35,6 @@ use crate::pages::desk::{
     toast as answer,
 };
 use crate::pages::log::{LogLevel, LogLine, LogState, LogView};
-use crate::pages::pointer::{
-    POINTER_WINDOW_SIZE, PointerActions, PointerState, PointerView, pointer_border,
-};
 use crate::pages::settings::{PortLook, SettingsState, SettingsView};
 use crate::shared::logo::logo;
 
@@ -85,7 +82,7 @@ struct Story {
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 78] = [
+const STORIES: [Story; 75] = [
     Story {
         key: "window",
         title: "Window: the frame and its rows, with the toolbar sharing and an empty panel",
@@ -459,31 +456,6 @@ const STORIES: [Story; 78] = [
         frame: StoryFrame::Own,
         pointer: None,
         view: debug_empty,
-    },
-    Story {
-        key: "pointer-sent",
-        title: "Pointer window: on the computer the mouse and keyboard were sent from",
-        frame: StoryFrame::Own,
-        pointer: None,
-        view: |_| pointer("This computer’s mouse and keyboard are on desk-pc."),
-    },
-    Story {
-        key: "pointer-received",
-        title: "Pointer window: on the computer they were sent to",
-        frame: StoryFrame::Own,
-        pointer: None,
-        view: |_| pointer("macbook-air is in control of this computer."),
-    },
-    Story {
-        key: "pointer-long-name",
-        title: "Pointer window: a computer name too long for two lines ends in an ellipsis",
-        frame: StoryFrame::Own,
-        pointer: None,
-        view: |_| {
-            pointer(
-                "This computer’s mouse and keyboard are on the-design-studio-workstation-on-the-third-floor.",
-            )
-        },
     },
     Story {
         key: "switches",
@@ -1251,22 +1223,6 @@ fn debug(_: &Theme) -> AnyElement {
         ],
         facts: draft_debug_facts(),
     })
-}
-
-/// The pointer window saying `line`, its button doing nothing.
-fn pointer(line: &'static str) -> AnyElement {
-    div()
-        .w(POINTER_WINDOW_SIZE.width)
-        .h(POINTER_WINDOW_SIZE.height)
-        .child(
-            pointer_border(WindowBorder::new().maximized(false)).child(PointerView {
-                state: PointerState { line: line.into() },
-                actions: PointerActions {
-                    on_bring_back: Box::new(|_, _, _| {}),
-                },
-            }),
-        )
-        .into_any_element()
 }
 
 /// The debug window as it stands on the screen: the view in the edge saseon's root draws round it, at the window's

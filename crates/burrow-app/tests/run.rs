@@ -930,7 +930,7 @@ fn the_button_on_the_computer_the_pointer_went_to_brings_it_back_to_the_other() 
     air.fakes.input_emulation.wait_for_emulated(&[click()]);
     air.fakes
         .presenter
-        .wait_for("the pointer window on air", |snapshot| {
+        .wait_for("air hears it is in control", |snapshot| {
             matches!(snapshot.in_control, InControl::Receiving { .. })
         });
 
@@ -942,7 +942,7 @@ fn the_button_on_the_computer_the_pointer_went_to_brings_it_back_to_the_other() 
         computer
             .fakes
             .presenter
-            .wait_for("the pointer window closed", |snapshot| {
+            .wait_for("control back here", |snapshot| {
                 snapshot.in_control == InControl::Here
             });
     }

@@ -33,11 +33,9 @@ mid-gesture, Burrow cancels the gesture on the receiving computer.
 
 ## Take control back
 
-While the mouse and keyboard are away from their own computer, a small window stands over every other
-window on both computers. It says where they are and has **Bring the pointer back**. On the receiving
-computer the pointer is there to press it: Burrow lets go of what is held down there and tells the
-sending computer, which releases its capture. The **Burrow** menu has **Bring the Pointer Back** too,
-and on a Mac so does Burrow's menu in the Dock.
+To bring the mouse and keyboard home from either computer, choose **Bring the Pointer Back** in the
+**Burrow** menu, or on a Mac in Burrow's menu in the Dock. Burrow lets go of what is held down on the
+receiving computer and the sending computer releases its capture.
 
 Use the receiving computer's own mouse or keyboard to take control there. To release captured
 input immediately at the sending computer, hold all four **left** modifiers together.

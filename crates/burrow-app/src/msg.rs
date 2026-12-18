@@ -163,7 +163,7 @@ pub enum Msg {
     StartSharing,
     /// The user held the run button to stop sharing.
     StopSharing,
-    /// The user asked for the mouse and keyboard back, from the pointer window, the menu or the Dock: whichever way
+    /// The user asked for the mouse and keyboard back, from the menu or the Dock: whichever way
     /// they went, each computer has its own again.
     BringPointerBack,
     /// The moment the core asked to be woken at (`State::wake_at`) came with nothing else to do. `run` sends it itself.

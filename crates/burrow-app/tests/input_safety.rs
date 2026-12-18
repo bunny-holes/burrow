@@ -802,7 +802,7 @@ fn the_button_on_the_computer_the_pointer_came_from_lets_go_and_says_leave() {
     let (changed, effects) = apply_changing(&mut state, 1050, Msg::BringPointerBack);
 
     assert_eq!(effects, [Effect::ReleaseCapture, send(Message::Leave)]);
-    assert_eq!(changed, Changed::Yes, "the pointer window closes");
+    assert_eq!(changed, Changed::Yes, "the screen hears control came back");
     assert_eq!(state.snapshot().in_control, InControl::Here);
     assert_eq!(
         state.wake_at(),
@@ -831,7 +831,7 @@ fn the_button_on_the_computer_the_pointer_went_to_lets_go_here_and_tells_the_com
             Effect::WatchOwnInput(false)
         ]
     );
-    assert_eq!(changed, Changed::Yes, "the pointer window closes");
+    assert_eq!(changed, Changed::Yes, "the screen hears control came back");
     assert_eq!(
         apply(&mut state, 1060, from_air(t_down())),
         [],
