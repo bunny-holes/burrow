@@ -98,10 +98,10 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 - **The Burrow 1.x releases, tags and Homebrew cask are gone.** Until a 2.0 preview is available for your platform,
   [build from source](docs/build.md) at the same commit on both computers. (#58)
 
-### Fixed
+### Removed
 
-- The pointer window shows its whole plate, the button that brings the pointer back included. It had a title strip
-  with a Close key over it, which pushed the plate down and cut the button off. (#119)
+- The pointer window, the small window that stood over every other one while the mouse and keyboard were on another
+  computer. Bring the pointer back from the **Burrow** menu or, on a Mac, the Dock. (#121)
 
 ### Changed
 

@@ -370,7 +370,7 @@ fn crossing_an_edge_sends_enter_over_the_opposite_edge() {
         },
     );
 
-    assert_eq!(changed, Changed::Yes, "the pointer window opens");
+    assert_eq!(changed, Changed::Yes, "the screen hears control went");
     assert_eq!(
         effects,
         [send(
@@ -913,7 +913,7 @@ fn stopping_while_sending_leaves_the_pointer_here_after_starting_again() {
     assert_eq!(effects, []);
 }
 
-/// The screen shows which way the mouse and keyboard went, for the pointer window and its button, and nothing else of
+/// The screen shows which way the mouse and keyboard went, and nothing else of
 /// control: no notice, no input. It hears of control only when that changes.
 #[test]
 fn the_screen_hears_only_which_way_control_went() {
