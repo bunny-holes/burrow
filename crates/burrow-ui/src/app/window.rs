@@ -3181,6 +3181,54 @@ mod tests {
         assert_eq!(cx.windows().len(), 2, "it opens again");
     }
 
+    fn the_pointer_window(cx: &TestAppContext) -> AnyWindowHandle {
+        cx.read(|cx| {
+            cx.windows()
+                .into_iter()
+                .find(|&window| saseon::window::view::<PointerWindow>(window, cx).is_some())
+        })
+        .expect("the pointer window is open")
+    }
+
+    /// The pointer window as it opens on the computer the mouse and keyboard went to: what it tells a screen reader, its
+    /// size, and where its view stands in it. The whole view, its button included, stands inside the window.
+    #[gpui::test]
+    fn the_pointer_window_shows_its_whole_view(cx: &mut TestAppContext) {
+        let (mut presenter, _window) = the_desk(cx);
+        let mut snapshot = snapshot_with(Vec::new());
+        snapshot.in_control = burrow_app::InControl::Receiving {
+            from: "macpro-xiyo".into(),
+        };
+
+        presenter.present(snapshot);
+        cx.run_until_parked();
+
+        let handle = the_pointer_window(cx);
+        let size = handle
+            .update(cx, |_, window, _| window.bounds().size)
+            .expect("the pointer window is open");
+        let mut pointer = VisualTestContext::from_window(handle, cx);
+        let view = pointer
+            .debug_bounds("pointer")
+            .expect("the pointer window draws its view");
+        insta::assert_snapshot!(
+            "pointer-window",
+            format!(
+                "window {}x{}\n{}\n{}",
+                f32::from(size.width),
+                f32::from(size.height),
+                saseon::test::a11y_tree(&mut pointer),
+                saseon::test::boxes(&mut pointer, &["pointer"])
+            )
+        );
+        assert!(
+            view.bottom() <= px(f32::from(size.height)),
+            "the view ends at {:?}, below the window's foot at {:?}: its button is cut off",
+            view.bottom(),
+            size.height
+        );
+    }
+
     #[gpui::test]
     fn the_debug_window_opens_at_the_bottom_right_of_the_screen(cx: &mut TestAppContext) {
         let (_presenter, mut window) = the_desk(cx);

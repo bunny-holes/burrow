@@ -1,0 +1,11 @@
+---
+source: crates/burrow-ui/src/app/window.rs
+expression: "format!(\"window {}x{}\\n{}\\n{}\", f32::from(size.width), f32::from(size.height),\nsaseon::test::a11y_tree(&mut pointer),\nsaseon::test::boxes(&mut pointer, &[\"pointer\"]))"
+---
+window 280x128
+Window
+  Dialog "Pointer"
+    Label  value="macpro-xiyo is in control of this computer."
+    Button "Bring the pointer back"  on_action=Click,Focus
+
+pointer  1,1 278x126

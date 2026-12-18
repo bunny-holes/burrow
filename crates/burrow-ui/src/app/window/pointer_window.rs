@@ -34,8 +34,15 @@ fn pointer_window_options(cx: &App) -> WindowOptions {
         || Bounds::centered(None, POINTER_WINDOW_SIZE, cx),
         |display| top_middle(display.visible_bounds(), POINTER_WINDOW_SIZE),
     );
+    options_in(bounds)
+}
+
+/// The pointer window's options in `bounds`. It has no title strip, as a notice has none: the window is only as tall as
+/// its view, which a strip would push down and cut off at the button, and its button is the way to close it.
+fn options_in(bounds: Bounds<Pixels>) -> WindowOptions {
     WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
+        titlebar: None,
         focus: false,
         kind: WindowKind::PopUp,
         is_resizable: false,
@@ -85,5 +92,25 @@ mod tests {
 
         assert_eq!(window.origin, point(px(580.), px(49.)));
         assert_eq!(window.size, size(px(280.), px(146.)));
+    }
+
+    #[test]
+    fn the_window_has_no_title_strip_and_is_as_large_as_its_view() {
+        let bounds = top_middle(
+            Bounds {
+                origin: point(px(0.), px(0.)),
+                size: size(px(1920.), px(1040.)),
+            },
+            POINTER_WINDOW_SIZE,
+        );
+
+        let options = options_in(bounds);
+
+        assert!(
+            options.titlebar.is_none(),
+            "a strip would push the view down and cut off its button"
+        );
+        assert_eq!(options.window_bounds, Some(WindowBounds::Windowed(bounds)));
+        assert_eq!(bounds.size, POINTER_WINDOW_SIZE);
     }
 }
