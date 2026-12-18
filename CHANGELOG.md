@@ -98,6 +98,9 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Changed
 
+- A Mac that takes the pointer back from another computer lets the trackpad move its cursor again at once, so a
+  stroke that keeps going no longer stops for a moment at the edge. Burrow follows jeopseon `main` at `b00709f`
+  (jeopseon #43). (#113)
 - The pointer crosses back over the edge it just came in over at once. For 300 ms after it came onto a computer, that
   edge used to give it back and stop it there, so a hand that kept moving stalled and had to push again. (#111)
 - Burrow draws with saseon 0.6.0 and reaches GPUI only through it (`saseon-gpui` under the name `gpui`, the platform as
