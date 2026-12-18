@@ -46,7 +46,7 @@ impl ReleaseKeys {
 
 #[cfg(test)]
 mod tests {
-    use burrow_domain::Edge;
+    use burrow_domain::{Along, Edge};
 
     use super::*;
 
@@ -108,7 +108,13 @@ mod tests {
 
     #[test]
     fn a_capture_starting_or_ending_lets_go_of_them() {
-        for event in [Event::Released, Event::Crossed { edge: Edge::Right }] {
+        for event in [
+            Event::Released,
+            Event::Crossed {
+                edge: Edge::Right,
+                along: Along::MIDDLE,
+            },
+        ] {
             let mut keys = ReleaseKeys::default();
             keys.completed_by(&key(KeyCode::LEFT_CONTROL, Press::Down));
             keys.completed_by(&key(KeyCode::LEFT_SHIFT, Press::Down));

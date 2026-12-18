@@ -1,7 +1,7 @@
 //! Starting and stopping the mouse and keyboard with sharing, and what the core does with what they tell. `update` only.
 
 use burrow_app::{Changed, Effect, InputStatus, Msg, State, update};
-use burrow_domain::{Button, Edge, Input, Press};
+use burrow_domain::{Along, Button, Edge, Input, Press};
 use burrow_testkit::build::{at, computer, fingerprint, port};
 
 fn new_state() -> State {
@@ -31,8 +31,14 @@ fn click() -> Input {
 
 fn told_while_captured() -> [Msg; 4] {
     [
-        Msg::Crossed(Edge::Right),
-        Msg::Reached(Edge::Left),
+        Msg::Crossed {
+            edge: Edge::Right,
+            along: Along::MIDDLE,
+        },
+        Msg::Reached {
+            edge: Edge::Left,
+            along: Along::MIDDLE,
+        },
         Msg::Captured(click()),
         Msg::CaptureReleased,
     ]
@@ -142,7 +148,7 @@ fn what_capture_tells_with_nobody_beside_changes_nothing_on_the_screen() {
         let (changed, effects) = apply_at(&mut state, 2, msg.clone());
 
         let expected: &[Effect] = match msg {
-            Msg::Crossed(_) => &[Effect::ReleaseCapture],
+            Msg::Crossed { .. } => &[Effect::ReleaseCapture],
             _ => &[],
         };
         assert_eq!(changed, Changed::No, "{msg:?}");

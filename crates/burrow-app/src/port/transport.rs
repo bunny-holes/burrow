@@ -4,8 +4,8 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use burrow_domain::{
-    Cell, ComputerName, Copied, Edge, Fingerprint, Input, InputStatus, Os, PairingCode, PortNumber,
-    PortRange,
+    Along, Cell, ComputerName, Copied, Edge, Fingerprint, Input, InputStatus, Os, PairingCode,
+    PortNumber, PortRange,
 };
 use serde::{Deserialize, Serialize};
 
@@ -68,15 +68,14 @@ pub enum Direction {
 /// sent.
 #[derive(Clone, PartialEq, Debug)]
 pub enum Message {
-    /// The pointer comes onto the receiving computer's screen over its `edge`. The sender is in control from now on, and
-    /// its input follows. It says nothing of where along the edge: the pointer goes on from where this computer's own
-    /// cursor is (`PLAN.md` §0).
-    Enter { edge: Edge },
+    /// The pointer comes onto the receiving computer's screen over its `edge`, at the same place `along` it as it left
+    /// the sender's screen. The sender is in control from now on, and its input follows (`PLAN.md` §0).
+    Enter { edge: Edge, along: Along },
     /// What the user does on the computer in control, for the computer the pointer is on.
     Input(Input),
-    /// The pointer, moved by the computer in control, reached the sender's `edge`. The computer in control decides where
-    /// it goes next.
-    ReachedEdge { edge: Edge },
+    /// The pointer, moved by the computer in control, reached the sender's `edge`, there `along` it. The computer in
+    /// control decides where it goes next, and it comes in there at the same place along.
+    ReachedEdge { edge: Edge, along: Along },
     /// The computer in control stops sending input, or the receiving computer takes control back.
     /// The receiver releases its keys and buttons and cancels any open gesture.
     Leave,

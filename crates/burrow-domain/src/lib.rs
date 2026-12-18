@@ -24,7 +24,7 @@ pub use computer::{Computer, ComputerId, ComputerName, Nearby, Os};
 pub use desk::{Arranger, Cell, DESK_COLUMNS, DESK_ROWS, Desk, Followed, Join, Placed, Toward};
 pub use fingerprint::Fingerprint;
 pub use gesture::{Gesture, GesturePhase, OpenGesture, SystemMotion};
-pub use input::{Button, Edge, Input, KeyCode, Press};
+pub use input::{Along, Button, Edge, Input, KeyCode, Press};
 pub use key::{ComputerKey, KeyError};
 pub use notice::{Delivery, Notice, NoticeKind, STARTUP_QUIET, WindowFocus, is_startup_burst};
 pub use pairing::{PAIRING_PATIENCE, PAIRING_TRIES, PairingCode};

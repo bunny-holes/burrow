@@ -17,8 +17,8 @@ use burrow_app::port::transport::{
     ConnectionId, Direction, Event, KeyExchange, Message, Peer, Transport, WifiCheck,
 };
 use burrow_domain::{
-    CLIPBOARD_LIMIT, Cell, ComputerName, Copied, Edge, Fingerprint, Gesture, GesturePhase, Input,
-    KeyCode, Os, PortNumber, PortRange, Press,
+    Along, CLIPBOARD_LIMIT, Cell, ComputerName, Copied, Edge, Fingerprint, Gesture, GesturePhase,
+    Input, KeyCode, Os, PortNumber, PortRange, Press,
 };
 
 use super::{ears, wait_for};
@@ -215,7 +215,10 @@ pub fn messages_reach_the_other_computer_in_the_order_sent(mut join: impl FnMut(
             cell: Cell::new(3, 1).expect("on the board"),
             by: ComputerName::from_claim("macpro-xiyo").expect("a name"),
         },
-        Message::Enter { edge: Edge::Left },
+        Message::Enter {
+            edge: Edge::Left,
+            along: Along::START,
+        },
         Message::Input(Input::Motion { dx: 3.5, dy: -1.0 }),
         Message::Input(Input::Key {
             key,
@@ -238,7 +241,10 @@ pub fn messages_reach_the_other_computer_in_the_order_sent(mut join: impl FnMut(
             phase: GesturePhase::Cancelled,
             delta: 0.0,
         })),
-        Message::ReachedEdge { edge: Edge::Right },
+        Message::ReachedEdge {
+            edge: Edge::Right,
+            along: Along::new(0.375).expect("a fraction"),
+        },
         Message::Leave,
     ];
 

@@ -7,7 +7,7 @@
 
 use std::time::Duration;
 
-use burrow_domain::{ComputerId, Edge, Fingerprint, Input, Timestamp};
+use burrow_domain::{Along, ComputerId, Edge, Fingerprint, Input, Timestamp};
 
 use crate::effect::Effect;
 use crate::logged::{Beyond, Short, name_of, side};
@@ -46,11 +46,17 @@ impl Flood {
     }
 }
 
-/// This computer's own pointer crossed `edge` of its screen and is captured. The edge it just came in over is crossed
-/// again at once too: a hand that keeps moving is not stopped there.
-pub(crate) fn crossed(state: &mut State, now: Timestamp, edge: Edge, effects: &mut Vec<Effect>) {
+/// This computer's own pointer crossed `edge` of its screen, there `along` it, and is captured. The edge it just came in
+/// over is crossed again at once too: a hand that keeps moving is not stopped there.
+pub(crate) fn crossed(
+    state: &mut State,
+    now: Timestamp,
+    edge: Edge,
+    along: Along,
+    effects: &mut Vec<Effect>,
+) {
     match state.control {
-        Control::Here => cross_toward_neighbour(state, now, edge, effects),
+        Control::Here => cross_toward_neighbour(state, now, edge, along, effects),
         // Using this computer's own mouse takes control back first (`own_input`), so this is a hand here racing it.
         Control::Receiving { .. } => {
             tracing::debug!(
@@ -65,9 +71,9 @@ pub(crate) fn crossed(state: &mut State, now: Timestamp, edge: Edge, effects: &m
     }
 }
 
-/// The pointer put in from the computer in control reached `edge` of this computer's screen: that computer decides
-/// where it goes next. Nothing is captured, so nothing is given back.
-pub(crate) fn reached(state: &mut State, edge: Edge, effects: &mut Vec<Effect>) {
+/// The pointer put in from the computer in control reached `edge` of this computer's screen, there `along` it: that
+/// computer decides where it goes next. Nothing is captured, so nothing is given back.
+pub(crate) fn reached(state: &mut State, edge: Edge, along: Along, effects: &mut Vec<Effect>) {
     let Control::Receiving { from } = state.control else {
         tracing::debug!(
             edge = side(edge),
@@ -81,14 +87,16 @@ pub(crate) fn reached(state: &mut State, edge: Edge, effects: &mut Vec<Effect>) 
         side(edge),
         name_of(state, from)
     );
-    tell(state, from, Message::ReachedEdge { edge }, effects);
+    tell(state, from, Message::ReachedEdge { edge, along }, effects);
 }
 
 /// An edge is captured only when the computer beyond it is watched for, so a capture that comes anyway is given back.
+/// The pointer comes in over that computer's facing edge at the same place along it.
 fn cross_toward_neighbour(
     state: &mut State,
     now: Timestamp,
     edge: Edge,
+    along: Along,
     effects: &mut Vec<Effect>,
 ) {
     let Some(to) = connected_neighbour(state, &state.this_computer.id, edge) else {
@@ -110,6 +118,7 @@ fn cross_toward_neighbour(
         to,
         Message::Enter {
             edge: edge.opposite(),
+            along,
         },
         effects,
     );
@@ -273,10 +282,12 @@ pub(crate) fn received(
         return;
     };
     match *message {
-        Message::Enter { edge } => entered(state, now, sender, edge, effects),
+        Message::Enter { edge, along } => entered(state, now, sender, edge, along, effects),
         Message::Input(input) => put_in(state, now, sender, input, effects),
         Message::Leave => left(state, now, sender, effects),
-        Message::ReachedEdge { edge } => reached_edge(state, now, sender, edge, effects),
+        Message::ReachedEdge { edge, along } => {
+            reached_edge(state, now, sender, edge, along, effects);
+        }
         Message::Probe(probe) => {
             if state.control == (Control::Receiving { from: sender }) {
                 state.last_input = now;
@@ -373,13 +384,14 @@ fn left(state: &mut State, now: Timestamp, sender: Fingerprint, effects: &mut Ve
     set_control(state, now, Control::Here);
 }
 
-/// Only a computer the user placed on the desk may take control: a connection alone is not trusted (`PLAN.md` §0). Where
-/// along the edge it came in does not matter: the pointer goes on from this computer's own cursor.
+/// Only a computer the user placed on the desk may take control: a connection alone is not trusted (`PLAN.md` §0). The
+/// cursor comes in over `edge` at the same place `along` it as it left the sender's screen.
 fn entered(
     state: &mut State,
     now: Timestamp,
     sender: Fingerprint,
     edge: Edge,
+    along: Along,
     effects: &mut Vec<Effect>,
 ) {
     if !state.input.controllable()
@@ -399,7 +411,8 @@ fn entered(
                 "both crossed at once: giving way to {}",
                 name_of(state, sender)
             );
-            effects.push(Effect::ReleaseCapture);
+            // Given back where the pointer comes in, so it does not land where it crossed after the entry.
+            effects.push(Effect::ReleaseCaptureTo { edge, along });
             tell(state, to, Message::Leave, effects);
         }
         Control::Receiving { from } if from == sender => return,
@@ -412,6 +425,7 @@ fn entered(
     );
     set_control(state, now, Control::Receiving { from: sender });
     state.arrived = Some(edge);
+    effects.push(Effect::Enter { edge, along });
 }
 
 /// Where the pointer goes on from, once it reached an edge of the computer it was sent to.
@@ -420,12 +434,14 @@ enum Past {
     Computer(Fingerprint),
 }
 
-/// The computer in control decides where the pointer goes next: back here, on to a third computer, or nowhere.
+/// The computer in control decides where the pointer goes next: back here, on to a third computer, or nowhere. Wherever
+/// it goes, it comes in over the facing edge at the same place `along` it.
 fn reached_edge(
     state: &mut State,
     now: Timestamp,
     sender: Fingerprint,
     edge: Edge,
+    along: Along,
     effects: &mut Vec<Effect>,
 ) {
     let Control::Sending { to } = state.control else {
@@ -450,7 +466,10 @@ fn reached_edge(
                 name_of(state, to),
                 side(edge)
             );
-            effects.push(Effect::ReleaseCapture);
+            effects.push(Effect::ReleaseCaptureTo {
+                edge: edge.opposite(),
+                along,
+            });
             tell(state, to, Message::Leave, effects);
             set_control(state, now, Control::Here);
         }
@@ -468,6 +487,7 @@ fn reached_edge(
                 next,
                 Message::Enter {
                     edge: edge.opposite(),
+                    along,
                 },
                 effects,
             );

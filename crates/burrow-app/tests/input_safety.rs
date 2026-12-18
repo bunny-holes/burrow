@@ -9,7 +9,7 @@ use burrow_app::port::input_capture;
 use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Message, Peer};
 use burrow_app::{Changed, Effect, InControl, InputStatus, Msg, State, update};
 use burrow_domain::{
-    Arranger, Button, Cell, Edge, Gesture, GesturePhase, Input, KeyCode, Placed, Press,
+    Along, Arranger, Button, Cell, Edge, Gesture, GesturePhase, Input, KeyCode, Placed, Press,
     SystemMotion, Timestamp,
 };
 use burrow_testkit::build::{
@@ -147,7 +147,10 @@ fn receiving_from_air() -> State {
     let _ = apply(
         &mut state,
         1000,
-        received(Message::Enter { edge: Edge::Right }),
+        received(Message::Enter {
+            edge: Edge::Right,
+            along: Along::MIDDLE,
+        }),
     );
     state
 }
@@ -155,7 +158,14 @@ fn receiving_from_air() -> State {
 /// The pointer crossed studio's right edge toward air at 1 s.
 fn sending_to_air() -> State {
     let mut state = with_air();
-    let _ = apply(&mut state, 1000, Msg::Crossed(Edge::Right));
+    let _ = apply(
+        &mut state,
+        1000,
+        Msg::Crossed {
+            edge: Edge::Right,
+            along: Along::MIDDLE,
+        },
+    );
     state
 }
 
@@ -362,7 +372,10 @@ fn a_new_press_after_local_takeover_and_reentry_allows_repeats_and_dragging_agai
     let _ = apply(
         &mut state,
         2000,
-        received(Message::Enter { edge: Edge::Right }),
+        received(Message::Enter {
+            edge: Edge::Right,
+            along: Along::MIDDLE,
+        }),
     );
 
     for late in [t_repeat(), t_up(), left(Press::Up)] {
@@ -419,7 +432,10 @@ fn a_replacement_connection_keeps_pairing_but_needs_its_own_enter_and_presses() 
     let _ = apply(
         &mut state,
         1120,
-        on_new(Message::Enter { edge: Edge::Right }),
+        on_new(Message::Enter {
+            edge: Edge::Right,
+            along: Along::MIDDLE,
+        }),
     );
     assert_eq!(
         apply(&mut state, 1130, on_new(Message::Input(t_repeat()))),
@@ -459,7 +475,14 @@ fn replacing_the_connection_while_sending_returns_the_capture() {
         []
     );
     assert_eq!(
-        apply(&mut state, 1102, Msg::Crossed(Edge::Right)),
+        apply(
+            &mut state,
+            1102,
+            Msg::Crossed {
+                edge: Edge::Right,
+                along: Along::MIDDLE
+            }
+        ),
         [Effect::ReleaseCapture]
     );
     assert!(!replaced.contains(&Effect::Send {
@@ -539,8 +562,18 @@ fn losing_the_cursor_hold_sends_the_ups_before_leave_and_returns_control_here() 
     assert_eq!(state.wake_at(), None);
     assert_eq!(apply(&mut state, 1060, Msg::Captured(motion())), []);
     assert_eq!(
-        apply(&mut state, 1100, Msg::Crossed(Edge::Right)),
-        [send(Message::Enter { edge: Edge::Left })]
+        apply(
+            &mut state,
+            1100,
+            Msg::Crossed {
+                edge: Edge::Right,
+                along: Along::MIDDLE
+            }
+        ),
+        [send(Message::Enter {
+            edge: Edge::Left,
+            along: Along::MIDDLE
+        })]
     );
 }
 
@@ -550,14 +583,26 @@ fn this_computers_own_input_takes_control_back() {
     let entered = apply(
         &mut state,
         1000,
-        received(Message::Enter { edge: Edge::Right }),
+        received(Message::Enter {
+            edge: Edge::Right,
+            along: Along::MIDDLE,
+        }),
     );
     let _ = apply(&mut state, 1000, from_air(t_down()));
 
     let taken = apply(&mut state, 1100, Msg::OwnInput);
     let after = apply(&mut state, 1200, from_air(t_down()));
 
-    assert_eq!(entered, [Effect::WatchOwnInput(true)]);
+    assert_eq!(
+        entered,
+        [
+            Effect::Enter {
+                edge: Edge::Right,
+                along: Along::MIDDLE
+            },
+            Effect::WatchOwnInput(true)
+        ]
+    );
     assert_eq!(
         taken,
         [
@@ -632,9 +677,22 @@ fn the_count_of_a_flood_starts_over_every_second() {
 fn reaching_back_right_after_coming_in_tells_the_computer_in_control_at_once() {
     let mut state = receiving_from_air();
 
-    let back = apply(&mut state, 1001, Msg::Reached(Edge::Right));
+    let back = apply(
+        &mut state,
+        1001,
+        Msg::Reached {
+            edge: Edge::Right,
+            along: Along::MIDDLE,
+        },
+    );
 
-    assert_eq!(back, [send(Message::ReachedEdge { edge: Edge::Right })]);
+    assert_eq!(
+        back,
+        [send(Message::ReachedEdge {
+            edge: Edge::Right,
+            along: Along::MIDDLE
+        })]
+    );
 }
 
 #[test]
@@ -652,12 +710,28 @@ fn the_pointer_that_came_back_crosses_again_at_once() {
     let _ = apply(
         &mut state,
         2000,
-        received(Message::ReachedEdge { edge: Edge::Left }),
+        received(Message::ReachedEdge {
+            edge: Edge::Left,
+            along: Along::MIDDLE,
+        }),
     );
 
-    let again = apply(&mut state, 2001, Msg::Crossed(Edge::Right));
+    let again = apply(
+        &mut state,
+        2001,
+        Msg::Crossed {
+            edge: Edge::Right,
+            along: Along::MIDDLE,
+        },
+    );
 
-    assert_eq!(again, [send(Message::Enter { edge: Edge::Left })]);
+    assert_eq!(
+        again,
+        [send(Message::Enter {
+            edge: Edge::Left,
+            along: Along::MIDDLE
+        })]
+    );
 }
 
 #[test]
