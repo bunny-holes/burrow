@@ -6,7 +6,7 @@
 	import { getDesk } from '../context';
 	import { asker } from './ask.svelte';
 
-	let { id, look = 'icon', at = 'top', strong = false }: { id: string; look?: 'icon' | 'line' | 'hero'; at?: 'top' | 'left'; strong?: boolean } = $props();
+	let { id, look = 'icon', at = 'top', strong = false }: { id: string; look?: 'icon' | 'line' | 'hero' | 'tray'; at?: 'top' | 'left'; strong?: boolean } = $props();
 	const desk = getDesk();
 	const name = $derived((desk.machines.find((m) => m.id === id) ?? desk.far(id)?.machine)?.name ?? '');
 	const state = $derived(desk.remote(id));
@@ -15,8 +15,8 @@
 	const label = $derived(state === 'turningOn' ? `Turning on… Remote Desktop to ${name}` : `${words} to ${name}`);
 	const shown = $derived(state === 'on' || state === 'off' || state === 'turningOn');
 
-	const box = { icon: 'size-10 px-0', line: 'h-11 w-full px-0', hero: 'h-12 w-full text-[16px]' };
-	const size = { icon: 20, line: 20, hero: 22 };
+	const box = { tray: 'h-9 px-2.5 text-[13px]', icon: 'size-10 px-0', line: 'h-11 w-full px-0', hero: 'h-12 w-full text-[16px]' };
+	const size = { tray: 16, icon: 20, line: 20, hero: 22 };
 
 	async function press() {
 		if (open) document.querySelector<HTMLElement>('[data-anchor=remote-screen]')?.focus();
@@ -44,5 +44,5 @@
 	onclick={press}
 	data-remote={state}
 >
-	<Icon name={state === 'on' ? 'remote' : 'remoteOff'} size={size[look]} />{#if look === 'icon'}<Tip text={words} {at} />{:else}<span>{words}</span>{/if}
+	<Icon name={state === 'on' ? 'remote' : 'remoteOff'} size={size[look]} />{#if look === 'icon'}<Tip text={words} {at} />{:else}<span>{look === 'tray' && state === 'on' ? 'Remote Desktop' : words}</span>{/if}
 </button>

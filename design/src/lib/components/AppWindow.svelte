@@ -12,6 +12,7 @@
 	import PairingDialog from './PairingDialog.svelte';
 	import DebugWindow from './DebugWindow.svelte';
 	import PlaceMenu from './PlaceMenu.svelte';
+	import RemoteFeedback from './RemoteFeedback.svelte';
 	import RemoteWindow from './RemoteWindow.svelte';
 	import { tick } from 'svelte';
 	import LayoutView from './LayoutView.svelte';
@@ -20,6 +21,7 @@
 	import { getDesk } from '../context';
 	import { TABS, type Tab } from '../desk.svelte';
 
+	let { onclose }: { onclose?: () => void } = $props();
 	const desk = getDesk();
 
 	const tabs: Record<Tab, { name: string; icon: IconName }> = {
@@ -47,19 +49,6 @@
 		return () => clearInterval(t);
 	});
 
-	// Windows takes a moment to turn Remote Desktop on. The button that asked for it then opens it, so only a screen reader
-	// is told.
-	let turnedOn = $state('');
-	$effect(() => {
-		if (!desk.turningOnId) return;
-		turnedOn = '';
-		const t = setTimeout(() => {
-			const m = desk.remoteTurnedOn();
-			if (m) turnedOn = `Remote Desktop to ${m.name} is on.`;
-		}, 1800);
-		return () => clearTimeout(t);
-	});
-
 	// Which hold was let go of too early, so the screen can say to keep holding.
 	let holdHint = $state<'stop' | 'start' | null>(null);
 	let hintTimer: ReturnType<typeof setTimeout> | undefined;
@@ -71,7 +60,7 @@
 			? 'The network changed'
 			: desk.outside
 				? 'Outside. Nothing is shared on this network'
-				: `${desk.here ? `At ${desk.here.name}. ` : ''}Sharing with ${desk.live} of ${desk.peers}`,
+				: `${desk.here ? `At ${desk.here.name}. ` : ''}${desk.sharing ? `Sharing with ${desk.live} of ${desk.peers}` : 'Sharing off'}`,
 		stopped: 'Stopped',
 		'hold-stop': 'Keep holding to stop',
 		'hold-start': 'Keep holding to start',
@@ -125,6 +114,10 @@
 			{/each}
 		</span>
 		<span class="flex items-center gap-2"><Logo size={20} /><span class="micro text-ink">Burrow</span></span>
+		{#if onclose}
+			{#if !desk.sharing}<span class="micro">Sharing off</span>{/if}
+			<button type="button" aria-label="Close desk" class="cmd cmd-ghost ml-auto size-9 px-0" onclick={onclose}><Icon name="close" /></button>
+		{/if}
 	</div>
 
 	<div class="flex flex-wrap items-center gap-x-7 gap-y-4 border-b border-hair px-5 py-4" data-anchor="toolbar">
@@ -137,7 +130,7 @@
 
 		<div class="ml-auto flex items-center gap-5">
 			<span class="sr-only" role="status">{statusText[statusKey]}</span>
-			<span class="sr-only" role="status">{turnedOn}</span>
+			<RemoteFeedback />
 			<dl class="flex items-center gap-4 font-mono text-[13px] {desk.running ? '' : 'text-muted'}" data-anchor="status">
 					{#each meta as x (x.key)}
 						<div class="group relative flex items-center justify-end gap-1.5 {metaWidth[x.key]}">

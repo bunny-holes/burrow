@@ -11,6 +11,7 @@
 	import { osIcon } from '../os';
 	import { Floating } from './floating.svelte';
 
+	let { compact = false, onreturn }: { compact?: boolean; onreturn?: () => void } = $props();
 	const desk = getDesk();
 	const win = new Floating();
 	const id = $derived(desk.remoteId ?? '');
@@ -44,7 +45,8 @@
 			void tick().then(() => screen?.focus({ preventScroll: true }));
 		} else if (!desk.remoteId && shown) {
 			el.hidePopover();
-			opener?.focus({ preventScroll: true });
+			if (onreturn) void tick().then(onreturn);
+			else opener?.focus({ preventScroll: true });
 		}
 	});
 
@@ -74,7 +76,7 @@
 	role="dialog"
 	aria-label="Remote Desktop to {machine?.name ?? ''}"
 	style={win.style}
-	class="fixed inset-0 m-auto h-fit w-[min(1120px,calc(100vw-32px))] border border-ink bg-panel p-0 text-ink shadow-[0_24px_48px_rgb(0_0_0/0.35)] cut-tr-24"
+	class="fixed inset-0 m-auto h-fit {compact ? 'w-[min(780px,calc(100vw-96px))]' : 'w-[min(1120px,calc(100vw-32px))]'} border border-ink bg-panel p-0 text-ink shadow-[0_24px_48px_rgb(0_0_0/0.35)] cut-tr-24"
 	data-anchor="remote"
 >
 	{#if machine}

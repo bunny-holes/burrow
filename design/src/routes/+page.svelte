@@ -135,7 +135,7 @@
 				<div class="micro mt-4 flex flex-wrap items-center gap-3 text-ink!">
 					<span>Keyboard</span><span class="h-px w-5 bg-ink"></span><span>Mouse</span><span class="h-[6px] w-10 bg-accent"></span><span>One desk</span>
 				</div>
-				<p class="mt-5 max-w-[54ch] text-[16px] text-muted">화면 개편 초안 4안. 글 대신 기호로 말합니다. 버튼을 눌러도 주변이 밀리지 않게 다시 짰고, 그 규칙을 브라우저 테스트로 지킵니다. 이름과 주소는 샘플입니다. <a href="#/lab" class="text-ink underline decoration-accent underline-offset-4">스위치 비교판 →</a></p>
+				<p class="mt-5 max-w-[54ch] text-[16px] text-muted">화면 개편 초안 4안. 글 대신 기호로 말합니다. 버튼을 눌러도 주변이 밀리지 않게 다시 짰고, 그 규칙을 브라우저 테스트로 지킵니다. 이름과 주소는 샘플입니다. <a href="#/lab" class="text-ink underline decoration-accent underline-offset-4">스위치 비교판 →</a> · <a href="#/tray" class="text-ink underline decoration-accent underline-offset-4">System tray →</a></p>
 				<div class="mt-4 flex max-w-[690px] flex-wrap items-center gap-2" data-anchor="demo-places">
 					<span class="micro mr-1">장소</span>
 					{#snippet state(v: (typeof scenes)[number])}

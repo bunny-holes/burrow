@@ -11,6 +11,8 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Added
 
+- The interactive draft opens a place panel from the Windows tray or Mac menu bar. Try sharing, Remote
+  Desktop and returning the pointer without opening the desk. (#140)
 - In the interactive draft, each place has its own mark. Several networks can open the same desk.
   Forgetting a network stops sharing there. Deleting a place keeps its computers paired. (#135)
 

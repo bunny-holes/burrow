@@ -292,6 +292,8 @@ export class Desk {
   inputAllowed = $state(true);
   tab = $state<Tab>("layout");
   running = $state(true);
+  /** Pausing local sharing leaves links and Remote Desktop available. */
+  sharingEnabled = $state(true);
   machines = $state<Machine[]>(sampleMachines());
   /** Computers found with mDNS that are not on the desk. Rows are never dropped: ignoring one only greys it out. */
   found = $state<Found[]>(sampleFound());
@@ -350,6 +352,9 @@ export class Desk {
   here = $derived(this.places.find((p) => p.id === this.placeId));
   /** On a network that is not a place. */
   outside = $derived(this.hasPlaces && !this.here);
+  sharing = $derived(
+    this.running && this.sharingEnabled && this.inputAllowed && !this.outside && !this.between,
+  );
   /** Paired computers that are not at this place, in the order of their places. */
   elsewhere = $derived.by(() => this.findElsewhere());
   selected = $derived(
@@ -482,6 +487,7 @@ export class Desk {
 
   /** Someone picks up another computer's mouse: control goes there. Only a computer that is on can take it. */
   takeControl(id: string): boolean {
+    if (id !== this.meId && !this.sharing) return false;
     const m = this.machines.find((x) => x.id === id);
     if (!m || m.status === "offline" || id === this.leadId) return false;
     this.leadId = id;
@@ -766,7 +772,8 @@ export class Desk {
             to,
             dir,
             // The pointer crosses only between computers that are paired: a waiting one is not trusted yet.
-            live: [m, to].every((x) => x.status === "this" || x.status === "connected"),
+            live:
+              this.sharing && [m, to].every((x) => x.status === "this" || x.status === "connected"),
           });
       }
     }
@@ -900,7 +907,13 @@ export class Desk {
    */
   clipboardTooBig(id: string): boolean {
     const m = this.machines.find((x) => x.id === id);
-    if (!m || m.status !== "connected" || !this.clipboardShared || !this.clipboardTooBigNotice)
+    if (
+      !m ||
+      m.status !== "connected" ||
+      !this.sharing ||
+      !this.clipboardShared ||
+      !this.clipboardTooBigNotice
+    )
       return false;
     this.#announce("clipboardTooBig", m);
     return true;
