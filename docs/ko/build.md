@@ -79,7 +79,8 @@ python3 -m http.server --bind 127.0.0.1 --directory target/site 8000
 
 8000번 포트의 로컬 서버를 여세요. 스크립트는 `gh release list`로 가장 최근에 게시한 `v2.0.0-next.N` 사전 릴리스를 찾습니다.
 미리 보기가 있으면 `gh release view`로 파일을 읽어 다운로드 페이지에 표시합니다. 없으면 소스에서 빌드하는 법을 안내합니다.
-결과는 사이트 밖의 `target/releases.json`에 저장합니다. 메타데이터가 없거나 태그가 다르거나 알 수 없는 파일이 있으면 빌드를 멈춥니다.
+결과는 사이트 밖의 `target/releases.json`에 저장합니다. 게시된 미리 보기에는 Apple silicon용 ZIP, Linux x86_64용 tar.gz와 `sums.txt`가 모두 있어야 합니다.
+메타데이터가 없거나 태그가 다르거나 알 수 없는 파일이 있으면 빌드를 멈춥니다.
 
 사이트 검사 전에 양쪽 잠금 파일대로 설치합니다. `site/src/lib/draft.ts`가 `design/src/lib`에서 Svelte 컴포넌트를 직접 불러오므로
 정적 페이지와 대화형 초안은 항상 같은 커밋을 사용합니다. Vite가 Svelte 중복을 제거해 책상 컨텍스트를 공유합니다.

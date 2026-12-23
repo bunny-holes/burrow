@@ -25,21 +25,22 @@ Burrow 2.0 is a new app built from scratch with Rust and GPUI on `main`.
 | [Clipboard](docs/clipboard.md) | Copy text to all paired, connected computers. |
 | [Debug](docs/diagnostics.md) | Check latency, the listening port and the last clipboard size. |
 
-Input and clipboard sharing are implemented for macOS and Windows. Linux builds include the window
-but lack those two features. Some controls are still disabled. See [Settings](docs/settings.md).
+Input and clipboard sharing are implemented for macOS and Windows.
+On Linux, you can open the window, find nearby computers and pair them. Keyboard, mouse and clipboard sharing are not available yet.
+Some controls are still disabled. See [Settings](docs/settings.md).
 
 ## Install
 
 [Build from source](#build-from-source) until the first 2.0 preview is available for your platform.
 The [download page](https://burrow.xiyo.dev/download/) lists published preview files.
-Update both computers together. This build uses `burrow/6` and cannot connect to older builds. See [Install Burrow](docs/install.md) for platform details.
+Update both computers together. This build uses `burrow/9` and cannot connect to older builds. See [Install Burrow](docs/install.md) for platform details.
 
 ## Use the development build
 
 1. Run the same build on both computers. Sharing starts when Burrow opens.
 2. On the shelf, choose **Place** and pick an empty cell next to this computer. Enter the code on the other computer.
-3. Move across the shared edge. To bring the pointer back, press **Bring the pointer back** in the small window
-   over the screen, or hold left Control, Shift, Alt and Meta together.
+3. Move across the shared edge. To bring the pointer back, choose **Bring the Pointer Back**
+   from the Burrow menu or the Mac Dock menu, or hold left Control, Shift, Alt and Meta together.
 4. Hold the power button for 0.8 seconds to stop sharing. This also stops [clipboard sharing](docs/clipboard.md).
 
 ## Build from source

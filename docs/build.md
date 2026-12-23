@@ -81,8 +81,8 @@ python3 -m http.server --bind 127.0.0.1 --directory target/site 8000
 Open the local server at port 8000. The script uses `gh release list` to find the most recently published
 `v2.0.0-next.N` pre-release. If it finds one, `gh release view` supplies the files for the
 download page. Otherwise the page shows how to build from source. The script saves the result
-in `target/releases.json` outside the site. Missing metadata, a mismatched tag or an unknown
-asset stops the build.
+in `target/releases.json` outside the site. For a published preview, the build requires the Apple silicon ZIP,
+Linux x86_64 tarball and `sums.txt`. Missing metadata, a mismatched tag or an unexpected asset stops the build.
 
 The script installs both lockfiles before checking the site. `site/src/lib/draft.ts` imports
 the Svelte components directly from `design/src/lib` so the static pages and the interactive

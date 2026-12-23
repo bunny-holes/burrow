@@ -1,28 +1,55 @@
 # Install Burrow
 
-## Try 2.0 from source
+Use the same preview on both computers and connect them to the same network. To keep pairings
+from an older debug build, follow the [migration steps](../CHANGELOG.md) before the first run.
+On computers that support sharing, it starts automatically. Before [pairing](pairing.md),
+check which computers should receive [copied text](clipboard.md).
 
-To keep pairings from an older debug build, follow the [migration steps](../CHANGELOG.md) before the first run.
+## Verify your download
 
-Until the first preview is available for your platform, [build the same revision](build.md)
-of `main` on both computers. Connect them to the same network. With rustup and the platform
-prerequisites installed, run this from the repository root.
+Get the archive for your computer and `sums.txt` from the same [preview](https://burrow.xiyo.dev/download/).
+Run the command for your system in the download folder. These examples use 2.0.0-next.1.
+
+- **macOS (Apple silicon)** — `shasum -a 256 burrow-2.0.0-next.1-macos-arm64.zip`
+- **Linux (x86_64)** — `sha256sum burrow-2.0.0-next.1-linux-x86_64.tar.gz`
+
+Compare the result with the SHA-256 value beside that exact filename in `sums.txt`.
+Stop if they differ. On Windows, or if no preview is listed, [build from source](build.md).
+
+## macOS on Apple silicon
+
+Unzip the verified ZIP, move Burrow.app to Applications and open it. This preview is signed
+ad hoc, without Developer ID signing or Apple notarization. If macOS cannot verify the developer,
+follow [Apple's first-launch guidance](https://support.apple.com/en-us/102445).
+Only if you trust the source and verified the file, go to **System Settings → Privacy & Security**
+after the first attempt, choose **Open Anyway** and confirm.
+
+Allow **Accessibility** and **Input Monitoring** for **Burrow** when prompted to share the keyboard
+and mouse. You may need to grant these permissions again after replacing an ad hoc build.
+
+## Linux on x86_64
+
+On Linux, you can open the window, find nearby computers and pair them. Keyboard, mouse and clipboard sharing are not available yet.
+
+Use an X11 or Wayland desktop with glibc 2.35 or later, Fontconfig, X11/XCB, xkbcommon,
+Wayland client libraries and a Vulkan driver. On Ubuntu 22.04 with Mesa, install the runtime
+packages and run the verified archive as your regular user.
 
 ```sh
-cargo run --locked -p burrow
+sudo apt install libfontconfig1 libx11-6 libx11-xcb1 libxcb1 libxkbcommon-x11-0 \
+  libwayland-client0 libwayland-cursor0 libvulkan1 mesa-vulkan-drivers
+tar -xzf burrow-2.0.0-next.1-linux-x86_64.tar.gz
+cd burrow-2.0.0-next.1-linux-x86_64
+./burrow
 ```
 
-- **macOS** — Install and open the build with [`cargo xtask try`](build.md) instead. It
-  keeps one signed `/Applications/Burrow.app` and says which permissions are on. Allow Accessibility and Input
-  Monitoring for **Burrow** when asked. Debug and release builds share these permissions.
-- **Windows** — Install Burrow's service first, as in "Windows service" below, then open the desk with
-  `burrow`. The input and text clipboard adapters are implemented. Testing on two real computers is still part of
-  preview preparation.
-- **Linux** — The GPUI window targets Wayland and X11. Input capture, input emulation and
-  system clipboard sharing are unavailable in this build.
+See `README.txt` in that folder to install the optional desktop launcher and icon.
 
-Sharing starts automatically. Before [pairing](pairing.md), check which computers should
-receive [copied text](clipboard.md).
+## Try 2.0 from source
+
+[Build the same revision](build.md) of `main` on both computers. On Linux, run
+`cargo run --locked -p burrow` from the repository root. On macOS, use [`cargo xtask try`](build.md)
+to keep one signed `/Applications/Burrow.app`. On Windows, install the service first as described below.
 
 ## Windows service
 
@@ -50,15 +77,3 @@ from the other computers still reaches the sign-in screen.
 - `burrow service status` says whether the service runs, which program it runs, and which session is on the screen.
 - `burrow service uninstall` stops and removes the service, its firewall rule and its program. This computer's
   identity and desk stay in `%ProgramData%\io.github.bunny-holes.burrow` (see [Settings](settings.md)).
-
-## Apple silicon preview
-
-When a [preview](release.md) is published, the [download page](https://burrow.xiyo.dev/download/)
-lists its ZIP and `sums.txt`. Use the same preview on both computers.
-
-Run `shasum -a 256 FILE` with the ZIP filename in place of `FILE`. Compare the result with
-the digest beside that filename in `sums.txt`. Stop if they differ. Otherwise, unzip the file
-and open Burrow.app.
-
-The app has an ad hoc signature only, without Developer ID signing or Apple notarization.
-See [Apple's first-launch guidance](https://support.apple.com/en-us/102445) if macOS cannot verify the app.

@@ -18,6 +18,7 @@
   <p class="micro">{m.releaseSource()}</p>
   <h1 class="mt-3 font-display text-5xl font-semibold">{m.getBurrow()}</h1>
   <p class="mt-4 max-w-[65ch] text-lg">{m.sameBuild()}</p>
+  <p class="mt-3 max-w-[65ch]">{m.linuxFeatures()}</p>
 </header>
 
 <Section id="preview" title={m.preview()}>
@@ -48,20 +49,24 @@
 
 {#if preview}
   <Section id="open" title={m.beforeOpening()}>
-    <div class="grid gap-6 md:grid-cols-2">
-      {#if preview.sums}
-        <Panel class="p-6">
-          <h3 class="font-display text-xl font-semibold">{m.checkFile()}</h3>
-          <p class="my-3">{m.verify()}</p>
-          <code>shasum -a 256 FILE</code>
-        </Panel>
-      {/if}
+    <Panel class="p-6">
+      <h3 class="font-display text-xl font-semibold">{m.checkFile()}</h3>
+      <p class="my-3">{m.verify()}</p>
+      <p>{m.mac()} · <code>shasum -a 256 FILE</code></p>
+      <p>{m.linux()} · <code>sha256sum FILE</code></p>
+    </Panel>
+    <div class="mt-6 grid gap-6 md:grid-cols-2">
       <Panel class="p-6">
         <h3 class="font-display text-xl font-semibold">{m.firstMac()}</h3>
         <p class="mt-3">{m.unsigned()}</p>
-        <p class="mt-3"><a class="link" href={localizeHref("/docs/install/")}>{m.installGuide()}</a></p>
+      </Panel>
+      <Panel class="min-w-0 p-6">
+        <h3 class="font-display text-xl font-semibold">{m.startLinux()}</h3>
+        <p class="my-3">{m.unpackLinux()}</p>
+        <code class="wrap-anywhere">tar -xzf {preview.linuxFolder}.tar.gz<br />cd {preview.linuxFolder}<br />./burrow</code>
       </Panel>
     </div>
+    <p class="mt-3"><a class="link" href={localizeHref("/docs/install/")}>{m.installGuide()}</a></p>
   </Section>
 {/if}
 

@@ -9,38 +9,33 @@ follow the migration note in the [changelog](../CHANGELOG.md).
 
 ## Before the first preview
 
-Discovery, connection, input and clipboard sharing need a run on two real computers.
+Test discovery, connection, input and clipboard sharing on two real Macs.
 Use the same revision on both. Try pairing and declining, cross and return through a shared edge,
 hold and release a key, copy text, then stop sharing and check that control returns.
 Check notifications with the window active and in the background.
 
 The [handoff](../HANDOFF.md) tracks remaining verification and CI work. Follow
-[AGENTS.md](../AGENTS.md) for the release checks, including re-enabling CI before tagging.
+[AGENTS.md](../AGENTS.md) for the release checks, including a green CI run before tagging.
 The [plan](../design/PLAN.md) describes the preview sequence.
 
 ## Make the preview files
 
-Use the reviewed commit on `main`. Set the workspace version and lockfile to the intended
-preview before tagging. On an Apple silicon Mac the following commands reproduce the files
-without publishing them, signed ad hoc as the workflow signs them.
+Check the workspace and lockfile versions before tagging. On a pull request to `main`,
+`.github/workflows/preview.yml` produces two artifacts without publishing.
 
-```sh
-pkgid=$(cargo pkgid --locked -p burrow)
-version=${pkgid##*[#@]}
-bundle=$(cargo xtask bundle --release --ad-hoc)
-cd target/release
-archive="burrow-$version-macos-arm64.zip"
-ditto -c -k --keepParent "$bundle" "$archive"
-shasum -a 256 "$archive" > sums.txt
-```
+- `preview-arm64` contains the Apple silicon ZIP. `cargo xtask bundle --release --ad-hoc`
+  signs the app ad hoc, without Developer ID signing or Apple notarization.
+- `preview-x86_64` contains the Linux tarball built on Ubuntu 22.04.
+  On Linux, you can open the window, find nearby computers and pair them. Keyboard, mouse and clipboard sharing are not available yet.
 
-After the release checks, pushing the matching `v2.0.0-next.N` tag triggers
-`.github/workflows/preview.yml`. It checks that the commit belongs to `main`, the package
-version matches and the runner is arm64. It builds the same ZIP and checksums on macOS.
-The bundle is unsigned for distribution. `cargo xtask bundle --ad-hoc` applies an ad hoc signature
-only, without Developer ID signing or Apple notarization.
+The `linux-window` job unpacks the tarball in an Ubuntu 22.04 container without build tools
+and runs it with Xvfb and lavapipe. It checks the process five seconds after the window appears
+and captures the window. Inspect `linux.png` in the artifact. See [Install Burrow](install.md)
+for launch instructions. On Windows, [build from source](build.md).
 
-The workflow uses only the repository's built-in GitHub token. It attaches both files
-with `gh release create --verify-tag --prerelease --latest=false`. Verify that the preview
-is a pre-release and does not have the Latest label. Rebuild the website to list the files.
-On Windows and Linux, [build from source](build.md).
+After the checks, pushing a `v2.0.0-next.N` tag on the reviewed commit runs the same jobs.
+The tag must match the package version and the commit must belong to `main`. Once both builds
+and the window check pass, only the publish job gets write access. It records both SHA-256
+digests in `sums.txt` and uses the repository token to attach all three files in one
+`gh release create --verify-tag --prerelease --latest=false` call. Verify that the pre-release
+has no Latest label and rebuild the website.
