@@ -39,6 +39,8 @@ async-channel = "2"
 accesskit = "0.24"
 # The AppKit call neither GPUI nor saseon makes yet: reading the reduced-motion setting (`app::motion`).
 objc2 = "=0.6.5"
+# The icon in the Mac's menu bar, which GPUI does not make (`app::tray`). No default features: they are Linux's.
+tray-icon = { version = "0.29", default-features = false }
 # The macOS pasteboard for burrow-clipboard: its change count, types, access behaviour and text. The versions in the lock.
 objc2-app-kit = { version = "=0.3.2", default-features = false }
 objc2-foundation = { version = "=0.3.2", default-features = false }
