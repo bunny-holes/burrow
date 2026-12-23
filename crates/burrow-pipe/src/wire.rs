@@ -11,8 +11,8 @@ use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 /// Changes whenever what crosses the pipe changes its shape. 2: the snapshot says whether `AirDrop` slows a connection
-/// (#100).
-const PROTOCOL: u32 = 2;
+/// (#100). 3: whoever is signed in may open the window, so only another build is refused (#131).
+const PROTOCOL: u32 = 3;
 
 /// The longest frame. A snapshot with a full shelf and a full desk is far below it.
 const LONGEST: u32 = 4 * 1024 * 1024;
@@ -36,27 +36,13 @@ impl Hello {
 /// What the core's end says to a window.
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 pub(crate) enum ToWindow {
-    /// First, when the window may stay.
+    /// First, when the window is of the same build.
     Welcome(Hello),
-    /// First, when it may not; then the core's end hangs up.
-    Refused(Refusal),
+    /// First, when it is not; then the core's end hangs up.
+    OtherBuild,
     Snapshot(Box<Snapshot>),
     /// For the OS to show, as `Notifier::notify` asks.
     Notice(Notice),
-}
-
-/// Why the core's end hung up on a window.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize, thiserror::Error)]
-pub enum Refusal {
-    /// Burrow serves the session on the computer's own screen; a window in another session, such as a remote one,
-    /// would send the pointer where nobody sees it.
-    #[error("this session is not the one on this computer's own screen")]
-    NotOnTheScreen,
-    /// Only the person signed in on that screen may arrange its desk.
-    #[error("only the person signed in on this computer's own screen can open its desk")]
-    NotSignedInThere,
-    #[error("this window is another build of Burrow than the one that runs for the screen")]
-    OtherBuild,
 }
 
 /// What a window says: first its hello, then what the user did. Nothing a port would say crosses here, so a program
@@ -309,10 +295,6 @@ mod tests {
             }
         }
 
-        fn admit(&self, _window: &DuplexStream) -> Result<(), Refusal> {
-            Ok(())
-        }
-
         fn hang_up(&mut self, _window: DuplexStream) {}
     }
 
@@ -331,12 +313,12 @@ mod tests {
             .expect("the hello is written");
         let answer: ToWindow = super::read(&mut window).await.expect("the core answers");
 
-        assert_eq!(answer, ToWindow::Refused(Refusal::OtherBuild));
+        assert_eq!(answer, ToWindow::OtherBuild);
     }
 
     #[tokio::test]
     async fn a_window_refuses_a_core_of_another_protocol() {
-        let (window, mut core) = duplex(64 * 1024);
+        let (mut window, mut core) = duplex(64 * 1024);
         let core_answers = async {
             let _hello: FromWindow = super::read(&mut core).await.expect("the window says hello");
             write(&mut core, &ToWindow::Welcome(the_build_before()))
@@ -344,12 +326,9 @@ mod tests {
                 .expect("the welcome is written");
         };
 
-        let (greeted, ()) = tokio::join!(crate::greet(window), core_answers);
+        let (greeted, ()) = tokio::join!(crate::window_end::greet(&mut window), core_answers);
 
-        assert!(matches!(
-            greeted,
-            Err(crate::Error::Refused(Refusal::OtherBuild))
-        ));
+        assert_eq!(greeted, Err(crate::Error::OtherBuild));
     }
 
     #[tokio::test]

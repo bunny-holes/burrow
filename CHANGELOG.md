@@ -105,6 +105,11 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Changed
 
+- On Windows, whoever is signed in to the computer can open Burrow's window, over Remote Desktop as at its screen. An
+  open window stays when a Remote Desktop connection starts or ends, or the service starts again: it shows every
+  computer offline for some seconds and goes on with the next core. Before, the window closed, and inside a Remote
+  Desktop session it did not open. The pointer and keys from the other computers still go to the computer's own screen.
+  (#131)
 - The pointer comes onto the next computer's screen at the same height it left: crossing at the top of one screen
   comes in at the top of the other, at the middle at the middle, whatever the two screens' sizes. The place is a
   fraction of the whole screen along that edge, measured over all of a computer's displays. Coming back and handing on
@@ -242,6 +247,8 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Fixed
 
+- On Windows, when `burrow` has no desk to show, a window says why: the service is not running, a window is open
+  already, or the window is another build than the service. Before, started from its icon, nothing appeared. (#131)
 - The troubleshooting guide names a known macOS issue: from a Mac on Wi-Fi, the pointer stutters and jumps while
   AirDrop is discoverable, because macOS keeps taking the Wi-Fi radio off the network's channel. It says to turn
   AirDrop off while using Burrow. (#98)

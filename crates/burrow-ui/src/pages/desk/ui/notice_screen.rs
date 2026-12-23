@@ -84,7 +84,11 @@ impl NoticeScreen {
     }
 
     fn show_notice(&mut self, latest: Option<NoticeCardState>, cx: &mut Context<Self>) {
-        let Some(latest) = latest else { return };
+        let Some(latest) = latest else {
+            // A core that gave a notice always shows its last one, so this is another core, which counts from one again.
+            self.last_notice_number = None;
+            return;
+        };
         if self.last_notice_number == Some(latest.number) {
             return;
         }

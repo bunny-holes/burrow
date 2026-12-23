@@ -5,6 +5,8 @@ mod api;
 mod debug_button;
 mod debug_window;
 mod hold_cursor_view;
+mod no_desk_view;
+mod no_desk_window;
 mod run_button_view;
 mod tabs_view;
 mod title_bar_view;
@@ -31,6 +33,10 @@ pub(crate) use debug_window::{DebugWindow, open_debug};
 // For the Library, which draws the ring on its own; the run button reaches it inside this segment.
 #[cfg(debug_assertions)]
 pub(crate) use hold_cursor_view::HoldCursorView;
+pub(crate) use no_desk_view::NoDeskView;
+#[cfg(debug_assertions)]
+pub(crate) use no_desk_window::NO_DESK_WIDTH;
+pub use no_desk_window::open_no_desk;
 pub(crate) use run_button_view::{
     HINT_FOR, HOLD, Held, HeldFrom, LettingGo, RunActions, RunLook, held_share,
 };
@@ -1784,6 +1790,69 @@ mod tests {
         pass(cx, NOTICE_FADE);
 
         assert_eq!(notice_bounds(&mut window), None);
+    }
+
+    /// On Windows the core can end and another start behind the same window, and each counts its notices from one.
+    #[gpui::test]
+    fn the_first_notice_of_the_next_core_shows(cx: &mut TestAppContext) {
+        let (mut presenter, mut window) = the_desk(cx);
+        presenter.present(snapshot_telling(1, "a", "air-13", vec![]));
+        cx.run_until_parked();
+        pass(cx, Duration::from_secs(10));
+        assert_eq!(notice_bounds(&mut window), None);
+
+        presenter.present(snapshot_telling(1, "a", "air-13", vec![]).without_core());
+        cx.run_until_parked();
+        assert_eq!(notice_bounds(&mut window), None);
+        presenter.present(snapshot_telling(1, "b", "mini", vec![]));
+        cx.run_until_parked();
+
+        assert!(notice_bounds(&mut window).is_some());
+    }
+
+    #[gpui::test]
+    fn the_window_that_says_why_takes_the_desks_place(cx: &mut TestAppContext) {
+        let (_presenter, _window) = the_desk(cx);
+        let desk = the_desk_window(cx);
+
+        cx.update(|cx| open_no_desk(cx, "Burrow's service is not running on this computer."));
+        cx.run_until_parked();
+
+        let windows = cx.windows();
+        assert_eq!(windows.len(), 1);
+        assert_ne!(windows[0].window_id(), desk.window_id());
+        let mut window = VisualTestContext::from_window(windows[0], cx);
+        assert!(window.debug_bounds("no-desk-why").is_some());
+    }
+
+    /// The window that says why there is no desk, alone and active.
+    fn no_desk(cx: &mut TestAppContext) -> VisualTestContext {
+        cx.update(|cx| open_no_desk(cx, "Burrow's service is not running on this computer."));
+        cx.run_until_parked();
+        let mut window = VisualTestContext::from_window(cx.windows()[0], cx);
+        window.update(|window, _| window.activate_window());
+        cx.run_until_parked();
+        window
+    }
+
+    #[gpui::test]
+    fn enter_presses_close_in_the_window_that_says_why(cx: &mut TestAppContext) {
+        let mut window = no_desk(cx);
+
+        window.simulate_keystrokes("enter");
+        release_key(cx, &mut window, "enter");
+
+        assert_eq!(cx.windows(), vec![]);
+    }
+
+    #[gpui::test]
+    fn escape_closes_the_window_that_says_why(cx: &mut TestAppContext) {
+        let mut window = no_desk(cx);
+
+        window.simulate_keystrokes("escape");
+        cx.run_until_parked();
+
+        assert_eq!(cx.windows(), vec![]);
     }
 
     #[gpui::test]

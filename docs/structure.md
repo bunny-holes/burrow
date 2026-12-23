@@ -2,7 +2,8 @@
 
 On macOS and Linux the `burrow` binary runs the GPUI window and the core in one process. On Windows the same binary
 runs in three roles: the service **Burrow** supervises; it starts the core as SYSTEM in the session on the computer's
-own screen; and `burrow` opens the window in the signed-in user's session, which talks to the core over a local pipe.
+own screen; and `burrow` opens the window in the session of whoever starts it, at the screen or over Remote Desktop. The
+window talks to the core over a local pipe, and goes on with the next core when the screen moves to another session.
 Only what the window shows and what the user does in it cross the pipe. Each computer can listen and connect. A pair has one computer that arranges its cards, while either computer can supply input.
 
 ## Follow a placement

@@ -174,7 +174,7 @@
 - **Windows는 컴퓨터 자체 화면을 움직인다**(2026-12-14, #74, 이 브랜치는 #69 위). 서비스 `Burrow`(LocalSystem, 자동)가 화면의 세션에서 코어를 SYSTEM으로 띄우고(`burrow service core`), `burrow`는 Windows에서 창만 연다. 창과 코어는 `burrow-pipe`로 이야기하고, 신원과 책상은 `%ProgramData%\io.github.bunny-holes.burrow`(SYSTEM·관리자만)에 있다. 왜 이렇게 나눴는지는 `ARCHITECTURE.md` §1. 입력 데스크톱 따라가기는 jeopseon #31에 있고, 그것이 병합되면 `Cargo.toml`의 jeopseon을 `branch = "main"`으로 되돌린다.
   - 확인한 것: Mac에서 `scripts/check.sh`, Windows 대상 clippy(`burrow-domain`, `-app`, `-pipe`, `-service`, `-store`, `-input`), 감독 상태 기계와 파이프(가짜 리스너 + 실제 코어 루프) 시험.
   - 확인하지 못한 것: Windows에서 실제로 돌리기 전부(서비스 등록, 세션 바꿈, 잠금·로그인 화면·UAC 입력, 파이프 ACL과 거절, 1.x MSI 지우기, 방화벽 규칙). bin과 `burrow-net`은 aws-lc-sys가 MSVC C 컴파일러를 요구해 Mac에서 Windows 대상으로 검사하지 못했다: bin의 Windows 전용 줄(`service.rs`의 `on_windows`, `main.rs`의 Windows `open_desk`)은 컴파일러를 거치지 않았다. 창·코어 연결 함수(`window::open`, `service::serve_core`)는 모든 OS에서 빌드되게 두어 Mac이 검사한다.
-  - 다음: able-tei에서 빌드해 설치하고 시험한다(PR 본문의 순서). 그 뒤에 남는 것: 코어가 다시 시작되면 창이 닫히니 다시 붙기, 로그인할 때 창 자동 시작, Ctrl+Alt+Del(SAS) 보내기, 설치 프로그램.
+  - 다음: able-tei에서 빌드해 설치하고 시험한다(PR 본문의 순서). 그 뒤에 남는 것: 로그인할 때 창 자동 시작, Ctrl+Alt+Del(SAS) 보내기, 설치 프로그램.
   - #73(코드 없이 짝 맺기, #80)와 만난 것: 코어가 SYSTEM으로 `%ProgramData%` 폴더를 쓰니 사용자 터미널의 `burrow key`·`trust`·`pair --ssh`는 다른 파이프 이름을 찾아 코어에 닿지 않고, `SshRemote`는 SYSTEM의 ssh 설정으로 돈다. GUI 프로그램(#79)이라 대화형 콘솔에서 `burrow service install`의 출력도 보이지 않는다. #83.
 
 ## 다음: 2단계 연결, 3단계 마우스·키보드, 4단계 클립보드
