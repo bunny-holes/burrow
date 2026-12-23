@@ -30,8 +30,8 @@ Check the workspace and lockfile versions before tagging. On a pull request to `
 
 The `linux-window` job unpacks the tarball in containers without build tools and runs it with Xvfb
 and lavapipe: on Ubuntu 22.04 through Wayland and on Ubuntu 24.04 through X11. Five seconds after
-the start it captures the picture, checks that the process still runs and that the power button is
-drawn. Inspect the pictures in the `linux-window-wayland` and `linux-window-x11` artifacts. Both keep the
+the start it captures the picture, checks that the process still runs and that the power button and
+this computer's card are drawn. Inspect the pictures in the `linux-window-wayland` and `linux-window-x11` artifacts. Both keep the
 picture and the log when a check fails too. See [Install Burrow](install.md) for launch instructions.
 On Windows, [build from source](build.md).
 

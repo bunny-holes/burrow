@@ -26,7 +26,8 @@ fi
 sleep 5
 import -window "$window" "$picture"
 kill -0 "$pid"
-# A mapped window can still be blank, so look for the power button: 48x48 in the light scheme's accent.
+# A mapped window can still be blank, so count the light scheme's accent: the power button has about 2,200 pixels of it
+# and this computer's card about 10,000. Neither is enough alone.
 accent=$(convert "$picture" -fill black +opaque '#ed5f1e' -fill white -opaque '#ed5f1e' -format '%[fx:round(mean*w*h)]' info:)
 echo "$picture: $(identify -format '%wx%h, %k colours' "$picture"), $accent accent pixels"
-test "$accent" -gt 2000
+test "$accent" -gt 11000
