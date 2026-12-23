@@ -1,20 +1,24 @@
 # Install Burrow
 
+The first preview is for Macs with Apple silicon. On Windows, [build from source](build.md).
+Linux is not supported yet.
+
 Use the same preview on both computers and connect them to the same network. To keep pairings
 from an older debug build, follow the [migration steps](../CHANGELOG.md) before the first run.
-On computers that support sharing, it starts automatically. Before [pairing](pairing.md),
-check which computers should receive [what you copy](clipboard.md).
+Sharing starts automatically. Before [pairing](pairing.md), check which computers should
+receive [what you copy](clipboard.md).
 
 ## Verify your download
 
-Get the archive for your computer and `sums.txt` from the same [preview](https://burrow.xiyo.dev/download/).
-Run the command for your system in the download folder. These examples use 2.0.0-next.1.
+Get the ZIP and `sums.txt` from the same [preview](https://burrow.xiyo.dev/download/).
+Run this in the download folder. The example uses 2.0.0-next.1.
 
-- **macOS (Apple silicon)** — `shasum -a 256 burrow-2.0.0-next.1-macos-arm64.zip`
-- **Linux (x86_64)** — `sha256sum burrow-2.0.0-next.1-linux-x86_64.tar.gz`
+```sh
+shasum -a 256 burrow-2.0.0-next.1-macos-arm64.zip
+```
 
 Compare the result with the SHA-256 value beside that exact filename in `sums.txt`.
-Stop if they differ. On Windows, or if no preview is listed, [build from source](build.md).
+Stop if they differ. If no preview is listed, [build from source](build.md).
 
 ## macOS on Apple silicon
 
@@ -25,34 +29,25 @@ Only if you trust the source and verified the file, go to **System Settings → 
 after the first attempt, choose **Open Anyway** and confirm.
 
 Allow **Accessibility** and **Input Monitoring** for **Burrow** when prompted to share the keyboard
-and mouse. You may need to grant these permissions again after replacing an ad hoc build.
+and mouse.
 
-## Linux on x86_64
+## After you replace a preview
 
-On Linux, you can open the window, find nearby computers and pair them. Keyboard, mouse and clipboard sharing are not available yet.
+**Each time you replace Burrow with a new preview, macOS may ask you to turn on Accessibility and
+Input Monitoring again.** macOS ties both permissions to the signature, and an ad hoc signature changes
+with every build. Until both are on, the computers connect and the clipboard works, but the pointer
+does not cross.
 
-Use an X11 or Wayland desktop with glibc 2.35 or later, Fontconfig, X11/XCB, xkbcommon,
-Wayland client libraries and a Vulkan driver. On Ubuntu 22.04 with Mesa, install the runtime
-packages and run the verified archive as your regular user.
-
-```sh
-sudo apt install libfontconfig1 libx11-6 libx11-xcb1 libxcb1 libxkbcommon-x11-0 \
-  libwayland-client0 libwayland-cursor0 libvulkan1 mesa-vulkan-drivers
-tar -xzf burrow-2.0.0-next.1-linux-x86_64.tar.gz
-cd burrow-2.0.0-next.1-linux-x86_64
-./burrow
-```
-
-On X11 without a graphics driver, as in many virtual machines, Mesa 23 and older leave the window black.
-Ubuntu 22.04 has Mesa 23.2. Use a Wayland session there, or a system with Mesa 24.0 or later.
-
-See `README.txt` in that folder to install the optional desktop launcher and icon.
+The switches can look on and still belong to the old build. If the pointer does not cross, open
+**System Settings → Privacy & Security → Accessibility**, select **Burrow** and remove it with **−**.
+Then add Burrow.app from Applications with **+** and turn it on. Do the same under **Input Monitoring**.
+If macOS asks for it, quit and reopen Burrow.
 
 ## Try 2.0 from source
 
-[Build the same revision](build.md) of `main` on both computers. On Linux, run
-`cargo run --locked -p burrow` from the repository root. On macOS, use [`cargo xtask try`](build.md)
+[Build the same revision](build.md) of `main` on both computers. On macOS, use [`cargo xtask try`](build.md)
 to keep one signed `/Applications/Burrow.app`. On Windows, install the service first as described below.
+Linux is not supported yet. The source builds there, but nobody has used it on a real Linux computer.
 
 ## Windows service
 

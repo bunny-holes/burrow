@@ -1,19 +1,23 @@
 # Burrow 설치 <!-- Install Burrow -->
 
+첫 미리 보기는 Apple silicon Mac용입니다. Windows에서는 [소스에서 빌드하세요](build.md).
+Linux는 아직 지원하지 않습니다.
+
 두 컴퓨터에서 같은 미리 보기를 사용하고 같은 네트워크에 연결하세요. 예전 디버그 빌드에서 맺은 짝을 유지하려면
-처음 실행하기 전에 [변경 기록](../../CHANGELOG.md)에 따라 파일을 옮기세요. 공유를 지원하는 컴퓨터에서는 공유가 자동으로
-시작됩니다. [짝을 맺기](pairing.md) 전에 [복사한 내용](clipboard.md)을 어느 컴퓨터에서 받아야 하는지 확인하세요.
+처음 실행하기 전에 [변경 기록](../../CHANGELOG.md)에 따라 파일을 옮기세요. 공유는 자동으로 시작됩니다.
+[짝을 맺기](pairing.md) 전에 [복사한 내용](clipboard.md)을 어느 컴퓨터에서 받아야 하는지 확인하세요.
 
 ## 받은 파일 확인하기 <!-- Verify your download -->
 
-[다운로드 페이지](https://burrow.xiyo.dev/download/)에서 내 컴퓨터에 맞는 압축 파일과 같은 미리 보기의 `sums.txt`를 받으세요.
-다운로드 폴더에서 운영체제에 맞는 명령을 실행하세요. 아래 예시는 2.0.0-next.1 기준입니다.
+[다운로드 페이지](https://burrow.xiyo.dev/ko/download/)에서 ZIP과 같은 미리 보기의 `sums.txt`를 받으세요.
+다운로드 폴더에서 다음 명령을 실행하세요. 아래 예시는 2.0.0-next.1 기준입니다.
 
-- **macOS (Apple silicon)** — `shasum -a 256 burrow-2.0.0-next.1-macos-arm64.zip`
-- **Linux (x86_64)** — `sha256sum burrow-2.0.0-next.1-linux-x86_64.tar.gz`
+```sh
+shasum -a 256 burrow-2.0.0-next.1-macos-arm64.zip
+```
 
 결과를 `sums.txt`에서 파일 이름이 정확히 일치하는 줄의 SHA-256 값과 비교하세요.
-다르면 중단하세요. Windows를 사용하거나 아직 미리 보기가 없다면 [소스에서 빌드하세요](build.md).
+다르면 중단하세요. 아직 미리 보기가 없다면 [소스에서 빌드하세요](build.md).
 
 ## Apple silicon용 macOS <!-- macOS on Apple silicon -->
 
@@ -23,34 +27,22 @@ Apple 공증은 없습니다. macOS가 개발자를 확인할 수 없다면 [App
 **그래도 열기**를 선택하고 확인하세요.
 
 키보드와 마우스를 공유하려면 요청이 뜰 때 **Burrow**에 **손쉬운 사용**과 **입력 모니터링**을 허용하세요.
-임시 서명한 빌드를 교체하면 권한을 다시 허용해야 할 수 있습니다.
 
-## x86_64용 Linux <!-- Linux on x86_64 -->
+## 새 미리 보기로 바꾼 뒤 <!-- After you replace a preview -->
 
-Linux에서는 창을 열고 근처 컴퓨터를 찾아 짝을 맺을 수 있습니다. 키보드, 마우스, 클립보드 공유는 아직 지원하지 않습니다.
+**새 미리 보기로 바꿀 때마다 macOS가 손쉬운 사용과 입력 모니터링을 다시 켜 달라고 할 수 있습니다.**
+macOS는 두 권한을 서명에 묶어 두는데, 임시 서명은 빌드할 때마다 달라집니다. 둘 다 켜질 때까지 컴퓨터는 연결되고
+클립보드도 되지만 포인터는 넘어가지 않습니다.
 
-X11 또는 Wayland 데스크톱에서 glibc 2.35 이상, Fontconfig, X11/XCB, xkbcommon, Wayland 클라이언트 라이브러리와
-Vulkan 드라이버가 필요합니다. Mesa를 쓰는 Ubuntu 22.04라면 다음과 같이 실행에 필요한 패키지를 설치하고
-확인한 압축 파일을 풀어 일반 사용자로 실행하세요.
-
-```sh
-sudo apt install libfontconfig1 libx11-6 libx11-xcb1 libxcb1 libxkbcommon-x11-0 \
-  libwayland-client0 libwayland-cursor0 libvulkan1 mesa-vulkan-drivers
-tar -xzf burrow-2.0.0-next.1-linux-x86_64.tar.gz
-cd burrow-2.0.0-next.1-linux-x86_64
-./burrow
-```
-
-가상 머신처럼 그래픽 드라이버 없이 X11을 쓰면 Mesa 23 이하에서 창이 검게 나옵니다. Ubuntu 22.04의 Mesa가 23.2입니다.
-이때는 Wayland 세션을 쓰거나 Mesa 24.0 이상인 시스템을 쓰세요.
-
-데스크톱 실행 항목과 아이콘을 설치하려면 해당 폴더의 `README.txt`를 참고하세요.
+켜져 있는 것처럼 보여도 예전 빌드의 권한일 수 있습니다. 포인터가 넘어가지 않으면 **시스템 설정 → 개인정보 보호 및 보안 →
+손쉬운 사용**을 열고 목록에서 **Burrow**를 선택해 **−**로 빼세요. 그런 다음 **+**로 응용 프로그램 폴더의 Burrow.app을
+다시 넣고 켜세요. **입력 모니터링**에서도 똑같이 하세요. macOS가 요구하면 Burrow를 종료하고 다시 여세요.
 
 ## 소스에서 2.0 써 보기 <!-- Try 2.0 from source -->
 
-두 컴퓨터에서 `main`의 [같은 커밋을 빌드하세요](build.md). Linux에서는 저장소 루트에서 `cargo run --locked -p burrow`를
-실행하세요. macOS에서는 [`cargo xtask try`](build.md)로 서명한 `/Applications/Burrow.app` 하나만 유지하세요.
-Windows에서는 아래 설명대로 서비스를 먼저 설치하세요.
+두 컴퓨터에서 `main`의 [같은 커밋을 빌드하세요](build.md). macOS에서는 [`cargo xtask try`](build.md)로 서명한
+`/Applications/Burrow.app` 하나만 유지하세요. Windows에서는 아래 설명대로 서비스를 먼저 설치하세요.
+Linux는 아직 지원하지 않습니다. 소스는 빌드되지만 실제 Linux 컴퓨터에서 써 본 적이 없습니다.
 
 ## Windows 서비스 <!-- Windows service -->
 

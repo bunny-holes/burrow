@@ -25,13 +25,12 @@ Burrow 2.0 is a new app built from scratch with Rust and GPUI on `main`.
 | [Clipboard](docs/clipboard.md) | Copy text and pictures to all paired, connected computers. |
 | [Debug](docs/diagnostics.md) | Check latency, the listening port and the last clipboard size. |
 
-Input and clipboard sharing are implemented for macOS and Windows.
-On Linux, you can open the window, find nearby computers and pair them. Keyboard, mouse and clipboard sharing are not available yet.
+Input and clipboard sharing are implemented for macOS and Windows. Linux is not supported yet.
 Some controls are still disabled. See [Settings](docs/settings.md).
 
 ## Install
 
-[Build from source](#build-from-source) until the first 2.0 preview is available for your platform.
+The first 2.0 preview is for Macs with Apple silicon. On Windows, [build from source](#build-from-source).
 The [download page](https://burrow.xiyo.dev/download/) lists published preview files.
 Update both computers together. This build uses `burrow/10` and cannot connect to older builds. See [Install Burrow](docs/install.md) for platform details.
 

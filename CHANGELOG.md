@@ -9,11 +9,11 @@ to move.
 
 ## 2.0.0-next.1 - 2026-12-24
 
-The first Burrow 2.0 [preview](docs/install.md) includes an Apple silicon ZIP and a Linux x86_64 tarball.
-Check your archive against `sums.txt` before opening it. On macOS, you can share the keyboard, mouse
-and clipboard. The app is signed ad hoc without Developer ID signing or Apple notarization.
-On Linux, you can open the window, find nearby computers and pair them. Keyboard, mouse and clipboard sharing are not available yet.
-On Windows, [build from source](docs/build.md) and install the service. (#136)
+The first Burrow 2.0 [preview](docs/install.md) is a ZIP for Macs with Apple silicon. Check it against `sums.txt`
+before opening it. The app is signed ad hoc, without Developer ID signing or Apple notarization, so macOS may ask for
+Accessibility and Input Monitoring again each time you replace it with a new preview.
+On Windows, [build from source](docs/build.md) and install the service. Linux is not supported yet; the entries
+below that name it are about builds from source. (#136)
 
 ### Upgrading from a development build
 

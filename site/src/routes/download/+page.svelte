@@ -49,21 +49,16 @@
 
 {#if preview}
   <Section id="open" title={m.beforeOpening()}>
-    <Panel class="p-6">
-      <h3 class="font-display text-xl font-semibold">{m.checkFile()}</h3>
-      <p class="my-3">{m.verify()}</p>
-      <p>{m.mac()} · <code>shasum -a 256 FILE</code></p>
-      <p>{m.linux()} · <code>sha256sum FILE</code></p>
-    </Panel>
-    <div class="mt-6 grid gap-6 md:grid-cols-2">
+    <div class="grid gap-6 md:grid-cols-2">
+      <Panel class="p-6">
+        <h3 class="font-display text-xl font-semibold">{m.checkFile()}</h3>
+        <p class="my-3">{m.verify()}</p>
+        <code>shasum -a 256 FILE</code>
+      </Panel>
       <Panel class="p-6">
         <h3 class="font-display text-xl font-semibold">{m.firstMac()}</h3>
         <p class="mt-3">{m.unsigned()}</p>
-      </Panel>
-      <Panel class="min-w-0 p-6">
-        <h3 class="font-display text-xl font-semibold">{m.startLinux()}</h3>
-        <p class="my-3">{m.unpackLinux()}</p>
-        <code class="wrap-anywhere">tar -xzf {preview.linuxFolder}.tar.gz<br />cd {preview.linuxFolder}<br />./burrow</code>
+        <p class="mt-3">{m.permissionsAgain()}</p>
       </Panel>
     </div>
     <p class="mt-3"><a class="link" href={localizeHref("/docs/install/")}>{m.installGuide()}</a></p>

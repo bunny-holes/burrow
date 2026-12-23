@@ -21,24 +21,15 @@ The [plan](../design/PLAN.md) describes the preview sequence.
 ## Make the preview files
 
 Check the workspace and lockfile versions before tagging. On a pull request to `main`,
-`.github/workflows/preview.yml` produces two artifacts without publishing.
+`.github/workflows/preview.yml` builds the Apple silicon ZIP without publishing it and keeps it as the
+artifact `preview-arm64`. `cargo xtask bundle --release --ad-hoc` signs the app ad hoc, without
+Developer ID signing or Apple notarization. See [Install Burrow](install.md) for the first launch.
+On Windows, [build from source](build.md). Linux is not supported yet, so there is no file for it.
 
-- `preview-arm64` contains the Apple silicon ZIP. `cargo xtask bundle --release --ad-hoc`
-  signs the app ad hoc, without Developer ID signing or Apple notarization.
-- `preview-x86_64` contains the Linux tarball built on Ubuntu 22.04.
-  On Linux, you can open the window, find nearby computers and pair them. Keyboard, mouse and clipboard sharing are not available yet.
-
-The `linux-window` job unpacks the tarball in containers without build tools and runs it with Xvfb
-and lavapipe: on Ubuntu 22.04 through Wayland and on Ubuntu 24.04 through X11. Five seconds after
-the start it captures the picture, checks that the process still runs and that the power button and
-this computer's card are drawn. Inspect the pictures in the `linux-window-wayland` and `linux-window-x11` artifacts. Both keep the
-picture and the log when a check fails too. See [Install Burrow](install.md) for launch instructions.
-On Windows, [build from source](build.md).
-
-After the checks, pushing a `v2.0.0-next.N` tag on the reviewed commit runs the same jobs.
-The tag must match the package version and the commit must belong to `main`. Once both builds
-and the window check pass, only the publish job gets write access. It records both SHA-256
-digests in `sums.txt` and uses the repository token to attach all three files in one
+After the checks, pushing a `v2.0.0-next.N` tag on the reviewed commit runs the same job.
+The tag must match the package version and the commit must belong to `main`. Once the build
+passes, only the publish job gets write access. It records the ZIP's SHA-256 digest in `sums.txt`
+and uses the repository token to attach both files in one
 `gh release create --verify-tag --prerelease --latest=false` call. Verify that the pre-release
 has no Latest label and rebuild the website.
 
@@ -50,4 +41,4 @@ gh run list -R bunny-holes/burrow --workflow preview.yml --branch v2.0.0-next.1
 gh run rerun RUN_ID -R bunny-holes/burrow --failed
 ```
 
-The rerun uses the same commit and keeps the Linux file and the window check that already passed.
+The rerun uses the same commit and tag.

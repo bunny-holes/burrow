@@ -10,26 +10,19 @@ permissions:
   contents: read
 
 jobs:
-  # Two jobs, not a matrix: linux-window needs only the Linux file, and GitHub can take long to assign a macOS runner.
   macos:
     runs-on: macos-15
-    env:
-      ARCH: arm64
-      SUFFIX: macos-arm64.zip
     steps:
-      - &checkout
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
-      - &toolchain
-        name: Install the pinned toolchain
+      - name: Install the pinned toolchain
         run: rustup toolchain install
-      - &version
-        name: Check the architecture, version and tag
+      - name: Check the architecture, version and tag
         shell: bash
         run: |
-          [[ "$(uname -m)" == "$ARCH" ]]
+          [[ "$(uname -m)" == arm64 ]]
           pkgid=$(cargo pkgid --locked -p burrow)
           version=${pkgid##*[#@]}
           [[ "$version" =~ ^2\.0\.0-next\.[0-9]+$ ]]
@@ -37,123 +30,43 @@ jobs:
             [[ "$GITHUB_REF_NAME" == "v$version" ]]
             git merge-base --is-ancestor HEAD origin/main
           fi
-          echo "archive=burrow-$version-$SUFFIX" >> "$GITHUB_ENV"
-      - &cache
-        uses: Swatinem/rust-cache@v2
+          echo "archive=burrow-$version-macos-arm64.zip" >> "$GITHUB_ENV"
+      - uses: Swatinem/rust-cache@v2
         with:
           key: preview
       - name: Bundle Burrow for Apple silicon
         run: |
           bundle=$(cargo xtask bundle --release --ad-hoc)
           ditto -c -k --keepParent "$bundle" "$archive"
-      - &upload
-        uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7
         with:
-          name: preview-${{ env.ARCH }}
+          name: preview-arm64
           path: ${{ env.archive }}
           if-no-files-found: error
           compression-level: 0
 
-  linux:
-    # Build against glibc 2.35, even when ubuntu-latest moves on.
-    runs-on: ubuntu-22.04
-    env:
-      ARCH: x86_64
-      SUFFIX: linux-x86_64.tar.gz
-    steps:
-      - *checkout
-      - *toolchain
-      - *version
-      - *cache
-      - name: Package Burrow for Linux
-        shell: bash
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libfontconfig-dev desktop-file-utils
-          cargo build --release --locked -p burrow
-          readelf --version-info target/release/burrow | grep "Name: GLIBC_"
-          folder=${archive%.tar.gz}
-          mkdir "$folder"
-          cp target/release/burrow crates/burrow/linux/* LICENSE "$folder/"
-          cp crates/burrow/macos/icon.svg "$folder/io.github.bunny-holes.burrow.svg"
-          desktop-file-validate "$folder/"*.desktop
-          tar -czf "$archive" "$folder"
-      - *upload
-
-  linux-window:
-    needs: linux
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # The oldest system the file is for. Its Mesa 23.2 sends software-drawn pictures to X11 at
-          # depth 24, which X refuses for GPUI's 32-bit window, so it is checked on Wayland.
-          - system: ubuntu:22.04
-            display: wayland
-          - system: ubuntu:24.04
-            display: x11
-    runs-on: ubuntu-latest
-    container: ${{ matrix.system }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v8
-        with:
-          name: preview-x86_64
-      - name: Install runtime libraries and display tools
-        env:
-          DEBIAN_FRONTEND: noninteractive
-        run: |
-          apt-get update
-          apt-get install -y --no-install-recommends \
-            libxkbcommon-x11-0 libxcb1 libwayland-client0 libwayland-cursor0 libx11-6 libx11-xcb1 libfontconfig1 \
-            libvulkan1 mesa-vulkan-drivers fonts-dejavu-core dbus-x11 xvfb xauth xdotool imagemagick weston
-      - name: Open the packaged app under Xvfb with lavapipe
-        shell: bash
-        env:
-          WGPU_BACKEND: vulkan
-        run: |
-          tar -xzf burrow-*-linux-x86_64.tar.gz
-          XDG_RUNTIME_DIR=$(mktemp -d)
-          VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json)
-          export XDG_RUNTIME_DIR VK_ICD_FILENAMES
-          ldd burrow-*-linux-x86_64/burrow
-          xvfb-run -a -s "-screen 0 1600x1000x24" dbus-run-session -- \
-            bash scripts/linux-window.sh "${{ matrix.display }}" ./burrow-*-linux-x86_64/burrow
-      - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
-        with:
-          name: linux-window-${{ matrix.display }}
-          path: linux-${{ matrix.display }}.*
-          if-no-files-found: error
-
   publish:
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: [macos, linux, linux-window]
+    needs: macos
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v8
         with:
-          pattern: preview-*
-          merge-multiple: true
-      - name: Publish both archives as one pre-release
+          name: preview-arm64
+      - name: Publish the ZIP as a pre-release
         env:
           GH_TOKEN: ${{ github.token }}
           NOTES: |
-            Use the same preview on both computers. Verify your archive against `sums.txt` before opening it.
+            For Macs with Apple silicon. Use the same preview on both Macs, and verify the ZIP against `sums.txt` before opening it.
 
-            **macOS (Apple silicon)** supports keyboard, mouse and clipboard sharing. The app is signed ad hoc, without Developer ID signing or Apple notarization.
+            The app is signed ad hoc, without Developer ID signing or Apple notarization. Each time you replace it with a new preview, macOS may ask you to turn on Accessibility and Input Monitoring again. The [installation guide](https://burrow.xiyo.dev/docs/install/) covers the first launch and those permissions.
 
-            **Linux (x86_64)** requires glibc 2.35 or later. On Linux, you can open the window, find nearby computers and pair them. Keyboard, mouse and clipboard sharing are not available yet.
-
-            See the [installation guide](https://burrow.xiyo.dev/docs/install/) for first launch and Linux libraries. On Windows, build from source.
+            On Windows, build from source. Linux is not supported yet.
         run: |
-          mac="burrow-${GITHUB_REF_NAME#v}-macos-arm64.zip"
-          linux="burrow-${GITHUB_REF_NAME#v}-linux-x86_64.tar.gz"
-          sha256sum "$mac" "$linux" > sums.txt
+          zip="burrow-${GITHUB_REF_NAME#v}-macos-arm64.zip"
+          sha256sum "$zip" > sums.txt
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
             --verify-tag --prerelease --latest=false --title "Burrow $GITHUB_REF_NAME" \
-            --notes "$NOTES" "$mac" "$linux" sums.txt
+            --notes "$NOTES" "$zip" sums.txt

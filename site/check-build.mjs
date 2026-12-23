@@ -127,14 +127,8 @@ for (const [root, copy] of [
     assert(downloads.includes('href="#source"'));
     assert(!downloads.includes('id="open"'));
   } else {
-    assert.equal(assets.length, 3);
-    for (const text of [
-      "shasum -a 256 FILE",
-      "sha256sum FILE",
-      "tar -xzf",
-      "./burrow",
-      copy.startLinux,
-    ])
+    assert.equal(assets.length, 2);
+    for (const text of ["shasum -a 256 FILE", copy.permissionsAgain])
       assert(downloads.includes(text), text);
     assert(downloads.includes(preview.tagName));
     assert(downloads.includes(copy.unsigned.replaceAll("&", "&amp;")));

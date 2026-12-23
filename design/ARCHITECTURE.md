@@ -129,7 +129,7 @@ burrow (bin): 조립, 시스템 시계
   - 창이 가려졌는지는 macOS 밖에서 알 수 없다(Windows는 완전히 가려져도 Visible, X11과 구형 Wayland는 보고하지 않음). 그래서 알림 기준은 창이 활성인가(`is_window_active`)다.
   - OS 알림은 macOS에서 앱 번들 밖이면 조용히 버려진다. macOS GPUI는 `set_app_identity`를 무시하고 번들의 identifier를 읽는다. bin은 창을 열기 전에 `set_app_identity`를 부른다(Windows AUMID, Linux 앱 이름).
   - `ForegroundExecutor`는 `Send`가 아니다. 코어 스레드는 채널로만 UI에 닿는다.
-  - X11 창은 투명을 위해 늘 32비트 깊이다. Mesa 23.x까지의 소프트웨어 Vulkan(lavapipe)은 그림을 깊이 24로 박아 `PutImage`해서 서버가 `BadMatch`로 버리고 창이 검게 남는다(2026-12-23, Ubuntu 22.04의 Mesa 23.2.1에서 확인). Mesa 24.0부터 창의 깊이를 쓴다. 22.04에서도 Wayland로는 그린다. 앱에서 우회하지 않고 `docs/install.md`에 적었다.
+  - X11 창은 투명을 위해 늘 32비트 깊이다. Mesa 23.x까지의 소프트웨어 Vulkan(lavapipe)은 그림을 깊이 24로 박아 `PutImage`해서 서버가 `BadMatch`로 버리고 창이 검게 남는다(2026-12-23, Ubuntu 22.04의 Mesa 23.2.1에서 확인). Mesa 24.0부터 창의 깊이를 쓴다. 22.04에서도 Wayland로는 그린다. 앱에서 우회하지 않는다. 창을 띄워 확인하는 워크플로와 안내는 `XIYO/linux-preview` 브랜치에 있다.
   - `AnchoredPopup`은 Wayland 전용.
   - `WindowKind::Floating`은 macOS에서 NSPanel이고, 패널은 다른 앱이 앞에 오면 숨는다(`hidesOnDeactivate`, GPUI가 바꾸지 않음) → 디버그 창과 포인터 창은 saseon의 `open_window`으로 열고, saseon이 패널(`Floating`·`PopUp`)에 `setHidesOnDeactivate: NO`를 보낸다(saseon `efbb2a0`, #84). 그 전에는 Burrow의 `app::window::chrome::stays_when_app_leaves`가 했다.
   - `Window::resize`는 macOS에서 `setContentSize:`라 아래 끝(Cocoa 원점)을 두고 위로 자라고, Windows에서는 `SWP_NOMOVE`라 위 끝을 두고 아래로 자란다. 창을 옮기는 API는 없다. 그래서 디버그 창은 시안(`bottom-6`)처럼 아래에 붙어 컴퓨터 수만큼 위로 자라야 하는데, Windows에서는 아래로 자란다.

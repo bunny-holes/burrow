@@ -1,8 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Burrow
-Comment=Find and pair nearby computers
-Exec=burrow
-Icon=io.github.bunny-holes.burrow
-Terminal=false
-Categories=Utility;

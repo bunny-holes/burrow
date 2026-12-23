@@ -33,7 +33,7 @@
   "windows": "Windows",
   "winFeatures": "Share a keyboard, mouse and the clipboard. Receive Mac gestures as touch input. Testing on two computers is pending.",
   "linux": "Linux",
-  "linuxFeatures": "On Linux, you can open the window, find nearby computers and pair them. Keyboard, mouse and clipboard sharing are not available yet.",
+  "linuxFeatures": "Linux is not supported yet.",
   "findTitle": "Find nearby computers",
   "findBody": "Computers on the same network appear on the shelf. Place one on your desk and the other computer mirrors the arrangement.",
   "switchTitle": "Switch screens",
@@ -49,7 +49,7 @@
   "screensIntro": "Explore three still views of the draft with sample computers.",
   "tryControls": "Try the controls in the interactive draft",
   "platformsTitle": "Platforms · 2.0 in development",
-  "testing": "These features describe the Rust app in development. We'll test them on two real computers before the first preview.",
+  "testing": "These features describe the Rust app in development. Pairing, moving the pointer across and copying text were tried on two Macs.",
   "getBuild": "Downloads and build steps",
   "versions": "Burrow 2.0 is in development. Build it from source until a preview is available for your platform.",
   "resources": "More resources",
@@ -97,7 +97,5 @@
   "englishHistory": "The changelog is available in English only.",
   "conceptLabel": "Burrow / Interface concept",
   "waitingHint": "Enter {code} on {name}",
-  "linuxOpen": "x86_64. Requires glibc 2.35 or later and Vulkan.",
-  "startLinux": "Run on Linux",
-  "unpackLinux": "After verifying the file, extract it and run Burrow from the extracted folder. See the installation guide for required libraries."
+  "permissionsAgain": "Each time you replace Burrow with a new preview, macOS may ask you to turn on Accessibility and Input Monitoring again. If the pointer does not cross although both look on, follow the installation guide."
 }

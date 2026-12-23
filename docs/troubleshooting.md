@@ -24,7 +24,17 @@ If macOS asks again after a rebuild, or System Settings lists more than one Burr
 install with [`cargo xtask try`](build.md). It keeps one signed copy and says which
 permissions are on. Add `--reset-permissions` to start over.
 When testing between Macs, check whether Universal Control is also moving the pointer.
-Linux input sharing is unavailable.
+Linux is not supported yet.
+
+## The clipboard works but the pointer does not cross
+
+This happens on a Mac after you replace Burrow with a new preview. The computers connect and copied text
+arrives, but the pointer stops at the edge. The [log](diagnostics.md) says `input access changed status=MissingBoth`.
+macOS still holds Accessibility and Input Monitoring for the old build, even when both switches look on.
+
+Open **System Settings → Privacy & Security → Accessibility**, select **Burrow** and remove it with **−**.
+Add Burrow.app from Applications with **+** and turn it on. Do the same under **Input Monitoring**.
+If macOS asks for it, quit and reopen Burrow. [Install Burrow](install.md) says why this comes back with each preview.
 
 ## The pointer stutters or jumps from a Mac on Wi-Fi
 
