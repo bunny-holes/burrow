@@ -35,3 +35,13 @@ Wayland로, Ubuntu 24.04에서는 X11로 띄웁니다. 실행하고 5초 뒤 화
 쓰기 권한을 받습니다. 두 압축 파일의 SHA-256 값을 `sums.txt`에 기록하고 저장소 내장 토큰으로
 `gh release create --verify-tag --prerelease --latest=false`를 한 번 실행해 세 파일을 첨부합니다.
 사전 릴리스에 Latest 표시가 없는지 확인하고 웹사이트를 다시 빌드하세요.
+
+GitHub가 15분 동안 macOS 러너를 배정하지 못하면 `macos` 작업을 취소하고, 아무것도 게시되지 않습니다.
+태그는 그대로 두고 같은 실행에서 그 작업과 게시 작업만 다시 실행하세요.
+
+```sh
+gh run list -R bunny-holes/burrow --workflow preview.yml --branch v2.0.0-next.1
+gh run rerun RUN_ID -R bunny-holes/burrow --failed
+```
+
+다시 실행해도 같은 커밋을 사용하며, 이미 통과한 Linux 파일과 창 검사는 그대로 남습니다.

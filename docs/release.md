@@ -41,3 +41,13 @@ and the window check pass, only the publish job gets write access. It records bo
 digests in `sums.txt` and uses the repository token to attach all three files in one
 `gh release create --verify-tag --prerelease --latest=false` call. Verify that the pre-release
 has no Latest label and rebuild the website.
+
+When GitHub has no macOS runner free for 15 minutes it cancels the `macos` job, and nothing is published.
+Leave the tag where it is and run only that job and the publish job again, in the same run:
+
+```sh
+gh run list -R bunny-holes/burrow --workflow preview.yml --branch v2.0.0-next.1
+gh run rerun RUN_ID -R bunny-holes/burrow --failed
+```
+
+The rerun uses the same commit and keeps the Linux file and the window check that already passed.

@@ -10,30 +10,26 @@ permissions:
   contents: read
 
 jobs:
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-15
-            arch: arm64
-            suffix: macos-arm64.zip
-          # Build against glibc 2.35, even when ubuntu-latest moves on.
-          - os: ubuntu-22.04
-            arch: x86_64
-            suffix: linux-x86_64.tar.gz
-    runs-on: ${{ matrix.os }}
+  # Two jobs, not a matrix: linux-window needs only the Linux file, and GitHub can take long to assign a macOS runner.
+  macos:
+    runs-on: macos-15
+    env:
+      ARCH: arm64
+      SUFFIX: macos-arm64.zip
     steps:
-      - uses: actions/checkout@v7
+      - &checkout
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Install the pinned toolchain
+      - &toolchain
+        name: Install the pinned toolchain
         run: rustup toolchain install
-      - name: Check the architecture, version and tag
+      - &version
+        name: Check the architecture, version and tag
         shell: bash
         run: |
-          [[ "$(uname -m)" == "${{ matrix.arch }}" ]]
+          [[ "$(uname -m)" == "$ARCH" ]]
           pkgid=$(cargo pkgid --locked -p burrow)
           version=${pkgid##*[#@]}
           [[ "$version" =~ ^2\.0\.0-next\.[0-9]+$ ]]
@@ -41,17 +37,35 @@ jobs:
             [[ "$GITHUB_REF_NAME" == "v$version" ]]
             git merge-base --is-ancestor HEAD origin/main
           fi
-          echo "archive=burrow-$version-${{ matrix.suffix }}" >> "$GITHUB_ENV"
-      - uses: Swatinem/rust-cache@v2
+          echo "archive=burrow-$version-$SUFFIX" >> "$GITHUB_ENV"
+      - &cache
+        uses: Swatinem/rust-cache@v2
         with:
           key: preview
       - name: Bundle Burrow for Apple silicon
-        if: runner.os == 'macOS'
         run: |
           bundle=$(cargo xtask bundle --release --ad-hoc)
           ditto -c -k --keepParent "$bundle" "$archive"
+      - &upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: preview-${{ env.ARCH }}
+          path: ${{ env.archive }}
+          if-no-files-found: error
+          compression-level: 0
+
+  linux:
+    # Build against glibc 2.35, even when ubuntu-latest moves on.
+    runs-on: ubuntu-22.04
+    env:
+      ARCH: x86_64
+      SUFFIX: linux-x86_64.tar.gz
+    steps:
+      - *checkout
+      - *toolchain
+      - *version
+      - *cache
       - name: Package Burrow for Linux
-        if: runner.os == 'Linux'
         shell: bash
         run: |
           sudo apt-get update
@@ -64,15 +78,10 @@ jobs:
           cp crates/burrow/macos/icon.svg "$folder/io.github.bunny-holes.burrow.svg"
           desktop-file-validate "$folder/"*.desktop
           tar -czf "$archive" "$folder"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: preview-${{ matrix.arch }}
-          path: ${{ env.archive }}
-          if-no-files-found: error
-          compression-level: 0
+      - *upload
 
   linux-window:
-    needs: build
+    needs: linux
     strategy:
       fail-fast: false
       matrix:
@@ -121,7 +130,7 @@ jobs:
 
   publish:
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: [build, linux-window]
+    needs: [macos, linux, linux-window]
     runs-on: ubuntu-latest
     permissions:
       contents: write

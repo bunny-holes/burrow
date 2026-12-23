@@ -7,7 +7,7 @@ to move.
 
 ## [Unreleased]
 
-## 2.0.0-next.1 - 2026-12-23
+## 2.0.0-next.1 - 2026-12-24
 
 The first Burrow 2.0 [preview](docs/install.md) includes an Apple silicon ZIP and a Linux x86_64 tarball.
 Check your archive against `sums.txt` before opening it. On macOS, you can share the keyboard, mouse
