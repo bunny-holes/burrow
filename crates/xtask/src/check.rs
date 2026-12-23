@@ -1,5 +1,4 @@
-//! `cargo xtask check`: the one check. A change is done when it passes; a Mac runs it before each commit. CI, switched
-//! off while development comes first, runs it and nothing else on Windows and Linux.
+//! `cargo xtask check` runs on a Mac before each commit and on Linux in CI.
 
 use std::iter;
 

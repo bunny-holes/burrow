@@ -7,9 +7,74 @@ to move.
 
 ## [Unreleased]
 
-Burrow 2.0 is in development on `main`. It has not been released yet.
+## 2.0.0-next.1 - 2026-12-24
 
-### Added
+The first Burrow 2.0 [preview](docs/install.md) is a ZIP for Macs with Apple silicon. Check it against `sums.txt`
+before opening it. The app is signed ad hoc, without Developer ID signing or Apple notarization, so macOS may ask for
+Accessibility and Input Monitoring again each time you replace it with a new preview.
+On Windows, [build from source](docs/build.md) and install the service. Linux is not supported yet; the entries
+below that name it are about builds from source. (#136)
+
+### Upgrading from a development build
+
+- **Burrow now connects with `burrow/10` and advertises `v=10` nearby. Earlier builds, including `burrow/9`, cannot
+  connect.** Install the same new build on every computer; on Windows run `burrow service install` from it. Keep your
+  desk and pairings. (#125)
+- **Debug and release builds are now the same app, with the same name, identity key, desk and permissions.**
+  To keep the pairs you made with a debug build, quit Burrow and move `identity.key` and `desk.toml` together
+  before you first run the new build. Back up any files of the same name in the release folder first.
+  On macOS, move them from `~/Library/Application Support/io.github.bunny-holes.burrow.dev` to
+  `~/Library/Application Support/io.github.bunny-holes.burrow`. On Windows, move them from
+  `%APPDATA%\bunny-holes\burrow.dev\data` to `%APPDATA%\bunny-holes\burrow\data`.
+  If you leave the files where they are, pair those computers again. On macOS, turn on Accessibility and
+  Input Monitoring for **Burrow** in place of **Burrow Dev**. (#59)
+- **On Windows, this computer's identity key and desk move to `%ProgramData%\io.github.bunny-holes.burrow`, which only
+  SYSTEM and the administrators can open.** To keep your pairings, install the service, then in a terminal opened
+  with **Run as administrator** under the account that ran Burrow before, run `Stop-Service Burrow`, copy
+  `identity.key` and `desk.toml` from `$env:APPDATA\bunny-holes\burrow\data` into that folder (copy rather than move, so
+  they take the folder's access list), and run `Start-Service Burrow`. If you leave them, pair this computer again.
+  (#74)
+- **On Windows, `burrow` opens only the window, and only while Burrow's service runs.** Install the service once, from a
+  terminal opened with **Run as administrator**: `burrow service install`. Then open the desk with
+  `"C:\Program Files\Burrow\burrow.exe"`. (#74)
+- **On Windows, the window and Burrow's service speak pipe protocol 3, and refuse a build that speaks another.** The
+  snapshot the core sends has a new field, so a window and a core of two builds of one version would otherwise misread
+  each other. To move: run `burrow service install` from the new build, as after every build, and open the desk with
+  `C:\Program Files\Burrow\burrow.exe`. (#100)
+
+### Pairing and control
+
+- Placing a computer on one desk is enough to pair the two. The computer placed asks its user in a dialog over the
+  window, "<name> wants to share this keyboard and mouse", for the six-digit code the other computer shows on its card
+  and under the board ("Enter 482 913 on <name> to pair."). The right code places the asking computer on this desk too,
+  in the mirrored cell, and keeps the desk. A wrong code says so and how many tries are
+  left; three wrong codes or two minutes decline. Escape and the Decline button decline at once. A computer the user
+  ignored is declined without asking. (#42)
+- When a computer is declined, the computer that asked shows the toast "<name> declined." and puts its card back on the
+  shelf. (#42)
+- The pairing code never crosses the network. Right after TLS, the two computers swap a random number each on a stream
+  of their own, the dialer promising its number by its SHA-256 before it hears the other's, and each reads the code
+  from the two fingerprints and the two numbers. A computer in the middle has one chance in a million of making the
+  two codes match. Until the code is typed, a connection carries only the pairing: no input, desk or clipboard. (#42)
+- When a computer asks to pair and the desk already has another computer with the same name and system, the dialog
+  says so and offers "Replace the old one". Checked, the right code takes the old one off the desk, so it is trusted no
+  more, and puts the new one in its cell. Burrow never replaces a computer by its name alone: a computer that got a new
+  identity key, such as after #60, is replaced only when its user says it is the same computer. (#66)
+- When the cell a pairing asks for is taken, both desks show that they disagree, instead of one desk quietly using
+  another cell. The card gets a warning mark ("Desks disagree: …"), and the line under the board says what is in the
+  way and what settles it, on both computers. Once the cell is free, the card moves into it and the desks agree. (#66)
+- Choose a card on the board to see it in the inspector, and use the inspector's trash button to take it off the desk
+  after a question. This removes a computer that is no longer heard nearby: it leaves the desk and is trusted no more.
+  For a computer still connected, it ends the pairing on both desks. Escape or Cancel keeps it. (#66)
+- Two new notices: a computer asks to pair, and a computer ended the pairing. While the window is active the dialog
+  stands for the first; while it is not, the OS notification brings the window to the dialog. The second shows like
+  the others and leads to the shelf. (#42)
+- Choose **Bring the Pointer Back** in the Burrow menu or the Mac Dock menu. The computer in control releases
+  its capture and the other releases all held keys and buttons. If Burrow stops responding on the computer in
+  control, the capture ends after a second. Earlier builds also offered this command in a floating window
+  on both computers showing where the pointer and keyboard were. (#78, #121)
+
+### Platform features and tools
 
 - Copying a picture shares it as text is shared: a screenshot or an image copied on one computer can be pasted on every
   connected, paired computer, up to 32 MiB of PNG and 40 million pixels. The mouse and keyboard go ahead of a picture
@@ -60,39 +125,9 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 - The running app takes these commands from a terminal of the same user only: a Unix socket in the data folder on
   macOS and Linux, a named pipe on Windows that only this user may open and that the terminal checks this user made.
   On Windows, a terminal opened by SSH outside the signed-in session reaches the Burrow running in it. (#73)
-- While the mouse and keyboard are on another computer, a small window over every other window on both computers says
-  where they are and has **Bring the pointer back**. Pressed on either computer, it brings them home: the computer in
-  control releases its capture, and the other lets go of every key and button it holds. The Burrow menu, and on a Mac
-  the Dock menu, have **Bring the Pointer Back** too. If Burrow stops responding on the computer in control, the capture
-  is released after a second all the same. (#78)
 - Read the website and guides in English or Korean and switch languages on the same page. (#57)
 - Explore three desk states, the interface concept and downloads from GitHub Releases on the Burrow website. (#56)
 - A homepage, user and developer guides, and the changelog build locally with the interactive draft at `/draft/`. (#54)
-- Placing a computer on one desk is enough to pair the two. The computer placed asks its user in a dialog over the
-  window, "<name> wants to share this keyboard and mouse", for the six-digit code the other computer shows on its card
-  and under the board ("Enter 482 913 on <name> to pair."). The right code places the asking computer on this desk too,
-  in the mirrored cell, and keeps the desk. A wrong code says so and how many tries are
-  left; three wrong codes or two minutes decline. Escape and the Decline button decline at once. A computer the user
-  ignored is declined without asking. (#42)
-- When a computer is declined, the computer that asked shows the toast "<name> declined." and puts its card back on the
-  shelf. (#42)
-- The pairing code never crosses the network. Right after TLS, the two computers swap a random number each on a stream
-  of their own, the dialer promising its number by its SHA-256 before it hears the other's, and each reads the code
-  from the two fingerprints and the two numbers. A computer in the middle has one chance in a million of making the
-  two codes match. Until the code is typed, a connection carries only the pairing: no input, desk or clipboard. (#42)
-- When a computer asks to pair and the desk already has another computer with the same name and system, the dialog
-  says so and offers "Replace the old one". Checked, the right code takes the old one off the desk, so it is trusted no
-  more, and puts the new one in its cell. Burrow never replaces a computer by its name alone: a computer that got a new
-  identity key, such as after #60, is replaced only when its user says it is the same computer. (#66)
-- When the cell a pairing asks for is taken, both desks show that they disagree, instead of one desk quietly using
-  another cell. The card gets a warning mark ("Desks disagree: …"), and the line under the board says what is in the
-  way and what settles it, on both computers. Once the cell is free, the card moves into it and the desks agree. (#66)
-- Choose a card on the board to see it in the inspector, and use the inspector's trash button to take it off the desk
-  after a question. This removes a computer that is no longer heard nearby: it leaves the desk and is trusted no more.
-  For a computer still connected, it ends the pairing on both desks. Escape or Cancel keeps it. (#66)
-- Two new notices: a computer asks to pair, and a computer ended the pairing. While the window is active the dialog
-  stands for the first; while it is not, the OS notification brings the window to the dialog. The second shows like
-  the others and leads to the shelf. (#42)
 
 ### Removed
 
@@ -103,11 +138,6 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
   preview workflow. (#70)
 - **The Burrow 1.x releases, tags and Homebrew cask are gone.** Until a 2.0 preview is available for your platform,
   [build from source](docs/build.md) at the same commit on both computers. (#58)
-
-### Removed
-
-- The pointer window, the small window that stood over every other one while the mouse and keyboard were on another
-  computer. Bring the pointer back from the **Burrow** menu or, on a Mac, the Dock. (#121)
 
 ### Changed
 
@@ -120,9 +150,6 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
   computer offline for some seconds and goes on with the next core. Before, the window closed, and inside a Remote
   Desktop session it did not open. The pointer and keys from the other computers still go to the computer's own screen.
   (#131)
-- **Burrow now connects with `burrow/10` and advertises `v=10` nearby. Earlier builds, including `burrow/9`, cannot
-  connect.** Install the same new build on every computer; on Windows run `burrow service install` from it. Keep your
-  desk and pairings. (#125)
 - A program that puts the same copy on the clipboard twice within a second sends it once. (#125)
 - **On a Mac, Close no longer quits Burrow.** It hides the window, and the mouse, keyboard and clipboard stay shared.
   Bring the window back from the menu bar or the Dock. To quit, choose **Quit Burrow** in the menu bar or the app menu,
@@ -131,14 +158,10 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
   comes in at the top of the other, at the middle at the middle, whatever the two screens' sizes. The place is a
   fraction of the whole screen along that edge, measured over all of a computer's displays. Coming back and handing on
   to a third computer do the same. Before, the pointer went on from wherever the other computer's cursor was. (#117)
-- **Burrow now connects with `burrow/9` and advertises `v=9` nearby. Earlier builds, including `burrow/8`, cannot
-  connect.** Install the same new build on every computer; on Windows run `burrow service install` from it. Keep your
-  desk and pairings. (#117)
-
 - A Mac that takes the pointer back from another computer lets the trackpad move its cursor again at once, so a
   stroke that keeps going no longer stops for a moment at the edge. Burrow follows jeopseon `main` at `b00709f`
   (jeopseon #43). (#113)
-- The pointer crosses back over the edge it just came in over at once. For 300 ms after it came onto a computer, that
+- The pointer can cross back immediately. For 300 ms after it came onto a computer, that
   edge used to give it back and stop it there, so a hand that kept moving stalled and had to push again. (#111)
 - Burrow draws with saseon 0.6.0 and reaches GPUI only through it (`saseon-gpui` under the name `gpui`, the platform as
   `saseon::platform`). The window looks the same; a screen reader now hears a tooltip's words, and the question before
@@ -147,24 +170,6 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
   every focus ring is drawn in saseon's ring colour, a question (trust or confirm) opens as saseon's alert dialog over
   the window, and the window's border with its corner marks is saseon's. Tab moves through the pairing dialog and the
   desk as before; Escape answers no or closes the dialog. (#107)
-- **On Windows, the window and Burrow's service speak pipe protocol 2, and refuse a build that speaks another.** The
-  snapshot the core sends has a new field, so a window and a core of two builds of one version would otherwise misread
-  each other. To move: run `burrow service install` from the new build, as after every build, and open the desk with
-  `C:\Program Files\Burrow\burrow.exe`. (#100)
-- **Burrow now connects with `burrow/8` and advertises `v=8` nearby. Earlier builds, including `burrow/7`,
-  cannot connect.** Install the same new build on every computer. Keep your desk and pairings. (#61)
-- **On Windows, `burrow` opens only the window, and only while Burrow's service runs, in the session on the
-  computer's screen, for the person signed in there.** Install the service once, from a terminal opened with
-  **Run as administrator**: `burrow service install`. Then open the desk with `"C:\Program Files\Burrow\burrow.exe"`.
-  (#74)
-- **On Windows, this computer's identity key and desk move to `%ProgramData%\io.github.bunny-holes.burrow`, which only
-  SYSTEM and the administrators can open.** To keep your pairings, install the service, then in a terminal opened
-  with **Run as administrator** under the account that ran Burrow before, run `Stop-Service Burrow`, copy
-  `identity.key` and `desk.toml` from `$env:APPDATA\bunny-holes\burrow\data` into that folder (copy rather than move, so
-  they take the folder's access list), and run `Start-Service Burrow`. If you leave them, pair this computer again.
-  (#74)
-- **Burrow now connects with `burrow/7` and advertises `v=7`. Earlier builds, including `burrow/6`,
-  cannot connect.** Install the same new build on every computer. Keep your desk and pairings. (#68)
 - Burrow takes saseon's `main` at `efbb2a0`. saseon now keeps the debug and pointer windows shown while another app
   is in front, so Burrow no longer does it itself, and its window keys no longer paint three see-through plates;
   nothing Burrow draws changes. (#84)
@@ -180,24 +185,14 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
   selected tab's accent bar meets the window frame.
 - The desk window's title bar changes colour when you hover over it, and a tooltip names the window button under the
   pointer. The buttons sit on the left on macOS and on the right on Windows and Linux.
-- **Debug and release builds are now the same app, with the same name, identity key, desk and permissions.**
-  To keep the pairs you made with a debug build, quit Burrow and move `identity.key` and `desk.toml` together
-  before you first run the new build. Back up any files of the same name in the release folder first.
-  On macOS, move them from `~/Library/Application Support/io.github.bunny-holes.burrow.dev` to
-  `~/Library/Application Support/io.github.bunny-holes.burrow`. On Windows, move them from
-  `%APPDATA%\bunny-holes\burrow.dev\data` to `%APPDATA%\bunny-holes\burrow\data`.
-  If you leave the files where they are, pair those computers again. On macOS, turn on Accessibility and
-  Input Monitoring for **Burrow** in place of **Burrow Dev**. (#59)
-- **Computers connect with `burrow/6` and tell `v=6` nearby, so builds from before, including the 2.0.0 builds that
-  speak `burrow/5`, do not connect.** A computer that cannot use the cell a pairing asks for now says so with a new
-  pairing message, which a `burrow/5` peer would take as a broken connection. To move: put the same build on every
-  computer. On a desk that shows a computer twice (an old key and a new one), remove the old card from the inspector
-  after updating. (#66)
-- **Computers connect with `burrow/5` and tell `v=5` nearby, so builds from before do not connect.** Keys travel as
-  USB HID usages, the keyboard page's names for where a key is, instead of Linux evdev codes; mouse buttons by name
+- Protocol 6 introduced a pairing message for a blocked cell. A `burrow/5` peer would interpret it
+  as a broken connection. If a computer appears twice (an old key and a new one), remove the old card
+  from the inspector after updating. (#66)
+- Since protocol 5, keys travel as USB HID usages from the keyboard page instead of Linux evdev codes.
+  They identify the position of a key. Mouse buttons travel by name
   (left, right, middle, back, forward); a wheel and smooth scrolling carry both axes at once; and a key the computer in
   control repeats travels as a repeat. The separate modifiers input is gone: the receiving computer works its
-  modifiers out from the keys it holds. To move: put the same build on every computer. (#44)
+  modifiers out from the keys it holds. (#44)
 - Burrow captures and puts in the mouse and keyboard through the `input` module of our own crate jeopseon
   ([bunny-holes/jeopseon](https://github.com/bunny-holes/jeopseon), MIT OR Apache-2.0) instead of mousehop's input
   crates. A held key repeats as fast as the computer in control repeats it: the receiving computer never repeats a
@@ -206,9 +201,8 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
   control back. The macOS prompts for Accessibility and Input Monitoring come from jeopseon. (#44)
 - `BURROW_LOG` opens the input module's lines with `jeopseon::input`, which says only its errors otherwise, in place
   of `mousehop_input_capture` and `mousehop_input_emulation`. (#44)
-- **Computers connect with `burrow/4` and tell `v=4` nearby, so builds from before do not connect.** Pairing has
-  messages of its own: a computer is told where it stands, accepts, declines, and ends a pairing. To move: put the same
-  build on every computer. Computers that were placed on each other's desks stay paired without a code; one placed on
+- Since protocol 4, pairing messages tell a computer where it stands, accept or decline a request and
+  end a pairing. Computers that were placed on each other's desks stay paired without a code; one placed on
   only one desk asks for the code. (#42)
 - Each desk has its own computer in the centre cell, always, and its card cannot be moved. A desk kept by an earlier
   build is moved as a whole so this computer stands in the centre, and a computer pushed past the board goes to the
@@ -223,16 +217,9 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
   When each desk had placed the other on its own, the computer with the smaller fingerprint arranges. (#42)
 - `desk.toml` writes `arranged_by = "it"` under a computer that arranges the two itself. Without it this computer
   arranges, so files from earlier builds read as before. (#42)
-- **Computers connect with `burrow/3` now, so builds from before do not connect.** While the computer in control holds
-  a key or a button down it says it is still there (`KeepAlive`). To move: put the same build on every computer. (#41)
-- Burrow captures and puts in the mouse and keyboard through mousehop's input crates 0.17.1
-  ([jondkinney/mousehop](https://github.com/jondkinney/mousehop), a fork of lan-mouse, GPL-3.0-or-later) instead of
-  lan-mouse's 0.4.0. A key held down repeats at the receiving computer's own key repeat settings, and Caps Lock no
-  longer repeats. On Windows the capture keeps working after Windows takes its hooks away, and no edge is crossed
-  while the screen is locked. When the OS ends the capture, the pointer and keyboard come back as with the release
-  keys. (#41)
-- Burrow takes saseon 0.4.0 (`bd1145e`), in the app and in the draft. 0.4.0 releases the changes Burrow already took
-  from saseon's `main` below (#26, #27, #30), so nothing Burrow draws changes with it. (#32)
+- Protocol 3 added `KeepAlive`. The computer in control sends it while holding down a key or button. (#41)
+- The earlier move to saseon 0.4.0 (`bd1145e`) in the app and draft preserved the changes Burrow had already
+  taken from saseon's `main` (#26, #27, #30). (#32)
 - The look of the window is checked by text the tests keep instead of pictures beside the draft: the contrast of the
   colours Burrow picks on saseon's tokens, and every Library story's accessibility tree, boxes and scene in light and
   dark, drawn with no GPU and no window. Pictures beside the draft are made only for the last comparison before a
@@ -325,8 +312,6 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
   and the computer in control is told to give the pointer back. On macOS what Burrow puts in is told apart from what a
   person does by where each comes from. (#41)
 - Input that comes faster than 4,000 a second is let go of and dropped, and control comes back. (#41)
-- For 300 ms after the pointer comes over an edge, reaching that edge again gives the pointer back to this computer
-  quietly instead of crossing back, so a pointer resting on the edge no longer bounces between two computers. (#41)
 - On macOS Burrow asks for Accessibility and Input Monitoring the first time it shares. While they are missing the
   toolbar's In control fact says "No access", and Burrow tries again every 2 seconds, so allowing them works without
   starting Burrow again. The log says when Universal Control is on, which moves the pointer between nearby Macs as
@@ -341,5 +326,19 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
   these lines is now wrapped in saseon's `a11y::static_text`, and a line drawn in capitals is read in sentence case.
   Burrow takes saseon's `main` at `3348cc0`, where the ask dialog reads its detail under its title too. Nothing is
   drawn differently. (#30)
+
+### Earlier development builds
+
+- Before protocol 9, each of `burrow/3` through `burrow/8` advertised its own version (`v=3` through
+  `v=8`) and required all computers to update together. Versions 7 and 8 kept the desk and pairings.
+  (#41, #42, #44, #66, #68, #61, #117)
+- Before jeopseon (#44), Burrow captured and put in the mouse and keyboard through mousehop's input crates 0.17.1
+  ([jondkinney/mousehop](https://github.com/jondkinney/mousehop), a fork of lan-mouse, GPL-3.0-or-later) instead of
+  lan-mouse's 0.4.0. A key held down repeated at the receiving computer's own key repeat settings, and Caps Lock no
+  longer repeated. On Windows the capture kept working after Windows took its hooks away, and no edge was crossed
+  while the screen was locked. When the OS ended the capture, the pointer and keyboard came back as with the release
+  keys. (#41)
+- Earlier builds returned the pointer to this computer when it reached the same edge again within 300 ms
+  to prevent bouncing. (#41) The delay was removed in #111.
 
 [Unreleased]: https://github.com/bunny-holes/burrow/commits/main

@@ -113,7 +113,13 @@ for (const [root, copy] of [
   }
 
   const downloads = read("download");
-  for (const text of [copy.sameBuild, copy.buildTwo, copy.compile, "cargo run --locked -p burrow"])
+  for (const text of [
+    copy.sameBuild,
+    copy.linuxFeatures,
+    copy.buildTwo,
+    copy.compile,
+    "cargo run --locked -p burrow",
+  ])
     assert(downloads.includes(text.replaceAll("&", "&amp;")), text);
   const { preview } = JSON.parse(readFileSync("../target/releases.json", "utf8"));
   const assets = preview === null ? [] : preview.assets;
@@ -121,7 +127,9 @@ for (const [root, copy] of [
     assert(downloads.includes('href="#source"'));
     assert(!downloads.includes('id="open"'));
   } else {
-    assert(assets.length);
+    assert.equal(assets.length, 2);
+    for (const text of ["shasum -a 256 FILE", copy.permissionsAgain])
+      assert(downloads.includes(text), text);
     assert(downloads.includes(preview.tagName));
     assert(downloads.includes(copy.unsigned.replaceAll("&", "&amp;")));
   }
