@@ -11,6 +11,9 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Added
 
+- In the interactive draft, each place has its own mark. Several networks can open the same desk.
+  Forgetting a network stops sharing there. Deleting a place keeps its computers paired. (#135)
+
 - On Windows, the taskbar and Explorer show Burrow's logo for its window and `burrow.exe`, as the Dock does on a
   Mac, instead of the default program icon. (#115)
 - On macOS, a notice below the inspector says that AirDrop makes the pointer stutter while AirDrop lets nearby

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PlaceMark from '../lib/components/PlaceMark.svelte';
 	import AppWindow from '../lib/components/AppWindow.svelte';
 	import DeskLine from '../lib/components/DeskLine.svelte';
 	import Marks from '../lib/components/Marks.svelte';
@@ -32,7 +33,7 @@
 	function carry() {
 		desk.lookFrom('studio');
 		desk.tab = 'layout';
-		void travel.to(desk, desk.placeId === 'home' ? 'office' : 'home');
+		void travel.to(desk, desk.network === 'home' ? 'office' : 'home');
 	}
 	function openRemote() {
 		const chosen = desk.far(desk.selectedId) ? [desk.selectedId] : [];
@@ -111,7 +112,7 @@
 		['찾은 컴퓨터', '새로 찾은 컴퓨터는 배치판 바로 아래 선반에 놓입니다. 선반은 배치판과 같은 다섯 열, 같은 칸입니다. 버튼은 무시와 놓기 둘뿐입니다. 놓기를 누르거나 카드를 끌면 배치판에서 빈칸은 주황으로 밝아지고, 찬 칸은 빗금이 쳐져 놓을 수 없음을 보여 줍니다. 무시한 카드는 회색 점선으로 남아 되살릴 수 있습니다.'],
 		['짝 맺기', '선반의 컴퓨터를 책상에 놓으면 그 컴퓨터에 짝을 청하고, 카드에 여섯 자리 코드가 뜹니다. 그 컴퓨터 사용자가 코드를 치면 둘이 서로 믿고, 상대 책상에는 이 컴퓨터가 거울 자리(없으면 가장 가까운 빈칸)에 놓입니다. 코드는 네트워크로 가지 않습니다. 세 번 틀리거나 2분이 지나면 거절이고, 거절하면 카드는 선반으로 돌아가며 토스트로 알립니다. 배치는 놓은 쪽이 정하고, 놓인 쪽은 그 카드를 옮길 수 없어 끄는 순간 어디서 정하는지 알려 주며 짝 끊기만 할 수 있습니다. 어느 쪽에서 끊어도 둘 다 믿음을 거두고, 다시 짝을 맺으려면 새 코드가 필요합니다. 이 컴퓨터는 늘 가운데 칸입니다.'],
 		['알림', '알림은 다섯 가지만: 근처에서 새 컴퓨터 찾음, 연결됨, 연결 끊김, 클립보드가 너무 커서 안 넘어옴, 상대가 짝을 끊음. 클립보드 알림은 붙여 넣어도 아무 일이 없는 까닭을 알려 주고, 되풀이될 수 있어 설정에서 끌 수 있다. 짝 요청은 알림이 아니라 대화창이고, 창이 활성이 아니면 OS 알림도 함께 뜬다. 커서가 넘어가는 건 자주 있는 일이라 알리지 않는다. 창이 활성이면 창 안 오른쪽 위, 아니면(다른 앱이 앞, 최소화, 트레이) OS 알림. OS 알림(macOS·Windows·Linux 모두)은 내용만 넣는다: 제목은 컴퓨터 이름, 본문은 한 줄. 모양은 OS가 그린다.'],
-		['장소', '배치판은 장소마다 하나입니다. 장소는 지금 붙은 네트워크이고 이름은 사람이 붙입니다. 툴바가 어느 탭에서나 지금 장소를 보여 주고, 네트워크가 바뀌면 배치판이 저절로 바뀝니다. 이 컴퓨터는 제 칸에 그대로 있고 나머지가 배치판과 옆 패널 사이를 오가서 어디로 갔는지 보입니다. 네트워크는 공유기로 알아봅니다. Wi-Fi 이름은 권한 없이 읽을 수 없어 화면에 나오지 않습니다. 모르는 네트워크에서는 "여기도 장소"라고 정하기 전까지 아무것도 공유하지 않습니다.'],
+		['장소', '배치판은 장소마다 하나입니다. 장소에는 여러 네트워크를 묶을 수 있고 이름과 굴 표지는 사람이 고릅니다. 툴바가 어느 탭에서나 지금 장소를 보여 주고, 네트워크가 바뀌면 배치판이 저절로 바뀝니다. 이 컴퓨터는 제 칸에 그대로 있고 나머지가 배치판과 옆 패널 사이를 오가서 어디로 갔는지 보입니다. 네트워크는 공유기로 알아봅니다. Wi-Fi 이름은 권한 없이 읽을 수 없어 화면에 나오지 않습니다. 모르는 네트워크에서는 새 장소를 만들거나 기존 장소에 추가하기 전까지 공유하지 않습니다. 장소를 지워도 짝은 남습니다.'],
 		['다른 곳의 컴퓨터', '다른 장소의 컴퓨터는 배치판이 아니라 옆 패널에, 제 장소 이름 아래에 둡니다. 점이 있는 링은 Tailscale로 연결됨이고 지연을 함께 보입니다. 점선 링은 연결이 없음이고 까닭을 글로 적습니다. 응답이 없거나, Tailscale이 꺼졌거나 없어서 닿지 않는 것입니다. 이 배치판의 컴퓨터가 지금 다른 곳에 있으면 칸은 빗금으로 남고, Tailscale로 닿는 동안 옆 패널에도 나옵니다. 노트북처럼 들고 다니는 컴퓨터는 여러 장소의 배치판에 설 수 있습니다. 밖에서는 자리가 서로 바뀝니다. 배치판 자리는 닿는 컴퓨터의 화면이 차지하고, 옆 패널에는 이 컴퓨터만 남습니다.'],
 		['원격 데스크톱', '공유는 화면이 나란히 있을 때만 되고, 원격 데스크톱은 연결만 있으면 어디서든 됩니다. Windows에서 꺼져 있으면 같은 단추로 켭니다. 켜면 그 네트워크의 어떤 기기든 로그인을 시도할 수 있으니 먼저 묻습니다. 정책으로 막혔거나 Windows Home이면 상세 패널이 글로 알려 줍니다. 그 컴퓨터의 화면은 창 하나로 따로 뜹니다. 우리 조작은 모두 제목 줄에 있습니다. 닫기, 맞춤과 1:1, Ctrl+Alt+Del 보내기. 상대 화면 위에는 아무것도 덮지 않고, 처음 연 창에서 한 번만 키보드를 되찾는 키를 알려 줍니다. 창을 닫아도 그쪽 프로그램은 계속 돕니다.'],
 		['꾹 누르기와 물어보기', '켜기·끄기 버튼은 전원 스위치처럼 상태를 보여 줍니다. 꺼져 있으면 흐린 O, 켜져 있으면 주황 바탕에 ⏻(O와 I를 합친 IEC 기호)입니다. 바꿀 때는 버튼을 꾹 누릅니다. 누르는 버튼 위에서는 커서가 링으로 바뀌고 0.8초 동안 차오르면 실행되며, 일찍 떼면 취소됩니다. 배치에서 빼기처럼 위험한 일은 대화창이 떠서 한 번 더 묻고, 처음 초점은 취소에 둡니다.'],
@@ -138,7 +139,7 @@
 				<div class="mt-4 flex max-w-[690px] flex-wrap items-center gap-2" data-anchor="demo-places">
 					<span class="micro mr-1">장소</span>
 					{#snippet state(v: (typeof scenes)[number])}
-						<button type="button" class="cmd cmd-line h-8 gap-1.5 px-3 text-[13px] {scene === v.id ? 'bg-plate text-onplate' : ''}" aria-pressed={scene === v.id} disabled={desk.between} onclick={() => show(v.id)}><Icon name={v.icon} size={14} />{v.label}</button>
+						<button type="button" class="cmd cmd-line h-8 gap-1.5 px-3 text-[13px] {scene === v.id ? 'bg-plate text-onplate' : ''}" aria-pressed={scene === v.id} disabled={desk.between} onclick={() => show(v.id)}>{#if v.icon === 'place'}<PlaceMark size={14} mark={v.id === 'home' ? 'Ears' : v.id === 'office' ? 'Steps' : null} />{:else}<Icon name={v.icon} size={14} />{/if}{v.label}</button>
 					{/snippet}
 					{#each scenes as v (v.id)}{@render state(v)}{/each}
 					<button type="button" class="cmd cmd-line h-8 gap-1.5 px-3 text-[13px]" disabled={desk.between} onclick={carry}><Icon name="arrow" size={14} />5 네트워크 바뀜</button>
@@ -198,7 +199,7 @@
 				</ul>
 				<ul class="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] content-start gap-x-4 gap-y-3 border-hair lg:border-l lg:pl-10">
 					{#each symbols as [name, label] (name)}
-						<li class="flex items-center gap-3 text-[14px]"><Icon {name} size={22} /><span class="text-muted">{label}</span></li>
+						<li class="flex items-center gap-3 text-[14px]">{#if name === 'place'}<PlaceMark mark="Ears" size={22} />{:else}<Icon {name} size={22} />{/if}<span class="text-muted">{label}</span></li>
 					{/each}
 				</ul>
 			</div>

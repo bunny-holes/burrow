@@ -600,7 +600,13 @@ for (const width of [1440, 900]) {
       ]) {
         await stillButTheComputers(() => button(name).click());
         await expect.element(status(says)).toBeInTheDocument();
-        expect([...snapshot().keys()]).toEqual(expect.arrayContaining(boxes));
+        const layout = snapshot();
+        expect([...layout.keys()]).toEqual(expect.arrayContaining(boxes));
+        if (width >= 1280) {
+          const side = layout.get("side")!;
+          const shelf = layout.get("tray")!;
+          expect(side.y + side.h).toBeCloseTo(shelf.y + shelf.h, 0);
+        }
       }
     });
 
@@ -672,12 +678,74 @@ for (const width of [1440, 900]) {
         .toBeInTheDocument();
     });
 
+    it("uses the same silhouette on every tab, in the list and on remote cards", async () => {
+      const mark = (root: string) =>
+        document.querySelector(`${root} [data-mark]`)?.getAttribute("data-mark");
+      for (const tab of ["Settings", "Log", "Desk"]) {
+        await page.getByRole("tab", { name: tab }).click();
+        expect(mark("#place")).toBe("Steps");
+      }
+      expect(mark("#side-title + div")).toBe("Ears");
+      await button("Place: Office").click();
+      expect(mark("#places [aria-current=location]")).toBe("Steps");
+      document.querySelector<HTMLElement>("#places")!.hidePopover();
+      await button("3 밖").click();
+      expect(mark("#place")).toBe("Outside");
+      expect(mark("[data-anchor=reach-desk]")).toBe("Steps");
+      expect(mark("[data-anchor=silent-kiosk]")).toBe("Ears");
+    });
+
+    it("can correct a match by attaching this network to an existing place", async () => {
+      await button("Place: Office").click();
+      await button("Forget this network").click();
+      await expect.element(button("Place: Outside")).toBeInTheDocument();
+      await button("Make this a place").click();
+      await button("Existing place").click();
+      const dlg = page.getByRole("dialog", { name: "Make this a place?" });
+      await expect.element(button("Add network")).toBeDisabled();
+      await dlg.getByText("Home", { exact: true }).click();
+      await button("Add network").click();
+      await expect.element(button("Place: Home")).toHaveFocus();
+      await button("Place: Home").click();
+      await expect.element(page.getByText("Here · 2 networks")).toBeVisible();
+    });
+
+    it("asks before deleting and leaves the place intact on Cancel", async () => {
+      await button("Place: Office").click();
+      await button("Delete Office").click();
+      await expect.element(button("Cancel")).toHaveFocus();
+      await button("Cancel").click();
+      await button("Place: Office").click();
+      await button("Delete Office").click();
+      await button("Delete place").click();
+      await expect.element(button("Place: Outside")).toBeInTheDocument();
+      await expect.element(button(/^desk-pc, Tailscale/)).toBeVisible();
+    });
+
+    it("edits the mark with the name and reserves every other place's mark", async () => {
+      await button("Place: Office").click();
+      await button("Rename Office").click();
+      await button("Change mark, Steps").click();
+      const picker = page.getByRole("dialog", { name: "Choose mark" });
+      await expect.element(picker.getByRole("radio", { name: "Ears" })).not.toBeInTheDocument();
+      (picker.getByRole("radio", { name: "Kite" }).element() as HTMLElement).click();
+      document.getElementById("edit-mark")!.hidePopover();
+      await button("Save name and mark").click();
+      expect(document.querySelector("#place [data-mark]")?.getAttribute("data-mark")).toBe("Kite");
+    });
+
     it("the places are listed from the toolbar and renamed there, and nothing moves", async () => {
       await still(() => button("Place: Office").click());
       const list = page.getByRole("dialog", { name: "Places" });
       await expect.element(list.getByText("surface-7, kiosk-02, thinkpad")).toBeVisible();
       await still(() => list.getByRole("button", { name: "Rename Office" }).click());
       const field = list.getByRole("textbox", { name: "Name of this place" });
+      await field.fill("Home");
+      field.element().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      await expect
+        .element(list.getByRole("status"))
+        .toHaveTextContent("This name is already in use.");
+      await expect.element(field).toHaveFocus();
       await field.fill("Studio");
       field.element().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
       await expect.element(list.getByRole("button", { name: "Rename Studio" })).toBeInTheDocument();

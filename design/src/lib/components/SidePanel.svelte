@@ -7,6 +7,7 @@
 	import Ring from './Ring.svelte';
 	import Plate from './Plate.svelte';
 	import RemoteAction from './RemoteAction.svelte';
+	import PlaceMark from './PlaceMark.svelte';
 	import PlaceDialog from './PlaceDialog.svelte';
 	import { getDesk } from '../context';
 	import { farName, reachText } from './reach';
@@ -24,15 +25,10 @@
 			? 'The way to computers at other places.'
 			: `${desk.tailscale === 'off' ? 'Until it is on, other' : 'Without it, other'} places can't be reached.${desk.outside ? '' : ' Sharing here goes on.'}`,
 	);
-
-	async function made(name: string) {
-		await travel.now(() => desk.makePlace(name));
-		document.getElementById('place')?.focus();
-	}
 </script>
 
 <!-- What it holds never sets its size (contain-size): the board beside it does, so a longer list scrolls. -->
-<section class="relative flex h-[340px] flex-col border border-hair bg-panel cut-br-18 xl:h-auto xl:min-h-0 xl:flex-1" aria-labelledby="side-title" data-anchor="side">
+<section class="relative flex h-[340px] flex-col border border-hair bg-panel cut-br-18 xl:mb-14 xl:h-auto xl:min-h-0 xl:flex-1" aria-labelledby="side-title" data-anchor="side">
 	<Marks at={['tl', 'tr', 'bl']} />
 	<h3 id="side-title" class="micro px-5 pt-5 pb-2 text-ink">{desk.outside ? 'Here' : 'Elsewhere'}</h3>
 
@@ -41,13 +37,13 @@
 			<div class="h-[82px] w-[142px] shrink-0 [@container(height<187px)]:hidden" style:view-transition-name={travel.name(desk.meId)} style:view-transition-class="still" data-anchor="here">
 				<Plate name={desk.me?.name ?? ''} os={desk.me?.os ?? ''} class="border-ink bg-accent text-onaccent" top="opacity-80" />
 			</div>
-			<p class="text-[14px] leading-snug text-muted">Burrow does not know this network, so nothing is shared here.</p>
-			<button type="button" class="cmd cmd-line h-11 w-full gap-2 px-0" onclick={() => (naming = true)}><Icon name="place" size={18} />Make this a place</button>
+			<p class="text-[14px] leading-snug text-muted">Sharing is off. Add this network to a new or existing place.</p>
+			<button type="button" class="cmd cmd-line h-11 w-full gap-2 px-0" disabled={desk.between} onclick={() => (naming = true)}><PlaceMark mark={null} />Make this a place</button>
 		</div>
 	{:else}
 		<div class="min-h-0 flex-1 overflow-y-auto px-3 pb-2 contain-size">
 			{#each groups as g, i (g.place?.id ?? '')}
-				{#if g.place}<h4 class="flex items-center gap-1.5 px-2 pt-2 pb-1 text-[13px] text-muted"><Icon name="place" size={14} />{g.place.name}</h4>
+				{#if g.place}<h4 class="flex items-center gap-2 px-2 pt-2 pb-1 text-[13px] font-semibold"><PlaceMark mark={g.place.mark} size={18} /><span class="truncate" title={g.place.name}>{g.place.name}</span></h4>
 				{:else if i}<div class="mx-2 my-2 border-t border-faint"></div>{/if}
 				<ul>
 					{#each g.all as f (f.machine.id)}
@@ -87,4 +83,4 @@
 	</div>
 </section>
 
-<PlaceDialog bind:open={naming} onmade={made} />
+{#if naming}<PlaceDialog onclose={() => (naming = false)} />{/if}

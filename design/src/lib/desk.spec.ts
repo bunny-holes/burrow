@@ -479,7 +479,7 @@ describe("Places", () => {
     expect(cells(d)).toEqual({ studio: [2, 1] });
     expect(d.elsewhere.length).toBe(4);
     d.arrive("office");
-    d.arrive(d.places[2].id);
+    d.arrive("guest");
     expect(d.here?.name).toBe("Studio");
   });
 
@@ -488,7 +488,7 @@ describe("Places", () => {
     const d = at("outside");
     expect(d.joinPlace("nowhere")).toBe(false);
     expect(d.joinPlace("home")).toBe(true);
-    expect([d.here?.name, d.here?.networks, d.places.length]).toEqual(["Home", 2, 2]);
+    expect([d.here?.name, d.here?.networks.length, d.places.length]).toEqual(["Home", 2, 2]);
     expect(cells(d)).toEqual(cells(at("home")));
   });
 
@@ -524,6 +524,54 @@ describe("Places", () => {
     ]);
     expect(d.makePlace("Studio")).toBe(true);
     expect(d.here?.name).toBe("Studio");
+  });
+
+  it("keeps this computer in the middle when correcting a match from the other sample view", () => {
+    const d = Desk.fromScene("office", "desk-settings");
+    d.forgetNetwork();
+    expect(d.joinPlace("home")).toBe(true);
+    expect(d.at(2, 1)?.id).toBe("desk");
+    expect(d.me?.id).toBe("desk");
+    expect(d.forgetNetwork()).toBe(true);
+  });
+
+  it("remembers both networks, forgets only this one and reuses a desk on return", () => {
+    const d = at("outside");
+    expect(d.joinPlace("home")).toBe(true);
+    expect(d.joinPlace("office")).toBe(false);
+    expect(d.here?.networks).toEqual(["home", "guest"]);
+    d.move("surface", 2, 2);
+    d.arrive("home");
+    expect(d.at(2, 2)?.id).toBe("surface");
+    expect(d.forgetNetwork()).toBe(true);
+    expect([d.outside, d.live]).toEqual([true, 0]);
+    d.arrive("guest");
+    expect(d.here?.name).toBe("Home");
+    d.arrive("home");
+    expect(d.outside).toBe(true);
+    expect(d.joinPlace("office")).toBe(true);
+    expect(d.here?.name).toBe("Office");
+  });
+
+  it("keeps marks through renames and rejects stale network choices and duplicate marks", () => {
+    const d = at("outside");
+    d.leave();
+    expect(d.joinPlace("home")).toBe(false);
+    expect(d.makePlace("Studio")).toBe(false);
+    d.arrive("new");
+    expect(d.makePlace("Studio", "Steps")).toBe(false);
+    expect(d.makePlace("Studio", "Kite")).toBe(true);
+    d.renamePlace(d.here!.id, "Field");
+    expect(d.here?.mark).toBe("Kite");
+    expect(d.renamePlace(d.here!.id, "Taken", "Ears")).toBe(false);
+    expect(d.here?.name).toBe("Field");
+    expect(d.renamePlace(d.here!.id, "Field", "Clover")).toBe(true);
+    expect(d.here?.mark).toBe("Clover");
+    for (let i = 0; i < 12; i++) {
+      d.arrive(`network-${i}`);
+      expect(d.makePlace(`Desk ${i}`)).toBe(true);
+    }
+    expect(new Set(d.places.map((p) => p.mark)).size).toBe(15);
   });
 
   it("renames a place, but not to nothing or to another's name", () => {

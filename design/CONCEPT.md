@@ -110,13 +110,16 @@ pairing request, with the computer name and one line of text. Crossing an edge s
 
 ### Places
 
-Give every place a desk of its own. A place is the network this computer is on, with the
-name you give it. The toolbar says which one on every tab, and the desk changes by itself
-when the network does. This computer keeps its cell. The others travel between the board
-and the panel beside it, so you see where each one went. The router tells one network from
-another. The name of the Wi-Fi needs a permission to read, so it never appears. On a
-network that is not a place nothing is shared until you say that it is one. The draft shows
-places first; the app does not have them yet.
+A place has a desk and one or more networks. Its mark has a burrow entrance cut out
+of a shape you choose. Edit the name and mark together or change either one. Every tab shows
+the current mark. When the router changes, the desk follows automatically. This
+computer stays still while the others move between the board and the side panel.
+Burrow needs no Wi-Fi name or location permission.
+
+A dashed, crossed entrance means Outside. Sharing stays off until you add this
+network to an existing place or create one. If the match is wrong, forget this
+network from the toolbar. Deleting a place asks first and keeps the computers
+paired. Places are in the draft only.
 
 ### Elsewhere
 

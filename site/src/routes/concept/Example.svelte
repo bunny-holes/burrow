@@ -1,6 +1,6 @@
 <script lang="ts">
   import { m } from "#lib/paraglide/messages.js";
-  import { Desk, Icon, PORTS, Ring, Swap, Toggle, spaced } from "#lib/draft.js";
+  import { Desk, Icon, PlaceMark, PORTS, Ring, Swap, Toggle, spaced } from "#lib/draft.js";
 
   let { title }: { title: string } = $props();
   const desk = new Desk();
@@ -52,7 +52,7 @@
     <span class="flex items-center gap-3 border border-ink bg-panel p-3 cut-tr-9"><Ring kind="live"/>{m.connection({name:desk.selected?.name ?? ""})}</span>
   {:else if title === "Places"}
     {#each placed.places as place (place.id)}
-      <span class={["flex items-center gap-2 border bg-panel px-3 py-2", place === placed.here ? "border-ink" : "border-dashed border-hair text-muted"]}><Icon name="place"/>{place.name}</span>
+      <span class="flex items-center gap-2"><span class={["grid size-11 place-items-center cut-tr-9", place === placed.here ? "bg-accent text-onaccent" : "border border-hair"]}><PlaceMark mark={place.mark} size={32}/></span>{place.name}</span>
     {/each}
   {:else if title === "Elsewhere"}
     <span class="flex items-center gap-2"><Ring kind="live"/>{linked.name}</span><span class="flex items-center gap-1.5 text-muted"><Icon name="tunnel"/>{placed.latency(linked.id)} ms</span>

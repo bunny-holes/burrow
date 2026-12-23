@@ -40,3 +40,19 @@
     opacity: 0;
   }
 }
+
+/* Cut the incoming plate along the same diagonal as its corner. */
+::view-transition-old(place-mark) {
+  display: none;
+}
+::view-transition-new(place-mark) {
+  animation: 280ms ease-out both reveal-mark;
+}
+@keyframes reveal-mark {
+  from {
+    clip-path: polygon(0 0, 0 0, 0 0);
+  }
+  to {
+    clip-path: polygon(0 0, 200% 0, 0 200%);
+  }
+}

@@ -1,3 +1,5 @@
+import { nextMark, type Mark } from "./placeMarks";
+
 export type Tab = "layout" | "settings" | "log";
 /** `waiting`: placed here, and its user has not typed the code this computer shows yet. */
 export type Status = "this" | "connected" | "waiting" | "offline";
@@ -29,8 +31,9 @@ export interface Machine {
 export interface Place {
   id: string;
   name: string;
-  /** How many networks it has: a Wi-Fi and a cable on different routers are one place when the person says so. */
-  networks: number;
+  mark: Mark;
+  /** Several routers can open this desk, for example a cable and Wi-Fi. */
+  networks: string[];
   /** One computer can stand on the desks of several places, as a laptop does. */
   machines: Machine[];
   found: Found[];
@@ -247,14 +250,16 @@ function samplePlaces(): Place[] {
     {
       id: "office",
       name: "Office",
-      networks: 1,
+      mark: "Steps",
+      networks: ["office"],
       machines: sampleMachines(),
       found: [{ machine: air, state: "new" }],
     },
     {
       id: "home",
       name: "Home",
-      networks: 1,
+      mark: "Ears",
+      networks: ["home"],
       machines: [
         { ...me, addr: "192.168.1.12" },
         { ...surface, addr: "192.168.1.47", tail: "100.64.0.47", col: 1, row: 1 },
@@ -314,9 +319,11 @@ export class Desk {
    * Whether this desk knows places. Without them it is the desk the app has today, one for every network, which is what
    * the site draws; the draft opens with them.
    */
-  hasPlaces = $state(false);
+  network = $state<string | null>(null);
+  hasPlaces = $derived(this.network !== null);
   /** The places a person has named. */
   places = $state<Place[]>([]);
+  suggestedMark = $derived(nextMark(this.places.map((p) => p.mark)));
   /** Paired computers that stand on no desk any more, because their place was forgotten. */
   unplaced = $state<Machine[]>([]);
   /** Where this computer is, or null on a network that is not a place: there it is alone, and nothing is shared. */
@@ -418,7 +425,6 @@ export class Desk {
   show(scene: Scene) {
     this.meId = this.leadId = "studio";
     this.machines = sampleMachines();
-    this.hasPlaces = true;
     this.places = samplePlaces();
     this.unplaced = [];
     this.silent = [...SILENT];
@@ -429,7 +435,7 @@ export class Desk {
     this.turningOnId = this.remoteId = null;
     this.removed = this.pairing = this.notice = this.declined = null;
     const out = scene === "outside" || scene === "remote-off";
-    this.#enter(out ? null : scene === "home" ? "home" : "office");
+    this.#enter(out ? "guest" : scene === "home" ? "home" : "office");
     if (scene === "remote-off") this.selectedId = "surface";
   }
 
@@ -506,20 +512,32 @@ export class Desk {
     p.found = $state.snapshot(this.found);
   }
 
-  /** The network is known: its desk opens by itself. With null it is no place, and this computer is alone. */
-  arrive(id: string | null) {
+  /** Arrival is reported by router, including on return to a second network of a place. */
+  arrive(network: string) {
     if (!this.between) this.leave();
-    this.#enter(id);
+    this.#enter(network);
   }
 
-  #enter(id: string | null) {
-    const p = this.places.find((x) => x.id === id);
+  #enter(network: string) {
+    this.network = network;
+    const p = this.places.find((x) => x.networks.includes(network));
     const me = $state.snapshot(this.me)!;
     this.between = false;
     this.placeId = p?.id ?? null;
-    this.machines = p
-      ? $state.snapshot(p.machines).map((m) => ({ ...m, status: this.#statusOf(m) }))
-      : [{ ...me, addr: "10.0.0.24", ...MIDDLE }];
+    if (p) {
+      // The draft can look from a different computer. Keep that traveller in the
+      // centre even when the sample desk was drawn for the original traveller.
+      const known = p.machines.some((m) => m.id === this.meId);
+      this.machines = $state
+        .snapshot(p.machines)
+        .map((m) =>
+          !known && m.status === "this"
+            ? { ...me, ...MIDDLE }
+            : { ...m, status: this.#statusOf(m) },
+        );
+    } else {
+      this.machines = [{ ...me, addr: "10.0.0.24", ...MIDDLE }];
+    }
     this.found = p ? $state.snapshot(p.found) : [];
     this.samples = {};
     for (let i = 0; i < 40; i++) this.ping();
@@ -578,32 +596,58 @@ export class Desk {
   }
 
   /** The person says this network is a new place: it gets a desk of its own, with only this computer on it. */
-  makePlace(name: string): boolean {
+  makePlace(name: string, mark = this.suggestedMark): boolean {
     const n = name.trim();
-    if (!this.outside || !n || this.placeNamed(n)) return false;
+    if (
+      !this.outside ||
+      this.between ||
+      !this.network ||
+      !n ||
+      this.placeNamed(n) ||
+      this.places.some((p) => p.mark === mark)
+    )
+      return false;
     const id = `place-${++this.#made}`;
-    const machines = $state.snapshot(this.machines);
-    this.places.push({ id, name: n, networks: 1, machines, found: [] });
-    this.#enter(id);
-    return true;
+    this.places.push({
+      id,
+      name: n,
+      mark,
+      networks: [],
+      machines: $state.snapshot(this.machines),
+      found: [],
+    });
+    return this.joinPlace(id);
   }
-  #made = 0;
-  /** The person says this network belongs to a place there is already: the place has one more, and its desk opens. */
+
   joinPlace(id: string): boolean {
-    const p = this.places.find((x) => x.id === id);
-    if (!this.outside || !p) return false;
-    p.networks++;
-    this.#enter(id);
+    const place = this.places.find((p) => p.id === id);
+    if (!place || !this.outside || this.between || !this.network) return false;
+    place.networks.push(this.network);
+    this.#enter(this.network);
     return true;
   }
+
+  forgetNetwork(): boolean {
+    const place = this.here;
+    if (!place || this.between || !this.network) return false;
+    place.networks = place.networks.filter((n) => n !== this.network);
+    this.arrive(this.network);
+    return true;
+  }
+
+  #made = 0;
   placeNamed(name: string): Place | undefined {
     const n = name.trim().toLowerCase();
     return this.places.find((p) => p.name.toLowerCase() === n);
   }
-  renamePlace(id: string, name: string): boolean {
+  renamePlace(id: string, name: string, mark?: Mark): boolean {
     const p = this.places.find((x) => x.id === id);
     const n = name.trim();
     if (!p || !n || (this.placeNamed(n)?.id ?? id) !== id) return false;
+    if (mark !== undefined) {
+      if (this.places.some((other) => other.id !== id && other.mark === mark)) return false;
+      p.mark = mark;
+    }
     p.name = n;
     return true;
   }
@@ -617,12 +661,12 @@ export class Desk {
    * listed elsewhere, without a place.
    */
   forgetPlace(id: string): boolean {
-    if (!this.places.some((p) => p.id === id)) return false;
+    if (this.between || !this.network || !this.places.some((p) => p.id === id)) return false;
     const here = id === this.placeId;
     if (here) this.#keep();
     this.unplaced.push(...$state.snapshot(this.onlyAt(id)));
     this.places = this.places.filter((p) => p.id !== id);
-    if (here) this.#enter(null);
+    if (here) this.#enter(this.network);
     return true;
   }
 

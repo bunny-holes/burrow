@@ -4,6 +4,7 @@
 	// around them moves; without cells there is nothing to arrange, and without joins nothing to cross.
 	import Icon from './Icon.svelte';
 	import Ring from './Ring.svelte';
+	import PlaceMark from './PlaceMark.svelte';
 	import Plate from './Plate.svelte';
 	import RemoteAction from './RemoteAction.svelte';
 	import { getDesk } from '../context';
@@ -28,7 +29,7 @@
 				{@const m = f.machine}
 				<li class="relative flex min-h-[158px] flex-col border border-ink bg-panel cut-tr-18" style:view-transition-name={travel.name(m.id)} style:view-transition-class="computer" data-anchor="reach-{m.id}">
 					<button type="button" aria-label={farName(desk, f)} aria-pressed={desk.selectedId === m.id} class="flex flex-1 cursor-pointer flex-col px-5 {close ? 'pt-3' : 'pt-4'} text-left" onclick={() => desk.select(m.id)} data-computer={m.id}>
-						<span class="flex w-full items-center gap-2 pr-3 text-[14px] text-muted"><Icon name={osIcon(m.os)} size={18} />{#if f.place}<span class="ml-1 flex items-center gap-1.5"><Icon name="place" size={15} />{f.place.name}</span>{/if}<Ring kind="live" size={20} class="ml-auto text-ink" /></span>
+						<span class="flex w-full items-center gap-2 pr-3 text-[14px] text-muted"><Icon name={osIcon(m.os)} size={18} /><span class="ml-1 flex items-center gap-2 font-semibold text-ink"><PlaceMark mark={f.place?.mark ?? null} /><span class="truncate">{f.place?.name ?? 'No place'}</span></span><Ring kind="live" size={20} class="ml-auto text-ink" /></span>
 						<span class="my-auto w-full">
 							<span class="block truncate font-display {close ? 'text-[26px]' : 'text-[36px]'} leading-tight font-semibold">{m.name}</span>
 							<span class="mt-1 flex items-center gap-2 font-mono text-[13px] text-muted tabular-nums"><Icon name="tunnel" size={16} />{reachText(desk, f)}</span>
@@ -62,7 +63,7 @@
 					<div class="relative mx-[11%] mt-[10.5%] mb-[19.5%]" style:view-transition-name={travel.name(m.id)} style:view-transition-class="computer" data-anchor="silent-{m.id}">
 						<button type="button" aria-label={farName(desk, f)} aria-pressed={desk.selectedId === m.id} class="block size-full cursor-pointer text-left" onclick={() => desk.select(m.id)} data-computer={m.id}>
 							<Plate name={m.name} os={m.os} class="border-dashed border-hair text-muted">
-								{#snippet corner()}<span class="mr-auto ml-1.5 truncate text-[12px] leading-none">{f.place?.name ?? ''}</span><Ring kind="offline" size={14} />{/snippet}
+								{#snippet corner()}<span class="mr-auto ml-1.5 flex items-center gap-1 text-[12px] leading-none"><PlaceMark mark={f.place?.mark ?? null} size={16} /><span class="truncate">{f.place?.name ?? 'No place'}</span></span><Ring kind="offline" size={14} />{/snippet}
 							</Plate>
 						</button>
 						{#if desk.selectedId === m.id}<span class="brackets pointer-events-none absolute -inset-[6px]" aria-hidden="true"></span>{/if}
