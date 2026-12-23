@@ -1,0 +1,42 @@
+/* The moment the network changes (travel.svelte.ts): computers travel between the board and their place beside it, each
+   as one box, and the page fades from one desk to the next around them. */
+::view-transition-group(*) {
+  animation-duration: 650ms;
+}
+::view-transition-group(*.computer),
+::view-transition-group(*.still) {
+  animation-timing-function: cubic-bezier(0.5, 0, 0.1, 1);
+}
+/* A card and a row have different shapes: neither is stretched into the other. */
+::view-transition-old(*.computer),
+::view-transition-new(*.computer) {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+/* One goes before the other comes, so two names never lie over each other. */
+::view-transition-old(*.computer),
+::view-transition-old(*.words) {
+  animation: 130ms ease-in both words-out;
+}
+::view-transition-new(*.computer),
+::view-transition-new(*.words) {
+  animation: 200ms 130ms ease-out both words-in;
+}
+/* This computer is the one that stays: it never fades, not even for a moment. */
+::view-transition-old(*.still) {
+  display: none;
+}
+::view-transition-new(*.still) {
+  animation: none;
+}
+@keyframes words-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes words-in {
+  from {
+    opacity: 0;
+  }
+}

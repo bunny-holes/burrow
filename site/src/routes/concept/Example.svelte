@@ -4,6 +4,9 @@
 
   let { title }: { title: string } = $props();
   const desk = new Desk();
+  // The draft at a place, for the notes about places: the app has none yet, so the other notes keep to the plain desk.
+  const placed = Desk.fromScene("office");
+  const [linked, silent] = placed.elsewhere.map((far) => far.machine);
   const labels = {on:m.connected(), off:m.offline()};
 </script>
 
@@ -47,6 +50,15 @@
     </span>
   {:else if title === "Notices"}
     <span class="flex items-center gap-3 border border-ink bg-panel p-3 cut-tr-9"><Ring kind="live"/>{m.connection({name:desk.selected?.name ?? ""})}</span>
+  {:else if title === "Places"}
+    {#each placed.places as place (place.id)}
+      <span class={["flex items-center gap-2 border bg-panel px-3 py-2", place === placed.here ? "border-ink" : "border-dashed border-hair text-muted"]}><Icon name="place"/>{place.name}</span>
+    {/each}
+  {:else if title === "Elsewhere"}
+    <span class="flex items-center gap-2"><Ring kind="live"/>{linked.name}</span><span class="flex items-center gap-1.5 text-muted"><Icon name="tunnel"/>{placed.latency(linked.id)} ms</span>
+    <span class="h-6 w-px bg-hair"></span><span class="flex items-center gap-2 text-muted"><Ring kind="offline"/>{silent.name}<Icon name="wake"/></span>
+  {:else if title === "Remote Desktop"}
+    <span class="flex items-center gap-3 border border-ink bg-panel p-2 pr-4 cut-tr-11"><Icon name="remote" size={22}/>{linked.name}<span class="border border-ink px-2 text-xs">1:1</span></span>
   {:else if title === "Hold and confirm"}
     <span class="cmd cmd-line size-10 px-0 text-muted"><Icon name="off"/></span>
     <span class="micro">{m.hold()}</span>

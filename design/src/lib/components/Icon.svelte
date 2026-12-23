@@ -71,5 +71,17 @@
 		<path d="M2.5 12h4l2.5-6 5 12 2.5-6h5" />
 	{:else if name === 'join'}
 		<path d="M12 5v14M5 12h14" stroke-width="1.5" />
+	{:else if name === 'place'}
+		<path d="M12 21C8 16.8 5.5 13.4 5.5 10a6.5 6.5 0 0 1 13 0c0 3.4-2.5 6.8-6.5 11Z" /><circle cx="12" cy="10" r="2.25" />
+	{:else if name === 'remote'}
+		<rect x="3" y="4" width="18" height="12" /><path d="M9 20h6M12 16v4" /><path d="M8 10h7M12.5 7.5 15 10l-2.5 2.5" />
+	{:else if name === 'wake'}
+		<path d="M3 18h18M7 18a5 5 0 0 1 10 0" /><path d="M12 5.5v3.5M4.8 9.8l2.2 2.2M19.2 9.8 17 12" />
+	{:else if name === 'tunnel'}
+		<path d="M3 19v-6a9 9 0 0 1 18 0v6" /><path d="M8 19v-6a4 4 0 0 1 8 0v6" />
+	{:else if name === 'pencil'}
+		<path d="M4 20l1-4.5L16 4.5 19.5 8 8.5 19Z" /><path d="M13.5 7l3.5 3.5" />
+	{:else if name === 'down'}
+		<path d="M6.5 9.5 12 15l5.5-5.5" stroke-width="1.5" />
 	{/if}
 </svg>

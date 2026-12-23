@@ -67,7 +67,8 @@ the receiver when a copy exceeds it. Only that notice has a switch.
 
 Reserve fixed widths on the right of the toolbar for connection count, the computer
 in control, latency, listening port and key exchange. Changing numbers leave the
-power button in place. Put latency on joins too. The waveform in the footer opens
+power button in place. The count takes every link, nearby or not; the latency is of the
+computers that share this keyboard and mouse. Put latency on joins too. The waveform in the footer opens
 a small debug window with more detail.
 
 ### Ports
@@ -106,6 +107,34 @@ connects, disconnects or ends a pairing, or a clipboard is too large to share. T
 explains an empty paste and can be muted. A pairing request opens a dialog. When the
 window is inactive, minimised or in the tray, the OS draws notifications, including a
 pairing request, with the computer name and one line of text. Crossing an edge stays quiet.
+
+### Places
+
+Give every place a desk of its own. A place is the network this computer is on, with the
+name you give it. The toolbar says which one on every tab, and the desk changes by itself
+when the network does. This computer keeps its cell. The others travel between the board
+and the panel beside it, so you see where each one went. The router tells one network from
+another. The name of the Wi-Fi needs a permission to read, so it never appears. On a
+network that is not a place nothing is shared until you say that it is one. The draft shows
+places first; the app does not have them yet.
+
+### Elsewhere
+
+Keep a paired computer that is not here off the board. List it in the panel beside the
+board, under its place. A dot in its ring means a link over Tailscale, with its round trip.
+A dashed ring means no link, and the words say why: it does not answer, or it is not
+reachable because Tailscale is off or not installed. A computer that does not answer can be
+turned on through one that is linked beside it. Burrow uses the Tailscale already on this
+computer and only says how it is. Outside, the two change sides. The room of the board goes
+to the computers elsewhere, and the panel holds this computer, alone.
+
+### Remote Desktop
+
+Sharing needs the screens side by side. Remote Desktop needs only a link, so it opens a
+Windows computer here or elsewhere, and only when you ask. Its screen gets a window of its
+own. Everything of Burrow's sits in the title strip: closing, the size (fitted or 1:1) and
+Ctrl+Alt+Del, which the systems keep from every app. Nothing lies over the other screen.
+Closing the window leaves its programs running.
 
 ### Hold and confirm
 

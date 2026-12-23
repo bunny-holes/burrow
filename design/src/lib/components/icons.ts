@@ -30,4 +30,10 @@ export type IconName =
   | "port"
   | "cursor"
   | "join"
-  | "pulse";
+  | "pulse"
+  | "place"
+  | "remote"
+  | "wake"
+  | "tunnel"
+  | "pencil"
+  | "down";

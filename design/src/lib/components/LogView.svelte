@@ -9,17 +9,28 @@
 	const lines = $derived.by(() => {
 		const me = desk.me?.name ?? '';
 		const other = desk.machines.find((m) => m.status === 'connected');
-		return [
+		const far = desk.elsewhere.find((f) => f.reach === 'linked');
+		const out: [string, 'info' | 'warn', string][] = [
 			['10:02:11', 'warn', 'port 24800 is in use by another program, trying 24801'],
 			['10:02:11', 'info', 'listening on [::]:24801 and 0.0.0.0:24801'],
-			['10:02:11', 'info', `mdns: advertising this computer as ${me} on port 24801`],
-			['10:02:12', 'info', `mdns: found ${other?.name} at ${other?.addr}, trusted`],
-			['10:02:12', 'info', `${other?.name}: connected, tls 1.3, X25519MLKEM768`],
-			['10:02:12', 'info', `${other?.name}: handshake, layout rev 14 on both, ${desk.lead?.name} in control`],
-			['10:05:40', 'warn', '"thinkpad" did not answer for 30 s, marked offline'],
-			['10:14:03', 'info', 'mdns: found air-13 at 192.168.0.40'],
-			['10:14:03', 'info', 'air-13 is not in the layout, on the shelf'],
 		];
+		// A network that is not a place is only listened on: this computer is not advertised there.
+		if (desk.outside) out.push(['10:02:11', 'info', 'network: the router is new, so this is not a place; nothing is shared']);
+		else {
+			if (desk.here) out.push(['10:02:11', 'info', `network: the router is known, opening the ${desk.here.name} desk`]);
+			out.push(['10:02:11', 'info', `mdns: advertising this computer as ${me} on port 24801`]);
+		}
+		if (other)
+			out.push(
+				['10:02:12', 'info', `mdns: found ${other.name} at ${other.addr}, trusted`],
+				['10:02:12', 'info', `${other.name}: connected, tls 1.3, X25519MLKEM768`],
+				['10:02:12', 'info', `${other.name}: handshake, layout rev 14 on both, ${desk.lead?.name} in control`],
+			);
+		if (desk.places.length && desk.tailscale !== 'on') out.push(['10:02:12', 'warn', `tailscale: ${desk.tailscale === 'off' ? 'off' : 'not installed'}, computers at other places are not dialed`]);
+		if (far) out.push(['10:02:13', 'info', `tailscale: ${far.machine.name} at ${far.machine.tail} connected, tls 1.3, X25519MLKEM768`]);
+		if (desk.machines.some((m) => m.id === 'thinkpad')) out.push(['10:05:40', 'warn', '"thinkpad" did not answer for 30 s, marked offline']);
+		if (desk.entry('air')) out.push(['10:14:03', 'info', 'mdns: found air-13 at 192.168.0.40'], ['10:14:03', 'info', 'air-13 is not in the layout, on the shelf']);
+		return out;
 	});
 	const warns = $derived(lines.filter((l) => l[1] === 'warn').length);
 	let copied = $state(false);

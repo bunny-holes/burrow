@@ -255,7 +255,8 @@ async function captureDraft(browser) {
       reducedMotion: 'reduce',
     });
     const page = await context.newPage();
-    await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'networkidle' });
+    // The scene without places: the desk the app has today.
+    await page.goto(`http://localhost:${PORT}/?scene=app`, { waitUntil: 'networkidle' });
     for (const { name, anchor, selector, tab, hold, hover, press, after, drag } of SHOTS) {
       await page.locator(`[data-anchor="nav-${tab}"]`).click();
       // The pointer stays on the tab it pressed, and the draft shows that tab's name over the panel.

@@ -2,7 +2,7 @@
 	import Marks from './Marks.svelte';
 	import Logo from './Logo.svelte';
 	import Icon, { type IconName } from './Icon.svelte';
-		import Swap from './Swap.svelte';
+	import Swap from './Swap.svelte';
 	import Tip from './Tip.svelte';
 	import Hold from './Hold.svelte';
 	import HoldCursor from './HoldCursor.svelte';
@@ -11,6 +11,9 @@
 	import AskDialog from './AskDialog.svelte';
 	import PairingDialog from './PairingDialog.svelte';
 	import DebugWindow from './DebugWindow.svelte';
+	import PlaceMenu from './PlaceMenu.svelte';
+	import RemoteWindow from './RemoteWindow.svelte';
+	import { toast } from './notice.svelte';
 	import { tick } from 'svelte';
 	import LayoutView from './LayoutView.svelte';
 	import SettingsView from './SettingsView.svelte';
@@ -27,10 +30,10 @@
 	};
 	// The toolbar carries the few facts worth a glance; each has a fixed width so a changing number never moves the run button.
 	const meta = $derived([
-		{ key: 'who', icon: 'link' as IconName, label: 'Connected', value: `${desk.running ? desk.live : 0}/${desk.peers}` },
+		{ key: 'who', icon: 'link' as IconName, label: 'Connected', value: `${desk.running ? desk.linked : 0}/${desk.paired}` },
 		// Whose own mouse and keyboard are in use. Every computer can take control; nobody is the server.
 		// Until the OS lets Burrow use the mouse and keyboard, nobody can be in control here, and this is where it says so.
-		{ key: 'lead', icon: 'cursor' as IconName, label: 'In control', value: !desk.running ? '—' : !desk.inputAllowed ? 'No access' : (desk.lead?.name ?? '—') },
+		{ key: 'lead', icon: 'cursor' as IconName, label: 'In control', value: !desk.running || desk.outside ? '—' : !desk.inputAllowed ? 'No access' : (desk.lead?.name ?? '—') },
 		{ key: 'ping', icon: 'pulse' as IconName, label: 'Latency', value: desk.worst === null ? '—' : `${desk.worst} ms` },
 		{ key: 'port', icon: 'port' as IconName, label: 'Port', value: String(desk.port) },
 		{ key: 'tls', icon: 'lock' as IconName, label: 'Key exchange', value: 'ML-KEM' },
@@ -45,13 +48,28 @@
 		return () => clearInterval(t);
 	});
 
+	// A computer turned on from here takes a moment to answer; then it is linked like any other, and the toast says so.
+	$effect(() => {
+		if (!desk.wakingId) return;
+		const t = setTimeout(() => {
+			const m = desk.woke();
+			if (m) toast.show({ icon: 'wake', parts: [m.name, 'on'], say: `${m.name} is on.` });
+		}, 1800);
+		return () => clearTimeout(t);
+	});
+
 	// Which hold was let go of too early, so the screen can say to keep holding.
 	let holdHint = $state<'stop' | 'start' | null>(null);
 	let hintTimer: ReturnType<typeof setTimeout> | undefined;
 	const statusKey = $derived(holdHint ? (`hold-${holdHint}` as const) : desk.running ? 'sharing' : 'stopped');
 	const statusText = $derived({
 		// Who is in control is left out: it changes all the time, and this line is read out each time it changes.
-		sharing: `Sharing with ${desk.live} of ${desk.peers}`,
+		// Where this computer is comes first: the desk, and whether anything is shared, follow from it.
+		sharing: desk.between
+			? 'The network changed'
+			: desk.outside
+				? 'Outside. Nothing is shared on this network'
+				: `${desk.here ? `At ${desk.here.name}. ` : ''}Sharing with ${desk.live} of ${desk.peers}`,
 		stopped: 'Stopped',
 		'hold-stop': 'Keep holding to stop',
 		'hold-start': 'Keep holding to start',
@@ -113,6 +131,7 @@
 			<Icon name={tabs[desk.tab].icon} size={28} />
 			<Swap value={desk.tab} options={Object.fromEntries(TABS.map((t) => [t, tabs[t].name])) as Record<Tab, string>} class="font-display text-[26px] leading-none font-semibold" />
 		</h1>
+		{#if desk.places.length}<PlaceMenu />{/if}
 
 		<div class="ml-auto flex items-center gap-5">
 			<span class="sr-only" role="status">{statusText[statusKey]}</span>
@@ -207,3 +226,4 @@
 <AskDialog />
 <PairingDialog />
 <DebugWindow bind:open={debugOpen} />
+<RemoteWindow />

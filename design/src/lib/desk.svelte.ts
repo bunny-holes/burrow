@@ -18,7 +18,40 @@ export interface Machine {
   arrangedOn?: string;
   /** While waiting: the code its user types there. Never sent: both ends work it out from the connection. */
   code?: string;
+  /** Its Tailscale address, told over the link when the two were together: where it is dialed when it is not nearby. */
+  tail?: string;
 }
+
+/**
+ * Somewhere this computer is used: the network it is on, with the name a person gave it. The router tells one network
+ * from another, since a Wi-Fi's name can't be read without a permission. Each place keeps its own desk and shelf.
+ */
+export interface Place {
+  id: string;
+  name: string;
+  machines: Machine[];
+  found: Found[];
+}
+
+/** The Tailscale already on this computer. Burrow contains none, and only says how it is. */
+export type Tailscale = "on" | "off" | "none";
+
+/**
+ * How a computer at another place stands: linked over Tailscale; silent, when there is a way but it does not answer; or
+ * no way there, because this computer's Tailscale (or its network, or Burrow) is off.
+ */
+export type Reach = "linked" | "silent" | "none";
+
+/** A paired computer that is not at this place, so it is not on this desk. */
+export interface Far {
+  machine: Machine;
+  place: Place;
+  reach: Reach;
+}
+
+/** The states the draft shows for places. */
+export type Scene = "office" | "home" | "outside" | "tailscale-off" | "tailscale-none";
+export const SCENES: Scene[] = ["office", "home", "outside", "tailscale-off", "tailscale-none"];
 
 /** A computer that placed this one asks to be placed too; its user types the code it shows. */
 export interface PairingAsk {
@@ -90,6 +123,8 @@ export const TABS: Tab[] = ["layout", "settings", "log"];
 export const PORTS = Array.from({ length: 10 }, (_, i) => 24800 + i);
 /** A believable LAN: mostly 2–3 ms with the odd spike. */
 const PING = [2, 2, 3, 2, 4, 2, 3, 2, 2, 6, 3, 2];
+/** The same over Tailscale, from one place to another. */
+const FAR_PING = [18, 18, 19, 18, 21, 18, 20, 18, 19, 26, 19, 18];
 
 function sampleMachines(): Machine[] {
   return [
@@ -98,6 +133,7 @@ function sampleMachines(): Machine[] {
       name: "studio-mac",
       os: "macOS 27",
       addr: "192.168.0.12",
+      tail: "100.64.0.12",
       status: "this",
       col: 2,
       row: 1,
@@ -108,6 +144,7 @@ function sampleMachines(): Machine[] {
       name: "desk-pc",
       os: "Windows 11",
       addr: "192.168.0.21",
+      tail: "100.64.0.21",
       status: "connected",
       col: 3,
       row: 1,
@@ -118,6 +155,7 @@ function sampleMachines(): Machine[] {
       name: "thinkpad",
       os: "Windows 10",
       addr: "192.168.0.34",
+      tail: "100.64.0.34",
       status: "offline",
       col: 1,
       row: 1,
@@ -171,6 +209,35 @@ function sampleFound(): Found[] {
 }
 
 /**
+ * The two places of the sample. At the office the computers of the first draft stand beside this one; at home two
+ * others do, in other cells, so the two desks are told apart at a glance.
+ */
+function samplePlaces(): Place[] {
+  const [air, surface, kiosk] = sampleFound().map((f) => f.machine);
+  const [me] = sampleMachines();
+  return [
+    {
+      id: "office",
+      name: "Office",
+      machines: sampleMachines(),
+      found: [{ machine: air, state: "new" }],
+    },
+    {
+      id: "home",
+      name: "Home",
+      machines: [
+        { ...me, addr: "192.168.1.12" },
+        { ...surface, addr: "192.168.1.47", tail: "100.64.0.47", col: 1, row: 1 },
+        { ...kiosk, addr: "192.168.1.61", tail: "100.64.0.61", col: 2, row: 0 },
+      ],
+      found: [],
+    },
+  ];
+}
+/** The sample's computers that are switched off. */
+const ASLEEP = ["thinkpad", "kiosk"];
+
+/**
  * The state of the mock-up and every rule the screens follow. Screens only read it and call its methods.
  *
  * There is no server and no client. Every Burrow is the same: they share one layout, agree on it when they connect,
@@ -212,9 +279,34 @@ export class Desk {
    */
   notice = $state<Notice | null>(null);
 
+  /**
+   * The places a person has named. None is the desk the app has today, one for every network, which is what the site
+   * draws; the draft opens with the two of the sample.
+   */
+  places = $state<Place[]>([]);
+  /** Where this computer is, or null on a network that is not a place: there it is alone, and nothing is shared. */
+  placeId = $state<string | null>(null);
+  /** The network just changed, and which one it is now is not known yet. Nothing is linked for that moment. */
+  between = $state(false);
+  tailscale = $state<Tailscale>("on");
+  /** Computers that are switched off, wherever they are. */
+  asleep = $state<string[]>([]);
+  /** The computer being turned on from here, until it answers. */
+  wakingId = $state<string | null>(null);
+  /** The computer whose screen is open in the Remote Desktop window. */
+  remoteId = $state<string | null>(null);
+
   me = $derived(this.machines.find((m) => m.status === "this"));
   lead = $derived(this.machines.find((m) => m.id === this.leadId));
-  selected = $derived(this.machines.find((m) => m.id === this.selectedId));
+  /** The place this computer is at. */
+  here = $derived(this.places.find((p) => p.id === this.placeId));
+  /** On a network that is not a place. */
+  outside = $derived(this.places.length > 0 && !this.here);
+  /** Paired computers that are not at this place, in the order of their places. */
+  elsewhere = $derived.by(() => this.findElsewhere());
+  selected = $derived(
+    this.machines.find((m) => m.id === this.selectedId) ?? this.far(this.selectedId)?.machine,
+  );
   /** Round trips measured on the keep-alive, newest last, per connected computer. The demo replays a fixed pattern. */
   samples = $state<Record<string, number[]>>({
     desk: Array.from({ length: 40 }, (_, i) => PING[i % PING.length]),
@@ -229,12 +321,18 @@ export class Desk {
       s.push(PING[(this.#tick + m.id.length) % PING.length]);
       if (s.length > 40) s.shift();
     }
+    for (const { machine, reach } of this.elsewhere) {
+      if (reach !== "linked") continue;
+      const s = (this.samples[machine.id] ??= []);
+      s.push(FAR_PING[(this.#tick + machine.id.length) % FAR_PING.length]);
+      if (s.length > 40) s.shift();
+    }
   }
   latency(id: string): number | null {
     const s = this.samples[id];
     return this.running && s?.length ? s[s.length - 1] : null;
   }
-  /** The slowest live link, which is the one you feel. */
+  /** The slowest link that carries this keyboard and mouse, which is the one you feel. */
   worst = $derived.by(() => {
     const all = this.machines
       .filter((m) => m.status === "connected")
@@ -246,6 +344,9 @@ export class Desk {
   /** A computer placed here is told why it went back: the answer to what the user did, so a toast. */
   declined = $state<{ name: string } | null>(null);
   peers = $derived(this.machines.filter((m) => m.status !== "this").length);
+  /** Links count wherever the other computer is; sharing (`live` of `peers`) is only with those on this desk. */
+  linked = $derived(this.live + this.elsewhere.filter((f) => f.reach === "linked").length);
+  paired = $derived(this.peers + this.elsewhere.length);
   port = $derived(
     this.portAuto ? (PORTS.find((p) => !this.portsTaken.includes(p)) ?? PORTS[0]) : this.manualPort,
   );
@@ -256,6 +357,32 @@ export class Desk {
   constructor(init: { me?: string; tab?: Tab } = {}) {
     if (init.me) this.lookFrom(init.me);
     if (init.tab) this.tab = init.tab;
+  }
+
+  /**
+   * The draft as it opens: at a place, or in the scene the address names, as in index.html?scene=outside. The scene
+   * "app" is the desk the app has today, without places: what `scripts/ui-compare.mjs` puts beside it until the app has
+   * them too.
+   */
+  static fromScene(scene: string, view = ""): Desk {
+    const d = Desk.fromView(view);
+    if (scene === "app") return d;
+    const me = d.meId;
+    d.show(SCENES.find((s) => s === scene) ?? "office");
+    d.lookFrom(me);
+    return d;
+  }
+
+  /** Puts the sample back to the start of a scene. */
+  show(scene: Scene) {
+    this.meId = this.leadId = "studio";
+    this.machines = sampleMachines();
+    this.places = samplePlaces();
+    this.asleep = [...ASLEEP];
+    this.tailscale = scene === "tailscale-off" ? "off" : scene === "tailscale-none" ? "none" : "on";
+    this.wakingId = this.remoteId = null;
+    this.removed = this.pairing = this.notice = this.declined = null;
+    this.#enter(scene === "outside" ? null : scene === "home" ? "home" : "office");
   }
 
   /** Reads a view name such as "desk-settings" or "log", from the address: index.html?view=desk-settings. */
@@ -305,6 +432,135 @@ export class Desk {
     if (!m || m.status === "offline" || id === this.leadId) return false;
     this.leadId = id;
     return true;
+  }
+
+  // --- Places -------------------------------------------------------------------------------------------------------
+
+  /** The network went away: until Burrow knows the next one, nothing answers and nothing is shared. */
+  leave() {
+    const p = this.here;
+    if (p) {
+      // A pairing that was still waiting ends with the network; its computer is back on that place's shelf.
+      for (const m of this.machines.filter((x) => x.status === "waiting")) this.undoPlace(m.id);
+      p.machines = $state.snapshot(this.machines);
+      p.found = $state.snapshot(this.found);
+    }
+    this.between = true;
+    for (const m of this.machines) if (m.status === "connected") m.status = "offline";
+    this.leadId = this.meId;
+    this.removed = null;
+  }
+
+  /** The network is known: its desk opens by itself. With null it is no place, and this computer is alone. */
+  arrive(id: string | null) {
+    if (!this.between) this.leave();
+    this.#enter(id);
+  }
+
+  #enter(id: string | null) {
+    const p = this.places.find((x) => x.id === id);
+    const me = $state.snapshot(this.me)!;
+    this.between = false;
+    this.placeId = p?.id ?? null;
+    this.machines = p
+      ? $state.snapshot(p.machines).map((m) => ({ ...m, status: this.#statusOf(m) }))
+      : [{ ...me, addr: "10.0.0.24", ...MIDDLE }];
+    this.found = p ? $state.snapshot(p.found) : [];
+    this.samples = {};
+    for (let i = 0; i < 40; i++) this.ping();
+    this.leadId = this.meId;
+    this.selectedId =
+      this.machines.find((m) => m.status === "connected")?.id ??
+      this.elsewhere.find((f) => f.reach === "linked")?.machine.id ??
+      this.meId;
+  }
+  #statusOf(m: Machine): Status {
+    if (m.id === this.meId) return "this";
+    return this.asleep.includes(m.id) ? "offline" : "connected";
+  }
+
+  findElsewhere(): Far[] {
+    const out: Far[] = [];
+    for (const place of this.places) {
+      if (place.id === this.placeId) continue;
+      for (const machine of place.machines) {
+        const seen = [...this.machines, ...out.map((f) => f.machine)];
+        if (machine.id === this.meId || seen.some((m) => m.id === machine.id)) continue;
+        const way = this.running && !this.between && this.tailscale === "on";
+        const reach = !way ? "none" : this.asleep.includes(machine.id) ? "silent" : "linked";
+        out.push({ machine, place, reach });
+      }
+    }
+    return out;
+  }
+  far(id: string): Far | undefined {
+    return this.elsewhere.find((f) => f.machine.id === id);
+  }
+
+  /** The person says this network is a place too: it gets a desk of its own, with only this computer on it. */
+  makePlace(name: string): boolean {
+    const n = name.trim();
+    if (!this.outside || !n || this.placeNamed(n)) return false;
+    const id = `place-${this.places.length + 1}-${n.toLowerCase()}`;
+    this.places.push({ id, name: n, machines: $state.snapshot(this.machines), found: [] });
+    this.#enter(id);
+    return true;
+  }
+  placeNamed(name: string): Place | undefined {
+    const n = name.trim().toLowerCase();
+    return this.places.find((p) => p.name.toLowerCase() === n);
+  }
+  renamePlace(id: string, name: string): boolean {
+    const p = this.places.find((x) => x.id === id);
+    const n = name.trim();
+    if (!p || !n || (this.placeNamed(n) ?? p) !== p) return false;
+    p.name = n;
+    return true;
+  }
+
+  /** Whether two computers are linked now, nearby or over Tailscale. */
+  isLinked(id: string): boolean {
+    if (!this.running) return false;
+    const m = this.machines.find((x) => x.id === id);
+    return m ? m.status === "connected" : this.far(id)?.reach === "linked";
+  }
+
+  /** Remote Desktop needs only a link, so it works at this place and from outside. Only Windows takes it. */
+  canRemote(id: string): boolean {
+    const m = this.machines.find((x) => x.id === id) ?? this.far(id)?.machine;
+    return !!m && m.os.startsWith("Windows") && this.isLinked(id);
+  }
+  openRemote(id: string): boolean {
+    if (!this.canRemote(id)) return false;
+    this.remoteId = id;
+    return true;
+  }
+
+  /**
+   * Which computer can turn this one on. The signal does not leave a network, so it is this computer at the same place,
+   * and otherwise a linked one that stands there. Undefined when there is nobody to send it.
+   */
+  waker(id: string): Machine | undefined {
+    if (!this.running || this.between || !this.asleep.includes(id)) return undefined;
+    if (this.machines.some((m) => m.id === id)) return this.me;
+    const f = this.far(id);
+    return this.elsewhere.find((x) => x.place.id === f?.place.id && x.reach === "linked")?.machine;
+  }
+  wake(id: string): boolean {
+    if (this.wakingId || !this.waker(id)) return false;
+    this.wakingId = id;
+    return true;
+  }
+  /** The computer being turned on answers. */
+  woke(): Machine | undefined {
+    const id = this.wakingId;
+    if (!id) return undefined;
+    this.wakingId = null;
+    this.asleep = this.asleep.filter((x) => x !== id);
+    const m = this.machines.find((x) => x.id === id);
+    if (m) m.status = "connected";
+    this.ping();
+    return m ?? this.far(id)?.machine;
   }
 
   at(col: number, row: number): Machine | undefined {
@@ -368,7 +624,7 @@ export class Desk {
   }
 
   select(id: string) {
-    if (this.machines.some((m) => m.id === id)) this.selectedId = id;
+    if (this.machines.some((m) => m.id === id) || this.far(id)) this.selectedId = id;
   }
 
   /**
@@ -471,6 +727,7 @@ export class Desk {
     const m = this.machines.find((x) => x.id === id);
     if (!m || m.status !== "offline") return false;
     m.status = "connected";
+    this.asleep = this.asleep.filter((x) => x !== id);
     this.#announce("connected", m);
     return true;
   }
@@ -480,6 +737,7 @@ export class Desk {
     const m = this.machines.find((x) => x.id === id);
     if (!m || m.status !== "connected") return false;
     m.status = "offline";
+    if (!this.asleep.includes(id)) this.asleep.push(id);
     if (this.leadId === id) this.leadId = this.meId;
     this.#announce("disconnected", m);
     return true;
@@ -647,6 +905,20 @@ export class Desk {
       f.label = undefined;
     } else this.found.push({ machine: m, state: "new" });
     if (this.me) this.selectedId = this.me.id;
+    return true;
+  }
+
+  /**
+   * Ends the pairing with a computer at another place. It comes off that place's desk; pairing again needs the two
+   * together, so there is no undo from here.
+   */
+  removeFar(id: string): boolean {
+    const f = this.far(id);
+    if (!f) return false;
+    const place = this.places.find((p) => p.id === f.place.id)!;
+    place.machines = place.machines.filter((m) => m.id !== id);
+    if (this.remoteId === id) this.remoteId = null;
+    this.selectedId = this.meId;
     return true;
   }
 
