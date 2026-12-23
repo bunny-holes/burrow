@@ -108,10 +108,11 @@ pub struct LastClipboard {
     pub size: ClipboardSize,
 }
 
-/// Whether text crossed the connection or only its byte count did.
+/// What crossed the connection and its size in bytes, or that only the size did.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum ClipboardSize {
     Text { bytes: u64 },
+    Image { bytes: u64 },
     TooBig { bytes: u64 },
 }
 

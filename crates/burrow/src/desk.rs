@@ -13,6 +13,10 @@ pub(crate) fn open(cx: &mut App, core: Core) {
     cx.set_app_identity(crate::APP_ID, crate::APP_NAME);
     let (to_core, inbox) = mailbox();
     let ui = burrow_ui::open_desk(cx, to_core.clone());
+    #[cfg(target_os = "macos")]
+    if let Err(error) = burrow_ui::show_tray(cx, to_core.clone()) {
+        tracing::warn!(%error, "no icon in the menu bar, so Close ends Burrow");
+    }
     let (state, ports) = core.ports(Box::new(ui.presenter), Box::new(ui.notifier));
 
     // The sender is never used to send: dropping it, when the core returns or a panic unwinds out of it, is the
@@ -35,7 +39,8 @@ pub(crate) fn open(cx: &mut App, core: Core) {
     end_the_core_when_gpui_quits(cx, to_core, core_ended);
 }
 
-/// The only place GPUI is ended by the app itself: Close and Cmd-Q reach it as `Msg::Quit`, which stops the core.
+/// The only place GPUI is ended by the app itself: Quit, and Close where there is no tray, reach it as
+/// `Msg::Quit`, which stops the core.
 fn quit_gpui_when_the_core_ends(
     cx: &mut App,
     core: thread::JoinHandle<()>,

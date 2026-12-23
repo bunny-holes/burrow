@@ -19,7 +19,10 @@ mod shelf;
 mod time;
 
 pub use access::{InputPermission, InputStatus};
-pub use clipboard::{CLIPBOARD_LIMIT, ClipboardText, Copied, TooBig};
+pub use clipboard::{
+    CLIPBOARD_LIMIT, ClipboardImage, ClipboardText, Contents, Copied, IMAGE_LIMIT, ImageRefused,
+    PIXEL_LIMIT, TooBig, check_pixels,
+};
 pub use computer::{Computer, ComputerId, ComputerName, Nearby, Os};
 pub use desk::{Arranger, Cell, DESK_COLUMNS, DESK_ROWS, Desk, Followed, Join, Placed, Toward};
 pub use fingerprint::Fingerprint;

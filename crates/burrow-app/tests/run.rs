@@ -17,8 +17,8 @@ use burrow_app::{
     Sharing, Snapshot, State, Toast, mailbox, run,
 };
 use burrow_domain::{
-    Along, Arranger, Button, Cell, ComputerId, Edge, Gesture, GesturePhase, Input, KeyCode, Nearby,
-    Notice, NoticeKind, Placed, PortNumber, PortRange, Press, Timestamp,
+    Along, Arranger, Button, Cell, ComputerId, Copied, Edge, Gesture, GesturePhase, Input, KeyCode,
+    Nearby, Notice, NoticeKind, Placed, PortNumber, PortRange, Press, Timestamp,
 };
 use burrow_testkit::build::{
     at, computer, computer_with_fingerprint, fingerprint, id, nearby, port, waiting,
@@ -1003,8 +1003,10 @@ fn a_copy_on_one_computer_is_written_on_the_other() {
     studio.fakes.clipboard.copy("from studio");
     air.fakes.clipboard.wait_for_write();
     let written = air.fakes.clipboard.written();
-    assert_eq!(written.len(), 1);
-    assert_eq!(written[0].as_str(), "from studio");
+    let Copied::Whole(expected) = Copied::from_text("from studio") else {
+        panic!("short text is whole");
+    };
+    assert_eq!(written, [expected]);
     studio.quit();
     air.quit();
 }

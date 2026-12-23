@@ -11,6 +11,12 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Added
 
+- Copying a picture shares it as text is shared: a screenshot or an image copied on one computer can be pasted on every
+  connected, paired computer, up to 32 MiB of PNG and 40 million pixels. The mouse and keyboard go ahead of a picture
+  on its way, and a newer copy takes the place of one that has not arrived. A copy with both text and a picture gives
+  its text, and copied files stay on their computer. (#125)
+- On a Mac, Burrow has an icon in the menu bar: **Open Burrow** brings the window back, **Bring the Pointer Back** and
+  **Quit Burrow** do what they do in the app menu. (#123)
 - On Windows, the taskbar and Explorer show Burrow's logo for its window and `burrow.exe`, as the Dock does on a
   Mac, instead of the default program icon. (#115)
 - On macOS, a notice below the inspector says that AirDrop makes the pointer stutter while AirDrop lets nearby
@@ -110,6 +116,13 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
   computer offline for some seconds and goes on with the next core. Before, the window closed, and inside a Remote
   Desktop session it did not open. The pointer and keys from the other computers still go to the computer's own screen.
   (#131)
+- **Burrow now connects with `burrow/10` and advertises `v=10` nearby. Earlier builds, including `burrow/9`, cannot
+  connect.** Install the same new build on every computer; on Windows run `burrow service install` from it. Keep your
+  desk and pairings. (#125)
+- A program that puts the same copy on the clipboard twice within a second sends it once. (#125)
+- **On a Mac, Close no longer quits Burrow.** It hides the window, and the mouse, keyboard and clipboard stay shared.
+  Bring the window back from the menu bar or the Dock. To quit, choose **Quit Burrow** in the menu bar or the app menu,
+  or press ⌘Q. Windows and Linux are as before. (#123)
 - The pointer comes onto the next computer's screen at the same height it left: crossing at the top of one screen
   comes in at the top of the other, at the middle at the middle, whatever the two screens' sizes. The place is a
   fraction of the whole screen along that edge, measured over all of a computer's displays. Coming back and handing on
@@ -249,6 +262,8 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 - On Windows, when `burrow` has no desk to show, a window says why: the service is not running, a window is open
   already, or the window is another build than the service. Before, started from its icon, nothing appeared. (#131)
+- The clipboard is shared from the first copy after Windows starts. Burrow took a clipboard nothing was copied to yet for
+  a failure and neither sent nor took a copy until it was started again. (#125)
 - The troubleshooting guide names a known macOS issue: from a Mac on Wi-Fi, the pointer stutters and jumps while
   AirDrop is discoverable, because macOS keeps taking the Wi-Fi radio off the network's channel. It says to turn
   AirDrop off while using Burrow. (#98)

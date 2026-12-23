@@ -16,7 +16,7 @@ cargo run --locked -p burrow
   keeps one signed `/Applications/Burrow.app` and says which permissions are on. Allow Accessibility and Input
   Monitoring for **Burrow** when asked. Debug and release builds share these permissions.
 - **Windows** — Install Burrow's service first, as in "Windows service" below, then open the desk with
-  `burrow`. The input and text clipboard adapters are implemented. Testing on two real computers is still part of
+  `burrow`. The input and clipboard adapters are implemented. Testing on two real computers is still part of
   preview preparation.
 - **Linux** — The GPUI window targets Wayland and X11. Input capture, input emulation and
   system clipboard sharing are unavailable in this build.

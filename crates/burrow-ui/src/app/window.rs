@@ -149,6 +149,7 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
+    use crate::app::closing::close_puts_away;
     use crate::app::notifier::UiPresenter;
     use crate::app::root::Root;
     use crate::pages::desk::NOTICE_FADE;
@@ -1387,6 +1388,34 @@ mod tests {
         core.thread
             .join()
             .expect("the core loop ends when Close is pressed");
+    }
+
+    #[gpui::test]
+    fn pressing_close_with_a_way_back_puts_the_window_away_and_the_core_goes_on(
+        cx: &mut TestAppContext,
+    ) {
+        struct PutAway;
+        impl gpui::Global for PutAway {}
+
+        let (to_core, inbox) = mailbox();
+        let core = start_core(inbox);
+        let _ui = cx.update(|cx| {
+            let ui = open_desk(cx, to_core.clone());
+            close_puts_away(cx, |cx| cx.set_global(PutAway));
+            ui
+        });
+        cx.run_until_parked();
+        let mut window = VisualTestContext::from_window(the_desk_window(cx), cx);
+        let close = row_bounds(&mut window, "window-bar-close");
+
+        window.simulate_click(close.center(), Modifiers::none());
+
+        assert!(cx.update(|cx| cx.has_global::<PutAway>()));
+        assert_eq!(cx.windows().len(), 1, "the window is kept to come back");
+        // The core still hears the network, which it would not after Quit.
+        core.network.hear(&nearby("air", "air-13"));
+        let (_, left_to_the_os) = core.quit(&to_core);
+        assert_eq!(left_to_the_os, [found("air", "air-13")]);
     }
 
     #[gpui::test]
