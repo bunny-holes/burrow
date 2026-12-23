@@ -10,6 +10,7 @@ use gpui::{
 use saseon::Disableable as _;
 use saseon::IconName;
 use saseon::WindowBorder;
+use saseon::button::ButtonVariant;
 use saseon::dialog::AlertDialog;
 use saseon::notification::Notification;
 use saseon::switch::Switch;
@@ -1387,13 +1388,14 @@ fn ask(_: &Theme) -> AnyElement {
         .into_any_element()
 }
 
-/// The question the draft asks before it takes a computer off the board.
+/// The question the draft asks before it takes a computer off the board, in the danger look as the desk asks it.
 fn ask_remove(_: &Theme) -> AnyElement {
     AlertDialog::new()
         .icon(IconName::Trash)
         .title("Remove desk-pc?")
         .description("It goes back to the shelf, where it can be placed again.")
         .ok_text("Remove")
+        .ok_variant(ButtonVariant::Danger)
         .into_any_element()
 }
 
@@ -1547,13 +1549,14 @@ fn inspector_unheard(_: &Theme) -> AnyElement {
     .into_any_element()
 }
 
-/// What Remove asks of a computer nothing answers for: it is not on the shelf to go back to.
+/// What Remove asks of a computer nothing answers for: it is not on the shelf to go back to. In the danger look.
 fn ask_remove_unheard(_: &Theme) -> AnyElement {
     AlertDialog::new()
         .icon(IconName::Trash)
         .title("End pairing with macpro-xiyo?")
         .description("It is not heard nearby, so it leaves the desk and is trusted no more.")
         .ok_text("End pairing")
+        .ok_variant(ButtonVariant::Danger)
         .into_any_element()
 }
 

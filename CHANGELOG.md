@@ -111,6 +111,10 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Changed
 
+- What cannot be undone is red: the trash button in the panel beside the board (remove a computer, or end its pairing),
+  and the question asked before a computer is removed or its pairing ends, whose icon and go-ahead button take the red
+  fill. Dimmed, as for this computer, the trash button stays grey. The question before pairing over SSH is unchanged.
+  (#103)
 - On Windows, whoever is signed in to the computer can open Burrow's window, over Remote Desktop as at its screen. An
   open window stays when a Remote Desktop connection starts or ends, or the service starts again: it shows every
   computer offline for some seconds and goes on with the next core. Before, the window closed, and inside a Remote

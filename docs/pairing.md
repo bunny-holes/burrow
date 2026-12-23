@@ -77,7 +77,7 @@ Pairing again needs a new code. To change which computer arranges the pair, star
 from the other side.
 
 To remove a computer that is no longer heard nearby, choose its card on the board.
-Then choose the trash button in the panel beside the board and confirm. The computer leaves the desk and stops
+Then choose the red trash button in the panel beside the board and confirm. The computer leaves the desk and stops
 being trusted. For a computer still connected, ending the pairing removes it from both desks.
 
 **Ignore** leaves a new computer dimmed on the shelf and declines requests from it.

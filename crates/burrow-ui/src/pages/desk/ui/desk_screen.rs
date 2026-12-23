@@ -8,6 +8,7 @@ use gpui::{
 };
 use saseon::IconName;
 use saseon::WindowExt as _;
+use saseon::button::ButtonVariant;
 use saseon::dialog::DialogId;
 
 use super::access_view::AccessView;
@@ -81,6 +82,15 @@ struct Question {
     detail: SharedString,
     yes: SharedString,
     trust: bool,
+    /// Whether yes cannot be undone, so the question is asked in saseon's danger look.
+    destroys: bool,
+}
+
+impl Asking {
+    /// Whether yes cannot be undone: removing a computer, or ending its pairing.
+    fn destroys(&self) -> bool {
+        matches!(self, Self::Remove(_))
+    }
 }
 
 #[cfg(test)]
@@ -261,9 +271,12 @@ impl DeskScreen {
                 detail: trust.detail,
                 yes: trust.yes,
                 trust: true,
+                destroys: false,
             });
         }
-        let (icon, title, detail, yes) = match self.asking.clone()? {
+        let asking = self.asking.clone()?;
+        let destroys = asking.destroys();
+        let (icon, title, detail, yes) = match asking {
             Asking::Remove(ask) => (IconName::Trash, ask.title, ask.detail, ask.yes),
             Asking::PairOverSsh(ask) => (IconName::Link, ask.title, ask.detail, ask.yes),
         };
@@ -273,6 +286,7 @@ impl DeskScreen {
             detail,
             yes,
             trust: false,
+            destroys,
         })
     }
 
@@ -296,6 +310,9 @@ impl DeskScreen {
                     .title(asked.title.clone())
                     .description(asked.detail.clone())
                     .ok_text(asked.yes.clone())
+                    .when(asked.destroys, |dialog| {
+                        dialog.ok_variant(ButtonVariant::Danger)
+                    })
                     .on_ok(move |_, _, cx| {
                         yes.update(cx, |desk, cx| desk.answered(true, cx)).ok();
                     })
