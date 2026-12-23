@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use crate::shared::callback::Callback;
 use burrow_domain::{Cell, ComputerId, DESK_COLUMNS, DESK_ROWS, Edge, Toward};
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, ContentMask, CursorStyle, Div, FontWeight,
@@ -8,9 +9,8 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, canvas, div, point, prelude::FluentBuilder, px,
     relative, size, svg,
 };
+use saseon::IconName;
 use saseon::a11y::disabled;
-use saseon::assets::Icon;
-use saseon::callback::Callback;
 use saseon::draw::{Cut, circle, focus_ring, focus_visible, hatch_lines, polygon};
 use saseon::theme::{DISPLAY, MONO, Theme};
 
@@ -168,8 +168,8 @@ impl RenderOnce for BoardView {
             .w_full()
             .aspect_ratio(ASPECT)
             .border_1()
-            .border_color(theme.hair)
-            .bg(theme.panel2)
+            .border_color(theme.hair())
+            .bg(theme.panel2())
             .child(cells(&theme, self.state.joins.clone()))
             .children(
                 self.on_input
@@ -353,9 +353,9 @@ impl RenderOnce for FreeCell {
             .cursor_pointer()
             .when(!over, |free| {
                 free.border_dashed()
-                    .hover(move |style| style.bg(theme.accent.opacity(FREE_HOVER_OPACITY)))
+                    .hover(move |style| style.bg(theme.accent().opacity(FREE_HOVER_OPACITY)))
             })
-            .when(over, |free| free.bg(theme.accent.opacity(0.2)))
+            .when(over, |free| free.bg(theme.accent().opacity(0.2)))
             .when_some(on_put, |free, on_put| {
                 free.track_focus(&focus.tab_stop(true))
                     .on_click(move |_: &ClickEvent, window, cx| on_put(&cell, window, cx))
@@ -369,7 +369,7 @@ impl RenderOnce for FreeCell {
                         .left(px(-BORDER))
                         .right(px(-BORDER))
                         .bottom(px(-BORDER))
-                        .child(focus_ring(Cut::default(), accent_on_panel2(&theme))),
+                        .child(focus_ring(Cut::default(), theme.ring())),
                 )
             })
             .when(over, |free| {
@@ -379,14 +379,14 @@ impl RenderOnce for FreeCell {
                         .font_family(DISPLAY)
                         .text_size(px(16.))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(theme.ink)
+                        .text_color(theme.ink())
                         .child(computer),
                 )
             })
             .when(!over, |free| {
                 free.child(
                     svg()
-                        .path(Icon::Crosshair.path())
+                        .path(IconName::Crosshair.path())
                         .size(px(FREE_ICON))
                         .text_color(accent_on_panel2(&theme)),
                 )
@@ -417,7 +417,7 @@ fn taken_cell(cell: Cell, who: &str, dragged_over: bool, theme: &Theme) -> impl 
                     .group_hover(key.clone(), Styled::invisible)
                     .child(hatch_lines(
                         Cut::default(),
-                        theme.muted.opacity(TAKEN_HATCH_OPACITY),
+                        theme.muted().opacity(TAKEN_HATCH_OPACITY),
                         TAKEN_HATCH,
                     )),
             )
@@ -488,7 +488,7 @@ fn cells(theme: &Theme, joins: Vec<JoinState>) -> impl IntoElement {
                     window,
                     &[at(x, 0.), at(x, height)],
                     PathBuilder::stroke(px(1.)).dash_array(&dashes),
-                    theme.hair.opacity(0.7),
+                    theme.hair().opacity(0.7),
                 );
             }
             for row in 1..DESK_ROWS {
@@ -497,7 +497,7 @@ fn cells(theme: &Theme, joins: Vec<JoinState>) -> impl IntoElement {
                     window,
                     &[at(0., y), at(width, y)],
                     PathBuilder::stroke(px(1.)).dash_array(&dashes),
-                    theme.hair.opacity(0.7),
+                    theme.hair().opacity(0.7),
                 );
             }
             // A cross on the edge is cut in half, or in four at a corner, by the board's inside.
@@ -510,13 +510,13 @@ fn cells(theme: &Theme, joins: Vec<JoinState>) -> impl IntoElement {
                             window,
                             &[at(x - CROSS_ARM, y), at(x + CROSS_ARM, y)],
                             PathBuilder::stroke(px(1.)),
-                            theme.hair,
+                            theme.hair(),
                         );
                         stroke(
                             window,
                             &[at(x, y - CROSS_ARM), at(x, y + CROSS_ARM)],
                             PathBuilder::stroke(px(1.)),
-                            theme.hair,
+                            theme.hair(),
                         );
                     }
                 }
@@ -552,14 +552,14 @@ fn paint_join(
             PathBuilder::stroke(px(1.)),
         ),
         JoinLook::Down => (
-            theme.muted.opacity(DOWN_JOIN_OPACITY),
+            theme.muted().opacity(DOWN_JOIN_OPACITY),
             PathBuilder::stroke(px(1.)).dash_array(&JOIN_DASH.map(px)),
             PathBuilder::stroke(px(1.)).dash_array(&RING_DASH.map(px)),
         ),
     };
     stroke(window, &[to_window(start), to_window(end)], line, color);
     if let Some(path) = circle(middle, RING_RADIUS, PathBuilder::fill()) {
-        window.paint_path(path, theme.panel2);
+        window.paint_path(path, theme.panel2());
     }
     if let Some(path) = circle(middle, RING_RADIUS, ring) {
         window.paint_path(path, color);
@@ -593,7 +593,7 @@ fn latency(join: &JoinState, theme: &Theme) -> Option<impl IntoElement + use<>> 
         .font_family(MONO)
         .text_size(px(LATENCY_SIZE))
         .line_height(px(LATENCY_LINE))
-        .text_color(theme.muted)
+        .text_color(theme.muted())
         .child(format!("{ms} ms"));
     let top = relative(share.y);
     Some(match join.toward {
@@ -694,7 +694,7 @@ mod tests {
 
     use super::*;
     use crate::pages::desk::ui::board_card_view::CardLook;
-    use saseon::theme::{Look, Scheme};
+    use saseon::theme::{Scheme, ThemeMode};
 
     const CELL_WIDTH: f32 = 182.4;
     const CELL_HEIGHT: f32 = 409. / 3.;
@@ -735,7 +735,7 @@ mod tests {
             cell(2, 1),
             "studio-mac",
             false,
-            &Theme::new(&Scheme::SASEON, Look::Light),
+            &Theme::new(&Scheme::SASEON, ThemeMode::Light),
         )
         .into_element()
         .write_a11y_info(&mut node);
@@ -800,7 +800,7 @@ mod tests {
     }
 
     fn drawn(cx: &mut TestAppContext, joins: Vec<JoinState>) -> VisualTestContext {
-        cx.update(|cx| cx.set_global(Theme::new(&Scheme::SASEON, Look::Light)));
+        cx.update(|cx| cx.set_global(Theme::new(&Scheme::SASEON, ThemeMode::Light)));
         let (_probe, window) = cx.add_window_view(|_, _| Probe { joins });
         window.run_until_parked();
         window.clone()

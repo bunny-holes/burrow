@@ -6,8 +6,10 @@ use gpui::{
     AppContext as _, ClickEvent, Context, Entity, FocusHandle, IntoElement, Render, SharedString,
     Subscription, Window, div, prelude::*, px,
 };
-use saseon::assets::Icon;
-use saseon::ui::ask_dialog::{AskDialog, Question};
+use saseon::IconName;
+use saseon::WindowExt as _;
+use saseon::button::ButtonVariant;
+use saseon::dialog::DialogId;
 
 use super::access_view::AccessView;
 use super::airdrop_notice_view::AirDropNoticeView;
@@ -72,9 +74,20 @@ enum Asking {
     PairOverSsh(SshAsk),
 }
 
+/// A question as saseon's ask dialog puts it, and whose answer it is: the core's, for a pasted key, or the desk's.
+#[derive(Clone, PartialEq, Debug)]
+struct Question {
+    icon: IconName,
+    title: SharedString,
+    detail: SharedString,
+    yes: SharedString,
+    trust: bool,
+    /// Whether yes cannot be undone, so the question is asked in saseon's danger look.
+    destroys: bool,
+}
+
 impl Asking {
-    /// Whether yes cannot be undone: removing a computer, or ending its pairing. Such a question is asked in saseon's
-    /// danger look.
+    /// Whether yes cannot be undone: removing a computer, or ending its pairing.
     fn destroys(&self) -> bool {
         matches!(self, Self::Remove(_))
     }
@@ -100,6 +113,9 @@ pub(crate) struct DeskScreen {
     chosen: Option<ComputerId>,
     /// The question Remove or Pair over SSH asks, while it stands over the window.
     asking: Option<Asking>,
+    /// The question saseon's dialog over the window puts, and the dialog while it is open: answered, it closes itself,
+    /// and the question is kept until it goes, so a pasted key the core has not yet forgotten is not asked again.
+    put: Option<(Question, Option<DialogId>)>,
     board: BoardState,
     shelf: ShelfState,
     /// None until the first snapshot, so that no name is made up.
@@ -143,6 +159,7 @@ impl DeskScreen {
             snapshot: None,
             chosen: None,
             asking: None,
+            put: None,
             board: BoardState::default(),
             shelf: ShelfState::default(),
             inspector: None,
@@ -245,6 +262,81 @@ impl DeskScreen {
         (self.to_core)(Msg::KeyPasted(text));
     }
 
+    /// The question that stands now: a pasted key first, since the core holds it until it is answered.
+    fn question(&self) -> Option<Question> {
+        if let Some(trust) = self.trust_ask() {
+            return Some(Question {
+                icon: IconName::Lock,
+                title: trust.title,
+                detail: trust.detail,
+                yes: trust.yes,
+                trust: true,
+                destroys: false,
+            });
+        }
+        let asking = self.asking.clone()?;
+        let destroys = asking.destroys();
+        let (icon, title, detail, yes) = match asking {
+            Asking::Remove(ask) => (IconName::Trash, ask.title, ask.detail, ask.yes),
+            Asking::PairOverSsh(ask) => (IconName::Link, ask.title, ask.detail, ask.yes),
+        };
+        Some(Question {
+            icon,
+            title,
+            detail,
+            yes,
+            trust: false,
+            destroys,
+        })
+    }
+
+    /// Puts the question that stands now over the window in saseon's ask dialog, in place of the one put before, or
+    /// takes that one away when none stands. The window's root calls it once each frame is drawn.
+    pub(crate) fn put_question(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let question = self.question();
+        if question.as_ref() == self.put.as_ref().map(|(put, _)| put) {
+            return;
+        }
+        if let Some((_, Some(open))) = self.put.take() {
+            window.close_dialog_by_id(open, cx);
+        }
+        self.put = question.map(|question| {
+            let desk = cx.entity().downgrade();
+            let asked = question.clone();
+            let open = window.open_alert_dialog(cx, move |dialog, _, _| {
+                let (yes, no) = (desk.clone(), desk.clone());
+                dialog
+                    .icon(asked.icon)
+                    .title(asked.title.clone())
+                    .description(asked.detail.clone())
+                    .ok_text(asked.yes.clone())
+                    .when(asked.destroys, |dialog| {
+                        dialog.ok_variant(ButtonVariant::Danger)
+                    })
+                    .on_ok(move |_, _, cx| {
+                        yes.update(cx, |desk, cx| desk.answered(true, cx)).ok();
+                    })
+                    .on_cancel(move |_, _, cx| {
+                        no.update(cx, |desk, cx| desk.answered(false, cx)).ok();
+                    })
+            });
+            (question, Some(open))
+        });
+    }
+
+    /// The ask dialog was answered, and has closed itself: the answer goes where the question came from.
+    fn answered(&mut self, yes: bool, cx: &mut Context<Self>) {
+        let Some((question, open)) = &mut self.put else {
+            return;
+        };
+        *open = None;
+        if question.trust {
+            self.answer_trust(yes);
+        } else {
+            self.answer(yes, cx);
+        }
+    }
+
     /// The answer to the question asked: yes does what was pressed, which the core decides; either way the question
     /// goes.
     fn answer(&mut self, yes: bool, cx: &mut Context<Self>) {
@@ -274,54 +366,6 @@ impl DeskScreen {
 
     fn trust_ask(&self) -> Option<TrustAsk> {
         self.snapshot.as_ref().and_then(api::trust_ask)
-    }
-
-    /// Whether a question stands over the window.
-    pub(crate) fn is_asking(&self) -> bool {
-        self.asking.is_some() || self.trust_ask().is_some()
-    }
-
-    /// Escape while a question stands: as Cancel, nothing is done.
-    pub(crate) fn stop_asking(&mut self, cx: &mut Context<Self>) {
-        if self.trust_ask().is_some() {
-            self.answer_trust(false);
-            return;
-        }
-        self.answer(false, cx);
-    }
-
-    /// The question as saseon's ask dialog, for the window to stand over everything; none while nothing is asked. A
-    /// pasted key is asked about first: the core holds it until it is answered.
-    pub(crate) fn ask_dialog(&self, cx: &mut Context<Self>) -> Option<AskDialog> {
-        if let Some(trust) = self.trust_ask() {
-            let answer = cx.listener(|desk, yes: &bool, _, _| desk.answer_trust(*yes));
-            return Some(
-                AskDialog::new(Question {
-                    icon: Icon::Lock,
-                    title: trust.title,
-                    detail: Some(trust.detail),
-                    yes: trust.yes,
-                })
-                .on_answer(answer),
-            );
-        }
-        let asking = self.asking.clone()?;
-        let danger = asking.destroys();
-        let (icon, title, detail, yes) = match asking {
-            Asking::Remove(ask) => (Icon::Trash, ask.title, ask.detail, ask.yes),
-            Asking::PairOverSsh(ask) => (Icon::Link, ask.title, ask.detail, ask.yes),
-        };
-        let answer = cx.listener(|desk, yes: &bool, _, cx| desk.answer(*yes, cx));
-        Some(
-            AskDialog::new(Question {
-                icon,
-                title,
-                detail: Some(detail),
-                yes,
-            })
-            .when(danger, AskDialog::danger)
-            .on_answer(answer),
-        )
     }
 
     fn new_on_shelf(&self, id: &ComputerId) -> bool {

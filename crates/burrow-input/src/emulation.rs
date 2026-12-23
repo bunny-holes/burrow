@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use burrow_app::port::input_emulation as port;
-use burrow_domain::Input;
+use burrow_domain::{Along, Edge, Input};
 use jeopseon::input::{Emulator, Releaser};
 
 use crate::convert;
@@ -90,6 +90,14 @@ impl port::InputEmulation for SystemInputEmulation {
         } else {
             tracing::trace!(?input, "a key jeopseon has no usage for: left out");
         }
+    }
+
+    fn enter(&mut self, edge: Edge, along: Along) {
+        let Some((emulator, _)) = &self.emulator else {
+            return;
+        };
+        tracing::trace!(?edge, along = along.fraction(), "the pointer comes in");
+        emulator.enter(convert::edge_to(edge), along.fraction());
     }
 
     fn release_all(&mut self) {

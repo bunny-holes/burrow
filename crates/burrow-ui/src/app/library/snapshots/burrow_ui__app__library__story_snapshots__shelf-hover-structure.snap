@@ -12,6 +12,8 @@ Window
       Button "Place surface-7"  on_action=Click,Focus toggled=False
     Group "kiosk-02, Windows, ignored"
       Button "Restore kiosk-02"  on_action=Click,Focus
+  Tooltip
+    Label  value=Ignore
 
 story                 0,0 914x151
 shelf                 0,0 914x151

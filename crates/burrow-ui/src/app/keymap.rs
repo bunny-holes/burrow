@@ -4,9 +4,13 @@ use burrow_app::Msg;
 #[cfg(target_os = "macos")]
 use burrow_domain::InputPermission;
 use gpui::{App, KeyBinding, Menu, MenuItem, actions};
+use saseon::keys::Cancel;
 
+#[cfg(debug_assertions)]
+use crate::app::library::LIBRARY_KEYS;
 use crate::app::root::Root;
 use crate::app::window::Page;
+use crate::pages::desk::PAIRING_DIALOG_KEYS;
 
 actions!(
     burrow,
@@ -17,8 +21,7 @@ actions!(
         FocusPrevious,
         OpenDesk,
         OpenSettings,
-        OpenLog,
-        Cancel
+        OpenLog
     ]
 );
 
@@ -53,8 +56,14 @@ pub(crate) fn bind(cx: &mut App, to_core: impl Fn(Msg) + Clone + 'static) {
     cx.on_action(|_: &OpenLog, cx| open_in_active_window(cx, Page::Log));
     cx.on_action(|_: &Cancel, cx| cancel_in_active_window(cx));
     cx.bind_keys([
-        KeyBinding::new("tab", FocusNext, None),
-        KeyBinding::new("shift-tab", FocusPrevious, None),
+        // In the desk window saseon's root moves the focus, and the pairing dialog, which Burrow draws, keeps it inside
+        // by taking the keys first. The Library's window has no such root.
+        KeyBinding::new("tab", FocusNext, Some(PAIRING_DIALOG_KEYS)),
+        KeyBinding::new("shift-tab", FocusPrevious, Some(PAIRING_DIALOG_KEYS)),
+        #[cfg(debug_assertions)]
+        KeyBinding::new("tab", FocusNext, Some(LIBRARY_KEYS)),
+        #[cfg(debug_assertions)]
+        KeyBinding::new("shift-tab", FocusPrevious, Some(LIBRARY_KEYS)),
         // The draft takes both Meta and Ctrl with the digit.
         KeyBinding::new("cmd-1", OpenDesk, None),
         KeyBinding::new("ctrl-1", OpenDesk, None),
@@ -62,6 +71,7 @@ pub(crate) fn bind(cx: &mut App, to_core: impl Fn(Msg) + Clone + 'static) {
         KeyBinding::new("ctrl-2", OpenSettings, None),
         KeyBinding::new("cmd-3", OpenLog, None),
         KeyBinding::new("ctrl-3", OpenLog, None),
+        // saseon's Cancel, which a dialog of saseon's takes first; the desk window takes it where nothing else does.
         KeyBinding::new("escape", Cancel, None),
     ]);
     // The other systems end the app with the Close control.
@@ -107,18 +117,22 @@ fn app_menu_items() -> Vec<MenuItem> {
     ]
 }
 
-/// Moves the focus in the window the keys went to: in the desk window its root decides, since a dialog there keeps the
-/// focus; in another window, the Library's, it goes to the next stop. The action is global because a window with nothing
-/// focused has no view on its path to answer it; and it runs a moment later because the window is in use while its
-/// action runs.
+/// Moves the focus in the window the keys went to: in the desk window, where only the pairing dialog sends these, the
+/// dialog keeps it; in another window, the Library's, it goes to the next stop. The action is global because a window
+/// with nothing focused has no view on its path to answer it; and it runs a moment later because the window is in use
+/// while its action runs.
 fn move_focus_in_active_window(cx: &mut App, forward: bool) {
     let Some(window) = cx.active_window() else {
         return;
     };
+    let desk = saseon::window::view::<Root>(window, cx);
     cx.defer(move |cx| {
         // The window may have closed in the meantime, and then there is no focus to move.
-        if let Some(desk) = window.downcast::<Root>() {
-            desk.update(cx, |root, window, cx| root.move_focus(forward, window, cx))
+        if let Some(desk) = desk {
+            window
+                .update(cx, |_, window, cx| {
+                    desk.update(cx, |root, cx| root.move_focus(forward, window, cx));
+                })
                 .ok();
             return;
         }
@@ -138,31 +152,25 @@ fn move_focus_in_active_window(cx: &mut App, forward: bool) {
 /// window with nothing focused has no view on its path to answer it, and the page keys work then too. Another window,
 /// the Library's, has no pages, and none is open before the desk window is.
 fn open_in_active_window(cx: &mut App, page: Page) {
-    let Some(window) = cx
+    let Some(desk) = cx
         .active_window()
-        .and_then(|window| window.downcast::<Root>())
+        .and_then(|window| saseon::window::view::<Root>(window, cx))
     else {
         return;
     };
-    cx.defer(move |cx| {
-        // The window may have closed in the meantime.
-        window.update(cx, |root, _, cx| root.open(page, cx)).ok();
-    });
+    cx.defer(move |cx| desk.update(cx, |root, cx| root.open(page, cx)));
 }
 
 /// Ends what the desk window the keys went to is in the middle of. The action is global for the same reason as the page
 /// keys: a window with nothing focused has no view on its path to answer it.
 fn cancel_in_active_window(cx: &mut App) {
-    let Some(window) = cx
+    let Some(desk) = cx
         .active_window()
-        .and_then(|window| window.downcast::<Root>())
+        .and_then(|window| saseon::window::view::<Root>(window, cx))
     else {
         return;
     };
-    cx.defer(move |cx| {
-        // The window may have closed in the meantime.
-        window.update(cx, |root, _, cx| root.cancel(cx)).ok();
-    });
+    cx.defer(move |cx| desk.update(cx, Root::cancel));
 }
 
 #[cfg(test)]

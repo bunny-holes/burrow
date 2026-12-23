@@ -4,8 +4,8 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use burrow_domain::{
-    Cell, ComputerName, Copied, Edge, Fingerprint, Input, InputStatus, Os, PairingCode, PortNumber,
-    PortRange,
+    Along, Cell, ComputerName, Copied, Edge, Fingerprint, Input, InputStatus, Os, PairingCode,
+    PortNumber, PortRange,
 };
 use serde::{Deserialize, Serialize};
 
@@ -68,15 +68,14 @@ pub enum Direction {
 /// sent.
 #[derive(Clone, PartialEq, Debug)]
 pub enum Message {
-    /// The pointer comes onto the receiving computer's screen over its `edge`. The sender is in control from now on, and
-    /// its input follows. It says nothing of where along the edge: the pointer goes on from where this computer's own
-    /// cursor is (`PLAN.md` §0).
-    Enter { edge: Edge },
+    /// The pointer comes onto the receiving computer's screen over its `edge`, at the same place `along` it as it left
+    /// the sender's screen. The sender is in control from now on, and its input follows (`PLAN.md` §0).
+    Enter { edge: Edge, along: Along },
     /// What the user does on the computer in control, for the computer the pointer is on.
     Input(Input),
-    /// The pointer, moved by the computer in control, reached the sender's `edge`. The computer in control decides where
-    /// it goes next.
-    ReachedEdge { edge: Edge },
+    /// The pointer, moved by the computer in control, reached the sender's `edge`, there `along` it. The computer in
+    /// control decides where it goes next, and it comes in there at the same place along.
+    ReachedEdge { edge: Edge, along: Along },
     /// The computer in control stops sending input, or the receiving computer takes control back.
     /// The receiver releases its keys and buttons and cancels any open gesture.
     Leave,
@@ -135,7 +134,7 @@ pub enum Event {
         check: WifiCheck,
         over_wifi: Vec<ConnectionId>,
     },
-    /// What was copied on the other computer, received on its clipboard stream.
+    /// What was copied on the other computer, received whole.
     ClipboardReceived {
         connection: ConnectionId,
         copied: Copied,
@@ -171,8 +170,9 @@ pub trait Transport: Send {
     /// Sends `message` to the other end. Returns at once. A connection it does not know, or one already closed, drops it.
     fn send(&mut self, connection: ConnectionId, message: Message);
 
-    /// Queues a clipboard on its own stream and returns at once. Unknown or closed connections drop it.
-    /// Clipboards on one connection arrive in send order. Their order relative to messages is unspecified.
+    /// Hands over a clipboard and returns at once. Unknown or closed connections drop it. Messages go ahead of it. A
+    /// newer clipboard takes the place of one still on its way, so the last one sent arrives, no older one arrives
+    /// after it, and one in between may not arrive at all. Their order relative to messages is unspecified.
     fn send_clipboard(&mut self, connection: ConnectionId, copied: Copied);
 
     /// Finds which of `connections` go over Wi-Fi now: through the interface their packets leave by today, not the one

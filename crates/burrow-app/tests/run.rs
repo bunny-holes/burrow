@@ -17,8 +17,8 @@ use burrow_app::{
     Sharing, Snapshot, State, Toast, mailbox, run,
 };
 use burrow_domain::{
-    Arranger, Button, Cell, ComputerId, Edge, Gesture, GesturePhase, Input, KeyCode, Nearby,
-    Notice, NoticeKind, Placed, PortNumber, PortRange, Press, Timestamp,
+    Along, Arranger, Button, Cell, ComputerId, Copied, Edge, Gesture, GesturePhase, Input, KeyCode,
+    Nearby, Notice, NoticeKind, Placed, PortNumber, PortRange, Press, Timestamp,
 };
 use burrow_testkit::build::{
     at, computer, computer_with_fingerprint, fingerprint, id, nearby, port, waiting,
@@ -759,15 +759,28 @@ fn studio_and_air_side_by_side() -> (Running, Running) {
 fn the_pointer_crosses_to_the_computer_beside_and_comes_back() {
     let (studio, air) = studio_and_air_side_by_side();
 
-    studio.fakes.input_capture.cross(Edge::Right);
+    studio
+        .fakes
+        .input_capture
+        .cross_at(Edge::Right, Along::START);
     studio.fakes.input_capture.input(click());
     air.fakes.input_emulation.wait_for_emulated(&[click()]);
+    assert_eq!(
+        air.fakes.input_emulation.entered(),
+        [(Edge::Left, Along::START)],
+        "crossed at the top of studio's right edge, it comes in at the top of air's left edge"
+    );
 
     // Past the moment after coming in when crossing back is taken for the pointer resting on the edge.
     air.fakes.clock.set(at(1));
-    air.fakes.input_capture.reach(Edge::Left);
+    air.fakes.input_capture.reach_at(Edge::Left, Along::END);
     studio.fakes.input_capture.wait_for_releases(1);
     air.fakes.input_emulation.wait_for_releases(1);
+    assert_eq!(
+        studio.fakes.input_capture.released_to(),
+        [(Edge::Right, Along::END)],
+        "back at the bottom of air's left edge, it comes in at the bottom of studio's right edge"
+    );
 
     // The same on studio, which the pointer came back to.
     studio.fakes.clock.set(at(1));
@@ -917,7 +930,7 @@ fn the_button_on_the_computer_the_pointer_went_to_brings_it_back_to_the_other() 
     air.fakes.input_emulation.wait_for_emulated(&[click()]);
     air.fakes
         .presenter
-        .wait_for("the pointer window on air", |snapshot| {
+        .wait_for("air hears it is in control", |snapshot| {
             matches!(snapshot.in_control, InControl::Receiving { .. })
         });
 
@@ -929,7 +942,7 @@ fn the_button_on_the_computer_the_pointer_went_to_brings_it_back_to_the_other() 
         computer
             .fakes
             .presenter
-            .wait_for("the pointer window closed", |snapshot| {
+            .wait_for("control back here", |snapshot| {
                 snapshot.in_control == InControl::Here
             });
     }
@@ -990,8 +1003,10 @@ fn a_copy_on_one_computer_is_written_on_the_other() {
     studio.fakes.clipboard.copy("from studio");
     air.fakes.clipboard.wait_for_write();
     let written = air.fakes.clipboard.written();
-    assert_eq!(written.len(), 1);
-    assert_eq!(written[0].as_str(), "from studio");
+    let Copied::Whole(expected) = Copied::from_text("from studio") else {
+        panic!("short text is whole");
+    };
+    assert_eq!(written, [expected]);
     studio.quit();
     air.quit();
 }

@@ -231,7 +231,7 @@ fn raw_colours(file: &SourceFile, violations: &mut Vec<Violation>) {
     }
 }
 
-/// What takes a window's system frame off and sets up the one the app draws. saseon's `window::open` does all of it.
+/// What takes a window's system frame off and sets up the one the app draws. saseon's `open_window` does all of it.
 const FRAME_SETUP: [&str; 4] = [
     "WindowDecorations",
     "WindowBackgroundAppearance",
@@ -247,7 +247,7 @@ fn window_frames(file: &SourceFile, violations: &mut Vec<Violation>) {
                 file,
                 line,
                 format!(
-                    "`{word}` sets up the window's frame: open the window with saseon::window::open, which takes the system frame off"
+                    "`{word}` sets up the window's frame: open the window with saseon::open_window, which takes the system frame off"
                 ),
             ));
         }

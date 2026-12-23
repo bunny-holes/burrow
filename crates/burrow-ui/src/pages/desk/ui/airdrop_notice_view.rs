@@ -3,9 +3,9 @@ use gpui::{
     div, px,
 };
 use saseon::a11y::static_text;
-use saseon::text::title;
+use saseon::button::Button;
+use saseon::label::Label;
 use saseon::theme::{SANS, Theme};
-use saseon::ui::button::Button;
 
 const TITLE: &str = "AirDrop is on";
 const HELP: &str = "On Wi-Fi, AirDrop can make the pointer stutter on the other computer. Turn AirDrop off while using Burrow.";
@@ -25,8 +25,8 @@ impl<F: Fn(&ClickEvent, &mut Window, &mut App) + 'static> RenderOnce for AirDrop
             .flex_col()
             .flex_none()
             .gap(px(8.))
-            .text_color(cx.global::<Theme>().ink)
-            .child(static_text("airdrop-heading", TITLE, title(TITLE)))
+            .text_color(cx.global::<Theme>().ink())
+            .child(static_text("airdrop-heading", TITLE, Label::title(TITLE)))
             .child(static_text(
                 "airdrop-help",
                 HELP,

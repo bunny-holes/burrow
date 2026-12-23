@@ -5,6 +5,7 @@
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use crate::shared::callback::Callback;
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AnchoredPositionMode, Animation, AnimationExt as _, AnyElement, App, Div, FocusHandle,
@@ -12,12 +13,11 @@ use gpui::{
     ParentElement as _, Pixels, Point, RenderOnce, Role, Stateful, StatefulInteractiveElement as _,
     Styled as _, Window, anchored, deferred, div, point, px, svg,
 };
-use saseon::assets::Icon;
-use saseon::callback::Callback;
+use saseon::IconName;
 use saseon::draw::{Cut, focus_ring, focus_visible};
 use saseon::motion;
 use saseon::theme::Theme;
-use saseon::ui::tip::Tip;
+use saseon::tooltip::Tooltip;
 
 use super::hold_cursor_view::HoldCursorView;
 use super::toolbar_view::Running;
@@ -262,10 +262,10 @@ impl RenderOnce for RunButtonView {
                         .left(px(-BORDER))
                         .right(px(-BORDER))
                         .bottom(px(-BORDER))
-                        .child(focus_ring(Cut::default(), theme.accent)),
+                        .child(focus_ring(Cut::default(), theme.ring())),
                 )
             })
-            .when(named, |button| button.child(Tip::new(hint)))
+            .when(named, |button| button.child(Tooltip::new(hint)))
     }
 }
 
@@ -296,16 +296,16 @@ fn face(running: &Running, theme: &Theme) -> Stateful<Div> {
         .border_1();
     match running {
         Running::On { .. } => {
-            let hover = theme.hover(theme.accent);
+            let hover = theme.hover(theme.accent());
             button
-                .border_color(theme.accent)
-                .bg(theme.accent)
+                .border_color(theme.accent())
+                .bg(theme.accent())
                 .hover(move |style| style.border_color(hover).bg(hover))
         }
         Running::Off => button
-            .border_color(theme.ink)
-            .bg(theme.panel)
-            .hover(move |style| style.bg(theme.panel2)),
+            .border_color(theme.ink())
+            .bg(theme.panel())
+            .hover(move |style| style.bg(theme.panel2())),
     }
 }
 
@@ -315,8 +315,8 @@ fn icon(running: &Running, look: RunLook, theme: &Theme) -> AnyElement {
     let held = look.held.is_some();
     let (glyph, color, size) = match running {
         Running::On { .. } => (
-            Icon::Power,
-            theme.onaccent,
+            IconName::Power,
+            theme.onaccent(),
             if held {
                 ICON_SIZE * HELD_ICON_SCALE
             } else {
@@ -324,8 +324,8 @@ fn icon(running: &Running, look: RunLook, theme: &Theme) -> AnyElement {
             },
         ),
         Running::Off => (
-            Icon::Off,
-            if held { theme.accent } else { theme.muted },
+            IconName::Off,
+            if held { theme.accent() } else { theme.muted() },
             ICON_SIZE,
         ),
     };
@@ -401,7 +401,7 @@ mod tests {
     use gpui::Element as _;
 
     use super::*;
-    use saseon::theme::{Look, Scheme};
+    use saseon::theme::{Scheme, ThemeMode};
 
     fn is_near(actual: f32, expected: f32) -> bool {
         (actual - expected).abs() < 0.001
@@ -467,7 +467,8 @@ mod tests {
         ] {
             let mut node = accesskit::Node::new(Role::Button);
 
-            face(&running, &Theme::new(&Scheme::SASEON, Look::Light)).write_a11y_info(&mut node);
+            face(&running, &Theme::new(&Scheme::SASEON, ThemeMode::Light))
+                .write_a11y_info(&mut node);
 
             assert!(!node.is_disabled(), "{name} is enabled");
             assert_eq!(node.label(), Some(name));

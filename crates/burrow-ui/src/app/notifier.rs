@@ -131,8 +131,8 @@ fn kind_of(tag: &str) -> Option<NoticeKind> {
 /// Answers a press on a banner by going where its news is. For a computer found nearby that is the shelf: the app and
 /// the window come forward, the Desk page opens and the keyboard focus goes to the shelf, and so for one that ended the
 /// pairing. For one that connected, dropped off or asks to pair it is the desk: the same, without the focus on the
-/// shelf; the pairing dialog stands over the window. A window that was closed stays closed, since
-/// opening it again comes with the tray; and a press this app cannot read does nothing.
+/// shelf; the pairing dialog stands over the window. A window put away by Close comes back; one that is gone stays
+/// gone; and a press this app cannot read does nothing.
 pub(crate) fn answer_presses(window: AnyWindowHandle, root: WeakEntity<Root>, cx: &mut App) {
     cx.on_system_notification_response(move |response: SystemNotificationResponse, cx| {
         let Some(kind) = kind_of(&response.tag) else {

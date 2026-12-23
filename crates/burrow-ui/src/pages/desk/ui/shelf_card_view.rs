@@ -1,18 +1,18 @@
 use std::rc::Rc;
 
+use crate::shared::callback::Callback;
 use burrow_domain::{ComputerId, Os};
 use gpui::{
     AnyElement, App, ClickEvent, Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement,
     RenderOnce, Role, SharedString, Stateful, StatefulInteractiveElement, StyleRefinement, Styled,
     Toggled, Window, div, prelude::FluentBuilder, px, svg,
 };
-use saseon::assets::Icon;
-use saseon::callback::Callback;
+use saseon::IconName;
 use saseon::draw::{
     Border, Cut, NewRing, edged_plate, empty_ring, focus_ring, focus_visible, live_ring,
 };
 use saseon::theme::Theme;
-use saseon::ui::tip::{Tip, TipAt};
+use saseon::tooltip::{Placement, Tooltip};
 
 use super::card_face::{PLATE_CUT, brackets, icon_row, name_label};
 use super::shelf_view::ShelfActions;
@@ -62,22 +62,22 @@ impl Face {
     fn of(look: ShelfCardLook, theme: &Theme) -> Self {
         match look {
             ShelfCardLook::New => Self {
-                fill: Some(theme.panel),
-                border: Border::Solid(theme.accent),
-                name: theme.ink,
-                icon: theme.muted,
+                fill: Some(theme.panel()),
+                border: Border::Solid(theme.accent()),
+                name: theme.ink(),
+                icon: theme.muted(),
             },
             ShelfCardLook::Ignored => Self {
                 fill: None,
-                border: Border::Dashed(theme.hair),
-                name: theme.muted,
-                icon: theme.hair,
+                border: Border::Dashed(theme.hair()),
+                name: theme.muted(),
+                icon: theme.hair(),
             },
             ShelfCardLook::Placed => Self {
                 fill: None,
-                border: Border::Dashed(theme.hair),
-                name: theme.muted,
-                icon: theme.muted,
+                border: Border::Dashed(theme.hair()),
+                name: theme.muted(),
+                icon: theme.muted(),
             },
         }
     }
@@ -152,7 +152,7 @@ impl RenderOnce for ShelfCardView {
             .size_full()
             .child(plate)
             .when(self.picked || self.dragging, |card| {
-                card.child(brackets(theme.accent))
+                card.child(brackets(theme.accent()))
             })
             .child(
                 // Centred under the card, 5px below it.
@@ -174,9 +174,9 @@ impl RenderOnce for ShelfCardView {
 fn ring(look: ShelfCardLook, theme: &Theme) -> AnyElement {
     const SIZE: f32 = 14.;
     match look {
-        ShelfCardLook::New => NewRing::new(SIZE, theme.accent).into_any_element(),
-        ShelfCardLook::Ignored => empty_ring(SIZE, theme.muted).into_any_element(),
-        ShelfCardLook::Placed => live_ring(SIZE, theme.muted).into_any_element(),
+        ShelfCardLook::New => NewRing::new(SIZE, theme.accent()).into_any_element(),
+        ShelfCardLook::Ignored => empty_ring(SIZE, theme.muted()).into_any_element(),
+        ShelfCardLook::Placed => live_ring(SIZE, theme.muted()).into_any_element(),
     }
 }
 
@@ -187,7 +187,7 @@ struct Control {
     label: String,
     /// The draft's `Tip` text, which floats over the button while the pointer or the keyboard is on it.
     tip: &'static str,
-    icon: Icon,
+    icon: IconName,
     /// The button's border; none keeps the space and draws nothing.
     line: Option<Hsla>,
     /// What the button is filled with; none shows what is behind it.
@@ -229,7 +229,7 @@ impl Control {
         kind: &'static str,
         label: String,
         tip: &'static str,
-        icon: Icon,
+        icon: IconName,
         theme: &Theme,
     ) -> Self {
         Self {
@@ -239,11 +239,11 @@ impl Control {
             icon,
             line: None,
             fill: None,
-            color: theme.muted,
+            color: theme.muted(),
             hover: Hover {
                 fill: None,
                 line: None,
-                color: theme.ink,
+                color: theme.ink(),
             },
             toggled: None,
         }
@@ -258,27 +258,27 @@ impl Control {
             (format!("Place {name}"), "Place")
         };
         let (line, fill, color, hover, toggled) = if picked {
-            let darker = theme.hover(theme.accent);
+            let darker = theme.hover(theme.accent());
             (
-                theme.accent,
-                Some(theme.accent),
-                theme.onaccent,
+                theme.accent(),
+                Some(theme.accent()),
+                theme.onaccent(),
                 Hover {
                     fill: Some(darker),
                     line: Some(darker),
-                    color: theme.onaccent,
+                    color: theme.onaccent(),
                 },
                 Toggled::True,
             )
         } else {
             (
-                theme.ink,
+                theme.ink(),
                 None,
-                theme.ink,
+                theme.ink(),
                 Hover {
-                    fill: Some(theme.panel2),
+                    fill: Some(theme.panel2()),
                     line: None,
-                    color: theme.ink,
+                    color: theme.ink(),
                 },
                 Toggled::False,
             )
@@ -287,7 +287,7 @@ impl Control {
             kind: "place",
             label,
             tip,
-            icon: Icon::ArrowUp,
+            icon: IconName::ArrowUp,
             line: Some(line),
             fill,
             color,
@@ -423,10 +423,12 @@ impl RenderOnce for Button {
                         .left(px(-BORDER))
                         .right(px(-BORDER))
                         .bottom(px(-BORDER))
-                        .child(focus_ring(Cut::default(), self.theme.accent)),
+                        .child(focus_ring(Cut::default(), self.theme.ring())),
                 )
             })
-            .when(named, |button| button.child(Tip::new(tip).at(TipAt::Top)))
+            .when(named, |button| {
+                button.child(Tooltip::new(tip).placement(Placement::Top))
+            })
     }
 }
 
@@ -462,7 +464,7 @@ fn controls(
                     "ignore",
                     format!("Ignore {name}"),
                     "Ignore",
-                    Icon::Close,
+                    IconName::Close,
                     theme,
                 ),
                 pressing(actions, id, |actions| &actions.on_ignore),
@@ -477,7 +479,7 @@ fn controls(
                 "restore",
                 format!("Restore {name}"),
                 "Restore",
-                Icon::Undo,
+                IconName::Undo,
                 theme,
             ),
             pressing(actions, id, |actions| &actions.on_restore),
@@ -487,7 +489,7 @@ fn controls(
                 "undo",
                 format!("Undo placing {name}"),
                 "Undo",
-                Icon::Undo,
+                IconName::Undo,
                 theme,
             ),
             pressing(actions, id, |actions| &actions.on_undo),
@@ -498,7 +500,7 @@ fn controls(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use saseon::theme::{Look, Scheme};
+    use saseon::theme::{Scheme, ThemeMode};
 
     fn nothing_happens() -> Rc<ShelfActions> {
         Rc::new(ShelfActions {
@@ -544,7 +546,7 @@ mod tests {
                 picked,
                 &id,
                 "pi-zero",
-                &Theme::new(&Scheme::SASEON, Look::Light),
+                &Theme::new(&Scheme::SASEON, ThemeMode::Light),
                 &nothing_happens(),
             );
 

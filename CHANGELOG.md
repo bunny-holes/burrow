@@ -11,6 +11,14 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Added
 
+- Copying a picture shares it as text is shared: a screenshot or an image copied on one computer can be pasted on every
+  connected, paired computer, up to 32 MiB of PNG and 40 million pixels. The mouse and keyboard go ahead of a picture
+  on its way, and a newer copy takes the place of one that has not arrived. A copy with both text and a picture gives
+  its text, and copied files stay on their computer. (#125)
+- On a Mac, Burrow has an icon in the menu bar: **Open Burrow** brings the window back, **Bring the Pointer Back** and
+  **Quit Burrow** do what they do in the app menu. (#123)
+- On Windows, the taskbar and Explorer show Burrow's logo for its window and `burrow.exe`, as the Dock does on a
+  Mac, instead of the default program icon. (#115)
 - On macOS, a notice below the inspector says that AirDrop makes the pointer stutter while AirDrop lets nearby
   devices find this Mac and a connection to another computer goes over Wi-Fi. Its button **Open AirDrop & Handoff**
   opens that pane of System Settings; Burrow never changes the setting. Burrow reads AirDrop every two seconds while a
@@ -96,8 +104,49 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 - **The Burrow 1.x releases, tags and Homebrew cask are gone.** Until a 2.0 preview is available for your platform,
   [build from source](docs/build.md) at the same commit on both computers. (#58)
 
+### Removed
+
+- The pointer window, the small window that stood over every other one while the mouse and keyboard were on another
+  computer. Bring the pointer back from the **Burrow** menu or, on a Mac, the Dock. (#121)
+
 ### Changed
 
+- What cannot be undone is red: the trash button in the panel beside the board (remove a computer, or end its pairing),
+  and the question asked before a computer is removed or its pairing ends, whose icon and go-ahead button take the red
+  fill. Dimmed, as for this computer, the trash button stays grey. The question before pairing over SSH is unchanged.
+  (#103)
+- On Windows, whoever is signed in to the computer can open Burrow's window, over Remote Desktop as at its screen. An
+  open window stays when a Remote Desktop connection starts or ends, or the service starts again: it shows every
+  computer offline for some seconds and goes on with the next core. Before, the window closed, and inside a Remote
+  Desktop session it did not open. The pointer and keys from the other computers still go to the computer's own screen.
+  (#131)
+- **Burrow now connects with `burrow/10` and advertises `v=10` nearby. Earlier builds, including `burrow/9`, cannot
+  connect.** Install the same new build on every computer; on Windows run `burrow service install` from it. Keep your
+  desk and pairings. (#125)
+- A program that puts the same copy on the clipboard twice within a second sends it once. (#125)
+- **On a Mac, Close no longer quits Burrow.** It hides the window, and the mouse, keyboard and clipboard stay shared.
+  Bring the window back from the menu bar or the Dock. To quit, choose **Quit Burrow** in the menu bar or the app menu,
+  or press ⌘Q. Windows and Linux are as before. (#123)
+- The pointer comes onto the next computer's screen at the same height it left: crossing at the top of one screen
+  comes in at the top of the other, at the middle at the middle, whatever the two screens' sizes. The place is a
+  fraction of the whole screen along that edge, measured over all of a computer's displays. Coming back and handing on
+  to a third computer do the same. Before, the pointer went on from wherever the other computer's cursor was. (#117)
+- **Burrow now connects with `burrow/9` and advertises `v=9` nearby. Earlier builds, including `burrow/8`, cannot
+  connect.** Install the same new build on every computer; on Windows run `burrow service install` from it. Keep your
+  desk and pairings. (#117)
+
+- A Mac that takes the pointer back from another computer lets the trackpad move its cursor again at once, so a
+  stroke that keeps going no longer stops for a moment at the edge. Burrow follows jeopseon `main` at `b00709f`
+  (jeopseon #43). (#113)
+- The pointer crosses back over the edge it just came in over at once. For 300 ms after it came onto a computer, that
+  edge used to give it back and stop it there, so a hand that kept moving stalled and had to push again. (#111)
+- Burrow draws with saseon 0.6.0 and reaches GPUI only through it (`saseon-gpui` under the name `gpui`, the platform as
+  `saseon::platform`). The window looks the same; a screen reader now hears a tooltip's words, and the question before
+  removing a computer is an alert dialog. (#109)
+- Burrow follows saseon `main` at `95005a3`. What people see: the offer to replace an old pairing is a checkbox,
+  every focus ring is drawn in saseon's ring colour, a question (trust or confirm) opens as saseon's alert dialog over
+  the window, and the window's border with its corner marks is saseon's. Tab moves through the pairing dialog and the
+  desk as before; Escape answers no or closes the dialog. (#107)
 - **On Windows, the window and Burrow's service speak pipe protocol 2, and refuse a build that speaks another.** The
   snapshot the core sends has a new field, so a window and a core of two builds of one version would otherwise misread
   each other. To move: run `burrow service install` from the new build, as after every build, and open the desk with
@@ -116,11 +165,6 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
   (#74)
 - **Burrow now connects with `burrow/7` and advertises `v=7`. Earlier builds, including `burrow/6`,
   cannot connect.** Install the same new build on every computer. Keep your desk and pairings. (#68)
-- What cannot be undone is red: the trash button in the panel beside the board (remove a computer, or end its
-  pairing), **Replace the old one** in the pairing dialog, and the question asked before a computer is removed or its
-  pairing ends, whose icon and go-ahead button take the red fill. Under the pointer the trash button fills red;
-  dimmed, as for this computer, it stays grey. The question before pairing over SSH is unchanged. This is saseon's
-  danger look, for which Burrow takes saseon's `main` at `ab1cec7`; nothing else Burrow draws changes. (#103)
 - Burrow takes saseon's `main` at `efbb2a0`. saseon now keeps the debug and pointer windows shown while another app
   is in front, so Burrow no longer does it itself, and its window keys no longer paint three see-through plates;
   nothing Burrow draws changes. (#84)
@@ -215,9 +259,15 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
   jeopseon's `main` at `aa9350c`: its advertiser and browser share one mDNS daemon instead of running one each, and
   this computer no longer tells its own IPv6 link-local addresses, which mdns-sd told on every interface, not only
   their own. So two Burrow computers still reach each other on IPv4 or on IPv6 that is not link-local. (#24)
+- A toast is an alert to assistive technology, as saseon's notifications now are (it was a status); toasts pushed
+  together stack at the top right, the newest over the others.
 
 ### Fixed
 
+- On Windows, when `burrow` has no desk to show, a window says why: the service is not running, a window is open
+  already, or the window is another build than the service. Before, started from its icon, nothing appeared. (#131)
+- The clipboard is shared from the first copy after Windows starts. Burrow took a clipboard nothing was copied to yet for
+  a failure and neither sent nor took a copy until it was started again. (#125)
 - The troubleshooting guide names a known macOS issue: from a Mac on Wi-Fi, the pointer stutters and jumps while
   AirDrop is discoverable, because macOS keeps taking the Wi-Fi radio off the network's channel. It says to turn
   AirDrop off while using Burrow. (#98)

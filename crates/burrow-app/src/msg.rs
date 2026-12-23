@@ -2,8 +2,8 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use burrow_domain::{
-    Cell, ComputerId, ComputerKey, Copied, Edge, Input, InputPermission, InputStatus, Nearby,
-    PairingCode, Placed, PortNumber, WindowFocus,
+    Along, Cell, ComputerId, ComputerKey, Copied, Edge, Input, InputPermission, InputStatus,
+    Nearby, PairingCode, Placed, PortNumber, WindowFocus,
 };
 
 use crate::port::airdrop::{self, Visibility};
@@ -53,10 +53,16 @@ pub enum Msg {
         connection: ConnectionId,
         message: Message,
     },
-    /// This computer's own pointer crossed `edge` of its screen and is captured.
-    Crossed(Edge),
-    /// The pointer put in from another computer reached `edge` of this computer's screen.
-    Reached(Edge),
+    /// This computer's own pointer crossed `edge` of its screen, there `along` it, and is captured.
+    Crossed {
+        edge: Edge,
+        along: Along,
+    },
+    /// The pointer put in from another computer reached `edge` of this computer's screen, there `along` it.
+    Reached {
+        edge: Edge,
+        along: Along,
+    },
     /// What the user did while the pointer and keyboard are captured.
     Captured(Input),
     /// The capture ended: the release keys, the core's own release, or the OS.
@@ -157,7 +163,7 @@ pub enum Msg {
     StartSharing,
     /// The user held the run button to stop sharing.
     StopSharing,
-    /// The user asked for the mouse and keyboard back, from the pointer window, the menu or the Dock: whichever way
+    /// The user asked for the mouse and keyboard back, from the menu or the Dock: whichever way
     /// they went, each computer has its own again.
     BringPointerBack,
     /// The moment the core asked to be woken at (`State::wake_at`) came with nothing else to do. `run` sends it itself.
@@ -246,8 +252,8 @@ impl From<discovery::Event> for Msg {
 impl From<input_capture::Event> for Msg {
     fn from(event: input_capture::Event) -> Self {
         match event {
-            input_capture::Event::Crossed { edge } => Self::Crossed(edge),
-            input_capture::Event::Reached { edge } => Self::Reached(edge),
+            input_capture::Event::Crossed { edge, along } => Self::Crossed { edge, along },
+            input_capture::Event::Reached { edge, along } => Self::Reached { edge, along },
             input_capture::Event::Input(input) => Self::Captured(input),
             input_capture::Event::Released => Self::CaptureReleased,
             input_capture::Event::OwnInput => Self::OwnInput,

@@ -14,7 +14,7 @@ use gpui::{
     ParentElement, Pixels, PlatformInput, Render, Styled, Window, WindowAppearance, canvas, div,
     point, px, size,
 };
-use saseon::assets::{self, Assets};
+use saseon::assets::Assets;
 use saseon::theme::Theme;
 
 use super::{STORIES, Story, framed};
@@ -64,12 +64,12 @@ impl Render for StoryPicture {
 
 fn context_for(appearance: WindowAppearance) -> HeadlessAppContext {
     let mut cx = HeadlessAppContext::with_platform(
-        Arc::new(gpui_platform_apple::AppleTextSystem::new()),
+        Arc::new(saseon::platform::AppleTextSystem::new()),
         Arc::new(Assets),
-        gpui_platform::current_headless_renderer,
+        saseon::platform::current_headless_renderer,
     );
     cx.update(|cx| {
-        assets::load_fonts(cx);
+        saseon::init(cx);
         cx.set_global(Theme::new(SCHEME, appearance.into()));
         // The draft's pictures are taken with `reducedMotion: 'reduce'`, so the stories are drawn the same way; that is
         // also why a new ring's outer circle stands whole, as it does in the draft's pictures.

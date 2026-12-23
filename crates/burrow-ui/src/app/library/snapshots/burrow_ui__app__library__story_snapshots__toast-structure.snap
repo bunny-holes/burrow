@@ -3,7 +3,7 @@ source: crates/burrow-ui/src/app/library/story_snapshots.rs
 expression: light
 ---
 Window
-  Status "Port is now automatic."
+  Alert "Port is now automatic."
 
 story         0,0 108x50
 toast         0,0 108x50

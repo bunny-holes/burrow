@@ -6,10 +6,10 @@ use gpui::{
     SharedString, Stateful, StatefulInteractiveElement, Styled, Toggled, Window, div,
     prelude::FluentBuilder, px, relative,
 };
-use saseon::assets::Icon;
+use saseon::Icon;
+use saseon::IconName;
 use saseon::draw::{Border, Cut, edged_plate, focus_ring, focus_visible, hatch};
 use saseon::theme::{MONO, Theme};
-use saseon::ui::StatusMark;
 
 use super::board_view::{BoardInput, OnBoardInput};
 use super::card_face::{PLATE_CUT, brackets, glyph, icon_row, name_label, name_text};
@@ -107,10 +107,7 @@ impl RenderOnce for BoardCardView {
         let pressed_id = id.clone();
         face.track_focus(&focus)
             .when(focus_visible(&focus, window), |face| {
-                face.child(focus_ring(
-                    Cut::top_right(PLATE_CUT),
-                    accent_on_panel2(&theme),
-                ))
+                face.child(focus_ring(Cut::top_right(PLATE_CUT), theme.ring()))
             })
             .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                 pressing(&BoardInput::Pressed(pressed_id.clone()), window, cx);
@@ -145,10 +142,18 @@ fn card(state: BoardCardState, theme: &Theme) -> Stateful<Div> {
         disagrees,
     } = state;
     let (foreground, plate_fill, border) = match look {
-        CardLook::ThisComputer => (theme.onaccent, Some(theme.accent), Border::Solid(theme.ink)),
-        CardLook::Connected => (theme.ink, Some(theme.panel), Border::Solid(theme.ink)),
-        CardLook::Waiting(_) => (theme.ink, Some(theme.panel), Border::Dashed(theme.ink)),
-        CardLook::Offline => (theme.muted, None, Border::Solid(theme.ink)),
+        CardLook::ThisComputer => (
+            theme.onaccent(),
+            Some(theme.accent()),
+            Border::Solid(theme.ink()),
+        ),
+        CardLook::Connected => (theme.ink(), Some(theme.panel()), Border::Solid(theme.ink())),
+        CardLook::Waiting(_) => (
+            theme.ink(),
+            Some(theme.panel()),
+            Border::Dashed(theme.ink()),
+        ),
+        CardLook::Offline => (theme.muted(), None, Border::Solid(theme.ink())),
     };
     let key = SharedString::from(format!("board-card-{}", id.as_str()));
     let code = match look {
@@ -190,7 +195,11 @@ fn card(state: BoardCardState, theme: &Theme) -> Stateful<Div> {
         .text_color(foreground)
         // An offline computer is hatched, like a plate with nothing behind it; the border goes over the hatch.
         .when(look == CardLook::Offline, |card| {
-            card.child(hatch(Cut::top_right(PLATE_CUT), theme.hair, theme.panel))
+            card.child(hatch(
+                Cut::top_right(PLATE_CUT),
+                theme.hair(),
+                theme.panel(),
+            ))
         })
         .child(edged_plate(
             Cut::top_right(PLATE_CUT),
@@ -200,10 +209,12 @@ fn card(state: BoardCardState, theme: &Theme) -> Stateful<Div> {
         .child(
             icon_row(os, foreground)
                 .opacity(0.8)
-                .when(in_control, |row| row.child(glyph(Icon::Cursor, foreground)))
+                .when(in_control, |row| {
+                    row.child(glyph(IconName::Cursor, foreground))
+                })
                 // saseon's mark of a state: a warning glyph whose tip and name say how the desks disagree.
                 .when_some(disagrees, |row, said| {
-                    row.child(StatusMark::new(mark_key, Icon::Warn, said))
+                    row.child(Icon::new(mark_key, IconName::Warn).accessibility_label(said))
                 }),
         )
         .map(|card| match look {
@@ -240,7 +251,7 @@ fn waiting_label(name: SharedString, code: PairingCode, theme: &Theme) -> impl I
                 .font_family(MONO)
                 .text_size(px(CODE_SIZE))
                 .line_height(px(CODE_SIZE * 1.5))
-                .text_color(theme.muted)
+                .text_color(theme.muted())
                 .child(code.to_string()),
         )
 }
@@ -255,7 +266,7 @@ fn stand(theme: &Theme) -> impl IntoElement {
                 .left(relative(0.5))
                 .w(px(1.))
                 .h(px(STEM))
-                .bg(theme.ink),
+                .bg(theme.ink()),
         )
         .child(
             div()
@@ -266,7 +277,7 @@ fn stand(theme: &Theme) -> impl IntoElement {
                 .ml(px(-FOOT / 2.))
                 .w(px(FOOT))
                 .h(px(1.))
-                .bg(theme.ink),
+                .bg(theme.ink()),
         )
 }
 
@@ -275,7 +286,7 @@ mod tests {
     use gpui::Element;
 
     use super::*;
-    use saseon::theme::{Look, Scheme};
+    use saseon::theme::{Scheme, ThemeMode};
 
     fn this_computer() -> BoardCardState {
         BoardCardState {
@@ -296,9 +307,12 @@ mod tests {
     fn the_board_card_is_enabled_and_names_its_cell() {
         let mut node = accesskit::Node::new(Role::Button);
 
-        card(this_computer(), &Theme::new(&Scheme::SASEON, Look::Light))
-            .into_element()
-            .write_a11y_info(&mut node);
+        card(
+            this_computer(),
+            &Theme::new(&Scheme::SASEON, ThemeMode::Light),
+        )
+        .into_element()
+        .write_a11y_info(&mut node);
 
         assert!(!node.is_disabled());
         assert_eq!(
@@ -319,7 +333,7 @@ mod tests {
         };
         let mut node = accesskit::Node::new(Role::Button);
 
-        card(state, &Theme::new(&Scheme::SASEON, Look::Light))
+        card(state, &Theme::new(&Scheme::SASEON, ThemeMode::Light))
             .into_element()
             .write_a11y_info(&mut node);
 
@@ -352,7 +366,7 @@ mod tests {
         };
         let label = |state| {
             let mut node = accesskit::Node::new(Role::Button);
-            card(state, &Theme::new(&Scheme::SASEON, Look::Light))
+            card(state, &Theme::new(&Scheme::SASEON, ThemeMode::Light))
                 .into_element()
                 .write_a11y_info(&mut node);
             node.label().map(str::to_owned)
@@ -383,7 +397,7 @@ mod tests {
         };
         let mut node = accesskit::Node::new(Role::Button);
 
-        card(state, &Theme::new(&Scheme::SASEON, Look::Light))
+        card(state, &Theme::new(&Scheme::SASEON, ThemeMode::Light))
             .into_element()
             .write_a11y_info(&mut node);
 

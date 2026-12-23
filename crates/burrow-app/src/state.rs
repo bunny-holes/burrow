@@ -7,7 +7,7 @@ use burrow_domain::{
 
 use crate::airdrop::{self, AirDropWatch};
 use crate::connections::Connections;
-use crate::control::{self, Arrival, Flood};
+use crate::control::{self, Flood};
 use crate::dialing::Dialing;
 use crate::held::Held;
 use crate::keys::{self, Introducing};
@@ -58,8 +58,9 @@ pub struct State {
     pub(crate) last_input: Timestamp,
     /// The inputs put in during the current second, to tell a person from a flood.
     pub(crate) flood: Flood,
-    /// Where and when the pointer last came onto this computer, so a wobble at that edge does not send it straight back.
-    pub(crate) arrived: Option<Arrival>,
+    /// The edge the pointer last came onto this computer over. While receiving it is watched, so the computer in
+    /// control hears the pointer reach it even when the way back runs through a computer not beside this one.
+    pub(crate) arrived: Option<Edge>,
     /// Whether this computer's own mouse and keyboard are watched now.
     pub(crate) watching_own_input: bool,
     /// Whether the OS lets Burrow use the mouse and keyboard.

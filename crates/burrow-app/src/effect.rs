@@ -1,7 +1,7 @@
 use std::net::SocketAddr;
 
 use burrow_domain::{
-    Cell, ClipboardText, Computer, ComputerKey, Copied, Edge, Input, InputPermission, Notice,
+    Along, Cell, Computer, ComputerKey, Contents, Copied, Edge, Input, InputPermission, Notice,
     Placed, PortNumber, PortRange,
 };
 
@@ -56,8 +56,8 @@ pub enum Effect {
         connection: ConnectionId,
         copied: Copied,
     },
-    /// Put text from a trusted computer onto this computer's clipboard.
-    WriteClipboard(ClipboardText),
+    /// Put what a trusted computer copied onto this computer's clipboard.
+    WriteClipboard(Contents),
     /// Capture the pointer when it crosses one of these edges of this computer's screen. Replaces the ones before.
     WatchEdges(Vec<Edge>),
     /// Say `message` to the computer at the other end of a connection.
@@ -67,10 +67,21 @@ pub enum Effect {
     },
     /// Give the captured pointer and keyboard back to this computer.
     ReleaseCapture,
+    /// Give the captured pointer and keyboard back to this computer, the cursor coming back in at its `edge`, `along`
+    /// it.
+    ReleaseCaptureTo {
+        edge: Edge,
+        along: Along,
+    },
     /// The core runs and the pointer is still sent: hold the capture for another `KEEP_FOR`.
     KeepCapture,
     /// Whether to be told when this computer's own mouse or keyboard is used: while another computer's input is put in.
     WatchOwnInput(bool),
+    /// Put the cursor where the pointer comes in from the computer in control: at this computer's `edge`, `along` it.
+    Enter {
+        edge: Edge,
+        along: Along,
+    },
     /// Put the input of the computer in control into this computer.
     Emulate(Input),
     /// Cancel any open gesture and release every key and button still down.

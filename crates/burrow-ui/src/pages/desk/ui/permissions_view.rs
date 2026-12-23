@@ -6,9 +6,10 @@ use gpui::{
     prelude::FluentBuilder, px,
 };
 use saseon::a11y::static_text;
-use saseon::text::{NO_VALUE, micro, title};
+use saseon::button::{Button, ButtonVariants as _};
+use saseon::label::Label;
+use saseon::text::NO_VALUE;
 use saseon::theme::{MONO, SANS, Theme};
-use saseon::ui::button::Button;
 
 /// This computer's permissions to use its mouse and keyboard, as its system last told them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,10 +87,14 @@ impl RenderOnce for PermissionsView {
             .flex_col()
             .flex_none()
             .gap(px(8.))
-            .text_color(theme.ink)
+            .text_color(theme.ink())
             .map(|view| match why_blocked(input) {
                 Some(why) => view
-                    .child(static_text("permissions-heading", HEADING, title(HEADING)))
+                    .child(static_text(
+                        "permissions-heading",
+                        HEADING,
+                        Label::title(HEADING),
+                    ))
                     .child(static_text(
                         "permissions-help",
                         why.clone(),
@@ -98,7 +103,7 @@ impl RenderOnce for PermissionsView {
                 None => view.child(static_text(
                     "permissions-heading",
                     "Permissions on this computer",
-                    micro("PERMISSIONS ON THIS COMPUTER").text_color(theme.muted),
+                    Label::micro("PERMISSIONS ON THIS COMPUTER").text_color(theme.muted()),
                 )),
             })
             .children(PERMISSIONS.map(|(permission, name, line_id, button_id)| {
@@ -118,9 +123,9 @@ impl RenderOnce for PermissionsView {
                             .flex_none()
                             .font_family(MONO)
                             .text_color(if granted == Granted::Off {
-                                theme.ink
+                                theme.ink()
                             } else {
-                                theme.muted
+                                theme.muted()
                             })
                             .child(shown),
                     );

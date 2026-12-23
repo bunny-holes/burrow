@@ -1,16 +1,16 @@
 use std::time::Duration;
 
+use crate::shared::callback::Callback;
 use burrow_domain::NoticeKind;
 use gpui::{
     Animation, AnimationExt, AnyElement, App, BoxShadow, ClickEvent, FocusHandle,
     InteractiveElement, IntoElement, ParentElement, RenderOnce, SharedString,
     StatefulInteractiveElement, Styled, Window, div, point, prelude::FluentBuilder, px, svg,
 };
-use saseon::assets::Icon;
-use saseon::callback::Callback;
+use saseon::IconName;
 use saseon::draw::{Cut, NewRing, focus_ring, focus_visible, live_ring, offline_ring, plate};
+use saseon::label::Label;
 use saseon::motion;
-use saseon::text::micro;
 use saseon::theme::{DISPLAY, Theme};
 
 /// How long the notice takes to arrive and to leave, as in the web draft.
@@ -96,19 +96,19 @@ impl RenderOnce for NoticeCardView {
             .pr(px(17.))
             // The box shadow is a rectangle, so it ignores the cut corner that the draft's shadow follows.
             .shadow(vec![BoxShadow {
-                color: theme.shadow,
+                color: theme.shadow(),
                 offset: point(px(0.), px(10.)),
                 blur_radius: px(24.),
                 spread_radius: px(0.),
                 inset: false,
             }])
             .debug_selector(|| "notice".into())
-            .text_color(theme.onplate)
+            .text_color(theme.onplate())
             // A leaving notice is inert, as in the draft: it cannot be pressed, hovered or hit.
             .when_some(focus, |card, handle| {
                 card.track_focus(&handle)
                     .when(focus_visible(&handle, window), |card| {
-                        card.child(focus_ring(Cut::bottom_right(CUT), theme.accent))
+                        card.child(focus_ring(Cut::bottom_right(CUT), theme.ring()))
                     })
             })
             .when(live, |card| {
@@ -120,7 +120,7 @@ impl RenderOnce for NoticeCardView {
                     .on_click(move |event, window, cx| on_press(event, window, cx))
                     .on_hover(move |over, window, cx| on_hover(over, window, cx))
             })
-            .child(plate(Cut::bottom_right(CUT), Some(theme.plate), None))
+            .child(plate(Cut::bottom_right(CUT), Some(theme.plate()), None))
             .child(
                 div()
                     .absolute()
@@ -131,7 +131,7 @@ impl RenderOnce for NoticeCardView {
                     .group_hover("notice", |hovered| hovered.opacity(1.))
                     .child(plate(
                         Cut::bottom_right(CUT),
-                        Some(theme.hover(theme.plate)),
+                        Some(theme.hover(theme.plate())),
                         None,
                     )),
             )
@@ -142,7 +142,7 @@ impl RenderOnce for NoticeCardView {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .bg(theme.accent)
+                    .bg(theme.accent())
                     .child(symbol(kind, &theme)),
             )
             .child(
@@ -162,9 +162,9 @@ impl RenderOnce for NoticeCardView {
                             .child(name),
                     )
                     .child(
-                        micro(line(kind))
+                        Label::micro(line(kind))
                             .truncate()
-                            .text_color(theme.onplate.opacity(0.7)),
+                            .text_color(theme.onplate().opacity(0.7)),
                     ),
             )
             .child(arrow(kind, &theme))
@@ -204,20 +204,20 @@ impl RenderOnce for NoticeCardView {
 /// The draft draws a 22px icon in place of the live ring when the notice has its own symbol.
 fn symbol(kind: NoticeKind, theme: &Theme) -> AnyElement {
     match kind {
-        NoticeKind::FoundNearby => NewRing::new(22., theme.onaccent).into_any_element(),
-        NoticeKind::Connected => live_ring(22., theme.onaccent).into_any_element(),
+        NoticeKind::FoundNearby => NewRing::new(22., theme.onaccent()).into_any_element(),
+        NoticeKind::Connected => live_ring(22., theme.onaccent()).into_any_element(),
         NoticeKind::ClipboardTooBig => svg()
-            .path(Icon::Clipboard.path())
+            .path(IconName::Clipboard.path())
             .size(px(22.))
-            .text_color(theme.onaccent)
+            .text_color(theme.onaccent())
             .into_any_element(),
         NoticeKind::Disconnected | NoticeKind::PairingEnded => {
-            offline_ring(22., theme.onaccent).into_any_element()
+            offline_ring(22., theme.onaccent()).into_any_element()
         }
         NoticeKind::PairingAsked => svg()
-            .path(Icon::Link.path())
+            .path(IconName::Link.path())
             .size(px(22.))
-            .text_color(theme.onaccent)
+            .text_color(theme.onaccent())
             .into_any_element(),
     }
 }
@@ -228,11 +228,11 @@ fn symbol(kind: NoticeKind, theme: &Theme) -> AnyElement {
 fn arrow(kind: NoticeKind, theme: &Theme) -> AnyElement {
     match kind {
         NoticeKind::FoundNearby | NoticeKind::PairingEnded => svg()
-            .path(Icon::ArrowUp.path())
+            .path(IconName::ArrowUp.path())
             .ml_auto()
             .size(px(18.))
             .flex_none()
-            .text_color(theme.onplate)
+            .text_color(theme.onplate())
             .into_any_element(),
         NoticeKind::Connected
         | NoticeKind::Disconnected

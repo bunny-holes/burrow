@@ -1,13 +1,13 @@
 //! Pure helpers the desk's views share.
 
 use burrow_domain::Os;
-use saseon::assets::Icon;
+use saseon::IconName;
 
 // The draft draws the four panes for every system but macOS, so Linux and the rest share the Windows glyph.
-pub(super) fn os_icon(os: Os) -> Icon {
+pub(super) fn os_icon(os: Os) -> IconName {
     match os {
-        Os::Mac => Icon::Mac,
-        Os::Windows | Os::Linux | Os::Other => Icon::Windows,
+        Os::Mac => IconName::Mac,
+        Os::Windows | Os::Linux | Os::Other => IconName::Windows,
     }
 }
 

@@ -76,7 +76,7 @@ fn main() -> anyhow::Result<()> {
 }
 
 fn application() -> gpui::Application {
-    gpui_platform::application().with_assets(burrow_ui::Assets)
+    saseon::platform::application().with_assets(burrow_ui::Assets)
 }
 
 /// The runtime the connections run on, and on Windows the pipe to the core. It lives until the process ends.
@@ -110,17 +110,20 @@ fn run_desk() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// The window alone: its core runs in Burrow's service.
+/// The window alone: its core runs in Burrow's service. Without a core, a window says why.
 #[cfg(windows)]
 fn run_desk() -> anyhow::Result<()> {
     let runtime = network_runtime()?;
-    let core = burrow_pipe::connect(runtime.handle()).map_err(|error| match error {
-        burrow_pipe::Error::NoCore => anyhow!(
-            "{error}: install it with `burrow service install` in a terminal opened with \"Run as administrator\""
-        ),
-        error => anyhow!(error),
-    })?;
-    let pipe_runtime = runtime.handle().clone();
-    application().run(move |cx| window::open(cx, &pipe_runtime, core));
-    Ok(())
+    match burrow_pipe::reach(runtime.handle(), burrow_pipe::CoreOfThisComputer) {
+        Ok(core) => {
+            application().run(move |cx| window::open(cx, core));
+            Ok(())
+        }
+        Err(error) => {
+            let why = window::why(&error);
+            tracing::error!("Burrow has no desk to show: {why}");
+            application().run(move |cx| window::open_without_core(cx, &error));
+            Err(anyhow!(why))
+        }
+    }
 }

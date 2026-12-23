@@ -31,13 +31,19 @@ as touch input. System pinches and smart zoom only work on a receiving Mac.
 The receiving system and app decide how to respond. If control moves or the connection drops
 mid-gesture, Burrow cancels the gesture on the receiving computer.
 
+## Close the window
+
+On a Mac, Close hides the window and Burrow goes on sharing. Its icon stays in the menu bar: choose
+**Open Burrow** there, or press Burrow in the Dock, to bring the window back. To end Burrow and its
+sharing, choose **Quit Burrow** in the menu bar or the **Burrow** menu, or press ⌘Q.
+
+On Windows, Close ends only the window; Burrow's service goes on sharing. On Linux, Close quits Burrow.
+
 ## Take control back
 
-While the mouse and keyboard are away from their own computer, a small window stands over every other
-window on both computers. It says where they are and has **Bring the pointer back**. On the receiving
-computer the pointer is there to press it: Burrow lets go of what is held down there and tells the
-sending computer, which releases its capture. The **Burrow** menu has **Bring the Pointer Back** too,
-and on a Mac so does Burrow's menu in the Dock.
+To bring the mouse and keyboard home from either computer, choose **Bring the Pointer Back** in the
+**Burrow** menu, or on a Mac in Burrow's menu in the menu bar or the Dock. Burrow lets go of what is
+held down on the receiving computer and the sending computer releases its capture.
 
 Use the receiving computer's own mouse or keyboard to take control there. To release captured
 input immediately at the sending computer, hold all four **left** modifiers together.

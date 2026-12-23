@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use burrow_app::port::Sink;
 use burrow_app::port::input_capture::{self as port, KEEP_FOR};
-use burrow_domain::{Edge, InputPermission, InputStatus};
+use burrow_domain::{Along, Edge, InputPermission, InputStatus};
 use jeopseon::input::{self, Capture, Permission};
 
 use crate::convert;
@@ -118,6 +118,12 @@ impl port::InputCapture for SystemInputCapture {
     fn release(&mut self) {
         if let Some(capture) = self.capture() {
             capture.release();
+        }
+    }
+
+    fn release_to(&mut self, edge: Edge, along: Along) {
+        if let Some(capture) = self.capture() {
+            capture.release_to(convert::edge_to(edge), along.fraction());
         }
     }
 
@@ -266,9 +272,13 @@ fn deliver(
 
 fn log(told: &port::Event) {
     match told {
-        port::Event::Crossed { edge } => tracing::info!(?edge, "the capture began at an edge"),
-        port::Event::Reached { edge } => {
+        port::Event::Crossed { edge, along } => {
+            tracing::info!(?edge, "the capture began at an edge");
+            tracing::trace!(along = along.fraction(), "where along it");
+        }
+        port::Event::Reached { edge, along } => {
             tracing::debug!(?edge, "the put-in pointer reached an edge");
+            tracing::trace!(along = along.fraction(), "where along it");
         }
         port::Event::Input(input) => tracing::trace!(?input, "captured"),
         port::Event::Released => tracing::info!("the capture ended"),
@@ -305,7 +315,10 @@ mod tests {
         let lease = Mutex::new(Lease::default());
         let sink = Arc::new(Mutex::new(None));
         let before = Instant::now();
-        let crossed = input::Event::Crossed(input::Edge::Right);
+        let crossed = input::Event::Crossed {
+            edge: input::Edge::Right,
+            along: 0.5,
+        };
         deliver(crossed, &mut keys, &lease, &sink, || {});
         let until = lock(&lease).until().expect("a crossing starts the lease");
         assert!(until >= before + KEEP_FOR);

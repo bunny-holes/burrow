@@ -1,15 +1,15 @@
 //! The footer's button for the debug window.
 
+use crate::shared::callback::Callback;
 use gpui::{
     App, ClickEvent, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, Role,
     StatefulInteractiveElement as _, Styled as _, Toggled, Window, div,
     prelude::FluentBuilder as _, px, svg,
 };
-use saseon::assets::Icon;
-use saseon::callback::Callback;
+use saseon::IconName;
 use saseon::draw::{Cut, focus_ring, focus_visible};
 use saseon::theme::Theme;
-use saseon::ui::tip::{Tip, TipAt};
+use saseon::tooltip::{Placement, Tooltip};
 
 const SIZE: f32 = 28.;
 const ICON_SIZE: f32 = 16.;
@@ -74,21 +74,21 @@ impl RenderOnce for DebugButton {
             .on_click(move |event, window, cx| on_toggle(event, window, cx))
             .child(
                 svg()
-                    .path(Icon::Pulse.path())
+                    .path(IconName::Pulse.path())
                     .size(px(ICON_SIZE))
                     .flex_none()
-                    .text_color(if open { theme.accent } else { theme.muted })
+                    .text_color(if open { theme.accent() } else { theme.muted() })
                     // The icon is what changes colour, so the hover is the button's but the style is the icon's. An
                     // open window keeps the accent.
                     .when(!open, |icon| {
-                        icon.group_hover("debug-window", move |style| style.text_color(theme.ink))
+                        icon.group_hover("debug-window", move |style| style.text_color(theme.ink()))
                     }),
             )
             .when(ring, |button| {
-                button.child(focus_ring(Cut::default(), theme.accent))
+                button.child(focus_ring(Cut::default(), theme.ring()))
             })
             .when(named, |button| {
-                button.child(Tip::new("Debug window").at(TipAt::Top))
+                button.child(Tooltip::new("Debug window").placement(Placement::Top))
             })
     }
 }

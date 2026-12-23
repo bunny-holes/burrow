@@ -4,19 +4,18 @@ use std::mem;
 
 use burrow_app::{Msg, Outbox, Snapshot};
 use gpui::{
-    AnyElement, App, AppContext as _, ClickEvent, Context, Entity, FocusHandle, IntoElement,
-    Pixels, Point, Render, Subscription, Task, Window, WindowHandle,
+    AnyElement, AnyWindowHandle, App, AppContext as _, ClickEvent, Context, Entity, FocusHandle,
+    IntoElement, Pixels, Point, Render, Subscription, Task, Window,
 };
 
+use crate::app::closing::close_desk;
 use crate::app::window::{
-    DebugWindow, HINT_FOR, HOLD, Held, HeldFrom, LettingGo, Page, PointerWindow, RunActions,
-    RunLook, Running, SharingState, ToolbarState, WindowActions, WindowView, held_share,
-    open_debug, open_pointer, sharing_state,
+    DebugWindow, HINT_FOR, HOLD, Held, HeldFrom, LettingGo, Page, RunActions, RunLook, Running,
+    SharingState, ToolbarState, WindowActions, WindowView, held_share, open_debug, sharing_state,
 };
 use crate::pages::debug::DebugScreen;
 use crate::pages::desk::{DeskScreen, NoticeScreen, PairingScreen, ShowDesk, ShowShelf};
 use crate::pages::log::{LogState, LogView};
-use crate::pages::pointer::PointerScreen;
 use crate::pages::settings::{SettingsState, SettingsView};
 
 /// Whether the debug window is open. Like the page, it is the `app` layer's own state: the core does not know it.
@@ -27,7 +26,7 @@ enum DebugWindowState {
         _task: Task<()>,
     },
     Open {
-        window: WindowHandle<DebugWindow>,
+        window: AnyWindowHandle,
         /// Hears the window go, whichever way it closes, so the footer's button is not left pressed.
         _released: Subscription,
     },
@@ -38,21 +37,6 @@ impl DebugWindowState {
     fn is_pressed(&self) -> bool {
         !matches!(self, Self::Closed)
     }
-}
-
-/// Whether the pointer window is open. It follows the snapshot, not the user: it is open while the mouse and keyboard
-/// are away from their own computer, whichever way they went.
-enum PointerWindowState {
-    Closed,
-    /// The window is being opened. Dropping the task cancels it.
-    Opening {
-        _task: Task<()>,
-    },
-    Open {
-        window: WindowHandle<PointerWindow>,
-        /// Hears the window go, should the system close it, so the next change of control opens it again.
-        _released: Subscription,
-    },
 }
 
 /// What the run button is in the middle of: the draft's `Hold` button state and `AppWindow`'s `holdHint`. Dropping a task
@@ -97,9 +81,6 @@ pub(crate) struct Root {
     /// Kept whether the debug window is open or not, so it shows the latest facts the moment it opens.
     debug_screen: Entity<DebugScreen>,
     debug: DebugWindowState,
-    /// Kept whether the pointer window is open or not, so it opens with what it is to say.
-    pointer_screen: Entity<PointerScreen>,
-    pointer: PointerWindowState,
     run: RunHold,
     /// The run button's focus: when it goes, a hold in progress ends.
     run_focus: FocusHandle,
@@ -126,9 +107,8 @@ impl Root {
                 root.open(Page::Desk, cx);
             }),
         ];
-        // The debug and pointer windows belong to this one: they go when this window does.
+        // The debug window belongs to this one: it goes when this window does.
         cx.on_release(Self::close_debug_window).detach();
-        cx.on_release(Self::close_pointer_window).detach();
         let run_focus = cx.focus_handle();
         let run_blur = cx.on_blur(&run_focus, window, |root, _, cx| root.let_go(cx));
         Self {
@@ -139,8 +119,6 @@ impl Root {
             sharing: SharingState::default(),
             debug_screen: cx.new(|_| DebugScreen::new()),
             debug: DebugWindowState::Closed,
-            pointer_screen: cx.new(|_| PointerScreen::new(to_core.clone())),
-            pointer: PointerWindowState::Closed,
             run: RunHold::default(),
             run_focus,
             to_core,
@@ -160,9 +138,6 @@ impl Root {
         self.sharing = sharing_state(snapshot);
         self.debug_screen
             .update(cx, |screen, cx| screen.show(snapshot, cx));
-        self.pointer_screen
-            .update(cx, |screen, cx| screen.show(snapshot, cx));
-        self.follow_pointer(cx);
         cx.notify();
     }
 
@@ -175,35 +150,25 @@ impl Root {
         cx.notify();
     }
 
-    /// Escape declines a computer that asks to pair, as the dialog's Decline does, and answers Remove's question as
-    /// Cancel does; with no dialog it ends a drag or choosing a cell with the Place button.
+    /// Escape declines a computer that asks to pair, as the dialog's Decline does; with no dialog it ends a drag or
+    /// choosing a cell with the Place button. A question in saseon's ask dialog takes Escape itself, as Cancel.
     pub(crate) fn cancel(&mut self, cx: &mut Context<Self>) {
         if self.pairing.read(cx).is_open() {
             self.pairing.update(cx, PairingScreen::decline);
             return;
         }
-        if self.desk.read(cx).is_asking() {
-            self.desk.update(cx, DeskScreen::stop_asking);
-            return;
-        }
         self.desk.update(cx, DeskScreen::stop_picking);
     }
 
-    /// Tab and Shift-Tab: the focus goes to the next stop, or while the pairing dialog is open, stays inside it.
+    /// Tab and Shift-Tab in the pairing dialog: the focus stays inside it. Elsewhere saseon's root moves it.
     pub(crate) fn move_focus(
         &mut self,
         forward: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.pairing.read(cx).is_open() {
-            self.pairing
-                .update(cx, |pairing, cx| pairing.move_focus(forward, window, cx));
-        } else if forward {
-            window.focus_next(cx);
-        } else {
-            window.focus_prev(cx);
-        }
+        self.pairing
+            .update(cx, |pairing, cx| pairing.move_focus(forward, window, cx));
     }
 
     /// The footer's debug button: opens the debug window where this window's screen is, or closes it.
@@ -230,63 +195,12 @@ impl Root {
         cx.notify();
     }
 
-    /// Opens the pointer window when the mouse and keyboard went away, and closes it when they came back.
-    fn follow_pointer(&mut self, cx: &mut Context<Self>) {
-        let wanted = self.pointer_screen.read(cx).wanted();
-        match (&self.pointer, wanted) {
-            (PointerWindowState::Closed, true) => {
-                let opening = open_pointer(self.pointer_screen.clone(), cx);
-                self.pointer = PointerWindowState::Opening {
-                    _task: cx.spawn(async move |root, cx| {
-                        let opened = opening.await;
-                        root.update(cx, |root, cx| root.pointer_window_opened(opened, cx))
-                            .ok();
-                    }),
-                };
-            }
-            // Dropping the task cancels the opening.
-            (PointerWindowState::Opening { .. }, false) => {
-                self.pointer = PointerWindowState::Closed;
-            }
-            (PointerWindowState::Open { .. }, false) => self.close_pointer_window(cx),
-            (PointerWindowState::Closed, false)
-            | (PointerWindowState::Opening { .. } | PointerWindowState::Open { .. }, true) => {}
-        }
-    }
-
-    fn pointer_window_opened(
-        &mut self,
-        opened: gpui::Result<WindowHandle<PointerWindow>>,
-        cx: &mut Context<Self>,
-    ) {
-        self.pointer = match opened.and_then(|window| Ok((window, window.entity(cx)?))) {
-            Ok((window, view)) => PointerWindowState::Open {
-                window,
-                _released: cx.observe_release(&view, |root, _, cx| {
-                    root.pointer = PointerWindowState::Closed;
-                    cx.notify();
-                }),
-            },
-            Err(_) => PointerWindowState::Closed,
-        };
-        // Control may have come back while the window opened.
-        self.follow_pointer(cx);
-    }
-
-    fn close_pointer_window(&mut self, cx: &mut App) {
-        if let PointerWindowState::Open { window, .. } =
-            mem::replace(&mut self.pointer, PointerWindowState::Closed)
-        {
-            close_window(window, cx);
-        }
-    }
-
     fn debug_window_opened(
         &mut self,
-        opened: gpui::Result<WindowHandle<DebugWindow>>,
+        opened: gpui::Result<(AnyWindowHandle, Entity<DebugWindow>)>,
         cx: &mut Context<Self>,
     ) {
-        self.debug = match opened.and_then(|window| Ok((window, window.entity(cx)?))) {
+        self.debug = match opened {
             Ok((window, view)) => DebugWindowState::Open {
                 window,
                 _released: cx.observe_release(&view, |root, _, cx| {
@@ -426,8 +340,12 @@ impl Root {
 }
 
 impl Render for Root {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // Until the tray exists, a window with no way back is the end of the app; once it does, Close hides to the tray.
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // A question the desk asks goes over the window in saseon's dialog, once this frame is drawn.
+        let desk = self.desk.clone();
+        window.defer(cx, move |window, cx| {
+            desk.update(cx, |desk, cx| desk.put_question(window, cx));
+        });
         let to_core = self.to_core.clone();
         let toolbar = ToolbarState {
             page: self.page,
@@ -436,7 +354,7 @@ impl Render for Root {
             run_focus: Some(self.run_focus.clone()),
         };
         let actions = WindowActions {
-            on_close: Box::new(move |_, _, _| to_core.send(Msg::Quit)),
+            on_close: Box::new(move |_, _, cx| close_desk(&to_core, cx)),
             on_select_page: Box::new(cx.listener(|root, page: &Page, _, cx| root.open(*page, cx))),
             on_toggle_debug: Box::new(cx.listener(|root, _: &ClickEvent, window, cx| {
                 root.toggle_debug(window, cx);
@@ -460,15 +378,12 @@ impl Render for Root {
         if self.pairing.read(cx).is_open() {
             return view.dialog(self.pairing.clone());
         }
-        match self.desk.update(cx, |desk, cx| desk.ask_dialog(cx)) {
-            Some(ask) => view.dialog(ask),
-            None => view,
-        }
+        view
     }
 }
 
-/// Closes the debug or the pointer window, unless it has closed itself in the meantime.
-fn close_window<V: 'static>(window: WindowHandle<V>, cx: &mut App) {
+/// Closes the debug window, unless it has closed itself in the meantime.
+fn close_window(window: AnyWindowHandle, cx: &mut App) {
     window
         .update(cx, |_, window, _| window.remove_window())
         .ok();

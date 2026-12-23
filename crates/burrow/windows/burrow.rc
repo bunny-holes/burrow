@@ -1,0 +1,4 @@
+// Burrow's icon for Windows. GPUI gives its windows the icon resource 1 of the running program, and Explorer shows
+// the first icon of the file. burrow.ico holds macos/icon.svg cropped to the logo (viewBox 100 100 824 824), drawn by
+// rsvg-convert at 16, 20, 24, 32, 40, 48, 64 and 256 pixels.
+1 ICON "burrow.ico"

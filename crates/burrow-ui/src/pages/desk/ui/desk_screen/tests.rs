@@ -9,7 +9,7 @@ use burrow_testkit::build::{computer, fingerprint, id, ignored, placed, waiting}
 use gpui::{
     Bounds, Entity, Modifiers, MouseButton, Pixels, Point, TestAppContext, VisualTestContext, point,
 };
-use saseon::theme::{Look, Scheme, Theme};
+use saseon::theme::{Scheme, Theme, ThemeMode};
 
 use super::super::toast_screen::ToastNews;
 use super::{Asking, DeskScreen, SshAsk};
@@ -54,7 +54,7 @@ fn opened(cx: &mut TestAppContext) -> (Entity<DeskScreen>, &mut VisualTestContex
         placed("pc", "desk-pc"),
     ];
     let (sent, messages) = mpsc::channel();
-    cx.update(|cx| cx.set_global(Theme::new(&Scheme::SASEON, Look::Light)));
+    cx.update(|cx| cx.set_global(Theme::new(&Scheme::SASEON, ThemeMode::Light)));
     let (screen, window) = cx.add_window_view(|window, cx| {
         let mut screen = DeskScreen::new(
             move |msg| sent.send(msg).expect("the test is listening"),
@@ -376,7 +376,7 @@ fn asked(screen: &Entity<DeskScreen>, window: &mut VisualTestContext) -> Option<
 /// Whether the question standing is asked in saseon's danger look; none while nothing is asked.
 fn asked_in_danger(screen: &Entity<DeskScreen>, window: &mut VisualTestContext) -> Option<bool> {
     screen.read_with(window, |screen, _| {
-        screen.asking.as_ref().map(Asking::destroys)
+        screen.question().map(|question| question.destroys)
     })
 }
 
@@ -425,7 +425,7 @@ fn show_input(
 /// What the permissions on this computer read to assistive technology, line by line.
 #[cfg(target_os = "macos")]
 fn permission_lines(window: &mut VisualTestContext) -> Vec<String> {
-    saseon::testing::a11y_tree(window)
+    saseon::test::a11y_tree(window)
         .lines()
         .map(str::trim)
         .filter(|line| {
@@ -561,7 +561,6 @@ fn remove_asks_first_and_yes_takes_the_computer_off(cx: &mut TestAppContext) {
     window.simulate_click(remove.center(), Modifiers::none());
     assert_eq!(asked(&screen, window).as_deref(), Some("Remove desk-pc?"));
     assert_eq!(asked_in_danger(&screen, window), Some(true));
-    assert!(screen.update(window, |screen, cx| screen.ask_dialog(cx).is_some()));
     assert!(
         messages.try_iter().next().is_none(),
         "nothing comes off before the answer"
@@ -613,7 +612,7 @@ fn cancel_takes_nothing_off(cx: &mut TestAppContext) {
     let remove = bounds(window, "inspector-remove");
     window.simulate_click(remove.center(), Modifiers::none());
 
-    screen.update(window, DeskScreen::stop_asking);
+    screen.update(window, |screen, cx| screen.answer(false, cx));
 
     assert_eq!(asked(&screen, window), None);
     assert!(messages.try_iter().next().is_none());

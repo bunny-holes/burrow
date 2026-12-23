@@ -56,6 +56,41 @@ pub struct Snapshot {
     pub in_control: InControl,
 }
 
+impl Snapshot {
+    /// What still holds of it once the core that gave it is gone: this computer, and the desk as it was arranged.
+    /// Nobody is connected, nothing is heard and nobody is asked anything, until the next core gives its own.
+    #[must_use]
+    pub fn without_core(self) -> Self {
+        Self {
+            sharing: Sharing::Stopped,
+            joins: self
+                .joins
+                .into_iter()
+                .map(|joined| DeskJoin {
+                    live: false,
+                    round_trip: None,
+                    ..joined
+                })
+                .collect(),
+            desk: self.desk.into_iter().map(OnDesk::out_of_reach).collect(),
+            shelf: Vec::new(),
+            notice: None,
+            toast: None,
+            pairing: None,
+            trusting: None,
+            pairing_over_ssh: None,
+            discovery: DiscoveryStatus::Off,
+            listening: ListeningStatus::Off,
+            connections: Vec::new(),
+            key_exchange: None,
+            input: InputStatus::Checking,
+            airdrop_notice: false,
+            in_control: InControl::Here,
+            ..self
+        }
+    }
+}
+
 /// Whose mouse and keyboard drive which computer, by the other computer's name.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum InControl {
@@ -73,10 +108,11 @@ pub struct LastClipboard {
     pub size: ClipboardSize,
 }
 
-/// Whether text crossed the connection or only its byte count did.
+/// What crossed the connection and its size in bytes, or that only the size did.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum ClipboardSize {
     Text { bytes: u64 },
+    Image { bytes: u64 },
     TooBig { bytes: u64 },
 }
 
@@ -106,6 +142,22 @@ pub struct OnDesk {
     /// Another computer on this desk with its name and system, and no connection now: maybe it under a key it had
     /// before. Pairing it over SSH takes that one's place, as the window says first.
     pub namesake: Option<Computer>,
+}
+
+impl OnDesk {
+    fn out_of_reach(self) -> Self {
+        Self {
+            status: match self.status {
+                ComputerStatus::ThisComputer => ComputerStatus::ThisComputer,
+                ComputerStatus::Connected
+                | ComputerStatus::Waiting(_)
+                | ComputerStatus::Offline => ComputerStatus::Offline,
+            },
+            round_trips: Vec::new(),
+            disagreement: None,
+            ..self
+        }
+    }
 }
 
 /// How the desks of two paired computers disagree on where they stand. Neither puts a computer over another, so only

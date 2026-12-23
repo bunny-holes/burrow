@@ -27,14 +27,8 @@ burrow-service = { path = "crates/burrow-service" }
 burrow-ui = { path = "crates/burrow-ui" }
 burrow-testkit = { path = "crates/burrow-testkit" }
 
-# GPUI from crates.io, pinned exactly; how to bump it is in design/ARCHITECTURE.md §4.
-gpui = { version = "=0.3.0", default-features = false }
-# The platform the bin runs GPUI on. `font-kit` is the real macOS text system (without it no text is drawn); `wayland` and
-# `x11` are the Linux backends (the defaults have none); the default `multithreaded` is for wasm only.
-gpui_platform = { version = "=0.3.0", default-features = false, features = ["font-kit", "wayland", "x11"] }
-# The macOS text system on its own, for the tests that draw the Library's stories to pictures off the main thread
-# (gpui_platform makes it only through a platform that must live on the main thread).
-gpui_platform_apple = { version = "=0.3.0", default-features = false, features = ["font-kit"] }
+# GPUI as saseon pins it, under the name `gpui` (GPUI's macros write `::gpui`); the platform is `saseon::platform`.
+gpui = { package = "saseon-gpui", git = "https://github.com/bunny-holes/saseon", branch = "main" }
 # The line language the views are drawn in: theme tokens, drawing, fonts, icons and the small controls.
 # Our own crate (bunny-holes/saseon), following its main branch; Cargo.lock holds the commit, and
 # `cargo update -p saseon` takes the latest.
@@ -45,11 +39,15 @@ async-channel = "2"
 accesskit = "0.24"
 # The AppKit call neither GPUI nor saseon makes yet: reading the reduced-motion setting (`app::motion`).
 objc2 = "=0.6.5"
+# The icon in the Mac's menu bar, which GPUI does not make (`app::tray`). No default features: they are Linux's.
+tray-icon = { version = "0.29", default-features = false }
 # The macOS pasteboard for burrow-clipboard: its change count, types, access behaviour and text. The versions in the lock.
 objc2-app-kit = { version = "=0.3.2", default-features = false }
 objc2-foundation = { version = "=0.3.2", default-features = false }
 # Windows clipboard text, change counter and privacy formats through one binding.
 clipboard-win = { version = "=5.5.0", default-features = false }
+# Pictures on the Windows clipboard are bitmaps, and travel as PNG. tray-icon already builds it.
+png = "0.18.1"
 # GPUI does not read the Windows animation setting; the app layer does (`app::motion`). The version GPUI already builds.
 windows = { version = "0.62", default-features = false }
 # The Windows service's end of the Service Control Manager, and installing the service (`burrow-service`).
@@ -81,6 +79,8 @@ quinn = { version = "0.11.12", default-features = false, features = ["runtime-to
 quinn-proto = { version = "0.11.19", default-features = false, features = ["__rustls-post-quantum-test"] }
 # quinn's runtime; the bin makes the one runtime and hands its `Handle` to the adapters that need it.
 tokio = { version = "1.54", default-features = false }
+# What quinn sends without copying it: a clipboard goes out from the memory it is kept in. quinn already builds it.
+bytes = "1.12"
 # std cannot turn `IPV6_V6ONLY` off, which one socket for IPv6 and IPv4 needs.
 socket2 = "0.6"
 
@@ -119,6 +119,9 @@ toml = "1"
 # Reads the accessibility tree GPUI dumps as JSON, in burrow-ui's tests.
 serde_json = "1"
 
+# The bin's build script: Burrow's icon as a Windows resource. GPUI already builds this version.
+embed-resource = "3"
+
 [workspace.lints.rust]
 unreachable_pub = "warn"
 
@@ -144,30 +147,57 @@ unwrap_used = "warn"
 undocumented_unsafe_blocks = "warn"
 redundant_clone = "warn"
 
+# Builds to try on real computers are debug ones. What handles every byte of a picture is optimised in them too:
+# opening a 5K screenshot on Windows takes 0.05 s instead of 2.5 s, and a picture travels twice as fast.
+[profile.dev.package.burrow-clipboard]
+opt-level = 3
+[profile.dev.package.png]
+opt-level = 3
+[profile.dev.package.fdeflate]
+opt-level = 3
+[profile.dev.package.flate2]
+opt-level = 3
+[profile.dev.package.miniz_oxide]
+opt-level = 3
+[profile.dev.package.simd-adler32]
+opt-level = 3
+[profile.dev.package.crc32fast]
+opt-level = 3
+[profile.dev.package.quinn]
+opt-level = 3
+[profile.dev.package.quinn-proto]
+opt-level = 3
+[profile.dev.package.quinn-udp]
+opt-level = 3
+[profile.dev.package.rustls]
+opt-level = 3
+
 [profile.release]
 # A panic on any thread ends the process; the panic hook logs it first.
 panic = "abort"
 
-# GPUI 0.3.0 with the window exit fix of zed-industries/gpui#427 until a release has it: v0.3.0 and that one commit
-# (XIYO/gpui, branch `backport/v0.3.0-window-pointer-exit`), the table saseon has. Every GPUI crate comes from it, so
-# they share one source. The GPUI bump that brings the fix drops this table (design/ARCHITECTURE.md §4).
+# GPUI 0.3.0 with three fixes until a release has them: the window exit fix of zed-industries/gpui#427, iOS's return
+# key as an Enter key press (XIYO/gpui#3), and a window opened hidden on Windows shown without taking the focus
+# (XIYO/gpui#4). It is v0.3.0 and those commits (XIYO/gpui, the merge of #4 at the end of branch
+# `backport/v0.3.0-window-pointer-exit`), the table saseon has. Every GPUI crate comes from it, so they share one
+# source. The GPUI bump that brings all three drops this table (design/ARCHITECTURE.md §4).
 [patch.crates-io]
-gpui = { git = "https://github.com/XIYO/gpui", rev = "cfb3992782aa209624a00bc7fc5c2e2960cf6425" }
-gpui-macros = { git = "https://github.com/XIYO/gpui", rev = "cfb3992782aa209624a00bc7fc5c2e2960cf6425" }
-gpui_bench_metrics = { git = "https://github.com/XIYO/gpui", rev = "cfb3992782aa209624a00bc7fc5c2e2960cf6425" }
-gpui_derive_refineable = { git = "https://github.com/XIYO/gpui", rev = "cfb3992782aa209624a00bc7fc5c2e2960cf6425" }
-gpui_http_client = { git = "https://github.com/XIYO/gpui", rev = "cfb3992782aa209624a00bc7fc5c2e2960cf6425" }
-gpui_platform = { git = "https://github.com/XIYO/gpui", rev = "cfb3992782aa209624a00bc7fc5c2e2960cf6425" }
-gpui_platform_apple = { git = "https://github.com/XIYO/gpui", rev = "cfb3992782aa209624a00bc7fc5c2e2960cf6425" }
-gpui_platform_ios = { git = "https://github.com/XIYO/gpui", rev = "cfb3992782aa209624a00bc7fc5c2e2960cf6425" }
-gpui_platform_linux = { git = "https://github.com/XIYO/gpui", rev = "cfb3992782aa209624a00bc7fc5c2e2960cf6425" }
-gpui_platform_macos = { git = "https://github.com/XIYO/gpui", rev = "cfb3992782aa209624a00bc7fc5c2e2960cf6425" }
-gpui_platform_web = { git = "https://github.com/XIYO/gpui", rev = "cfb3992782aa209624a00bc7fc5c2e2960cf6425" }
-gpui_platform_windows = { git = "https://github.com/XIYO/gpui", rev = "cfb3992782aa209624a00bc7fc5c2e2960cf6425" }
-gpui_refineable = { git = "https://github.com/XIYO/gpui", rev = "cfb3992782aa209624a00bc7fc5c2e2960cf6425" }
-gpui_renderer_d3d11 = { git = "https://github.com/XIYO/gpui", rev = "cfb3992782aa209624a00bc7fc5c2e2960cf6425" }
-gpui_renderer_wgpu = { git = "https://github.com/XIYO/gpui", rev = "cfb3992782aa209624a00bc7fc5c2e2960cf6425" }
-gpui_scheduler = { git = "https://github.com/XIYO/gpui", rev = "cfb3992782aa209624a00bc7fc5c2e2960cf6425" }
-gpui_shared_string = { git = "https://github.com/XIYO/gpui", rev = "cfb3992782aa209624a00bc7fc5c2e2960cf6425" }
-gpui_sum_tree = { git = "https://github.com/XIYO/gpui", rev = "cfb3992782aa209624a00bc7fc5c2e2960cf6425" }
-gpui_util = { git = "https://github.com/XIYO/gpui", rev = "cfb3992782aa209624a00bc7fc5c2e2960cf6425" }
+gpui = { git = "https://github.com/XIYO/gpui", rev = "11050f9d3ca78c66b332d707cfaf174dc36074e1" }
+gpui-macros = { git = "https://github.com/XIYO/gpui", rev = "11050f9d3ca78c66b332d707cfaf174dc36074e1" }
+gpui_bench_metrics = { git = "https://github.com/XIYO/gpui", rev = "11050f9d3ca78c66b332d707cfaf174dc36074e1" }
+gpui_derive_refineable = { git = "https://github.com/XIYO/gpui", rev = "11050f9d3ca78c66b332d707cfaf174dc36074e1" }
+gpui_http_client = { git = "https://github.com/XIYO/gpui", rev = "11050f9d3ca78c66b332d707cfaf174dc36074e1" }
+gpui_platform = { git = "https://github.com/XIYO/gpui", rev = "11050f9d3ca78c66b332d707cfaf174dc36074e1" }
+gpui_platform_apple = { git = "https://github.com/XIYO/gpui", rev = "11050f9d3ca78c66b332d707cfaf174dc36074e1" }
+gpui_platform_ios = { git = "https://github.com/XIYO/gpui", rev = "11050f9d3ca78c66b332d707cfaf174dc36074e1" }
+gpui_platform_linux = { git = "https://github.com/XIYO/gpui", rev = "11050f9d3ca78c66b332d707cfaf174dc36074e1" }
+gpui_platform_macos = { git = "https://github.com/XIYO/gpui", rev = "11050f9d3ca78c66b332d707cfaf174dc36074e1" }
+gpui_platform_web = { git = "https://github.com/XIYO/gpui", rev = "11050f9d3ca78c66b332d707cfaf174dc36074e1" }
+gpui_platform_windows = { git = "https://github.com/XIYO/gpui", rev = "11050f9d3ca78c66b332d707cfaf174dc36074e1" }
+gpui_refineable = { git = "https://github.com/XIYO/gpui", rev = "11050f9d3ca78c66b332d707cfaf174dc36074e1" }
+gpui_renderer_d3d11 = { git = "https://github.com/XIYO/gpui", rev = "11050f9d3ca78c66b332d707cfaf174dc36074e1" }
+gpui_renderer_wgpu = { git = "https://github.com/XIYO/gpui", rev = "11050f9d3ca78c66b332d707cfaf174dc36074e1" }
+gpui_scheduler = { git = "https://github.com/XIYO/gpui", rev = "11050f9d3ca78c66b332d707cfaf174dc36074e1" }
+gpui_shared_string = { git = "https://github.com/XIYO/gpui", rev = "11050f9d3ca78c66b332d707cfaf174dc36074e1" }
+gpui_sum_tree = { git = "https://github.com/XIYO/gpui", rev = "11050f9d3ca78c66b332d707cfaf174dc36074e1" }
+gpui_util = { git = "https://github.com/XIYO/gpui", rev = "11050f9d3ca78c66b332d707cfaf174dc36074e1" }
