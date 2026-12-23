@@ -12,6 +12,6 @@ quad  #fd7f44  447,150 1x34
 quad  #fd7f44  372,184 76x1
 text  #f5f5f3  20,31.5 324x14     glyphs 27
 text  #a1a1a1  20,62.5 420x10     glyphs 50
-text  #a1a1a1  20,83.5 386.5x10   glyphs 46
-text  #a1a1a1  20,104.5 369.5x10  glyphs 44
+text  #a1a1a1  20,83.5 369.5x10   glyphs 44
+text  #a1a1a1  20,104.5 386.5x10  glyphs 46
 text  #1a0b06  389,166 42x10      glyphs 5

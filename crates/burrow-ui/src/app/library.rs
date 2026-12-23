@@ -1736,8 +1736,8 @@ fn window_toast(_: &Theme) -> AnyElement {
 
 fn no_desk(_: &Theme) -> AnyElement {
     NoDeskView::new(
-        "Burrow's service is not running on this computer. Install it with `burrow service install` in a terminal \
-         opened with \"Run as administrator\"."
+        "Burrow's service is not running on this computer. To install and start it, run burrow service install in a \
+         terminal opened as administrator."
             .into(),
         Box::new(|_, _, _| {}),
     )

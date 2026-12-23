@@ -76,11 +76,11 @@ pub(crate) fn open_without_core(cx: &mut App, error: &Error) {
 pub(crate) fn why(error: &Error) -> String {
     let remedy = match error {
         Error::NoCore => {
-            "Install it with `burrow service install` in a terminal opened with \"Run as administrator\"."
+            "To install and start it, run burrow service install in a terminal opened as administrator."
         }
         Error::Busy => "Close that window first. Another person signed in here may have it open.",
         Error::OtherBuild => {
-            "Close Burrow and open the one in Program Files, or run `burrow service install` with this one."
+            "Close Burrow and open the one in Program Files, or run burrow service install with this one."
         }
         Error::NotSignedIn | Error::NotTheSystem | Error::Failed(_) => {
             return format!("{}.", capitalized(&error.to_string()));
@@ -104,8 +104,8 @@ mod tests {
     fn a_missing_service_says_how_to_install_it() {
         assert_eq!(
             why(&Error::NoCore),
-            "Burrow's service is not running on this computer. Install it with `burrow service install` in a terminal \
-             opened with \"Run as administrator\"."
+            "Burrow's service is not running on this computer. To install and start it, run burrow service install in a \
+             terminal opened as administrator."
         );
     }
 
