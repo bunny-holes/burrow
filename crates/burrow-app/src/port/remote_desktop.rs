@@ -22,7 +22,7 @@ pub trait RemoteDesktop: Send {
     fn check(&mut self, sink: Sink<Event>);
 
     /// Lets Remote Desktop connections in, as the system's own switch does: the setting and the firewall. Whoever
-    /// connects signs in before a session starts. Returns at once; one `Tried` follows. Nothing changes where
-    /// Burrow cannot turn it on.
+    /// connects signs in before a session starts. Returns at once; one `Tried` follows. Only what is `Off` is turned on,
+    /// and when that fails no connection is let in.
     fn turn_on(&mut self, sink: Sink<Event>);
 }

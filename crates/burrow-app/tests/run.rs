@@ -587,8 +587,8 @@ fn a_computer_that_stops_sharing_is_let_go_and_found_again_when_it_starts() {
     air.quit();
 }
 
-/// Two paired computers through the loop: the one with Remote Desktop says it is off, the other turns it on from its
-/// desk and sees it on. The second time it fails there, and the desk says so.
+/// Two paired computers through the loop: the one with Remote Desktop says it is off, and the other turns it on from its
+/// desk. The first time that fails there and the desk says so; the second time the desk shows it on.
 #[test]
 fn remote_desktop_is_turned_on_from_the_other_desk() {
     let (wire, network) = (Wire::new(), NearbyNetwork::new());

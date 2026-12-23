@@ -983,6 +983,7 @@ version = "2.0.0-next.1"
 dependencies = [
  "burrow-app",
  "burrow-domain",
+ "burrow-testkit",
  "thiserror 2.0.21",
  "tracing",
  "windows 0.62.2",

@@ -39,13 +39,13 @@ takes Remote Desktop connections. Its own Burrow reads this from Windows, so not
 - **Remote Desktop is off:** choose **Turn on Remote Desktop** and confirm. The Burrow there allows the connections, turns on
   the firewall rules Windows has for them and requires signing in before a session starts. Any device on that
   computer's network can then try to sign in, so Burrow never does this by itself. Only a paired computer can ask.
-- **Remote Desktop is on:** connect with a Remote Desktop app, and an account of that computer that has a password. Burrow does not open the
-  session yet.
+- **Remote Desktop is on:** connect with a Remote Desktop app and an account of that computer that has a password and is an
+  administrator there or one of its Remote Desktop users. Burrow does not open the session yet.
 - **An administrator's policy holds it off**, or the computer has **Windows Home**, which takes no such connections: Burrow
   says so and changes nothing.
 
 To turn it off again, use **Settings › System › Remote Desktop** on that computer. A change made there shows on the
-other desks within ten seconds.
+other desks after about ten seconds.
 
 ## Take control back
 

@@ -14,7 +14,7 @@ use crate::snapshot::Toast;
 use crate::state::Phase;
 use crate::{Changed, Effect, State};
 
-/// How often this computer reads its own settings: a change made in them is seen on the other desks within this.
+/// How often this computer reads its own settings: a change made in them is seen on the other desks after about this.
 const EVERY: Duration = Duration::from_secs(10);
 
 /// What the core knows of Remote Desktop to this computer.

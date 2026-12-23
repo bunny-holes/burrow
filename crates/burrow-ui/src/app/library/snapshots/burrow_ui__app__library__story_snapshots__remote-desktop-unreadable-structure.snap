@@ -1,0 +1,10 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Label  value="Remote Desktop"
+  Label  value="Burrow on able-tei could not read whether it is on."
+
+story           0,0 260x84
+remote-desktop  0,0 260x84

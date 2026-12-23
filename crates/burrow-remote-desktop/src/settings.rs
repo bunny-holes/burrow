@@ -11,6 +11,8 @@ pub(crate) struct Settings {
     pub(crate) denied_by_policy: Option<bool>,
     /// The setting itself.
     pub(crate) denied: bool,
+    /// Whether the service that takes the connections runs.
+    pub(crate) service_running: bool,
     /// Whether the firewall lets the connections in on the networks this computer is on now.
     pub(crate) firewall_open: bool,
 }
@@ -21,10 +23,14 @@ impl Settings {
         if self.edition.starts_with("Core") {
             return RemoteDesktopStatus::NoHost;
         }
-        match (self.denied_by_policy, self.denied) {
-            (Some(true), _) => RemoteDesktopStatus::HeldOff,
-            (Some(false), _) | (None, false) if self.firewall_open => RemoteDesktopStatus::On,
-            _ => RemoteDesktopStatus::Off,
+        if self.denied_by_policy == Some(true) {
+            return RemoteDesktopStatus::HeldOff;
+        }
+        let allowed = self.denied_by_policy == Some(false) || !self.denied;
+        if allowed && self.service_running && self.firewall_open {
+            RemoteDesktopStatus::On
+        } else {
+            RemoteDesktopStatus::Off
         }
     }
 }
@@ -38,19 +44,24 @@ mod tests {
             edition: "Professional".to_owned(),
             denied_by_policy: None,
             denied: false,
+            service_running: true,
             firewall_open: true,
         }
     }
 
     #[test]
-    fn it_is_on_when_allowed_and_let_through_the_firewall() {
+    fn it_is_on_when_allowed_served_and_let_through_the_firewall() {
         assert_eq!(on().status(), RemoteDesktopStatus::On);
     }
 
     #[test]
-    fn it_is_off_when_denied_or_kept_out_by_the_firewall() {
+    fn it_is_off_when_denied_not_served_or_kept_out_by_the_firewall() {
         let denied = Settings {
             denied: true,
+            ..on()
+        };
+        let not_served = Settings {
+            service_running: false,
             ..on()
         };
         let kept_out = Settings {
@@ -59,6 +70,7 @@ mod tests {
         };
 
         assert_eq!(denied.status(), RemoteDesktopStatus::Off);
+        assert_eq!(not_served.status(), RemoteDesktopStatus::Off);
         assert_eq!(kept_out.status(), RemoteDesktopStatus::Off);
     }
 

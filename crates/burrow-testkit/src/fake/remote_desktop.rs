@@ -47,7 +47,7 @@ impl FakeRemoteDesktop {
         self.record.change(|record| record.stays = Some(status));
     }
 
-    /// How many times the core turned it on.
+    /// How many times the core asked to turn it on.
     pub fn turned_on(&self) -> usize {
         self.record.lock().turned_on
     }
@@ -70,9 +70,14 @@ impl RemoteDesktop for FakeRemoteDesktop {
     fn turn_on(&mut self, sink: Sink<Event>) {
         let status = self.record.change(|record| {
             record.turned_on += 1;
-            let status = record.stays.unwrap_or(RemoteDesktopStatus::On);
-            record.status = Some(status);
-            status
+            let before = record.status.unwrap_or(RemoteDesktopStatus::Unreadable);
+            // As the port says: only what is off is turned on.
+            let after = match before {
+                RemoteDesktopStatus::Off => record.stays.unwrap_or(RemoteDesktopStatus::On),
+                _ => before,
+            };
+            record.status = Some(after);
+            after
         });
         sink.send(Event::Tried(status));
     }

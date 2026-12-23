@@ -28,5 +28,8 @@ windows = { workspace = true, features = [
   "Win32_System_Variant",
 ] }
 
+[target.'cfg(windows)'.dev-dependencies]
+burrow-testkit.workspace = true
+
 [lints]
 workspace = true

@@ -83,7 +83,7 @@ struct Story {
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 83] = [
+const STORIES: [Story; 85] = [
     Story {
         key: "window",
         title: "Window: the frame and its rows, with the toolbar sharing and an empty panel",
@@ -399,6 +399,20 @@ const STORIES: [Story; 83] = [
         frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
         pointer: None,
         view: remote_desktop_home,
+    },
+    Story {
+        key: "remote-desktop-unreadable",
+        title: "Remote Desktop: its settings could not be read",
+        frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
+        pointer: None,
+        view: remote_desktop_unreadable,
+    },
+    Story {
+        key: "remote-desktop-not-connected",
+        title: "Remote Desktop: not known of a computer not connected",
+        frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
+        pointer: None,
+        view: remote_desktop_not_connected,
     },
     Story {
         key: "shelf-empty",
@@ -1695,6 +1709,22 @@ fn remote_desktop_home(_: &Theme) -> AnyElement {
     remote_desktop(
         "No Remote Desktop",
         "able-tei has Windows Home, which takes no Remote Desktop connections.",
+        None,
+    )
+}
+
+fn remote_desktop_unreadable(_: &Theme) -> AnyElement {
+    remote_desktop(
+        "Remote Desktop",
+        "Burrow on able-tei could not read whether it is on.",
+        None,
+    )
+}
+
+fn remote_desktop_not_connected(_: &Theme) -> AnyElement {
+    remote_desktop(
+        "Remote Desktop",
+        "Whether it is on shows once able-tei is connected.",
         None,
     )
 }

@@ -38,21 +38,21 @@ impl Firewall {
         Ok(Self { policy, _com: com })
     }
 
-    /// Whether Remote Desktop gets through on every network this computer is on now: by the rules, or because the
-    /// firewall is off there.
+    /// Whether Remote Desktop gets through on every network this computer is on now: the firewall is off there, or its
+    /// rules for Remote Desktop are on and nothing keeps every connection out. A rule of the user's own that blocks it is
+    /// not seen.
     pub(crate) fn lets_remote_desktop_in(&self) -> Result<bool> {
-        // SAFETY: plain calls on a live interface; the string outlives its call.
+        let group = BSTR::from(REMOTE_DESKTOP);
+        // SAFETY: plain calls on a live interface; the string outlives them.
         unsafe {
-            if self
-                .policy
-                .get_IsRuleGroupCurrentlyEnabled(&BSTR::from(REMOTE_DESKTOP))?
-                .as_bool()
-            {
-                return Ok(true);
-            }
             let now = self.policy.CurrentProfileTypes()?;
             for profile in PROFILES {
-                if now & profile.0 != 0 && self.policy.get_FirewallEnabled(profile)?.as_bool() {
+                // Asked one at a time: asked of all at once, Windows says yes when a single one lets it in.
+                if now & profile.0 != 0
+                    && self.policy.get_FirewallEnabled(profile)?.as_bool()
+                    && (self.policy.get_BlockAllInboundTraffic(profile)?.as_bool()
+                        || !self.policy.IsRuleGroupEnabled(profile.0, &group)?.as_bool())
+                {
                     return Ok(false);
                 }
             }
