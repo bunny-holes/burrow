@@ -43,6 +43,9 @@ cd burrow-2.0.0-next.1-linux-x86_64
 ./burrow
 ```
 
+On X11 without a graphics driver, as in many virtual machines, Mesa 23 and older leave the window black.
+Ubuntu 22.04 has Mesa 23.2. Use a Wayland session there, or a system with Mesa 24.0 or later.
+
 See `README.txt` in that folder to install the optional desktop launcher and icon.
 
 ## Try 2.0 from source

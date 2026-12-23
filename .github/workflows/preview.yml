@@ -73,8 +73,18 @@ jobs:
 
   linux-window:
     needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest system the file is for. Its Mesa 23.2 sends software-drawn pictures to X11 at
+          # depth 24, which X refuses for GPUI's 32-bit window, so it is checked on Wayland.
+          - system: ubuntu:22.04
+            display: wayland
+          - system: ubuntu:24.04
+            display: x11
     runs-on: ubuntu-latest
-    container: ubuntu:22.04
+    container: ${{ matrix.system }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -89,22 +99,24 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends \
             libxkbcommon-x11-0 libxcb1 libwayland-client0 libwayland-cursor0 libx11-6 libx11-xcb1 libfontconfig1 \
-            libvulkan1 mesa-vulkan-drivers fonts-dejavu-core dbus-x11 xvfb xauth xdotool imagemagick
+            libvulkan1 mesa-vulkan-drivers fonts-dejavu-core dbus-x11 xvfb xauth xdotool imagemagick weston
       - name: Open the packaged app under Xvfb with lavapipe
         shell: bash
         env:
-          VK_ICD_FILENAMES: /usr/share/vulkan/icd.d/lvp_icd.x86_64.json
           WGPU_BACKEND: vulkan
         run: |
           tar -xzf burrow-*-linux-x86_64.tar.gz
           XDG_RUNTIME_DIR=$(mktemp -d)
-          export XDG_RUNTIME_DIR
+          VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json)
+          export XDG_RUNTIME_DIR VK_ICD_FILENAMES
           ldd burrow-*-linux-x86_64/burrow
-          xvfb-run -a -s "-screen 0 1600x1000x24" dbus-run-session -- bash scripts/linux-window.sh ./burrow-*-linux-x86_64/burrow
+          xvfb-run -a -s "-screen 0 1600x1000x24" dbus-run-session -- \
+            bash scripts/linux-window.sh "${{ matrix.display }}" ./burrow-*-linux-x86_64/burrow
       - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
         with:
-          name: linux-window
-          path: linux.png
+          name: linux-window-${{ matrix.display }}
+          path: linux-${{ matrix.display }}.*
           if-no-files-found: error
 
   publish:

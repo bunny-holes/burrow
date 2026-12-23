@@ -1,14 +1,32 @@
 #!/usr/bin/env bash
-# The preview job runs this on a fresh X display with only the packaged app.
+# The preview job runs this on a fresh Xvfb display with only the packaged app:
+#   linux-window.sh x11|wayland path/to/burrow
+# It leaves linux-<display>.png and linux-<display>.log, also when a check fails.
 set -euo pipefail
 
-"$1" &
-pid=$!
-trap 'kill "$pid" 2>/dev/null || true' EXIT
-window=$(timeout 45 xdotool search --sync --onlyvisible --limit 1 --pid "$pid")
+display=$1
+picture=linux-$display.png
+exec > >(tee "linux-$display.log") 2>&1
+trap 'kill $(jobs -p) 2>/dev/null || true' EXIT
+
+if [[ "$display" == wayland ]]; then
+  # weston's X11 backend has the seat GPUI asks for; its headless one has none.
+  weston --backend=x11-backend.so --use-pixman --width=1500 --height=950 --socket=burrow --idle-time=0 &
+  for _ in {1..50}; do [[ -S "$XDG_RUNTIME_DIR/burrow" ]] && break; sleep 0.2; done
+  env -u DISPLAY WAYLAND_DISPLAY=burrow "$2" &
+  pid=$!
+  window=root
+else
+  env -u WAYLAND_DISPLAY "$2" &
+  pid=$!
+  window=$(timeout 45 xdotool search --sync --onlyvisible --limit 1 --pid "$pid")
+  xdotool getwindowgeometry "$window"
+fi
+
 sleep 5
+import -window "$window" "$picture"
 kill -0 "$pid"
-xdotool getwindowgeometry "$window"
-import -window "$window" linux.png
-# A mapped window with a blank surface is not a working desk.
-test "$(identify -format %k linux.png)" -gt 16
+# A mapped window can still be blank, so look for the power button: 48x48 in the light scheme's accent.
+accent=$(convert "$picture" -fill black +opaque '#ed5f1e' -fill white -opaque '#ed5f1e' -format '%[fx:round(mean*w*h)]' info:)
+echo "$picture: $(identify -format '%wx%h, %k colours' "$picture"), $accent accent pixels"
+test "$accent" -gt 2000

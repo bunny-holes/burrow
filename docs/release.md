@@ -28,10 +28,12 @@ Check the workspace and lockfile versions before tagging. On a pull request to `
 - `preview-x86_64` contains the Linux tarball built on Ubuntu 22.04.
   On Linux, you can open the window, find nearby computers and pair them. Keyboard, mouse and clipboard sharing are not available yet.
 
-The `linux-window` job unpacks the tarball in an Ubuntu 22.04 container without build tools
-and runs it with Xvfb and lavapipe. It checks the process five seconds after the window appears
-and captures the window. Inspect `linux.png` in the artifact. See [Install Burrow](install.md)
-for launch instructions. On Windows, [build from source](build.md).
+The `linux-window` job unpacks the tarball in containers without build tools and runs it with Xvfb
+and lavapipe: on Ubuntu 22.04 through Wayland and on Ubuntu 24.04 through X11. Five seconds after
+the start it captures the picture, checks that the process still runs and that the power button is
+drawn. Inspect the pictures in the `linux-window-wayland` and `linux-window-x11` artifacts. Both keep the
+picture and the log when a check fails too. See [Install Burrow](install.md) for launch instructions.
+On Windows, [build from source](build.md).
 
 After the checks, pushing a `v2.0.0-next.N` tag on the reviewed commit runs the same jobs.
 The tag must match the package version and the commit must belong to `main`. Once both builds

@@ -4,6 +4,9 @@ Run ./burrow in this folder from an X11 or Wayland desktop with Vulkan
 and glibc 2.35 or later. Use the same preview on both computers.
 On Linux, you can open the window, find nearby computers and pair them. Keyboard, mouse and clipboard sharing are not available yet.
 
+If the window stays black on X11 without a graphics driver, use a Wayland
+session or a system with Mesa 24.0 or later.
+
 For a launcher, put burrow on your desktop session's PATH and install
 the .desktop file and icon from this folder with these commands.
 
