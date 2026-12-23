@@ -836,6 +836,7 @@ dependencies = [
  "burrow-input",
  "burrow-net",
  "burrow-pipe",
+ "burrow-remote-desktop",
  "burrow-service",
  "burrow-store",
  "burrow-testkit",
@@ -974,6 +975,19 @@ dependencies = [
  "tokio",
  "tracing",
  "windows 0.62.2",
+]
+
+[[package]]
+name = "burrow-remote-desktop"
+version = "2.0.0-next.1"
+dependencies = [
+ "burrow-app",
+ "burrow-domain",
+ "thiserror 2.0.21",
+ "tracing",
+ "windows 0.62.2",
+ "windows-registry",
+ "windows-service",
 ]
 
 [[package]]

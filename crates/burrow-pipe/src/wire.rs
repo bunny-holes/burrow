@@ -11,8 +11,9 @@ use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 /// Changes whenever what crosses the pipe changes its shape. 2: the snapshot says whether `AirDrop` slows a connection
-/// (#100). 3: whoever is signed in may open the window, so only another build is refused (#131).
-const PROTOCOL: u32 = 3;
+/// (#100). 3: whoever is signed in may open the window, so only another build is refused (#131). 4: a connection
+/// says whether Remote Desktop to the other computer is on, and the window can ask to turn it on (#133).
+const PROTOCOL: u32 = 4;
 
 /// The longest frame. A snapshot with a full shelf and a full desk is far below it.
 const LONGEST: u32 = 4 * 1024 * 1024;
@@ -75,6 +76,7 @@ pub(crate) enum FromWindow {
     DeclinePairing(ComputerId),
     StartSharing,
     StopSharing,
+    TurnOnRemoteDesktop(ComputerId),
 }
 
 impl FromWindow {
@@ -102,6 +104,7 @@ impl FromWindow {
             Msg::DeclinePairing(computer) => Self::DeclinePairing(computer),
             Msg::StartSharing => Self::StartSharing,
             Msg::StopSharing => Self::StopSharing,
+            Msg::TurnOnRemoteDesktop(computer) => Self::TurnOnRemoteDesktop(computer),
             _ => return None,
         })
     }
@@ -130,6 +133,7 @@ impl FromWindow {
             Self::DeclinePairing(computer) => Msg::DeclinePairing(computer),
             Self::StartSharing => Msg::StartSharing,
             Self::StopSharing => Msg::StopSharing,
+            Self::TurnOnRemoteDesktop(computer) => Msg::TurnOnRemoteDesktop(computer),
         })
     }
 }
@@ -223,6 +227,7 @@ mod tests {
             Msg::DeclinePairing(id("a")),
             Msg::StartSharing,
             Msg::StopSharing,
+            Msg::TurnOnRemoteDesktop(id("a")),
         ]
     }
 

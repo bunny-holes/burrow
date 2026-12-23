@@ -36,6 +36,10 @@ pub enum Effect {
     OpenAirDropSettings,
     /// Read whether `AirDrop` lets nearby devices find this computer.
     CheckAirDrop,
+    /// Read whether this computer takes Remote Desktop connections.
+    CheckRemoteDesktop,
+    /// Let Remote Desktop connections in to this computer, as a paired one asked.
+    TurnOnRemoteDesktop,
     /// Find which of these connections go over Wi-Fi now.
     CheckWifi {
         check: WifiCheck,

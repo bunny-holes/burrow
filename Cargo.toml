@@ -23,6 +23,7 @@ burrow-input = { path = "crates/burrow-input" }
 burrow-net = { path = "crates/burrow-net" }
 burrow-store = { path = "crates/burrow-store" }
 burrow-pipe = { path = "crates/burrow-pipe" }
+burrow-remote-desktop = { path = "crates/burrow-remote-desktop" }
 burrow-service = { path = "crates/burrow-service" }
 burrow-ui = { path = "crates/burrow-ui" }
 burrow-testkit = { path = "crates/burrow-testkit" }
@@ -48,6 +49,8 @@ clipboard-win = { version = "=5.5.0", default-features = false }
 windows = { version = "0.62", default-features = false }
 # The Windows service's end of the Service Control Manager, and installing the service (`burrow-service`).
 windows-service = "=0.8.1"
+# Windows's settings for `burrow-remote-desktop`, without `unsafe`. The version in the lock.
+windows-registry = "0.6.1"
 
 thiserror = "2"
 tracing = { version = "0.1", default-features = false, features = ["std"] }

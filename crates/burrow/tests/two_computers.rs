@@ -41,6 +41,7 @@ fn start(name: &str, runtime: &Runtime) -> Running {
         input_capture: Box::new(FakeInputCapture::new()),
         clipboard: Box::new(burrow_testkit::FakeClipboard::default()),
         airdrop: Box::new(burrow_testkit::FakeAirDrop::default()),
+        remote_desktop: Box::new(burrow_testkit::FakeRemoteDesktop::default()),
         input_emulation: Box::new(FakeInputEmulation::new()),
 
         commands: Box::new(burrow_testkit::FakeCommands::default()),

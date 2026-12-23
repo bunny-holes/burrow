@@ -3,14 +3,14 @@ use std::time::Duration;
 
 use burrow_domain::{
     Along, Cell, ComputerId, ComputerKey, Copied, Edge, Input, InputPermission, InputStatus,
-    Nearby, PairingCode, Placed, PortNumber, WindowFocus,
+    Nearby, PairingCode, Placed, PortNumber, RemoteDesktopStatus, WindowFocus,
 };
 
 use crate::port::airdrop::{self, Visibility};
 use crate::port::commands::{self, Command, CommandId};
 use crate::port::remote::{self, Host};
 use crate::port::transport::{self, ConnectionId, Direction, Message, Peer, WifiCheck};
-use crate::port::{clipboard, discovery, input_capture, store};
+use crate::port::{clipboard, discovery, input_capture, remote_desktop, store};
 
 /// Everything that happens to the app.
 #[derive(Clone, PartialEq, Debug)]
@@ -81,6 +81,12 @@ pub enum Msg {
         check: WifiCheck,
         over_wifi: Vec<ConnectionId>,
     },
+    /// Whether this computer takes Remote Desktop connections, as one check read it.
+    RemoteDesktopChecked(RemoteDesktopStatus),
+    /// The same, read after this computer tried to turn it on.
+    RemoteDesktopTried(RemoteDesktopStatus),
+    /// The user said yes to turning on Remote Desktop to a connected computer.
+    TurnOnRemoteDesktop(ComputerId),
     ProgressRead {
         connection: ConnectionId,
         probe: u64,
@@ -216,6 +222,15 @@ impl From<transport::Event> for Msg {
 impl From<airdrop::Event> for Msg {
     fn from(airdrop::Event::Checked(visibility): airdrop::Event) -> Self {
         Self::AirDropChecked(visibility)
+    }
+}
+
+impl From<remote_desktop::Event> for Msg {
+    fn from(event: remote_desktop::Event) -> Self {
+        match event {
+            remote_desktop::Event::Checked(status) => Self::RemoteDesktopChecked(status),
+            remote_desktop::Event::Tried(status) => Self::RemoteDesktopTried(status),
+        }
     }
 }
 

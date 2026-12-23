@@ -17,6 +17,7 @@ use super::board_view::{BoardInput, BoardPicking, BoardState, BoardView};
 use super::inspector_view::{InspectorState, InspectorView};
 use super::pairing_hint_view::{PairingHintState, PairingHintView};
 use super::permissions_view::PermissionsView;
+use super::remote_desktop_view::RemoteDesktopView;
 use super::shelf_card_view::ShelfCardLook;
 use super::shelf_view::{ShelfActions, ShelfState, ShelfView};
 use super::toast_screen::{ToastNews, ToastScreen};
@@ -57,6 +58,15 @@ pub(crate) struct SshAsk {
     pub(crate) replace: bool,
 }
 
+/// What the user is asked before Remote Desktop to a computer is turned on.
+#[derive(Clone, PartialEq, Debug)]
+pub(crate) struct RemoteDesktopAsk {
+    pub(crate) computer: ComputerId,
+    pub(crate) title: SharedString,
+    pub(crate) detail: SharedString,
+    pub(crate) yes: SharedString,
+}
+
 /// What the user is asked about a pasted key before it is trusted. The core holds the key, so the question stands as
 /// long as the snapshot has it.
 #[derive(Clone, PartialEq, Debug)]
@@ -71,6 +81,7 @@ pub(crate) struct TrustAsk {
 enum Asking {
     Remove(RemoveAsk),
     PairOverSsh(SshAsk),
+    TurnOnRemoteDesktop(RemoteDesktopAsk),
 }
 
 /// A question as saseon's ask dialog puts it, and whose answer it is: the core's, for a pasted key, or the desk's.
@@ -89,6 +100,7 @@ impl Asking {
         match self {
             Self::Remove(ask) => &ask.title,
             Self::PairOverSsh(ask) => &ask.title,
+            Self::TurnOnRemoteDesktop(ask) => &ask.title,
         }
     }
 }
@@ -101,7 +113,7 @@ pub(crate) struct DeskScreen {
     /// The card the user chose last; the board and the inspector fall back to this computer while it is not on the
     /// desk. How the desk looks, so never sent to the core.
     chosen: Option<ComputerId>,
-    /// The question Remove or Pair over SSH asks, while it stands over the window.
+    /// The question Remove, Pair over SSH or Turn on Remote Desktop asks, while it stands over the window.
     asking: Option<Asking>,
     /// The question saseon's dialog over the window puts, and the dialog while it is open: answered, it closes itself,
     /// and the question is kept until it goes, so a pasted key the core has not yet forgotten is not asked again.
@@ -170,6 +182,9 @@ impl DeskScreen {
             Asking::Remove(ask) => api::remove_ask(snapshot, &ask.computer).map(Asking::Remove),
             Asking::PairOverSsh(ask) => {
                 api::ssh_ask(snapshot, &ask.computer).map(Asking::PairOverSsh)
+            }
+            Asking::TurnOnRemoteDesktop(ask) => {
+                api::remote_desktop_ask(snapshot, &ask.computer).map(Asking::TurnOnRemoteDesktop)
             }
         });
         self.toast.update(cx, |toast, cx| toast.show(snapshot, cx));
@@ -242,6 +257,18 @@ impl DeskScreen {
         cx.notify();
     }
 
+    /// Turn on Remote Desktop: asks first, since it opens the chosen computer to its network.
+    fn ask_to_turn_on_remote_desktop(&mut self, cx: &mut Context<Self>) {
+        let Some(snapshot) = &self.snapshot else {
+            return;
+        };
+        self.asking = self
+            .shown()
+            .and_then(|computer| api::remote_desktop_ask(snapshot, &computer))
+            .map(Asking::TurnOnRemoteDesktop);
+        cx.notify();
+    }
+
     /// The inspector's Paste a key: what the clipboard holds goes to the core, which asks about a key and says when
     /// there is none.
     fn paste_key(&mut self, cx: &mut Context<Self>) {
@@ -266,6 +293,7 @@ impl DeskScreen {
         let (icon, title, detail, yes) = match self.asking.clone()? {
             Asking::Remove(ask) => (IconName::Trash, ask.title, ask.detail, ask.yes),
             Asking::PairOverSsh(ask) => (IconName::Link, ask.title, ask.detail, ask.yes),
+            Asking::TurnOnRemoteDesktop(ask) => (IconName::Power, ask.title, ask.detail, ask.yes),
         };
         Some(Question {
             icon,
@@ -333,6 +361,7 @@ impl DeskScreen {
                     computer: ask.computer,
                     replace: ask.replace,
                 },
+                Asking::TurnOnRemoteDesktop(ask) => Msg::TurnOnRemoteDesktop(ask.computer),
             });
         }
         cx.notify();
@@ -617,6 +646,19 @@ impl Render for DeskScreen {
                             .flex()
                             .flex_col()
                             .gap(px(20.))
+                            .children(
+                                self.snapshot
+                                    .as_ref()
+                                    .and_then(|snapshot| {
+                                        api::remote_desktop_state(snapshot, self.chosen.as_ref())
+                                    })
+                                    .map(|state| RemoteDesktopView {
+                                        state,
+                                        turn_on: cx.listener(|desk, _: &ClickEvent, _, cx| {
+                                            desk.ask_to_turn_on_remote_desktop(cx);
+                                        }),
+                                    }),
+                            )
                             .when(
                                 self.snapshot
                                     .as_ref()

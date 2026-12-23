@@ -22,7 +22,7 @@ use crate::logged::Short;
 use crate::pairing;
 use crate::port::commands::{Answer, Command, CommandId, Refusal, Trusted};
 use crate::port::remote::{self, Host};
-use crate::snapshot::{Toast, WindowToast};
+use crate::snapshot::Toast;
 use crate::state::State;
 use crate::update::{Changed, dial, keep_desk};
 
@@ -189,7 +189,7 @@ pub(crate) fn copy_key(state: &mut State, effects: &mut Vec<Effect>) -> Changed 
     let text = ClipboardText::new(line).expect("a key line is far below the clipboard limit");
     tracing::info!("this computer's key goes on the clipboard");
     effects.push(Effect::WriteClipboard(text));
-    show(state, Toast::KeyCopied);
+    state.show_toast(Toast::KeyCopied);
     Changed::Yes
 }
 
@@ -198,22 +198,19 @@ pub(crate) fn copy_key(state: &mut State, effects: &mut Vec<Effect>) -> Changed 
 pub(crate) fn pasted(state: &mut State, text: &str) -> Changed {
     let Ok(key) = ComputerKey::parse(text) else {
         tracing::info!("the pasted text holds no key");
-        show(state, Toast::NotAKey);
+        state.show_toast(Toast::NotAKey);
         return Changed::Yes;
     };
     if key.fingerprint == state.this_fingerprint {
-        show(state, Toast::Refused(Refusal::OwnKey));
+        state.show_toast(Toast::Refused(Refusal::OwnKey));
         return Changed::Yes;
     }
     if let Some(placed) = state.desk.find(&key.computer().id) {
         let computer = placed.computer.clone();
-        show(
-            state,
-            Toast::Trusted {
-                computer,
-                how: Trusted::AlreadyOnDesk,
-            },
-        );
+        state.show_toast(Toast::Trusted {
+            computer,
+            how: Trusted::AlreadyOnDesk,
+        });
         return Changed::Yes;
     }
     let key = ComputerKey::of(&named(state, &key), key.fingerprint);
@@ -237,7 +234,7 @@ pub(crate) fn trust_pasted(
         Ok((computer, how)) => Toast::Trusted { computer, how },
         Err(refusal) => Toast::Refused(refusal),
     };
-    show(state, toast);
+    state.show_toast(toast);
     Changed::Yes
 }
 
@@ -266,7 +263,7 @@ pub(crate) fn pair_over_ssh(
     };
     let Some(host) = ssh_host_for(state, &card) else {
         tracing::info!(name = %card.name, "not paired over SSH: no host of the SSH config has its name");
-        show(state, Toast::Refused(Refusal::NoHost { card: card.name }));
+        state.show_toast(Toast::Refused(Refusal::NoHost { card: card.name }));
         return Changed::Yes;
     };
     start(state, host, Some(card), replace, None, effects)
@@ -431,16 +428,8 @@ fn report(
         Ok((computer, host)) => Toast::PairedOverSsh { computer, host },
         Err(refusal) => Toast::Refused(refusal),
     };
-    show(state, toast);
+    state.show_toast(toast);
     Changed::Yes
-}
-
-fn show(state: &mut State, toast: Toast) {
-    state.toasts_shown += 1;
-    state.toast = Some(WindowToast {
-        number: state.toasts_shown,
-        toast,
-    });
 }
 
 #[cfg(test)]

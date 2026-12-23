@@ -31,6 +31,22 @@ as touch input. System pinches and smart zoom only work on a receiving Mac.
 The receiving system and app decide how to respond. If control moves or the connection drops
 mid-gesture, Burrow cancels the gesture on the receiving computer.
 
+## Turn on Remote Desktop to a Windows computer
+
+Choose the card of a connected Windows computer. Below the panel that describes it, Burrow says whether that computer
+takes Remote Desktop connections. Its own Burrow reads this from Windows, so nothing has to be typed.
+
+- **Remote Desktop is off:** choose **Turn on Remote Desktop** and confirm. The Burrow there allows the connections, turns on
+  the firewall rules Windows has for them and requires signing in before a session starts. Any device on that
+  computer's network can then try to sign in, so Burrow never does this by itself. Only a paired computer can ask.
+- **Remote Desktop is on:** connect with a Remote Desktop app, and an account of that computer that has a password. Burrow does not open the
+  session yet.
+- **An administrator's policy holds it off**, or the computer has **Windows Home**, which takes no such connections: Burrow
+  says so and changes nothing.
+
+To turn it off again, use **Settings › System › Remote Desktop** on that computer. A change made there shows on the
+other desks within ten seconds.
+
 ## Take control back
 
 To bring the mouse and keyboard home from either computer, choose **Bring the Pointer Back** in the

@@ -11,6 +11,11 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Added
 
+- Choosing the card of a connected Windows computer says whether it takes Remote Desktop connections, and **Turn on
+  Remote Desktop** turns it on from there, after asking. The Burrow on that computer reads and changes Windows's own
+  settings: connections allowed, the firewall's Remote Desktop rules on, and signing in before a session starts
+  required. Only a paired computer can ask, and Burrow never turns it on by itself. Where a policy holds it off, or
+  on Windows Home, it says why. Opening the session from Burrow comes later (#130). (#133)
 - On Windows, the taskbar and Explorer show Burrow's logo for its window and `burrow.exe`, as the Dock does on a
   Mac, instead of the default program icon. (#115)
 - On macOS, a notice below the inspector says that AirDrop makes the pointer stutter while AirDrop lets nearby
@@ -105,6 +110,9 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Changed
 
+- **Burrow now connects with `burrow/11` and advertises `v=11` nearby. Earlier builds, including `burrow/9`, cannot
+  connect. On Windows, the window and Burrow's service speak pipe protocol 4.** Install the same new build on every
+  computer; on Windows run `burrow service install` from it. Keep your identity and desk. (#133)
 - On Windows, whoever is signed in to the computer can open Burrow's window, over Remote Desktop as at its screen. An
   open window stays when a Remote Desktop connection starts or ends, or the service starts again: it shows every
   computer offline for some seconds and goes on with the next core. Before, the window closed, and inside a Remote

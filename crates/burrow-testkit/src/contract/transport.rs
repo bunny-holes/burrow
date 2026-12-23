@@ -206,6 +206,9 @@ pub fn messages_reach_the_other_computer_in_the_order_sent(mut join: impl FnMut(
         },
         Message::Accepted,
         Message::Access(burrow_domain::InputStatus::Allowed),
+        Message::RemoteDesktop(burrow_domain::RemoteDesktopStatus::Off),
+        Message::TurnOnRemoteDesktop,
+        Message::TriedRemoteDesktop(burrow_domain::RemoteDesktopStatus::On),
         Message::Probe(42),
         Message::Progress {
             probe: 42,

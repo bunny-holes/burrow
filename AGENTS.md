@@ -27,7 +27,7 @@ A Cargo workspace at the repo root, crates in `crates/`; `design/gpui` is exclud
 |---|---|---|---|
 | Entities | `burrow-domain` | Desk, shelf, computer, layout rev, control, screen edges, notice rules. Time and ids are arguments. | — |
 | Use cases | `burrow-app` | `State`, `Msg`, `Effect`, `Snapshot`, `update`, the ports, the core loop | domain |
-| Adapters | `burrow-discovery`, `burrow-net`, `burrow-input`, `burrow-clipboard`, `burrow-airdrop`, `burrow-store`, `burrow-commands` | One mechanism each, behind its port | app, domain |
+| Adapters | `burrow-discovery`, `burrow-net`, `burrow-input`, `burrow-clipboard`, `burrow-airdrop`, `burrow-remote-desktop`, `burrow-store`, `burrow-commands` | One mechanism each, behind its port | app, domain |
 | Adapters | `burrow-ui` | GPUI views, the tray, the `Presenter` and `Notifier` adapters | app, domain |
 | Adapters | `burrow-pipe` | The `Presenter` and `Notifier` of a core whose window is in another process, and the window's end of that pipe | app, domain |
 | Adapters | `burrow-service` | The Windows service: which session runs the core, when it starts again, installing it | — |
@@ -50,7 +50,7 @@ A Cargo workspace at the repo root, crates in `crates/`; `design/gpui` is exclud
 
 - Everything that happens to the app (a click, a key, a packet, a computer found nearby, a timer) arrives as a `Msg`. Everything it wants done is an `Effect`, which the loop turns into a port call.
 - No skipping: UI → `Msg` → `update` → `Effect` → port. The UI never calls a port or an adapter.
-- Ports live in `burrow_app::port`, one module each: `Discovery`, `Transport`, `InputCapture`, `InputEmulation`, `Clipboard`, `AirDrop`, `Store`, `Commands`, `Remote`, `Presenter`, `Notifier`, `Clock`. Name them after what the app needs (`Transport::send_pointer`), never after the mechanism. A port module holds the trait and the types it speaks, nothing else.
+- Ports live in `burrow_app::port`, one module each: `Discovery`, `Transport`, `InputCapture`, `InputEmulation`, `Clipboard`, `AirDrop`, `RemoteDesktop`, `Store`, `Commands`, `Remote`, `Presenter`, `Notifier`, `Clock`. Name them after what the app needs (`Transport::send_pointer`), never after the mechanism. A port module holds the trait and the types it speaks, nothing else.
 - A port that produces events is started with a sink for its own event type (`port::discovery::Event`). Adapters and contract suites never name `Msg`; `run` maps port events into `Msg`.
 - A port whose adapter can fail has its own error enum; no mechanism type (quinn, mdns-sd, arboard, OS handles) crosses a port. Errors tell "a permission is needed" apart from "it failed".
 - Adapters only translate. A decision found in an adapter or in the UI moves into `burrow-app`.

@@ -32,8 +32,8 @@ use crate::pages::desk::{
     BoardView, CardLook, InspectorState, InspectorView, JoinLook, JoinState, NoticeCardActions,
     NoticeCardState, NoticeCardView, NoticeMotion, PairingDialogActions, PairingDialogState,
     PairingDialogView, PairingHintState, PairingHintView, PermissionsState, PermissionsView,
-    ShelfActions, ShelfCardLook, ShelfCardState, ShelfState, ShelfView, SshOffer, ToastNews,
-    toast as answer,
+    RemoteDesktopState, RemoteDesktopSwitch, RemoteDesktopView, ShelfActions, ShelfCardLook,
+    ShelfCardState, ShelfState, ShelfView, SshOffer, ToastNews, toast as answer,
 };
 use crate::pages::log::{LogLevel, LogLine, LogState, LogView};
 use crate::pages::settings::{PortLook, SettingsState, SettingsView};
@@ -83,7 +83,7 @@ struct Story {
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 76] = [
+const STORIES: [Story; 83] = [
     Story {
         key: "window",
         title: "Window: the frame and its rows, with the toolbar sharing and an empty panel",
@@ -366,6 +366,41 @@ const STORIES: [Story; 76] = [
         view: inspector_unheard,
     },
     Story {
+        key: "remote-desktop-off",
+        title: "Remote Desktop: off, which can be turned on from here",
+        frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
+        pointer: None,
+        view: remote_desktop_off,
+    },
+    Story {
+        key: "remote-desktop-turning-on",
+        title: "Remote Desktop: being turned on",
+        frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
+        pointer: None,
+        view: remote_desktop_turning_on,
+    },
+    Story {
+        key: "remote-desktop-on",
+        title: "Remote Desktop: on",
+        frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
+        pointer: None,
+        view: remote_desktop_on,
+    },
+    Story {
+        key: "remote-desktop-held-off",
+        title: "Remote Desktop: held off by a policy",
+        frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
+        pointer: None,
+        view: remote_desktop_held_off,
+    },
+    Story {
+        key: "remote-desktop-home",
+        title: "Remote Desktop: Windows Home has none",
+        frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
+        pointer: None,
+        view: remote_desktop_home,
+    },
+    Story {
         key: "shelf-empty",
         title: "Shelf: nothing heard yet",
         frame: StoryFrame::Draft(DRAFT_DESK_WIDTH),
@@ -584,6 +619,20 @@ const STORIES: [Story; 76] = [
         frame: StoryFrame::Own,
         pointer: None,
         view: ask_remove_unheard,
+    },
+    Story {
+        key: "toast-remote-desktop-not-on",
+        title: "Toast: Remote Desktop could not be turned on",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: toast_remote_desktop_not_on,
+    },
+    Story {
+        key: "ask-turn-on-remote-desktop",
+        title: "Ask: turning on Remote Desktop to a computer",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: ask_turn_on_remote_desktop,
     },
     Story {
         key: "ask-pair-over-ssh",
@@ -1591,6 +1640,85 @@ fn inspector_ssh(_: &Theme) -> AnyElement {
     .on_copy_key(|_, _, _| {})
     .on_paste_key(|_, _, _| {})
     .on_remove(|_, _, _| {})
+    .into_any_element()
+}
+
+fn remote_desktop(
+    heading: &'static str,
+    help: &'static str,
+    switch: Option<RemoteDesktopSwitch>,
+) -> AnyElement {
+    RemoteDesktopView {
+        state: RemoteDesktopState {
+            heading: heading.into(),
+            help: help.into(),
+            switch,
+        },
+        turn_on: |_: &gpui::ClickEvent, _: &mut Window, _: &mut App| {},
+    }
+    .into_any_element()
+}
+
+fn remote_desktop_off(_: &Theme) -> AnyElement {
+    remote_desktop(
+        "Remote Desktop is off",
+        "able-tei takes no Remote Desktop connections.",
+        Some(RemoteDesktopSwitch::TurnOn),
+    )
+}
+
+fn remote_desktop_turning_on(_: &Theme) -> AnyElement {
+    remote_desktop(
+        "Remote Desktop is off",
+        "able-tei is turning it on.",
+        Some(RemoteDesktopSwitch::TurningOn),
+    )
+}
+
+fn remote_desktop_on(_: &Theme) -> AnyElement {
+    remote_desktop(
+        "Remote Desktop is on",
+        "able-tei takes Remote Desktop connections. Sign in with an account of able-tei that has a password.",
+        None,
+    )
+}
+
+fn remote_desktop_held_off(_: &Theme) -> AnyElement {
+    remote_desktop(
+        "Remote Desktop is off",
+        "An administrator\u{2019}s policy on able-tei holds it off, so Burrow can\u{2019}t turn it on.",
+        None,
+    )
+}
+
+fn remote_desktop_home(_: &Theme) -> AnyElement {
+    remote_desktop(
+        "No Remote Desktop",
+        "able-tei has Windows Home, which takes no Remote Desktop connections.",
+        None,
+    )
+}
+
+/// What Turn on Remote Desktop asks first: who can then try to sign in, and with what.
+fn ask_turn_on_remote_desktop(_: &Theme) -> AnyElement {
+    AlertDialog::new()
+        .icon(IconName::Power)
+        .title("Turn on Remote Desktop to able-tei?")
+        .description(
+            "Any device on its network can then try to sign in to able-tei, with an account of able-tei that has a \
+             password. Turn it off again in Windows Settings there.",
+        )
+        .ok_text("Turn on")
+        .into_any_element()
+}
+
+fn toast_remote_desktop_not_on(_: &Theme) -> AnyElement {
+    answer(ToastNews::Said {
+        icon: IconName::Warn,
+        say: "Remote Desktop to able-tei is still not on. Turn it on in Windows Settings there."
+            .into(),
+        parts: vec!["able-tei".into(), "Remote Desktop not on".into()],
+    })
     .into_any_element()
 }
 

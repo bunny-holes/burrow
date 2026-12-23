@@ -13,9 +13,10 @@ use crate::held::Held;
 use crate::keys::{self, Introducing};
 use crate::pairing::{self, Ask, Unsettled};
 use crate::port::remote::Host;
+use crate::remote_desktop::RemoteDesktopWatch;
 use crate::snapshot::{
     ComputerStatus, DeskJoin, DiscoveryStatus, InputStatus, LastClipboard, ListeningStatus, OnDesk,
-    PairingAsk, Sharing, Snapshot, TrustAsk, WindowNotice, WindowToast,
+    PairingAsk, Sharing, Snapshot, Toast, TrustAsk, WindowNotice, WindowToast,
 };
 
 /// Everything the core knows. Only `update` changes it.
@@ -69,6 +70,8 @@ pub struct State {
     pub(crate) input_retry_at: Option<Timestamp>,
     /// `AirDrop`, and which connections go over Wi-Fi, for the notice that `AirDrop` slows them.
     pub(crate) airdrop: AirDropWatch,
+    /// Remote Desktop to this computer, for the paired ones to hear of and turn on.
+    pub(crate) remote_desktop: RemoteDesktopWatch,
 }
 
 /// Who holds the mouse and keyboard the user is touching, and where the pointer is.
@@ -139,6 +142,7 @@ impl State {
             input: InputStatus::Checking,
             input_retry_at: None,
             airdrop: AirDropWatch::new(),
+            remote_desktop: RemoteDesktopWatch::new(),
         }
     }
 
@@ -148,12 +152,19 @@ impl State {
         self.airdrop.exists();
     }
 
+    /// This system can have Remote Desktop: the core reads whether it is on and says so to every paired computer, and
+    /// turns it on when one asks.
+    pub fn watch_remote_desktop(&mut self) {
+        self.remote_desktop.exists();
+    }
+
     /// When the core wants to be woken if nothing else comes first (`Msg::Woke`); `None` when it waits for news only.
     pub fn wake_at(&self) -> Option<Timestamp> {
         [
             control::wake_at(self),
             self.input_retry_at,
             self.airdrop.wake_at(),
+            self.remote_desktop.wake_at(),
         ]
         .into_iter()
         .flatten()
@@ -267,6 +278,14 @@ impl State {
             namesake: pairing::namesake(self, &placed.computer)
                 .map(|namesake| namesake.computer.clone()),
         }
+    }
+
+    pub(crate) fn show_toast(&mut self, toast: Toast) {
+        self.toasts_shown += 1;
+        self.toast = Some(WindowToast {
+            number: self.toasts_shown,
+            toast,
+        });
     }
 
     /// Only a placed computer with this proved fingerprint is trusted with input or clipboard data.

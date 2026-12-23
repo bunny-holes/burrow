@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use burrow_domain::{
     Along, Cell, ComputerName, Copied, Edge, Fingerprint, Input, InputStatus, Os, PairingCode,
-    PortNumber, PortRange,
+    PortNumber, PortRange, RemoteDesktopStatus,
 };
 use serde::{Deserialize, Serialize};
 
@@ -81,6 +81,13 @@ pub enum Message {
     Leave,
     /// What this computer can do, on pairing and on every change.
     Access(InputStatus),
+    /// Whether the sender takes Remote Desktop connections, on pairing and on every change. Never said by a system that
+    /// has none.
+    RemoteDesktop(RemoteDesktopStatus),
+    /// The sender's user asks the receiver to turn Remote Desktop to it on. Heard only from a paired computer.
+    TurnOnRemoteDesktop,
+    /// The answer to `TurnOnRemoteDesktop`: what the receiver of it read once it had tried.
+    TriedRemoteDesktop(RemoteDesktopStatus),
     /// Keeps held keys alive and asks whether input is getting through, even when no key is down.
     Probe(u64),
     /// A reply to one probe. Being alive and actually putting input in are separate facts.

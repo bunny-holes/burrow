@@ -14,9 +14,11 @@ use crate::logged::{NOT_HEARD, Short, name_of, name_of_id, short_id, side};
 use crate::msg::Msg;
 use crate::port::store;
 use crate::port::transport::{self, ConnectionId, Direction, KeyExchange, Message, Peer};
-use crate::snapshot::{DiscoveryStatus, InputStatus, ListeningStatus, WindowNotice};
+use crate::snapshot::{
+    DiscoveryStatus, InputStatus, ListeningStatus, RemoteDesktopThere, WindowNotice,
+};
 use crate::state::{Control, Phase, State};
-use crate::{airdrop, clipboard, control, keys, pairing};
+use crate::{airdrop, clipboard, control, keys, pairing, remote_desktop};
 
 /// A connection is steady once it has stood this long. Only a steady one is dialed again when it closes: a computer that
 /// closes every connection at once would otherwise make this one dial it in a loop.
@@ -41,6 +43,7 @@ pub fn update(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Eff
     control::check_quiet(state, now, effects);
     let decided = decide(state, now, msg, effects);
     let airdrop = airdrop::watch(state, now, effects);
+    remote_desktop::watch(state, now, effects);
     control::probe(state, now, effects);
     retry_input(state, now, effects);
     let expired = pairing::expire(state, now, effects);
@@ -133,6 +136,7 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
                 round_trips: VecDeque::new(),
                 paired: false,
                 input: InputStatus::Checking,
+                remote_desktop: RemoteDesktopThere::NotSaid,
             },
             effects,
         ),
@@ -184,6 +188,15 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
         Msg::OpenAirDropSettings => airdrop::open_settings(state, effects),
         Msg::AirDropChecked(visibility) => airdrop::checked(state, visibility, effects),
         Msg::WifiChecked { check, over_wifi } => airdrop::wifi_checked(state, check, over_wifi),
+        Msg::RemoteDesktopChecked(status) => {
+            remote_desktop::checked(state, status, effects);
+            Changed::No
+        }
+        Msg::RemoteDesktopTried(status) => {
+            remote_desktop::tried(state, status, effects);
+            Changed::No
+        }
+        Msg::TurnOnRemoteDesktop(computer) => remote_desktop::turn_on(state, &computer, effects),
         Msg::ProgressRead {
             connection,
             probe,
@@ -250,6 +263,8 @@ fn is_told_by_a_port(msg: &Msg) -> bool {
             | Msg::InputChecked(_)
             | Msg::AirDropChecked(_)
             | Msg::WifiChecked { .. }
+            | Msg::RemoteDesktopChecked(_)
+            | Msg::RemoteDesktopTried(_)
             | Msg::ProgressRead { .. }
     )
 }
@@ -435,6 +450,7 @@ fn connected(state: &mut State, standing: Standing, effects: &mut Vec<Effect>) -
                     connection: id,
                     message: Message::Access(state.input),
                 });
+                remote_desktop::tell(state, id, effects);
             }
             Changed::Yes
         }
@@ -606,6 +622,16 @@ fn received(
                 control::let_go(state, now, effects);
             }
             return Changed::Yes;
+        }
+        Message::RemoteDesktop(status) => {
+            return remote_desktop::heard(state, connection, status);
+        }
+        Message::TurnOnRemoteDesktop => {
+            remote_desktop::asked(state, connection, effects);
+            return Changed::No;
+        }
+        Message::TriedRemoteDesktop(status) => {
+            return remote_desktop::answered(state, connection, status);
         }
         Message::Enter { .. }
         | Message::Input(_)

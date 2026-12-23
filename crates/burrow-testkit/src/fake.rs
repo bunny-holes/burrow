@@ -18,6 +18,7 @@ mod airdrop;
 mod clipboard;
 mod input;
 mod remote;
+mod remote_desktop;
 mod store;
 mod transport;
 
@@ -25,6 +26,7 @@ pub use airdrop::FakeAirDrop;
 pub use clipboard::FakeClipboard;
 pub use input::{FakeInputCapture, FakeInputEmulation};
 pub use remote::{FakeCommands, FakeRemote, SshNetwork};
+pub use remote_desktop::FakeRemoteDesktop;
 pub use store::{FakeStore, MemoryFolder};
 pub use transport::{FakeTransport, Wire};
 

@@ -18,6 +18,7 @@ mod logged;
 mod mailbox;
 mod msg;
 mod pairing;
+mod remote_desktop;
 mod run;
 mod snapshot;
 mod state;
@@ -30,8 +31,8 @@ pub use msg::Msg;
 pub use run::{Ports, run};
 pub use snapshot::{
     ClipboardSize, ComputerStatus, Connection, DeskJoin, Disagreement, DiscoveryStatus, InControl,
-    InputStatus, LastClipboard, ListeningStatus, OnDesk, PairingAsk, Sharing, Snapshot, Toast,
-    TrustAsk, WindowNotice, WindowToast,
+    InputStatus, LastClipboard, ListeningStatus, OnDesk, PairingAsk, RemoteDesktopThere, Sharing,
+    Snapshot, Toast, TrustAsk, WindowNotice, WindowToast,
 };
 pub use state::State;
 pub use update::{Changed, update};

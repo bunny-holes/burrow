@@ -99,6 +99,7 @@ mod tests {
 
     fn connection(n: u8, key_exchange: KeyExchange) -> Connection {
         Connection {
+            remote_desktop: burrow_app::RemoteDesktopThere::NotSaid,
             input: InputStatus::Allowed,
             peer: Peer {
                 fingerprint: fingerprint(n),

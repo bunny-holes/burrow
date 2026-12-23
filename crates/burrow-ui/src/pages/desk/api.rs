@@ -3,8 +3,12 @@
 use burrow_app::port::commands::{Refusal, Trusted};
 use burrow_app::port::remote;
 use burrow_app::port::transport::KeyExchange;
-use burrow_app::{ComputerStatus, DeskJoin, Disagreement, OnDesk, Sharing, Snapshot, Toast};
-use burrow_domain::{Arranger, ComputerId, ComputerName, OnShelf, PAIRING_TRIES, Standing};
+use burrow_app::{
+    ComputerStatus, DeskJoin, Disagreement, OnDesk, RemoteDesktopThere, Sharing, Snapshot, Toast,
+};
+use burrow_domain::{
+    Arranger, ComputerId, ComputerName, OnShelf, Os, PAIRING_TRIES, RemoteDesktopStatus, Standing,
+};
 use gpui::SharedString;
 use saseon::IconName;
 
@@ -12,8 +16,9 @@ use crate::shared::text::whole_milliseconds;
 
 use super::ui::{
     AccessState, BoardCardState, BoardState, CardLook, InspectorState, JoinLook, JoinState,
-    Namesake, NoticeCardState, PairingAskState, PairingHintState, PermissionsState, RemoveAsk,
-    ShelfCardLook, ShelfCardState, ShelfState, SshAsk, SshOffer, ToastNews, ToastState, TrustAsk,
+    Namesake, NoticeCardState, PairingAskState, PairingHintState, PermissionsState,
+    RemoteDesktopAsk, RemoteDesktopState, RemoteDesktopSwitch, RemoveAsk, ShelfCardLook,
+    ShelfCardState, ShelfState, SshAsk, SshOffer, ToastNews, ToastState, TrustAsk,
 };
 
 /// This computer's permissions, whatever they are. While sharing is stopped nothing asks the system, so no answer stands.
@@ -251,6 +256,16 @@ pub(super) fn toast_state(snapshot: &Snapshot) -> Option<ToastState> {
                 IconName::Link,
                 format!("{name} and this computer trust each other, through SSH to {host}."),
                 [name, "paired over SSH".to_owned()],
+            )
+        }
+        Toast::RemoteDesktopNotOn(computer) => {
+            let name = &computer.name;
+            said(
+                IconName::Warn,
+                format!(
+                    "Remote Desktop to {name} is still not on. Turn it on in Windows Settings there."
+                ),
+                [name.to_string(), "Remote Desktop not on".into()],
             )
         }
         Toast::Refused(refusal) => refused(refusal),
@@ -492,6 +507,111 @@ pub(super) fn inspector_state(snapshot: &Snapshot, chosen: Option<&ComputerId>) 
         key: key_lines(&computer.id),
         ssh: ssh_offer(snapshot, on_desk),
     }
+}
+
+/// Remote Desktop to the chosen computer, when that is another one with Windows: only Windows takes it. None too in the
+/// moment before a computer just paired says how it is.
+pub(super) fn remote_desktop_state(
+    snapshot: &Snapshot,
+    chosen: Option<&ComputerId>,
+) -> Option<RemoteDesktopState> {
+    let on_desk = chosen_on_desk(snapshot, chosen).filter(|on_desk| {
+        on_desk.computer.os == Os::Windows && on_desk.status != ComputerStatus::ThisComputer
+    })?;
+    let name = &on_desk.computer.name;
+    let (heading, help, switch) = match remote_desktop_there(snapshot, on_desk) {
+        None => (
+            "Remote Desktop",
+            format!("Whether it is on shows once {name} is connected."),
+            None,
+        ),
+        Some(RemoteDesktopThere::NotSaid) => return None,
+        Some(RemoteDesktopThere::TurningOn) => (
+            "Remote Desktop is off",
+            format!("{name} is turning it on."),
+            Some(RemoteDesktopSwitch::TurningOn),
+        ),
+        Some(RemoteDesktopThere::Said(status)) => match status {
+            RemoteDesktopStatus::On => (
+                "Remote Desktop is on",
+                format!(
+                    "{name} takes Remote Desktop connections. Sign in with an account of {name} that has a password."
+                ),
+                None,
+            ),
+            RemoteDesktopStatus::Off => (
+                "Remote Desktop is off",
+                format!("{name} takes no Remote Desktop connections."),
+                Some(RemoteDesktopSwitch::TurnOn),
+            ),
+            RemoteDesktopStatus::HeldOff => (
+                "Remote Desktop is off",
+                format!(
+                    "An administrator\u{2019}s policy on {name} holds it off, so Burrow can\u{2019}t turn it on."
+                ),
+                None,
+            ),
+            RemoteDesktopStatus::NoHost => (
+                "No Remote Desktop",
+                format!("{name} has Windows Home, which takes no Remote Desktop connections."),
+                None,
+            ),
+            RemoteDesktopStatus::Unreadable => (
+                "Remote Desktop",
+                format!("Burrow on {name} could not read whether it is on."),
+                None,
+            ),
+        },
+    };
+    Some(RemoteDesktopState {
+        heading: SharedString::from(heading),
+        help: SharedString::from(help),
+        switch,
+    })
+}
+
+/// What a paired computer said of Remote Desktop to it; none while it is not connected.
+fn remote_desktop_there(snapshot: &Snapshot, on_desk: &OnDesk) -> Option<RemoteDesktopThere> {
+    if on_desk.status != ComputerStatus::Connected {
+        return None;
+    }
+    snapshot
+        .connections
+        .iter()
+        .find(|connection| {
+            on_desk
+                .computer
+                .id
+                .is_fingerprint(connection.peer.fingerprint)
+        })
+        .map(|connection| connection.remote_desktop)
+}
+
+/// What the user is asked before Remote Desktop to a computer is turned on: what it opens, and to whom. None once it
+/// is not off any more.
+pub(super) fn remote_desktop_ask(
+    snapshot: &Snapshot,
+    computer: &ComputerId,
+) -> Option<RemoteDesktopAsk> {
+    let on_desk = snapshot
+        .desk
+        .iter()
+        .find(|on_desk| &on_desk.computer.id == computer)?;
+    if remote_desktop_there(snapshot, on_desk)?
+        != RemoteDesktopThere::Said(RemoteDesktopStatus::Off)
+    {
+        return None;
+    }
+    let name = &on_desk.computer.name;
+    Some(RemoteDesktopAsk {
+        computer: computer.clone(),
+        title: SharedString::from(format!("Turn on Remote Desktop to {name}?")),
+        detail: SharedString::from(format!(
+            "Any device on its network can then try to sign in to {name}, with an account of {name} that has a \
+             password. Turn it off again in Windows Settings there."
+        )),
+        yes: SharedString::from("Turn on"),
+    })
 }
 
 /// What the user is asked before a computer comes off the desk, as the draft asks it: one that arranges the two ends
@@ -1030,6 +1150,7 @@ mod tests {
         macpro.disagreement = Some(Disagreement::Here { by: old });
         snapshot.desk.push(macpro);
         snapshot.connections = vec![Connection {
+            remote_desktop: burrow_app::RemoteDesktopThere::NotSaid,
             input: burrow_app::InputStatus::Allowed,
             peer: Peer {
                 fingerprint: fingerprint(5),
@@ -1193,6 +1314,136 @@ mod tests {
                 ssh: None,
             }
         );
+    }
+
+    /// `butterbook`, with macpro-xiyo a Windows computer that said `there` of Remote Desktop.
+    fn beside_windows(there: RemoteDesktopThere) -> (Snapshot, ComputerId) {
+        let mut snapshot = butterbook();
+        snapshot.desk[2].computer.os = Os::Windows;
+        snapshot.connections[0].remote_desktop = there;
+        let id = snapshot.desk[2].computer.id.clone();
+        (snapshot, id)
+    }
+
+    #[test]
+    fn a_windows_computer_says_whether_remote_desktop_is_on_and_offers_to_turn_it_on() {
+        use RemoteDesktopStatus::{HeldOff, NoHost, Off, On, Unreadable};
+        use RemoteDesktopThere::{Said, TurningOn};
+        let said = |there| {
+            let (snapshot, id) = beside_windows(there);
+            remote_desktop_state(&snapshot, Some(&id)).map(|state| {
+                (
+                    state.heading.to_string(),
+                    state.help.to_string(),
+                    state.switch,
+                )
+            })
+        };
+        let words =
+            |heading: &str, help: &str, switch| Some((heading.to_owned(), help.to_owned(), switch));
+
+        assert_eq!(
+            said(Said(On)),
+            words(
+                "Remote Desktop is on",
+                "macpro-xiyo takes Remote Desktop connections. Sign in with an account of macpro-xiyo that has a password.",
+                None
+            )
+        );
+        assert_eq!(
+            said(Said(Off)),
+            words(
+                "Remote Desktop is off",
+                "macpro-xiyo takes no Remote Desktop connections.",
+                Some(RemoteDesktopSwitch::TurnOn)
+            )
+        );
+        assert_eq!(
+            said(TurningOn),
+            words(
+                "Remote Desktop is off",
+                "macpro-xiyo is turning it on.",
+                Some(RemoteDesktopSwitch::TurningOn)
+            )
+        );
+        assert_eq!(
+            said(Said(HeldOff)),
+            words(
+                "Remote Desktop is off",
+                "An administrator\u{2019}s policy on macpro-xiyo holds it off, so Burrow can\u{2019}t turn it on.",
+                None
+            )
+        );
+        assert_eq!(
+            said(Said(NoHost)),
+            words(
+                "No Remote Desktop",
+                "macpro-xiyo has Windows Home, which takes no Remote Desktop connections.",
+                None
+            )
+        );
+        assert_eq!(
+            said(Said(Unreadable)),
+            words(
+                "Remote Desktop",
+                "Burrow on macpro-xiyo could not read whether it is on.",
+                None
+            )
+        );
+        assert_eq!(said(RemoteDesktopThere::NotSaid), None);
+    }
+
+    #[test]
+    fn remote_desktop_is_not_known_of_a_windows_computer_not_connected() {
+        let (mut snapshot, id) = beside_windows(RemoteDesktopThere::NotSaid);
+        snapshot.desk[2].status = ComputerStatus::Offline;
+        snapshot.connections.clear();
+
+        assert_eq!(
+            remote_desktop_state(&snapshot, Some(&id)).map(|state| (state.help, state.switch)),
+            Some((
+                "Whether it is on shows once macpro-xiyo is connected.".into(),
+                None
+            ))
+        );
+        assert_eq!(remote_desktop_ask(&snapshot, &id), None);
+    }
+
+    #[test]
+    fn remote_desktop_is_said_only_of_another_computer_with_windows() {
+        let off = RemoteDesktopThere::Said(RemoteDesktopStatus::Off);
+        let (mut snapshot, id) = beside_windows(off);
+        assert_eq!(remote_desktop_state(&snapshot, None), None, "this computer");
+
+        snapshot.desk[2].computer.os = Os::Mac;
+        assert_eq!(remote_desktop_state(&snapshot, Some(&id)), None, "a Mac");
+    }
+
+    #[test]
+    fn turning_on_remote_desktop_asks_only_while_it_is_off() {
+        let asked = |there| {
+            let (snapshot, id) = beside_windows(there);
+            remote_desktop_ask(&snapshot, &id).map(|ask| (ask.title, ask.detail, ask.yes))
+        };
+
+        assert_eq!(
+            asked(RemoteDesktopThere::Said(RemoteDesktopStatus::Off)),
+            Some((
+                "Turn on Remote Desktop to macpro-xiyo?".into(),
+                "Any device on its network can then try to sign in to macpro-xiyo, with an account of macpro-xiyo \
+                 that has a password. Turn it off again in Windows Settings there."
+                    .into(),
+                "Turn on".into(),
+            ))
+        );
+        for there in [
+            RemoteDesktopThere::NotSaid,
+            RemoteDesktopThere::TurningOn,
+            RemoteDesktopThere::Said(RemoteDesktopStatus::On),
+            RemoteDesktopThere::Said(RemoteDesktopStatus::HeldOff),
+        ] {
+            assert_eq!(asked(there), None, "{there:?}");
+        }
     }
 
     #[test]

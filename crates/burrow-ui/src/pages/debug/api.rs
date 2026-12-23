@@ -152,6 +152,7 @@ mod tests {
             listening,
             connections: key_exchange
                 .map(|exchange| Connection {
+                    remote_desktop: burrow_app::RemoteDesktopThere::NotSaid,
                     input: burrow_app::InputStatus::Allowed,
                     peer: Peer {
                         fingerprint: fingerprint(2),

@@ -145,6 +145,7 @@ impl Computer {
             input_capture: Box::new(FakeInputCapture::new()),
             clipboard: Box::new(FakeClipboard::default()),
             airdrop: Box::new(burrow_testkit::FakeAirDrop::default()),
+            remote_desktop: Box::new(burrow_testkit::FakeRemoteDesktop::default()),
             input_emulation: Box::new(FakeInputEmulation::new()),
             commands: Box::new(burrow_testkit::FakeCommands::default()),
             remote: Box::new(burrow_testkit::SshNetwork::new().remote()),

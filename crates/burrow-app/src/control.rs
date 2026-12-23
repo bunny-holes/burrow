@@ -299,8 +299,11 @@ pub(crate) fn received(
                 state.return_home.answered(now, probe, put_in);
             }
         }
-        // Pairing is `pairing`'s, which `update` hands them to.
+        // `update` hands these to `pairing` and `remote_desktop`.
         Message::Access(_)
+        | Message::RemoteDesktop(_)
+        | Message::TurnOnRemoteDesktop
+        | Message::TriedRemoteDesktop(_)
         | Message::Pair { .. }
         | Message::Accepted
         | Message::Taken { .. }
