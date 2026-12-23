@@ -111,6 +111,11 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Changed
 
+- On Windows, whoever is signed in to the computer can open Burrow's window, over Remote Desktop as at its screen. An
+  open window stays when a Remote Desktop connection starts or ends, or the service starts again: it shows every
+  computer offline for some seconds and goes on with the next core. Before, the window closed, and inside a Remote
+  Desktop session it did not open. The pointer and keys from the other computers still go to the computer's own screen.
+  (#131)
 - **Burrow now connects with `burrow/10` and advertises `v=10` nearby. Earlier builds, including `burrow/9`, cannot
   connect.** Install the same new build on every computer; on Windows run `burrow service install` from it. Keep your
   desk and pairings. (#125)
@@ -255,6 +260,8 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Fixed
 
+- On Windows, when `burrow` has no desk to show, a window says why: the service is not running, a window is open
+  already, or the window is another build than the service. Before, started from its icon, nothing appeared. (#131)
 - The clipboard is shared from the first copy after Windows starts. Burrow took a clipboard nothing was copied to yet for
   a failure and neither sent nor took a copy until it was started again. (#125)
 - The troubleshooting guide names a known macOS issue: from a Mac on Wi-Fi, the pointer stutters and jumps while

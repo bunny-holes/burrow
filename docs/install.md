@@ -42,10 +42,15 @@ target\debug\burrow.exe service install
 registers the service (automatic start, LocalSystem, restarted when it fails) and starts it. Run it again after each
 build to put the new program in place.
 
-Open the desk with `"C:\Program Files\Burrow\burrow.exe"`, so the window and the service run the same build. The
-window opens only in the session on the computer's screen, for the person signed in there. In a Remote Desktop session,
-or when the service is not running, `burrow` says why and exits. With nobody signed in there is no window, but input
-from the other computers still reaches the sign-in screen.
+Open the desk with `"C:\Program Files\Burrow\burrow.exe"`, so the window and the service run the same build. Whoever is
+signed in to the computer can open it, at its screen or over Remote Desktop, one window at a time. A window that is open
+when a Remote Desktop connection starts or ends stays: for some seconds it shows every computer offline, while the
+service starts the core for the session now on the screen. When there is no desk to show, as when the service is not
+running, a window says why.
+
+Over Remote Desktop you set Burrow up, but the pointer and keys from the other computers still go to the computer's own
+screen, not into the Remote Desktop window. With nobody signed in there is no window, but input from the other computers
+still reaches the sign-in screen.
 
 - `burrow service status` says whether the service runs, which program it runs, and which session is on the screen.
 - `burrow service uninstall` stops and removes the service, its firewall rule and its program. This computer's

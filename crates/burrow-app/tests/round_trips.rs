@@ -4,7 +4,7 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Message, Peer};
-use burrow_app::{Changed, Effect, Msg, State, update};
+use burrow_app::{Changed, ComputerStatus, Effect, ListeningStatus, Msg, Sharing, State, update};
 use burrow_domain::{Cell, ComputerId, Nearby};
 use burrow_testkit::build::{
     accepted_on, at, computer, computer_with_fingerprint, fingerprint, pairing_code, port,
@@ -285,4 +285,27 @@ fn ready(connection: u64) -> Msg {
         connection: ConnectionId::new(connection),
         message: Message::Access(burrow_app::InputStatus::Allowed),
     }
+}
+
+/// A window whose core went shows the desk as it was arranged, and nothing the core alone could still know.
+#[test]
+fn without_its_core_a_snapshot_keeps_the_desk_and_connects_nobody() {
+    let mut state = with_air_connected();
+    let _ = apply(&mut state, accepted(0));
+    let _ = apply(&mut state, measured(0, 3));
+    let before = state.snapshot();
+    assert_eq!(before.desk[1].status, ComputerStatus::Connected);
+
+    let left = before.clone().without_core();
+
+    assert_eq!(left.this_computer, before.this_computer);
+    assert_eq!(left.desk.len(), 2);
+    assert_eq!(left.desk[0].status, ComputerStatus::ThisComputer);
+    assert_eq!(left.desk[1].cell, before.desk[1].cell);
+    assert_eq!(left.desk[1].status, ComputerStatus::Offline);
+    assert_eq!(left.desk[1].round_trips, []);
+    assert!(left.joins.iter().all(|joined| !joined.live));
+    assert_eq!(left.connections, []);
+    assert_eq!(left.sharing, Sharing::Stopped);
+    assert_eq!(left.listening, ListeningStatus::Off);
 }

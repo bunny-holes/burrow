@@ -13,6 +13,6 @@ pub use app::library::open_library;
 pub use app::notifier::{UiAdapters, UiNotifier, UiPresenter};
 #[cfg(target_os = "macos")]
 pub use app::tray::{TrayError, show_tray};
-pub use app::window::open_desk;
+pub use app::window::{open_desk, open_no_desk};
 /// The asset source of the app: the bin gives it to `Application::with_assets`.
 pub use saseon::assets::Assets;

@@ -75,6 +75,8 @@ impl ToastScreen {
 
     pub(crate) fn show(&mut self, snapshot: &Snapshot, cx: &mut Context<Self>) {
         let Some(latest) = api::toast_state(snapshot) else {
+            // As for the notice: a core with no toast has given none yet, and counts from one.
+            self.last_number = None;
             return;
         };
         if self.last_number == Some(latest.number) {

@@ -19,8 +19,9 @@ use saseon::tooltip::TooltipLabel;
 use crate::app::motion;
 use crate::app::theme;
 use crate::app::window::{
-    DESK_SIZE, HoldCursorView, Page, RunActions, RunLook, Running, SharingState, TabsActions,
-    TabsView, ToolbarFacts, ToolbarState, ToolbarView, WindowActions, WindowView,
+    DESK_SIZE, HoldCursorView, NO_DESK_WIDTH, NoDeskView, Page, RunActions, RunLook, Running,
+    SharingState, TabsActions, TabsView, ToolbarFacts, ToolbarState, ToolbarView, WindowActions,
+    WindowView,
 };
 use crate::pages::debug::{
     ComputerLink, DebugActions, DebugComputer, DebugFacts, DebugState, DebugView, debug_border,
@@ -82,7 +83,7 @@ struct Story {
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 75] = [
+const STORIES: [Story; 76] = [
     Story {
         key: "window",
         title: "Window: the frame and its rows, with the toolbar sharing and an empty panel",
@@ -127,6 +128,14 @@ const STORIES: [Story; 75] = [
         frame: StoryFrame::Window,
         pointer: None,
         view: window_toast,
+    },
+    Story {
+        key: "no-desk",
+        // The draft has no such window, so there is no picture to put beside this one.
+        title: "No desk: why it cannot be shown, under the strip saseon draws",
+        frame: StoryFrame::Draft(NO_DESK_WIDTH),
+        pointer: None,
+        view: no_desk,
     },
     Story {
         key: "toolbar-sharing",
@@ -1723,6 +1732,16 @@ fn window_toast(_: &Theme) -> AnyElement {
             },
         )),
     )
+}
+
+fn no_desk(_: &Theme) -> AnyElement {
+    NoDeskView::new(
+        "Burrow's service is not running on this computer. To install and start it, run burrow service install in a \
+         terminal opened as administrator."
+            .into(),
+        Box::new(|_, _, _| {}),
+    )
+    .into_any_element()
 }
 
 /// The stories show the shelf and press nothing.
