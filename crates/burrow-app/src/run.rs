@@ -101,7 +101,7 @@ fn perform(effect: Effect, ports: &mut Ports, outbox: &Outbox, replies: &mut Vec
         Effect::SendClipboard { connection, copied } => {
             ports.transport.send_clipboard(connection, copied);
         }
-        Effect::WriteClipboard(text) => ports.clipboard.write(&text),
+        Effect::WriteClipboard(contents) => ports.clipboard.write(&contents),
         Effect::StartInput => {
             let capture = ports.input_capture.start(sink_to_core(outbox));
             // There is no use for a running emulator without a capture to see the way back.

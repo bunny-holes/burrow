@@ -22,6 +22,7 @@ use burrow_domain::{
 };
 
 use super::{ears, wait_for};
+use crate::build::png;
 
 /// An adapter to check, and the fingerprint it will prove to the computers it connects to.
 pub struct Joined {
@@ -447,8 +448,37 @@ pub fn a_clipboard_at_the_limit_arrives_whole(join: impl FnMut() -> Joined) {
     check_clipboards(join, &[Copied::from_text("x".repeat(CLIPBOARD_LIMIT))]);
 }
 
-pub fn clipboards_arrive_in_the_order_they_were_sent(join: impl FnMut() -> Joined) {
-    check_clipboards(join, &["one", "two", "three"].map(Copied::from_text));
+pub fn a_picture_arrives_whole(join: impl FnMut() -> Joined) {
+    check_clipboards(join, &[picture(3 * CLIPBOARD_LIMIT)]);
+}
+
+/// A picture of this many bytes, no two stretches of it alike.
+fn picture(bytes: usize) -> Copied {
+    let mut png = png(1, 1);
+    png.extend((0_u32..).flat_map(u32::to_le_bytes).take(bytes - png.len()));
+    Copied::from_png(png).expect("it starts as a PNG does")
+}
+
+pub fn the_newest_clipboard_arrives_and_none_older_after_it(join: impl FnMut() -> Joined) {
+    with_connection(join, |from, on_dialer, to, on_listener| {
+        let mut sent = vec![picture(8 * CLIPBOARD_LIMIT)];
+        sent.extend(["one", "two", "three"].map(Copied::from_text));
+        for copied in &sent {
+            from.transport.send_clipboard(on_dialer, copied.clone());
+        }
+        let mut left = sent.iter();
+        loop {
+            let (on, heard) = next_clipboard(&to.ears);
+            assert_eq!(on, on_listener);
+            assert!(
+                left.any(|copied| *copied == heard),
+                "none is told twice or after a newer one"
+            );
+            if Some(&heard) == sent.last() {
+                break;
+            }
+        }
+    });
 }
 
 pub fn a_clipboard_too_big_arrives_as_its_size(join: impl FnMut() -> Joined) {

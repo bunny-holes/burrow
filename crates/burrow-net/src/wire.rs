@@ -1,14 +1,16 @@
-//! Each stream starts with its tag. Each frame carries a big-endian body length (two bytes for a
-//! message, four for a clipboard), followed by its postcard body.
+//! Each stream starts with its tag. One stream carries every message, each a frame: its big-endian body length in two
+//! bytes, then its postcard body. A clipboard has a stream of its own: what kind it is in one byte, its big-endian body
+//! length in four, then the body as it is, so a picture goes out from, and comes in to, the bytes it is kept in.
 //!
 //! The types here are this crate's own, so the port's and the domain's carry no serde, and the bytes change only when
 //! this file does. What comes in is a claim: the length is read before the body, and the values after it.
 
 use burrow_app::port::transport::Message;
 use burrow_domain::{
-    Along, Button, CLIPBOARD_LIMIT, Cell, ClipboardText, ComputerName, Copied, Edge, Gesture,
-    GesturePhase, Input, InputStatus, KeyCode, Os, Press, SystemMotion,
+    Along, Button, CLIPBOARD_LIMIT, Cell, ClipboardImage, ComputerName, Contents, Copied, Edge,
+    Gesture, GesturePhase, IMAGE_LIMIT, Input, InputStatus, KeyCode, Os, Press, SystemMotion,
 };
+use bytes::Bytes;
 use serde::{Deserialize, Serialize};
 
 /// The longest body a frame may have. The longest message, a pairing with a name of 63 four-byte characters, is
@@ -17,12 +19,10 @@ pub(crate) const MAX_FRAME: usize = 512;
 
 pub(crate) const MESSAGES: u8 = 0;
 pub(crate) const CLIPBOARDS: u8 = 1;
-const HEADER: usize = 2;
-const CLIPBOARD_HEADER: usize = 4;
-/// One byte for the text variant and three for the varint length at 1 MiB.
-const TEXT_OVERHEAD: usize = 4;
-/// The size-only variant needs at most eleven bytes and fits in the same bound.
-pub(crate) const MAX_CLIPBOARD_BODY: usize = CLIPBOARD_LIMIT + TEXT_OVERHEAD;
+pub(crate) const HEADER: usize = 2;
+/// The kind and the length before a clipboard's body.
+pub(crate) const CLIPBOARD_HEADER: usize = 5;
+const TOO_BIG_BODY: usize = size_of::<u64>();
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum WireError {
@@ -66,48 +66,85 @@ pub(crate) fn message(body: &[u8]) -> Result<Message, WireError> {
     wire.checked()
 }
 
-#[derive(Serialize, Deserialize)]
-enum WireCopied<'a> {
-    Text(&'a str),
-    TooBig { bytes: u64 },
+/// What a clipboard's body is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ClipboardKind {
+    Text,
+    Image,
+    TooBig,
 }
 
-pub(crate) fn clipboard_frame(copied: &Copied) -> Vec<u8> {
-    let (wire, capacity) = match copied {
-        Copied::Text(text) => (WireCopied::Text(text.as_str()), text.len() + TEXT_OVERHEAD),
-        Copied::TooBig { bytes } => (WireCopied::TooBig { bytes: *bytes }, 11),
+impl ClipboardKind {
+    const ALL: [Self; 3] = [Self::Text, Self::Image, Self::TooBig];
+
+    fn byte(self) -> u8 {
+        match self {
+            Self::Text => 0,
+            Self::Image => 1,
+            Self::TooBig => 2,
+        }
+    }
+
+    fn takes(self, length: usize) -> bool {
+        match self {
+            Self::Text => length <= CLIPBOARD_LIMIT,
+            Self::Image => length <= IMAGE_LIMIT,
+            Self::TooBig => length == TOO_BIG_BODY,
+        }
+    }
+}
+
+/// `copied` as its header and its body. The body is the text or the picture itself, not a copy.
+pub(crate) fn clipboard_parts(copied: &Copied) -> ([u8; CLIPBOARD_HEADER], Bytes) {
+    let (kind, body) = match copied {
+        Copied::Whole(Contents::Text(text)) => {
+            (ClipboardKind::Text, Bytes::from_owner(text.clone()))
+        }
+        Copied::Whole(Contents::Image(image)) => {
+            (ClipboardKind::Image, Bytes::from_owner(image.clone()))
+        }
+        Copied::TooBig { bytes } => (
+            ClipboardKind::TooBig,
+            Bytes::copy_from_slice(&bytes.to_be_bytes()),
+        ),
     };
-    let mut frame = Vec::with_capacity(CLIPBOARD_HEADER + capacity);
-    frame.resize(CLIPBOARD_HEADER, 0);
-    let mut frame = postcard::to_extend(&wire, frame).expect("a clipboard fits in a Vec");
-    let length = u32::try_from(frame.len() - CLIPBOARD_HEADER)
-        .expect("a clipboard length fits in four bytes");
-    frame[..CLIPBOARD_HEADER].copy_from_slice(&length.to_be_bytes());
-    frame
+    let length = u32::try_from(body.len()).expect("a clipboard's limit fits in four bytes");
+    let [a, b, c, d] = length.to_be_bytes();
+    ([kind.byte(), a, b, c, d], body)
 }
 
-pub(crate) fn clipboard_length(header: [u8; CLIPBOARD_HEADER]) -> Result<usize, WireError> {
-    let length = u32::from_be_bytes(header) as usize;
-    if length == 0 || length > MAX_CLIPBOARD_BODY {
+/// The kind and length of the body that follows `header`. Read before the body, so a length its kind does not have is
+/// refused before any of it is waited for.
+pub(crate) fn clipboard_header(
+    [kind, length @ ..]: [u8; CLIPBOARD_HEADER],
+) -> Result<(ClipboardKind, usize), WireError> {
+    let kind = ClipboardKind::ALL
+        .into_iter()
+        .find(|known| known.byte() == kind)
+        .ok_or(WireError::Value("clipboard kind"))?;
+    let length = u32::from_be_bytes(length) as usize;
+    if !kind.takes(length) {
         return Err(WireError::Length(length));
     }
-    Ok(length)
+    Ok((kind, length))
 }
 
-pub(crate) fn clipboard(body: &[u8]) -> Result<Copied, WireError> {
-    let (wire, rest) =
-        postcard::take_from_bytes::<WireCopied>(body).map_err(WireError::Unreadable)?;
-    if !rest.is_empty() {
-        return Err(WireError::Trailing);
-    }
-    match wire {
-        WireCopied::Text(text) => ClipboardText::new(text)
-            .map(Copied::Text)
-            .map_err(|_| WireError::Value("clipboard text length")),
-        WireCopied::TooBig { bytes } if bytes > CLIPBOARD_LIMIT as u64 => {
-            Ok(Copied::TooBig { bytes })
-        }
-        WireCopied::TooBig { .. } => Err(WireError::Value("oversized clipboard length")),
+/// The clipboard in `body`, which it keeps rather than copies.
+pub(crate) fn clipboard(kind: ClipboardKind, body: Vec<u8>) -> Result<Copied, WireError> {
+    match kind {
+        ClipboardKind::Text => String::from_utf8(body)
+            .map(Copied::from_text)
+            .map_err(|_| WireError::Value("clipboard text")),
+        ClipboardKind::Image => ClipboardImage::from_png(body)
+            .map(|image| Copied::Whole(Contents::Image(image)))
+            .map_err(|_| WireError::Value("clipboard picture")),
+        ClipboardKind::TooBig => body
+            .try_into()
+            .map(u64::from_be_bytes)
+            .ok()
+            .filter(|&bytes| bytes > CLIPBOARD_LIMIT as u64)
+            .map(|bytes| Copied::TooBig { bytes })
+            .ok_or(WireError::Value("oversized clipboard length")),
     }
 }
 
@@ -519,6 +556,7 @@ mod tests {
     use std::fmt::Write as _;
 
     use burrow_domain::Press;
+    use burrow_testkit::build::png;
 
     use super::*;
 
@@ -912,54 +950,89 @@ mod tests {
         assert_eq!([MESSAGES, CLIPBOARDS], [0, 1]);
     }
 
+    /// A clipboard's stream after its tag.
+    fn clipboard_stream(copied: &Copied) -> Vec<u8> {
+        let (header, body) = clipboard_parts(copied);
+        [&header[..], &body].concat()
+    }
+
     #[test]
-    fn clipboard_frames_are_pinned_byte_by_byte() {
+    fn clipboards_are_pinned_byte_by_byte() {
         for (name, copied) in [
             ("clipboard_hi", Copied::from_text("hi")),
             ("clipboard_hangul", Copied::from_text("한")),
+            (
+                "clipboard_picture",
+                Copied::from_png(png(4, 3)).expect("a PNG"),
+            ),
             ("clipboard_too_big", Copied::TooBig { bytes: 1_048_577 }),
         ] {
-            insta::assert_snapshot!(name, hex(&clipboard_frame(&copied)));
+            insta::assert_snapshot!(name, hex(&clipboard_stream(&copied)));
         }
     }
 
     #[test]
-    fn the_largest_clipboard_round_trips() {
-        let copied = Copied::from_text("a".repeat(CLIPBOARD_LIMIT));
-        let frame = clipboard_frame(&copied);
-        let (header, body) = frame.split_first_chunk::<4>().expect("a clipboard header");
-        assert_eq!(
-            clipboard_length(*header).expect("the largest body fits"),
-            body.len()
-        );
-        assert_eq!(body.len(), MAX_CLIPBOARD_BODY);
-        assert_eq!(clipboard(body).expect("valid text"), copied);
+    fn the_largest_clipboards_round_trip() {
+        let mut largest = png(1, 1);
+        largest.resize(IMAGE_LIMIT, 7);
+        for copied in [
+            Copied::from_text(""),
+            Copied::from_text("a".repeat(CLIPBOARD_LIMIT)),
+            Copied::from_png(largest).expect("a PNG"),
+        ] {
+            let (header, body) = clipboard_parts(&copied);
+            let (kind, length) = clipboard_header(header).expect("a length its kind has");
+            assert_eq!(body.len(), length);
+            assert_eq!(clipboard(kind, body.to_vec()).expect("valid"), copied);
+        }
     }
 
     #[test]
-    fn impossible_clipboard_lengths_are_rejected_from_the_header_alone() {
-        for length in [0, (MAX_CLIPBOARD_BODY + 1) as u32, u32::MAX] {
-            assert!(matches!(
-                clipboard_length(length.to_be_bytes()),
-                Err(WireError::Length(_))
-            ));
+    fn a_picture_goes_out_and_comes_in_without_being_copied() {
+        let bytes = png(4, 3);
+        let place = bytes.as_ptr();
+        let copied = clipboard(ClipboardKind::Image, bytes).expect("a PNG");
+        let Copied::Whole(Contents::Image(image)) = &copied else {
+            panic!("a picture came");
+        };
+        assert_eq!(image.as_png().as_ptr(), place);
+        assert_eq!(clipboard_parts(&copied).1.as_ptr(), place);
+    }
+
+    #[test]
+    fn impossible_clipboard_headers_are_rejected_before_the_body() {
+        let header = |kind: u8, length: usize| {
+            let [a, b, c, d] = u32::try_from(length).expect("four bytes").to_be_bytes();
+            clipboard_header([kind, a, b, c, d])
+        };
+        for (kind, length) in [
+            (0, CLIPBOARD_LIMIT + 1),
+            (1, IMAGE_LIMIT + 1),
+            (2, 7),
+            (2, 9),
+            (1, u32::MAX as usize),
+        ] {
+            assert!(
+                matches!(header(kind, length), Err(WireError::Length(_))),
+                "{kind} {length}"
+            );
         }
+        assert!(matches!(header(3, 1), Err(WireError::Value(_))));
     }
 
     #[test]
     fn invalid_clipboard_bodies_are_rejected() {
-        assert!(matches!(
-            clipboard(&[0, 1, 0xff]),
-            Err(WireError::Unreadable(_))
-        ));
-        assert!(matches!(clipboard(&[0, 0, 42]), Err(WireError::Trailing)));
-        let body = postcard::to_stdvec(&WireCopied::TooBig {
-            bytes: CLIPBOARD_LIMIT as u64,
-        })
-        .expect("size encoded");
-        assert!(matches!(clipboard(&body), Err(WireError::Value(_))));
-        let oversized = "a".repeat(CLIPBOARD_LIMIT + 1);
-        let body = postcard::to_stdvec(&WireCopied::Text(&oversized)).expect("text encoded");
-        assert!(matches!(clipboard(&body), Err(WireError::Value(_))));
+        for (kind, body) in [
+            (ClipboardKind::Text, vec![0xff]),
+            (ClipboardKind::Image, b"GIF89a".to_vec()),
+            (ClipboardKind::Image, png(100_000, 100_000)),
+            (
+                ClipboardKind::TooBig,
+                (CLIPBOARD_LIMIT as u64).to_be_bytes().to_vec(),
+            ),
+            (ClipboardKind::TooBig, vec![1]),
+        ] {
+            assert!(matches!(clipboard(kind, body), Err(WireError::Value(_))));
+        }
     }
 }

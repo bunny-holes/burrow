@@ -1,6 +1,8 @@
-//! Watches the local clipboard for new text and writes text on behalf of another computer.
+//! Watches the local clipboard for new text and pictures, and writes them on behalf of another computer.
 #![cfg_attr(not(target_os = "macos"), forbid(unsafe_code))]
 
+#[cfg(any(windows, test))]
+mod dib;
 #[cfg(any(target_os = "macos", windows, test))]
 mod formats;
 #[cfg(target_os = "macos")]

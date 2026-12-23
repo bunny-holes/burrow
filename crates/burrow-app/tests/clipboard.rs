@@ -2,10 +2,11 @@ use burrow_app::port::clipboard;
 use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Peer};
 use burrow_app::{Changed, ClipboardSize, Effect, LastClipboard, Msg, State, update};
 use burrow_domain::{
-    Arranger, Cell, ClipboardText, Copied, Notice, NoticeKind, Placed, WindowFocus,
+    Arranger, Cell, ClipboardImage, ClipboardText, Contents, Copied, Notice, NoticeKind, Placed,
+    WindowFocus,
 };
 use burrow_testkit::build::{
-    accepted_on, at, computer, computer_with_fingerprint, fingerprint, pairing_code,
+    accepted_on, at, computer, computer_with_fingerprint, fingerprint, pairing_code, png,
 };
 
 fn apply(state: &mut State, msg: Msg) -> (Changed, Vec<Effect>) {
@@ -149,10 +150,31 @@ fn a_copy_while_sharing_is_stopped_goes_nowhere() {
 
 #[test]
 fn text_from_a_computer_on_the_desk_is_written_here() {
-    let text = ClipboardText::new("hello").expect("short text");
+    let text = Contents::Text(ClipboardText::new("hello").expect("short text"));
     assert_eq!(
-        apply(&mut desk(&[8], &[8]), received(Copied::Text(text.clone()))),
+        apply(&mut desk(&[8], &[8]), received(Copied::Whole(text.clone()))),
         (Changed::Yes, vec![Effect::WriteClipboard(text)])
+    );
+}
+
+#[test]
+fn a_picture_goes_to_the_desk_and_one_from_it_is_written_here() {
+    let picture = Contents::Image(ClipboardImage::from_png(png(4, 3)).expect("a small picture"));
+    let copied = Copied::Whole(picture.clone());
+    let bytes = picture.bytes();
+    let mut state = desk(&[8], &[8]);
+
+    assert_eq!(
+        apply(&mut state, Msg::Copied(copied.clone())),
+        (Changed::Yes, vec![send(8, copied.clone())])
+    );
+    assert_eq!(
+        apply(&mut state, received(copied)),
+        (Changed::Yes, vec![Effect::WriteClipboard(picture)])
+    );
+    assert_eq!(
+        state.snapshot().last_clipboard.expect("it crossed").size,
+        ClipboardSize::Image { bytes }
     );
 }
 

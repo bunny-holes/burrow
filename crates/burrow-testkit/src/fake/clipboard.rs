@@ -1,13 +1,13 @@
 use super::Observed;
 use burrow_app::port::Sink;
 use burrow_app::port::clipboard::{Clipboard, Error, Event};
-use burrow_domain::{ClipboardText, Copied};
+use burrow_domain::{Contents, Copied};
 use std::sync::Arc;
 
 #[derive(Default)]
 struct Record {
     sink: Option<Sink<Event>>,
-    written: Vec<ClipboardText>,
+    written: Vec<Contents>,
 }
 
 /// A clipboard shared with the test, which can make a copy as another program would.
@@ -36,7 +36,7 @@ impl FakeClipboard {
         }
     }
 
-    pub fn written(&self) -> Vec<ClipboardText> {
+    pub fn written(&self) -> Vec<Contents> {
         self.record.lock().written.clone()
     }
 }
@@ -47,10 +47,10 @@ impl Clipboard for FakeClipboard {
         Ok(())
     }
 
-    fn write(&mut self, text: &ClipboardText) {
+    fn write(&mut self, contents: &Contents) {
         self.record.change(|record| {
             if record.sink.is_some() {
-                record.written.push(text.clone());
+                record.written.push(contents.clone());
             }
         });
     }

@@ -101,15 +101,21 @@ fn a_clipboard_arrives_on_the_other_end() {
 }
 
 #[test]
+fn a_picture_arrives_whole() {
+    let wire = Wire::new();
+    transport::a_picture_arrives_whole(|| join(&wire));
+}
+
+#[test]
 fn a_clipboard_at_the_limit_arrives_whole() {
     let wire = Wire::new();
     transport::a_clipboard_at_the_limit_arrives_whole(|| join(&wire));
 }
 
 #[test]
-fn clipboards_arrive_in_the_order_they_were_sent() {
+fn the_newest_clipboard_arrives_and_none_older_after_it() {
     let wire = Wire::new();
-    transport::clipboards_arrive_in_the_order_they_were_sent(|| join(&wire));
+    transport::the_newest_clipboard_arrives_and_none_older_after_it(|| join(&wire));
 }
 
 #[test]

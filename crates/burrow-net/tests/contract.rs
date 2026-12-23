@@ -113,14 +113,20 @@ fn a_clipboard_arrives_on_the_other_end() {
 
 #[test]
 #[ignore = "needs UDP sockets on loopback"]
+fn a_picture_arrives_whole() {
+    transport::a_picture_arrives_whole(join);
+}
+
+#[test]
+#[ignore = "needs UDP sockets on loopback"]
 fn a_clipboard_at_the_limit_arrives_whole() {
     transport::a_clipboard_at_the_limit_arrives_whole(join);
 }
 
 #[test]
 #[ignore = "needs UDP sockets on loopback"]
-fn clipboards_arrive_in_the_order_they_were_sent() {
-    transport::clipboards_arrive_in_the_order_they_were_sent(join);
+fn the_newest_clipboard_arrives_and_none_older_after_it() {
+    transport::the_newest_clipboard_arrives_and_none_older_after_it(join);
 }
 
 #[test]

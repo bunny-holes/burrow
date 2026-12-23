@@ -1,6 +1,6 @@
 use burrow_app::port::Sink;
 use burrow_app::port::clipboard::{Clipboard, Error, Event};
-use burrow_domain::ClipboardText;
+use burrow_domain::Contents;
 
 use crate::SystemClipboard;
 
@@ -9,7 +9,7 @@ impl Clipboard for SystemClipboard {
         Err(Error::Failed("not on this OS yet".into()))
     }
 
-    fn write(&mut self, _text: &ClipboardText) {}
+    fn write(&mut self, _contents: &Contents) {}
     fn stop(&mut self) {}
 }
 

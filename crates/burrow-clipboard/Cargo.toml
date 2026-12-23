@@ -15,15 +15,20 @@ burrow-domain.workspace = true
 [target.'cfg(target_os = "macos")'.dependencies]
 tracing.workspace = true
 objc2.workspace = true
-objc2-app-kit = { workspace = true, features = ["NSPasteboard"] }
-objc2-foundation = { workspace = true, features = ["NSArray", "NSString", "NSEnumerator"] }
+objc2-app-kit = { workspace = true, features = ["NSBitmapImageRep", "NSImageRep", "NSPasteboard"] }
+objc2-foundation = { workspace = true, features = ["NSArray", "NSData", "NSDictionary", "NSString", "NSEnumerator"] }
 
 [target.'cfg(windows)'.dependencies]
 clipboard-win.workspace = true
+png.workspace = true
+thiserror.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
 burrow-testkit.workspace = true
+# The Windows bitmaps are tested on every OS.
+png.workspace = true
+thiserror.workspace = true
 
 [lints]
 workspace = true

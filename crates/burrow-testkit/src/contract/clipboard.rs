@@ -3,7 +3,7 @@
 use super::ears;
 use crate::PATIENCE;
 use burrow_app::port::clipboard::{Clipboard, Event};
-use burrow_domain::{ClipboardText, Copied};
+use burrow_domain::{ClipboardText, Contents, Copied};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::Duration;
 
@@ -26,19 +26,24 @@ pub fn a_copy_made_elsewhere_is_told(board: &mut dyn Clipboard, copy: impl Fn(&s
     expect_copy(&events, "another program");
 }
 
+/// Text for the write the contract makes.
+pub fn text_from_another_computer() -> Contents {
+    Contents::Text(ClipboardText::new("from another computer").expect("short text"))
+}
+
 pub fn what_is_written_is_not_told_back(
     board: &mut dyn Clipboard,
-    check_write: impl Fn(&ClipboardText),
+    contents: &Contents,
+    check_write: impl Fn(),
 ) {
     let events = start(board);
-    let text = ClipboardText::new("from another computer").expect("short text");
-    board.write(&text);
+    board.write(contents);
     // Give a polling adapter more than two ticks in which to echo a write.
     assert_eq!(
         events.recv_timeout(Duration::from_millis(750)),
         Err(RecvTimeoutError::Timeout)
     );
-    check_write(&text);
+    check_write();
 }
 
 pub fn nothing_is_told_after_stop(board: &mut dyn Clipboard, copy: impl Fn(&str)) {
