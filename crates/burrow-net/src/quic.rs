@@ -20,7 +20,6 @@ use quinn::{
 use rustls::pki_types::CertificateDer;
 use tokio::runtime::Handle;
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
-use tokio::sync::watch;
 
 use crate::identity::Identity;
 use crate::peer::{PeerError, Proved, peer_from};
@@ -173,7 +172,8 @@ impl Transport for QuicTransport {
 
     fn send_clipboard(&mut self, connection: ConnectionId, copied: Copied) {
         self.queue(connection, |standing| {
-            standing.clipboards.send(Some(copied)).is_ok()
+            standing.clipboards.put(copied);
+            true
         });
     }
 
@@ -266,8 +266,7 @@ struct Shared {
 struct Standing {
     connection: Connection,
     outbox: UnboundedSender<Message>,
-    /// Holds only the newest one.
-    clipboards: watch::Sender<Option<Copied>>,
+    clipboards: Arc<streams::Newest>,
 }
 
 impl Shared {
@@ -414,13 +413,13 @@ async fn hold(connection: Connection, side: Side, shared: &Arc<Shared>) {
         peer.fingerprint
     );
     let (outbox, messages) = unbounded_channel();
-    let (clipboards, copies) = watch::channel(None);
+    let clipboards = Arc::new(streams::Newest::default());
     shared.stand(
         id,
         Standing {
             connection: connection.clone(),
             outbox,
-            clipboards,
+            clipboards: Arc::clone(&clipboards),
         },
     );
     shared.outlet.send(Event::Connected {
@@ -431,7 +430,7 @@ async fn hold(connection: Connection, side: Side, shared: &Arc<Shared>) {
     });
     // After `Connected`, so the core hears of a connection before anything on it.
     tokio::spawn(streams::write_messages(connection.clone(), messages));
-    tokio::spawn(streams::write_clipboards(connection.clone(), copies));
+    tokio::spawn(streams::write_clipboards(connection.clone(), clipboards));
     tokio::spawn(streams::read_streams(
         connection.clone(),
         id,
@@ -447,7 +446,7 @@ async fn hold(connection: Connection, side: Side, shared: &Arc<Shared>) {
             round_trip: connection.rtt(),
         });
     }
-    // Dropping both senders wakes any idle writers so they can exit.
+    // Dropping the sender wakes an idle writer of messages so it can exit.
     shared.fall(id);
     shared.outlet.send(Event::Closed { connection: id });
 }

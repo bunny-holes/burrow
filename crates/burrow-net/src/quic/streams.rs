@@ -2,13 +2,13 @@
 
 use std::fmt;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use burrow_app::port::transport::{ConnectionId, Event, Message};
 use burrow_domain::Copied;
 use quinn::{Connection, ReadExactError, RecvStream, SendStream, VarInt};
+use tokio::sync::Notify;
 use tokio::sync::mpsc::UnboundedReceiver;
-use tokio::sync::watch;
 
 use super::{CLOSE_UNSPOKEN, Shared};
 use crate::wire;
@@ -39,34 +39,57 @@ pub(super) async fn write_messages(
     }
 }
 
+/// The clipboard that goes out next. A newer one takes the place of one that has not begun, and nothing is kept once it
+/// is on its way: a picture is large.
+#[derive(Default)]
+pub(super) struct Newest {
+    copied: Mutex<Option<Copied>>,
+    came: Notify,
+}
+
+impl Newest {
+    pub(super) fn put(&self, copied: Copied) {
+        *self.lock() = Some(copied);
+        self.came.notify_one();
+    }
+
+    /// Returns once one waits. What waits is asked, not how often one was put: a second one can come before the first
+    /// is taken, and then there is only one.
+    async fn arrives(&self) {
+        while self.lock().is_none() {
+            self.came.notified().await;
+        }
+    }
+
+    fn take(&self) -> Option<Copied> {
+        self.lock().take()
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Option<Copied>> {
+        self.copied.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
 /// Sends each clipboard on a stream of its own. A newer one ends the one still on its way, so a large picture never
 /// holds up what was copied after it.
-pub(super) async fn write_clipboards(
-    connection: Connection,
-    mut copies: watch::Receiver<Option<Copied>>,
-) {
-    let mut waiting = false;
+pub(super) async fn write_clipboards(connection: Connection, newest: Arc<Newest>) {
     loop {
-        if !waiting && copies.changed().await.is_err() {
-            return;
+        tokio::select! {
+            () = newest.arrives() => {}
+            _ = connection.closed() => return,
         }
         let Ok(mut stream) = connection.open_uni().await else {
             return;
         };
-        let Some(newest) = copies.borrow_and_update().clone() else {
+        let Some(copied) = newest.take() else {
             continue;
         };
-        let replaced = tokio::select! {
-            newer = copies.changed() => Some(newer),
-            () = write_clipboard(&mut stream, &newest) => None,
-        };
-        waiting = replaced.is_some();
-        if let Some(newer) = replaced {
-            // Fails only when the stream has ended by itself, and then there is nothing to end.
-            let _ = stream.reset(REPLACED);
-            if newer.is_err() {
-                return;
+        tokio::select! {
+            () = newest.arrives() => {
+                // Fails only when the stream has ended by itself, and then there is nothing to end.
+                let _ = stream.reset(REPLACED);
             }
+            () = write_clipboard(&mut stream, &copied) => {}
         }
     }
 }
@@ -235,4 +258,37 @@ fn unspoken(connection: &Connection, reason: impl fmt::Display) {
         connection.remote_address()
     );
     connection.close(CLOSE_UNSPOKEN, b"unspoken");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_newest_clipboard_waits_and_it_is_let_go_of_when_taken() {
+        let newest = Newest::default();
+        newest.put(Copied::from_text("one"));
+        newest.put(Copied::from_text("two"));
+
+        assert_eq!(newest.take(), Some(Copied::from_text("two")));
+        assert_eq!(newest.take(), None);
+    }
+
+    #[test]
+    fn one_put_before_the_last_was_taken_is_not_heard_of_twice() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .expect("runtime");
+        runtime.block_on(async {
+            let newest = Newest::default();
+            newest.put(Copied::from_text("one"));
+            newest.arrives().await;
+            newest.put(Copied::from_text("two"));
+            assert_eq!(newest.take(), Some(Copied::from_text("two")));
+
+            let again = tokio::time::timeout(std::time::Duration::ZERO, newest.arrives());
+            assert!(again.await.is_err(), "nothing more waits");
+        });
+    }
 }
