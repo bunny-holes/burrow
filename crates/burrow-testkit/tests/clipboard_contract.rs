@@ -11,8 +11,9 @@ fn a_copy_made_elsewhere_is_told() {
 fn what_is_written_is_not_told_back() {
     let mut board = FakeClipboard::default();
     let external = board.clone();
-    clipboard::what_is_written_is_not_told_back(&mut board, |text| {
-        assert_eq!(external.written().as_slice(), std::slice::from_ref(text));
+    let text = clipboard::text_from_another_computer();
+    clipboard::what_is_written_is_not_told_back(&mut board, &text, || {
+        assert_eq!(external.written(), std::slice::from_ref(&text));
     });
 }
 

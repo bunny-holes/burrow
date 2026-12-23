@@ -37,9 +37,10 @@ fn current_text() -> Option<String> {
 #[ignore = "changes the real clipboard; run by hand"]
 fn what_is_written_is_not_told_back() {
     copy("before the Burrow write");
-    clipboard::what_is_written_is_not_told_back(&mut SystemClipboard::default(), |expected| {
+    let text = clipboard::text_from_another_computer();
+    clipboard::what_is_written_is_not_told_back(&mut SystemClipboard::default(), &text, || {
         assert!(
-            current_text().as_deref() == Some(expected.as_str()),
+            current_text().as_deref() == Some("from another computer"),
             "the queued write must reach the clipboard"
         );
     });

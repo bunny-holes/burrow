@@ -14,7 +14,7 @@
 //! does once they connect (`pairing`). Over SSH the computer that runs `ssh` arranges, and tells the other where.
 
 use burrow_domain::{
-    Arranger, Cell, ClipboardText, Computer, ComputerKey, ComputerName, Os, Timestamp,
+    Arranger, Cell, ClipboardText, Computer, ComputerKey, ComputerName, Contents, Os, Timestamp,
 };
 
 use crate::effect::Effect;
@@ -188,7 +188,7 @@ pub(crate) fn copy_key(state: &mut State, effects: &mut Vec<Effect>) -> Changed 
     let line = this_key(state).to_string();
     let text = ClipboardText::new(line).expect("a key line is far below the clipboard limit");
     tracing::info!("this computer's key goes on the clipboard");
-    effects.push(Effect::WriteClipboard(text));
+    effects.push(Effect::WriteClipboard(Contents::Text(text)));
     show(state, Toast::KeyCopied);
     Changed::Yes
 }
@@ -496,7 +496,7 @@ mod tests {
 
         assert_eq!(copy_key(&mut state, &mut effects), Changed::Yes);
 
-        let [Effect::WriteClipboard(text)] = effects.as_slice() else {
+        let [Effect::WriteClipboard(Contents::Text(text))] = effects.as_slice() else {
             panic!("one clipboard write, not {effects:?}");
         };
         assert_eq!(

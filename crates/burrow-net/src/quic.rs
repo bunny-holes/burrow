@@ -20,12 +20,13 @@ use quinn::{
 use rustls::pki_types::CertificateDer;
 use tokio::runtime::Handle;
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
+use tokio::sync::watch;
 
 use crate::identity::Identity;
 use crate::peer::{PeerError, Proved, peer_from};
 use crate::socket;
 use crate::tls::{TlsError, client_config, server_config};
-use crate::{wifi, wire};
+use crate::wifi;
 
 /// How often a connection says it is still there when nothing else is sent.
 const KEEP_ALIVE: Duration = Duration::from_secs(1);
@@ -50,6 +51,12 @@ const CLOSE_UNSPOKEN: VarInt = VarInt::from_u32(3);
 const CLOSE_BROKEN_PROMISE: VarInt = VarInt::from_u32(4);
 /// The one stream both ways a connection has is the dialer's, for its pairing code; the rest go one way each.
 const BOTH_WAY_STREAMS: u32 = 1;
+/// One for the messages, one for the clipboard on its way, and room for the next while the one it replaces ends.
+const ONE_WAY_STREAMS: u32 = 4;
+/// How much of one stream may be on its way at once. A key or a pointer movement can wait behind at most this much of a
+/// picture, about 9 ms on Wi-Fi that carries 30 MB a second; a picture still goes at 50 MB a second when a round trip
+/// takes 5 ms.
+const UNDER_WAY: u32 = 256 * 1024;
 /// QUIC wants a server name; ours is never looked at (the certificate's name is not trusted either).
 const SERVER_NAME: &str = "burrow";
 
@@ -166,7 +173,7 @@ impl Transport for QuicTransport {
 
     fn send_clipboard(&mut self, connection: ConnectionId, copied: Copied) {
         self.queue(connection, |standing| {
-            standing.clipboards.send(copied).is_ok()
+            standing.clipboards.send(Some(copied)).is_ok()
         });
     }
 
@@ -236,7 +243,9 @@ fn transport_config() -> TransportConfig {
     config
         .keep_alive_interval(Some(KEEP_ALIVE))
         .max_idle_timeout(Some(IdleTimeout::from(VarInt::from_u32(QUIET_LIMIT_MS))))
-        .max_concurrent_bidi_streams(VarInt::from_u32(BOTH_WAY_STREAMS));
+        .max_concurrent_bidi_streams(VarInt::from_u32(BOTH_WAY_STREAMS))
+        .max_concurrent_uni_streams(VarInt::from_u32(ONE_WAY_STREAMS))
+        .stream_receive_window(VarInt::from_u32(UNDER_WAY));
     config
 }
 
@@ -253,11 +262,12 @@ struct Shared {
     this: Fingerprint,
 }
 
-/// Each queue has one writer, keeping send order within its stream.
+/// Each has one writer, which keeps messages in the order they were sent.
 struct Standing {
     connection: Connection,
     outbox: UnboundedSender<Message>,
-    clipboards: UnboundedSender<Copied>,
+    /// Holds only the newest one.
+    clipboards: watch::Sender<Option<Copied>>,
 }
 
 impl Shared {
@@ -367,8 +377,8 @@ fn unreachable(shared: &Shared, address: SocketAddr, error: &dyn std::fmt::Displ
 
 /// Works out the connection's pairing code, tells the core about a connection that stood, keeps its handle until it
 /// ends (quinn closes a connection whose handles are all dropped) and in `Shared::standing` for `close`, tells the core
-/// how long it takes there and back every `ROUND_TRIP_EVERY`, and tells the core when it ended. Each direction has its
-/// own message and clipboard streams.
+/// how long it takes there and back every `ROUND_TRIP_EVERY`, and tells the core when it ended. Each direction has one
+/// stream for its messages and one for each clipboard.
 async fn hold(connection: Connection, side: Side, shared: &Arc<Shared>) {
     let proved = match peer_of(&connection) {
         Ok(proved) => proved,
@@ -404,7 +414,7 @@ async fn hold(connection: Connection, side: Side, shared: &Arc<Shared>) {
         peer.fingerprint
     );
     let (outbox, messages) = unbounded_channel();
-    let (clipboards, copies) = unbounded_channel();
+    let (clipboards, copies) = watch::channel(None);
     shared.stand(
         id,
         Standing {
@@ -420,18 +430,8 @@ async fn hold(connection: Connection, side: Side, shared: &Arc<Shared>) {
         address,
     });
     // After `Connected`, so the core hears of a connection before anything on it.
-    tokio::spawn(streams::write_frames(
-        connection.clone(),
-        wire::MESSAGES,
-        messages,
-        wire::frame,
-    ));
-    tokio::spawn(streams::write_frames(
-        connection.clone(),
-        wire::CLIPBOARDS,
-        copies,
-        wire::clipboard_frame,
-    ));
+    tokio::spawn(streams::write_messages(connection.clone(), messages));
+    tokio::spawn(streams::write_clipboards(connection.clone(), copies));
     tokio::spawn(streams::read_streams(
         connection.clone(),
         id,
@@ -542,7 +542,7 @@ mod tests {
 
     #[test]
     #[ignore = "needs UDP sockets on loopback"]
-    fn unknown_duplicate_and_extra_streams_close_the_connection() {
+    fn unknown_duplicate_and_unfinished_streams_close_the_connection() {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -555,7 +555,7 @@ mod tests {
             let mut sender = Endpoint::client(local).expect("bind on loopback");
             sender.set_default_client_config(client);
             let this = transport.identity.fingerprint();
-            for tags in [&[2][..], &[0, 0], &[1, 1], &[1, 0, 1]] {
+            for tags in [&[2][..], &[0, 0], &[1], &[0, 1]] {
                 let address = listener.local_addr().expect("bound");
                 let connecting = sender.connect(address, SERVER_NAME).expect("dial");
                 let shared = Arc::new(Shared::new(Sink::new(|_| {}), Arc::new(AtomicU64::new(0)), this));

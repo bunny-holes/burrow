@@ -95,3 +95,11 @@ pub fn accepted_on(connection: ConnectionId) -> Msg {
 pub fn at(secs: u64) -> Timestamp {
     Timestamp::from_start(Duration::from_secs(secs))
 }
+
+/// The start of a PNG of this size, which is all Burrow reads of one on its way: no decoder opens it.
+pub fn png(width: u32, height: u32) -> Vec<u8> {
+    let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+    png.extend(width.to_be_bytes());
+    png.extend(height.to_be_bytes());
+    png
+}
