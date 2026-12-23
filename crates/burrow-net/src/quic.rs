@@ -52,9 +52,10 @@ const CLOSE_BROKEN_PROMISE: VarInt = VarInt::from_u32(4);
 const BOTH_WAY_STREAMS: u32 = 1;
 /// One for the messages, one for the clipboard on its way, and room for the next while the one it replaces ends.
 const ONE_WAY_STREAMS: u32 = 4;
-/// How much of one stream may be on its way at once. A key or a pointer movement can wait behind at most this much of a
-/// picture, about 9 ms on Wi-Fi that carries 30 MB a second; a picture still goes at 50 MB a second when a round trip
-/// takes 5 ms.
+/// How much of one stream may be on its way at once, since a key or a pointer movement waits behind what is. Between two
+/// computers on Wi-Fi, 4 ms apart there and back, a 30 MB picture added up to 4 ms to that with this much, and up to
+/// 30 ms with quinn's usual 1.25 MB. The picture took 1.1 to 1.3 s instead of 0.7 to 1.1 s; a screenshot of 5 MB takes
+/// about 0.2 s (2026-12-23).
 const UNDER_WAY: u32 = 256 * 1024;
 /// QUIC wants a server name; ours is never looked at (the certificate's name is not trusted either).
 const SERVER_NAME: &str = "burrow";
