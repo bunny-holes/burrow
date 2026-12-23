@@ -134,7 +134,7 @@ pub enum Event {
         check: WifiCheck,
         over_wifi: Vec<ConnectionId>,
     },
-    /// What was copied on the other computer, received on its clipboard stream.
+    /// What was copied on the other computer, received whole.
     ClipboardReceived {
         connection: ConnectionId,
         copied: Copied,
@@ -170,8 +170,9 @@ pub trait Transport: Send {
     /// Sends `message` to the other end. Returns at once. A connection it does not know, or one already closed, drops it.
     fn send(&mut self, connection: ConnectionId, message: Message);
 
-    /// Queues a clipboard on its own stream and returns at once. Unknown or closed connections drop it.
-    /// Clipboards on one connection arrive in send order. Their order relative to messages is unspecified.
+    /// Hands over a clipboard and returns at once. Unknown or closed connections drop it. Messages go ahead of it. A
+    /// newer clipboard takes the place of one still on its way, so the last one sent arrives, no older one arrives
+    /// after it, and one in between may not arrive at all. Their order relative to messages is unspecified.
     fn send_clipboard(&mut self, connection: ConnectionId, copied: Copied);
 
     /// Finds which of `connections` go over Wi-Fi now: through the interface their packets leave by today, not the one

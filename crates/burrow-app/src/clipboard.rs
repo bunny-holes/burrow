@@ -1,6 +1,6 @@
 //! Sharing a clipboard with the computers the user placed on the desk that placed this one too.
 
-use burrow_domain::{Computer, Copied, Notice, NoticeKind};
+use burrow_domain::{Computer, Contents, Copied, Notice, NoticeKind};
 
 use crate::logged::Short;
 use crate::pairing;
@@ -11,12 +11,22 @@ use crate::{Changed, ClipboardSize, Effect, LastClipboard, State};
 fn last_clipboard(from: &Computer, copied: &Copied) -> LastClipboard {
     let bytes = copied.bytes();
     let size = match copied {
-        Copied::Text(_) => ClipboardSize::Text { bytes },
+        Copied::Whole(Contents::Text(_)) => ClipboardSize::Text { bytes },
+        Copied::Whole(Contents::Image(_)) => ClipboardSize::Image { bytes },
         Copied::TooBig { .. } => ClipboardSize::TooBig { bytes },
     };
     LastClipboard {
         from: from.clone(),
         size,
+    }
+}
+
+/// What the log calls it. What was copied is never logged.
+fn kind(copied: &Copied) -> &'static str {
+    match copied {
+        Copied::Whole(Contents::Text(_)) => "text",
+        Copied::Whole(Contents::Image(_)) => "image",
+        Copied::TooBig { .. } => "too big",
     }
 }
 
@@ -33,7 +43,7 @@ pub(crate) fn copied(state: &mut State, copied: &Copied, effects: &mut Vec<Effec
     let computers = effects.len() - before;
     tracing::info!(
         bytes = copied.bytes(),
-        too_big = matches!(copied, Copied::TooBig { .. }),
+        kind = kind(copied),
         computers,
         "copied on this computer: sending to {computers} computers on the desk"
     );
@@ -67,13 +77,18 @@ pub(crate) fn received(
         return Changed::No;
     };
     let last = last_clipboard(computer, &copied);
+    tracing::info!(
+        name = %computer.name,
+        %fingerprint,
+        bytes = copied.bytes(),
+        kind = kind(&copied),
+        "a clipboard came"
+    );
     match copied {
-        Copied::Text(text) => {
-            tracing::info!(name = %computer.name, %fingerprint, bytes = text.len(), "a clipboard came");
-            effects.push(Effect::WriteClipboard(text));
+        Copied::Whole(contents) => {
+            effects.push(Effect::WriteClipboard(contents));
         }
-        Copied::TooBig { bytes } => {
-            tracing::info!(name = %computer.name, %fingerprint, bytes, "a clipboard too big to share came");
+        Copied::TooBig { .. } => {
             // The user copied something on another computer. Only automatic connection news waits during startup.
             let notice = Notice {
                 kind: NoticeKind::ClipboardTooBig,

@@ -10,6 +10,7 @@ use gpui::{
 use saseon::Disableable as _;
 use saseon::IconName;
 use saseon::WindowBorder;
+use saseon::button::ButtonVariant;
 use saseon::dialog::AlertDialog;
 use saseon::notification::Notification;
 use saseon::switch::Switch;
@@ -19,8 +20,9 @@ use saseon::tooltip::TooltipLabel;
 use crate::app::motion;
 use crate::app::theme;
 use crate::app::window::{
-    DESK_SIZE, HoldCursorView, Page, RunActions, RunLook, Running, SharingState, TabsActions,
-    TabsView, ToolbarFacts, ToolbarState, ToolbarView, WindowActions, WindowView,
+    DESK_SIZE, HoldCursorView, NO_DESK_WIDTH, NoDeskView, Page, RunActions, RunLook, Running,
+    SharingState, TabsActions, TabsView, ToolbarFacts, ToolbarState, ToolbarView, WindowActions,
+    WindowView,
 };
 use crate::pages::debug::{
     ComputerLink, DebugActions, DebugComputer, DebugFacts, DebugState, DebugView, debug_border,
@@ -82,7 +84,7 @@ struct Story {
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 75] = [
+const STORIES: [Story; 76] = [
     Story {
         key: "window",
         title: "Window: the frame and its rows, with the toolbar sharing and an empty panel",
@@ -127,6 +129,14 @@ const STORIES: [Story; 75] = [
         frame: StoryFrame::Window,
         pointer: None,
         view: window_toast,
+    },
+    Story {
+        key: "no-desk",
+        // The draft has no such window, so there is no picture to put beside this one.
+        title: "No desk: why it cannot be shown, under the strip saseon draws",
+        frame: StoryFrame::Draft(NO_DESK_WIDTH),
+        pointer: None,
+        view: no_desk,
     },
     Story {
         key: "toolbar-sharing",
@@ -1378,13 +1388,14 @@ fn ask(_: &Theme) -> AnyElement {
         .into_any_element()
 }
 
-/// The question the draft asks before it takes a computer off the board.
+/// The question the draft asks before it takes a computer off the board, in the danger look as the desk asks it.
 fn ask_remove(_: &Theme) -> AnyElement {
     AlertDialog::new()
         .icon(IconName::Trash)
         .title("Remove desk-pc?")
         .description("It goes back to the shelf, where it can be placed again.")
         .ok_text("Remove")
+        .ok_variant(ButtonVariant::Danger)
         .into_any_element()
 }
 
@@ -1538,13 +1549,14 @@ fn inspector_unheard(_: &Theme) -> AnyElement {
     .into_any_element()
 }
 
-/// What Remove asks of a computer nothing answers for: it is not on the shelf to go back to.
+/// What Remove asks of a computer nothing answers for: it is not on the shelf to go back to. In the danger look.
 fn ask_remove_unheard(_: &Theme) -> AnyElement {
     AlertDialog::new()
         .icon(IconName::Trash)
         .title("End pairing with macpro-xiyo?")
         .description("It is not heard nearby, so it leaves the desk and is trusted no more.")
         .ok_text("End pairing")
+        .ok_variant(ButtonVariant::Danger)
         .into_any_element()
 }
 
@@ -1723,6 +1735,16 @@ fn window_toast(_: &Theme) -> AnyElement {
             },
         )),
     )
+}
+
+fn no_desk(_: &Theme) -> AnyElement {
+    NoDeskView::new(
+        "Burrow's service is not running on this computer. To install and start it, run burrow service install in a \
+         terminal opened as administrator."
+            .into(),
+        Box::new(|_, _, _| {}),
+    )
+    .into_any_element()
 }
 
 /// The stories show the shelf and press nothing.

@@ -22,7 +22,7 @@ Burrow 2.0 is a new app built from scratch with Rust and GPUI on `main`.
 | [Desk](docs/desk.md) | Find nearby computers on the shelf and arrange them around this computer. |
 | [Pairing](docs/pairing.md) | Put a computer on the desk and type the six-digit code on that computer. Burrow remembers the pair. |
 | [Input](docs/desk.md) | Cross a shared edge to type, click and scroll. From a Mac, swipe, pinch or rotate on the trackpad. |
-| [Clipboard](docs/clipboard.md) | Copy text to all paired, connected computers. |
+| [Clipboard](docs/clipboard.md) | Copy text and pictures to all paired, connected computers. |
 | [Debug](docs/diagnostics.md) | Check latency, the listening port and the last clipboard size. |
 
 Input and clipboard sharing are implemented for macOS and Windows.
@@ -33,7 +33,7 @@ Some controls are still disabled. See [Settings](docs/settings.md).
 
 [Build from source](#build-from-source) until the first 2.0 preview is available for your platform.
 The [download page](https://burrow.xiyo.dev/download/) lists published preview files.
-Update both computers together. This build uses `burrow/9` and cannot connect to older builds. See [Install Burrow](docs/install.md) for platform details.
+Update both computers together. This build uses `burrow/10` and cannot connect to older builds. See [Install Burrow](docs/install.md) for platform details.
 
 ## Use the development build
 

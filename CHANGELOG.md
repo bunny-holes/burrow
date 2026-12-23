@@ -17,9 +17,9 @@ On Windows, [build from source](docs/build.md) and install the service. (#136)
 
 ### Upgrading from a development build
 
-- **Burrow now connects with `burrow/9` and advertises `v=9` nearby. Earlier builds, including `burrow/8`, cannot
+- **Burrow now connects with `burrow/10` and advertises `v=10` nearby. Earlier builds, including `burrow/9`, cannot
   connect.** Install the same new build on every computer; on Windows run `burrow service install` from it. Keep your
-  desk and pairings. (#117)
+  desk and pairings. (#125)
 - **Debug and release builds are now the same app, with the same name, identity key, desk and permissions.**
   To keep the pairs you made with a debug build, quit Burrow and move `identity.key` and `desk.toml` together
   before you first run the new build. Back up any files of the same name in the release folder first.
@@ -34,11 +34,10 @@ On Windows, [build from source](docs/build.md) and install the service. (#136)
   `identity.key` and `desk.toml` from `$env:APPDATA\bunny-holes\burrow\data` into that folder (copy rather than move, so
   they take the folder's access list), and run `Start-Service Burrow`. If you leave them, pair this computer again.
   (#74)
-- **On Windows, `burrow` opens only the window, and only while Burrow's service runs, in the session on the
-  computer's screen, for the person signed in there.** Install the service once, from a terminal opened with
-  **Run as administrator**: `burrow service install`. Then open the desk with `"C:\Program Files\Burrow\burrow.exe"`.
-  (#74)
-- **On Windows, the window and Burrow's service speak pipe protocol 2, and refuse a build that speaks another.** The
+- **On Windows, `burrow` opens only the window, and only while Burrow's service runs.** Install the service once, from a
+  terminal opened with **Run as administrator**: `burrow service install`. Then open the desk with
+  `"C:\Program Files\Burrow\burrow.exe"`. (#74)
+- **On Windows, the window and Burrow's service speak pipe protocol 3, and refuse a build that speaks another.** The
   snapshot the core sends has a new field, so a window and a core of two builds of one version would otherwise misread
   each other. To move: run `burrow service install` from the new build, as after every build, and open the desk with
   `C:\Program Files\Burrow\burrow.exe`. (#100)
@@ -77,6 +76,12 @@ On Windows, [build from source](docs/build.md) and install the service. (#136)
 
 ### Platform features and tools
 
+- Copying a picture shares it as text is shared: a screenshot or an image copied on one computer can be pasted on every
+  connected, paired computer, up to 32 MiB of PNG and 40 million pixels. The mouse and keyboard go ahead of a picture
+  on its way, and a newer copy takes the place of one that has not arrived. A copy with both text and a picture gives
+  its text, and copied files stay on their computer. (#125)
+- On a Mac, Burrow has an icon in the menu bar: **Open Burrow** brings the window back, **Bring the Pointer Back** and
+  **Quit Burrow** do what they do in the app menu. (#123)
 - On Windows, the taskbar and Explorer show Burrow's logo for its window and `burrow.exe`, as the Dock does on a
   Mac, instead of the default program icon. (#115)
 - On macOS, a notice below the inspector says that AirDrop makes the pointer stutter while AirDrop lets nearby
@@ -136,6 +141,19 @@ On Windows, [build from source](docs/build.md) and install the service. (#136)
 
 ### Changed
 
+- What cannot be undone is red: the trash button in the panel beside the board (remove a computer, or end its pairing),
+  and the question asked before a computer is removed or its pairing ends, whose icon and go-ahead button take the red
+  fill. Dimmed, as for this computer, the trash button stays grey. The question before pairing over SSH is unchanged.
+  (#103)
+- On Windows, whoever is signed in to the computer can open Burrow's window, over Remote Desktop as at its screen. An
+  open window stays when a Remote Desktop connection starts or ends, or the service starts again: it shows every
+  computer offline for some seconds and goes on with the next core. Before, the window closed, and inside a Remote
+  Desktop session it did not open. The pointer and keys from the other computers still go to the computer's own screen.
+  (#131)
+- A program that puts the same copy on the clipboard twice within a second sends it once. (#125)
+- **On a Mac, Close no longer quits Burrow.** It hides the window, and the mouse, keyboard and clipboard stay shared.
+  Bring the window back from the menu bar or the Dock. To quit, choose **Quit Burrow** in the menu bar or the app menu,
+  or press ⌘Q. Windows and Linux are as before. (#123)
 - The pointer comes onto the next computer's screen at the same height it left: crossing at the top of one screen
   comes in at the top of the other, at the middle at the middle, whatever the two screens' sizes. The place is a
   fraction of the whole screen along that edge, measured over all of a computer's displays. Coming back and handing on
@@ -233,6 +251,10 @@ On Windows, [build from source](docs/build.md) and install the service. (#136)
 
 ### Fixed
 
+- On Windows, when `burrow` has no desk to show, a window says why: the service is not running, a window is open
+  already, or the window is another build than the service. Before, started from its icon, nothing appeared. (#131)
+- The clipboard is shared from the first copy after Windows starts. Burrow took a clipboard nothing was copied to yet for
+  a failure and neither sent nor took a copy until it was started again. (#125)
 - The troubleshooting guide names a known macOS issue: from a Mac on Wi-Fi, the pointer stutters and jumps while
   AirDrop is discoverable, because macOS keeps taking the Wi-Fi radio off the network's channel. It says to turn
   AirDrop off while using Burrow. (#98)

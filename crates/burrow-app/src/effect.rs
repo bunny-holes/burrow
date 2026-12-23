@@ -1,8 +1,8 @@
 use std::net::SocketAddr;
 
 use burrow_domain::{
-    Along, Cell, ClipboardText, Computer, ComputerKey, Copied, Edge, Input, InputPermission,
-    Notice, Placed, PortNumber, PortRange,
+    Along, Cell, Computer, ComputerKey, Contents, Copied, Edge, Input, InputPermission, Notice,
+    Placed, PortNumber, PortRange,
 };
 
 use crate::port::commands::{Answer, CommandId};
@@ -56,8 +56,8 @@ pub enum Effect {
         connection: ConnectionId,
         copied: Copied,
     },
-    /// Put text from a trusted computer onto this computer's clipboard.
-    WriteClipboard(ClipboardText),
+    /// Put what a trusted computer copied onto this computer's clipboard.
+    WriteClipboard(Contents),
     /// Capture the pointer when it crosses one of these edges of this computer's screen. Replaces the ones before.
     WatchEdges(Vec<Edge>),
     /// Say `message` to the computer at the other end of a connection.
