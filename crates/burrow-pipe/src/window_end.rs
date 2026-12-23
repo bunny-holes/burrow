@@ -196,6 +196,9 @@ async fn keep<R: Reach>(
             }
         }
         shown.core_gone();
+        // A core that ended without hanging up leaves its pipe standing while the window holds this end, and the next
+        // core cannot make its own until it is gone.
+        drop(pipe);
         pipe = tokio::select! {
             next = welcomed(core, NEXT_CORE_PATIENCE) => next?,
             () = said.closed() => return Ok(()),
@@ -302,6 +305,42 @@ mod tests {
 
     async fn heard(core: &mut DuplexStream) -> FromWindow {
         wire::read(core).await.expect("the window says something")
+    }
+
+    /// A pipe has one instance, so one still held here would keep the next core from making its own.
+    #[tokio::test]
+    async fn the_window_lets_go_of_a_pipe_that_failed_before_the_next_core_comes() {
+        let (come, cores) = mpsc::unbounded_channel();
+        let (window_side, mut first) = duplex(64 * 1024);
+        let (say, said) = mpsc::unbounded_channel();
+        let shown = Shown {
+            presenter: Box::new(RecordingPresenter::default()),
+            notifier: Box::new(RecordingNotifier::default()),
+            last: None,
+        };
+        let kept = tokio::spawn(async move {
+            keep(
+                &Cores(tokio::sync::Mutex::new(cores)),
+                window_side,
+                shown,
+                said,
+            )
+            .await
+        });
+
+        // A second greeting ends the talk while the core's end still stands.
+        wire::write(&mut first, &ToWindow::Welcome(Hello::this_build()))
+            .await
+            .expect("the window's end listens");
+        let let_go =
+            tokio::time::timeout(Duration::from_secs(5), wire::read::<FromWindow>(&mut first))
+                .await
+                .expect("the window lets go while no core has come");
+        assert!(let_go.is_err(), "nothing is said on a pipe that failed");
+
+        drop(say);
+        assert_eq!(kept.await.expect("the task does not panic"), Ok(()));
+        drop(come);
     }
 
     /// The core decides by the window's focus where a notice shows, and the window says it only when it changes.
