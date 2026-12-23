@@ -115,10 +115,8 @@ name you give it. The toolbar says which one on every tab, and the desk changes 
 when the network does. This computer keeps its cell. The others travel between the board
 and the panel beside it, so you see where each one went. The router tells one network from
 another. The name of the Wi-Fi needs a permission to read, so it never appears. On a
-network that is not a place nothing is shared until you say what it is: a new place, or one
-you have. That place then has one more network. A laptop you carry can stand on the desks of
-several places. Forgetting a place asks first. Its pairings stay, and its computers are listed
-elsewhere without a place. The draft shows places first; the app does not have them yet.
+network that is not a place nothing is shared until you say that it is one. The draft shows
+places first; the app does not have them yet.
 
 ### Elsewhere
 
@@ -127,9 +125,10 @@ board, under its place. A dot in its ring means a link over Tailscale, with its 
 A dashed ring means no link, and the words say why: it does not answer, or it is not
 reachable because Tailscale is off or not installed. A computer of this desk that is
 somewhere else now keeps its cell, hatched as any that is offline. While Tailscale reaches
-it, the panel lists it too. Burrow uses the Tailscale already on this computer and only says
-how it is. Outside, the two change sides. The room of the board goes to the computers
-elsewhere, and the panel holds this computer, alone.
+it, the panel lists it too. A laptop you carry can stand on the desks of several places.
+Burrow uses the Tailscale already on this computer and only says how it is. Outside, the two
+change sides. The room of the board goes to the computers elsewhere, and the panel holds this
+computer, alone.
 
 ### Remote Desktop
 

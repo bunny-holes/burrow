@@ -650,35 +650,16 @@ for (const width of [1440, 900]) {
       await still(() => far.getByRole("button", { name: /^surface-7, at Home/ }).click());
     });
 
-    it("saying that this is a place there is already opens its desk, with one more network", async () => {
-      await button("3 밖").click();
-      await button("Make this a place").click();
-      const dlg = page.getByRole("dialog", { name: "Make this a place?" });
-      await expect
-        .element(dlg.getByRole("button", { name: "This is Office desk-pc, thinkpad" }))
-        .toBeVisible();
-      await stillButTheComputers(async () => {
-        await dlg.getByRole("button", { name: /^This is Home/ }).click();
-        await expect.element(button("Place: Home")).toHaveFocus();
-      });
-      await expect.element(status("At Home. Sharing with 1 of 3")).toBeInTheDocument();
-      await button("Place: Home").click();
-      await expect
-        .element(page.getByRole("dialog", { name: "Places" }).getByText("2 networks"))
-        .toBeVisible();
-      document.querySelector<HTMLElement>("#places")!.hidePopover();
-    });
-
-    it("saying that this is a new place gives it a name and an empty desk", async () => {
+    it("saying that this is a place too gives it a name and an empty desk", async () => {
       await button("3 밖").click();
       await still(() => button("Make this a place").click());
       const dlg = page.getByRole("dialog", { name: "Make this a place?" });
-      const name = dlg.getByRole("textbox", { name: "Name of a new place" });
+      const name = dlg.getByRole("textbox", { name: "Name" });
       await expect.element(name).toHaveFocus();
       await still(() => name.fill("office"));
       await expect
         .element(dlg.getByRole("status"))
-        .toHaveTextContent("There is already a place named Office. Choose it below.");
+        .toHaveTextContent("There is already a place named Office.");
       await expect.element(dlg.getByRole("button", { name: "Make place" })).toBeDisabled();
       await name.fill("Studio");
       await stillButTheComputers(async () => {
@@ -702,24 +683,6 @@ for (const width of [1440, 900]) {
       await expect.element(list.getByRole("button", { name: "Rename Studio" })).toBeInTheDocument();
       await expect.element(page.getByRole("button", { name: "Place: Studio" })).toBeInTheDocument();
       document.querySelector<HTMLElement>("#places")!.hidePopover();
-    });
-
-    it("forgetting a place asks first, and its computers stay, listed without a place", async () => {
-      const list = page.getByRole("dialog", { name: "Places" });
-      const ask = page.getByRole("dialog", { name: "Forget Home?" });
-      for (const answer of ["Cancel", "Forget"]) {
-        await button("Place: Office").click();
-        await list.getByRole("button", { name: "Forget Home" }).click();
-        await expect
-          .element(ask.getByText(/surface-7 and kiosk-02 stay paired, listed elsewhere/))
-          .toBeVisible();
-        await expect.element(ask.getByRole("button", { name: "Cancel" })).toHaveFocus();
-        await expect.element(button(/^surface-7, at Home, Tailscale/)).toBeInTheDocument();
-        await stillButTheComputers(() => ask.getByRole("button", { name: answer }).click());
-        await expect.element(button("Place: Office")).toHaveFocus();
-      }
-      await expect.element(button(/^surface-7, Tailscale · \d+ ms$/)).toBeInTheDocument();
-      await expect.element(button("kiosk-02, Not answering")).toBeInTheDocument();
     });
 
     it("a laptop taken along keeps its cell, and is listed elsewhere while it is linked", async () => {

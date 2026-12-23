@@ -13,7 +13,7 @@
 	import { travel } from './travel.svelte';
 
 	const desk = getDesk();
-	// Under their places; the last ones stand on no other desk, as after their place was forgotten, so they have no heading.
+	// Under their places; the last ones stand on no other desk, so they have no heading.
 	const groups = $derived([...desk.places, undefined].map((place) => ({ place, all: desk.elsewhere.filter((f) => f.place?.id === place?.id) })).filter((g) => g.all.length));
 	let naming = $state(false);
 
@@ -25,8 +25,8 @@
 			: `${desk.tailscale === 'off' ? 'Until it is on, other' : 'Without it, other'} places can't be reached.${desk.outside ? '' : ' Sharing here goes on.'}`,
 	);
 
-	async function place(change: () => void) {
-		await travel.now(change);
+	async function made(name: string) {
+		await travel.now(() => desk.makePlace(name));
 		document.getElementById('place')?.focus();
 	}
 </script>
@@ -87,4 +87,4 @@
 	</div>
 </section>
 
-<PlaceDialog bind:open={naming} onmade={(name) => place(() => desk.makePlace(name))} onjoined={(id) => place(() => desk.joinPlace(id))} />
+<PlaceDialog bind:open={naming} onmade={made} />
