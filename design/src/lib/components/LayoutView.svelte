@@ -4,7 +4,7 @@
 	import Ring from './Ring.svelte';
 	import Tip from './Tip.svelte';
 	import Plate from './Plate.svelte';
-	import FarAction from './FarAction.svelte';
+	import RemoteAction from './RemoteAction.svelte';
 	import OutsideView from './OutsideView.svelte';
 	import SidePanel from './SidePanel.svelte';
 	import { fade } from 'svelte/transition';
@@ -13,13 +13,14 @@
 	import { osIcon } from '../os';
 	import { toast } from './notice.svelte';
 	import { asker } from './ask.svelte';
+	import { listed, remoteNote } from './reach';
 	import { travel } from './travel.svelte';
 
 	const desk = getDesk();
 	// The inspector says how the link to the selected computer is protected; TLS is always 1.3, the key exchange is what can differ.
 	const secured = $derived(!!desk.selected && desk.isLinked(desk.selected.id));
 	// Without places (the desk the app has today, which the site draws) there is one desk and nothing beside it.
-	const places = $derived(desk.places.length > 0);
+	const places = $derived(desk.hasPlaces);
 
 	let board = $state<HTMLDivElement>();
 	// The site can draw the same 80:36 board before the browser measures it.
@@ -42,6 +43,8 @@
 	const rowAt = ['row-start-1', 'row-start-2', 'row-start-3'];
 	const sel = $derived(desk.selected);
 	const far = $derived(sel && desk.far(sel.id));
+	const desks = $derived(sel ? desk.placesOf(sel.id).map((p) => p.name) : []);
+	const note = $derived(sel ? remoteNote(desk, sel) : '');
 	// Placing a found computer, by its Place button or by dragging it: the board shows where it can go.
 	let picking = $state<string | null>(null);
 	const target = $derived(picking ?? (drag?.tray ? drag.id : null));
@@ -95,16 +98,18 @@
 	// Taking a computer off the desk is asked first.
 	// A computer arranged on the other side can only end the pairing, which takes it off both desks.
 	async function removeAsk(m: Machine) {
-		const f = desk.far(m.id);
-		if (f) {
-			const end = await asker.ask({ icon: 'trash', title: `End pairing with ${m.name}?`, detail: `It comes off the ${f.place.name} desk too. Pairing again starts with a new code, with the two in one place.`, yes: 'End pairing' });
+		// The pairing is one for every place, so ending it takes the computer off the desks of the others too.
+		const others = desk.placesOf(m.id).filter((p) => p.id !== desk.placeId).map((p) => p.name);
+		const too = others.length ? `It comes off the ${listed(others)} ${others.length > 1 ? 'desks' : 'desk'} too. ` : '';
+		if (!desk.onDesk(m.id)) {
+			const end = await asker.ask({ icon: 'trash', title: `End pairing with ${m.name}?`, detail: `${too}Pairing again starts with a new code, with the two in one place.`, yes: 'End pairing' });
 			if (end) desk.removeFar(m.id);
 			return;
 		}
 		const yes = await asker.ask(
 			m.arrangedOn
-				? { icon: 'trash', title: `End pairing with ${m.name}?`, detail: `It comes off the desk here and on ${m.name}. Pairing again starts with a new code.`, yes: 'End pairing' }
-				: { icon: 'trash', title: `Remove ${m.name}?`, detail: 'It goes back to the shelf, where it can be placed again.', yes: 'Remove' },
+				? { icon: 'trash', title: `End pairing with ${m.name}?`, detail: `It comes off the desk here and on ${m.name}. ${too}Pairing again starts with a new code.`, yes: 'End pairing' }
+				: { icon: 'trash', title: `Remove ${m.name}?`, detail: `${too}It goes back to the shelf, where it can be placed again.`, yes: 'Remove' },
 		);
 		if (yes) desk.remove(m.id);
 	}
@@ -356,12 +361,17 @@
 				<!-- Why it does not move here: the computer whose user placed the other arranges the two. The line is kept for
 				     every computer, so choosing another moves nothing. -->
 				<p class="mt-1 flex items-center gap-2 font-mono text-[12px] text-muted {sel.arrangedOn || far ? '' : 'invisible'}" data-anchor="inspector-arranged">
-					<Icon name="layout" size={15} /><span class="truncate">{far ? `On the ${far.place.name} desk` : `Arranged on ${sel.arrangedOn ? (desk.machines.find((x) => x.id === sel.arrangedOn)?.name ?? sel.name) : ''}`}</span>
+					<Icon name="layout" size={15} /><span class="truncate">{far ? (desks.length > 1 ? `On ${desks.length} desks: ${desks.join(', ')}` : desks.length ? `On the ${desks[0]} desk` : 'On no desk') : `Arranged on ${sel.arrangedOn ? (desk.machines.find((x) => x.id === sel.arrangedOn)?.name ?? sel.name) : ''}`}</span>
 				</p>
 			</div>
-			<div class="flex items-center gap-2">
-				{#if places}<div class="flex-1"><FarAction id={sel.id} look="line" /></div>{/if}
-				<button type="button" aria-label={sel.arrangedOn || far ? 'End pairing' : 'Remove from layout'} class="group relative cmd cmd-line ml-auto size-11 px-0 cut-br-9" disabled={sel.status === 'this'} onclick={() => removeAsk(sel)} data-anchor="inspector-remove">
+			<div class="grid gap-2.5">
+				{#if places}
+					<!-- Remote Desktop to it, or in words why there is none. Three lines are kept, which the longest of them takes. -->
+					<div class="h-[54px]" style:view-transition-name={travel.words('remote')} style:view-transition-class="words" data-anchor="inspector-remote">
+						{#if note}<p class="text-[13px] leading-[18px] text-muted">{note}</p>{:else}<RemoteAction id={sel.id} look="line" />{/if}
+					</div>
+				{/if}
+				<button type="button" aria-label={sel.arrangedOn || far ? 'End pairing' : 'Remove from layout'} class="group relative cmd cmd-line justify-self-end size-11 px-0 cut-br-9" disabled={sel.status === 'this'} onclick={() => removeAsk(sel)} data-anchor="inspector-remove">
 					<Icon name="trash" size={20} /><Tip text={sel.arrangedOn || far ? 'End pairing' : 'Remove'} at="top" />
 				</button>
 			</div>

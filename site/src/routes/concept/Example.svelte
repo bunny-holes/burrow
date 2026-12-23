@@ -56,7 +56,7 @@
     {/each}
   {:else if title === "Elsewhere"}
     <span class="flex items-center gap-2"><Ring kind="live"/>{linked.name}</span><span class="flex items-center gap-1.5 text-muted"><Icon name="tunnel"/>{placed.latency(linked.id)} ms</span>
-    <span class="h-6 w-px bg-hair"></span><span class="flex items-center gap-2 text-muted"><Ring kind="offline"/>{silent.name}<Icon name="wake"/></span>
+    <span class="h-6 w-px bg-hair"></span><span class="flex items-center gap-2 text-muted"><Ring kind="offline"/>{silent.name}</span>
   {:else if title === "Remote Desktop"}
     <span class="flex items-center gap-3 border border-ink bg-panel p-2 pr-4 cut-tr-11"><Icon name="remote" size={22}/>{linked.name}<span class="border border-ink px-2 text-xs">1:1</span></span>
   {:else if title === "Hold and confirm"}

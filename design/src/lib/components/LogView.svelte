@@ -26,7 +26,7 @@
 				['10:02:12', 'info', `${other.name}: connected, tls 1.3, X25519MLKEM768`],
 				['10:02:12', 'info', `${other.name}: handshake, layout rev 14 on both, ${desk.lead?.name} in control`],
 			);
-		if (desk.places.length && desk.tailscale !== 'on') out.push(['10:02:12', 'warn', `tailscale: ${desk.tailscale === 'off' ? 'off' : 'not installed'}, computers at other places are not dialed`]);
+		if (desk.hasPlaces && desk.tailscale !== 'on') out.push(['10:02:12', 'warn', `tailscale: ${desk.tailscale === 'off' ? 'off' : 'not installed'}, computers at other places are not dialed`]);
 		if (far) out.push(['10:02:13', 'info', `tailscale: ${far.machine.name} at ${far.machine.tail} connected, tls 1.3, X25519MLKEM768`]);
 		if (desk.machines.some((m) => m.id === 'thinkpad')) out.push(['10:05:40', 'warn', '"thinkpad" did not answer for 30 s, marked offline']);
 		if (desk.entry('air')) out.push(['10:14:03', 'info', 'mdns: found air-13 at 192.168.0.40'], ['10:14:03', 'info', 'air-13 is not in the layout, on the shelf']);

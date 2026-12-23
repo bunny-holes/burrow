@@ -33,7 +33,7 @@ export type IconName =
   | "pulse"
   | "place"
   | "remote"
-  | "wake"
+  | "remoteOff"
   | "tunnel"
   | "pencil"
   | "down";

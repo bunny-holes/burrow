@@ -115,26 +115,35 @@ name you give it. The toolbar says which one on every tab, and the desk changes 
 when the network does. This computer keeps its cell. The others travel between the board
 and the panel beside it, so you see where each one went. The router tells one network from
 another. The name of the Wi-Fi needs a permission to read, so it never appears. On a
-network that is not a place nothing is shared until you say that it is one. The draft shows
-places first; the app does not have them yet.
+network that is not a place nothing is shared until you say what it is: a new place, or one
+you have. That place then has one more network. A laptop you carry can stand on the desks of
+several places. Forgetting a place asks first. Its pairings stay, and its computers are listed
+elsewhere without a place. The draft shows places first; the app does not have them yet.
 
 ### Elsewhere
 
-Keep a paired computer that is not here off the board. List it in the panel beside the
+Keep a computer that belongs to another place off the board. List it in the panel beside the
 board, under its place. A dot in its ring means a link over Tailscale, with its round trip.
 A dashed ring means no link, and the words say why: it does not answer, or it is not
-reachable because Tailscale is off or not installed. A computer that does not answer can be
-turned on through one that is linked beside it. Burrow uses the Tailscale already on this
-computer and only says how it is. Outside, the two change sides. The room of the board goes
-to the computers elsewhere, and the panel holds this computer, alone.
+reachable because Tailscale is off or not installed. A computer of this desk that is
+somewhere else now keeps its cell, hatched as any that is offline. While Tailscale reaches
+it, the panel lists it too. Burrow uses the Tailscale already on this computer and only says
+how it is. Outside, the two change sides. The room of the board goes to the computers
+elsewhere, and the panel holds this computer, alone.
 
 ### Remote Desktop
 
 Sharing needs the screens side by side. Remote Desktop needs only a link, so it opens a
-Windows computer here or elsewhere, and only when you ask. Its screen gets a window of its
-own. Everything of Burrow's sits in the title strip: closing, the size (fitted or 1:1) and
-Ctrl+Alt+Del, which the systems keep from every app. Nothing lies over the other screen.
-Closing the window leaves its programs running.
+Windows computer here or elsewhere, and only when you ask. Where Windows has it off, the
+same button turns it on. It asks first, because every device on that network can then try to
+sign in. An administrator's policy or Windows Home leaves nothing to press, so the inspector
+says why. A computer that does not answer has no button either.
+
+Its screen gets a window of its own. Everything of Burrow's sits in the title strip: closing,
+the size (fitted or 1:1) and Ctrl+Alt+Del, which the systems keep from every app. Nothing lies
+over the other screen, except once: the first window says how to get the keyboard back, with
+the four left modifiers that release captured input everywhere. Closing the window leaves its
+programs running.
 
 ### Hold and confirm
 

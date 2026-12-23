@@ -29,8 +29,8 @@
 	});
 
 	const peers = $derived([
-		...desk.machines.filter((m) => m.status !== 'this').map((m) => ({ id: m.id, name: m.name, live: desk.running && m.status === 'connected' })),
-		...desk.elsewhere.map((f) => ({ id: f.machine.id, name: f.machine.name, live: f.reach === 'linked' })),
+		...desk.machines.filter((m) => m.status !== 'this').map((m) => ({ id: m.id, name: m.name, live: desk.isLinked(m.id) })),
+		...desk.elsewhere.filter((f) => !desk.onDesk(f.machine.id)).map((f) => ({ id: f.machine.id, name: f.machine.name, live: f.reach === 'linked' })),
 	]);
 	const W = 96;
 	const H = 20;
@@ -48,7 +48,7 @@
 		['ctl', desk.running ? (desk.lead?.name ?? '—') : '—'],
 		['clip', 'studio-mac · 12 KB'],
 		// Which network this is, and the way to the computers that are not on it.
-		...(desk.places.length ? [['place', desk.between ? '—' : (desk.here?.name ?? 'not a place')], ['ts', { on: desk.me?.tail ?? '—', off: 'off', none: 'not installed' }[desk.tailscale]]] : []),
+		...(desk.hasPlaces ? [['place', desk.between ? '—' : (desk.here?.name ?? 'not a place')], ['ts', { on: desk.me?.tail ?? '—', off: 'off', none: 'not installed' }[desk.tailscale]]] : []),
 	]);
 </script>
 

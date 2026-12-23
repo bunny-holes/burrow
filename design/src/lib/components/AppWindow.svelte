@@ -13,7 +13,6 @@
 	import DebugWindow from './DebugWindow.svelte';
 	import PlaceMenu from './PlaceMenu.svelte';
 	import RemoteWindow from './RemoteWindow.svelte';
-	import { toast } from './notice.svelte';
 	import { tick } from 'svelte';
 	import LayoutView from './LayoutView.svelte';
 	import SettingsView from './SettingsView.svelte';
@@ -48,12 +47,15 @@
 		return () => clearInterval(t);
 	});
 
-	// A computer turned on from here takes a moment to answer; then it is linked like any other, and the toast says so.
+	// Windows takes a moment to turn Remote Desktop on. The button that asked for it then opens it, so only a screen reader
+	// is told.
+	let turnedOn = $state('');
 	$effect(() => {
-		if (!desk.wakingId) return;
+		if (!desk.turningOnId) return;
+		turnedOn = '';
 		const t = setTimeout(() => {
-			const m = desk.woke();
-			if (m) toast.show({ icon: 'wake', parts: [m.name, 'on'], say: `${m.name} is on.` });
+			const m = desk.remoteTurnedOn();
+			if (m) turnedOn = `Remote Desktop to ${m.name} is on.`;
 		}, 1800);
 		return () => clearTimeout(t);
 	});
@@ -131,10 +133,11 @@
 			<Icon name={tabs[desk.tab].icon} size={28} />
 			<Swap value={desk.tab} options={Object.fromEntries(TABS.map((t) => [t, tabs[t].name])) as Record<Tab, string>} class="font-display text-[26px] leading-none font-semibold" />
 		</h1>
-		{#if desk.places.length}<PlaceMenu />{/if}
+		{#if desk.hasPlaces}<PlaceMenu />{/if}
 
 		<div class="ml-auto flex items-center gap-5">
 			<span class="sr-only" role="status">{statusText[statusKey]}</span>
+			<span class="sr-only" role="status">{turnedOn}</span>
 			<dl class="flex items-center gap-4 font-mono text-[13px] {desk.running ? '' : 'text-muted'}" data-anchor="status">
 					{#each meta as x (x.key)}
 						<div class="group relative flex items-center justify-end gap-1.5 {metaWidth[x.key]}">

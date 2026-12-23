@@ -5,11 +5,11 @@
 	import Icon from './Icon.svelte';
 	import Ring from './Ring.svelte';
 	import Plate from './Plate.svelte';
-	import FarAction from './FarAction.svelte';
+	import RemoteAction from './RemoteAction.svelte';
 	import { getDesk } from '../context';
 	import { COLS } from '../desk.svelte';
 	import { osIcon } from '../os';
-	import { reachText } from './reach';
+	import { farName, reachText } from './reach';
 	import { travel } from './travel.svelte';
 
 	const desk = getDesk();
@@ -27,8 +27,8 @@
 			{#each linked as f (f.machine.id)}
 				{@const m = f.machine}
 				<li class="relative flex min-h-[158px] flex-col border border-ink bg-panel cut-tr-18" style:view-transition-name={travel.name(m.id)} style:view-transition-class="computer" data-anchor="reach-{m.id}">
-					<button type="button" aria-label="{m.name}, at {f.place.name}, {reachText(desk, f)}" aria-pressed={desk.selectedId === m.id} class="flex flex-1 cursor-pointer flex-col px-5 {close ? 'pt-3' : 'pt-4'} text-left" onclick={() => desk.select(m.id)} data-computer={m.id}>
-						<span class="flex w-full items-center gap-2 pr-3 text-[14px] text-muted"><Icon name={osIcon(m.os)} size={18} /><span class="ml-1 flex items-center gap-1.5"><Icon name="place" size={15} />{f.place.name}</span><Ring kind="live" size={20} class="ml-auto text-ink" /></span>
+					<button type="button" aria-label={farName(desk, f)} aria-pressed={desk.selectedId === m.id} class="flex flex-1 cursor-pointer flex-col px-5 {close ? 'pt-3' : 'pt-4'} text-left" onclick={() => desk.select(m.id)} data-computer={m.id}>
+						<span class="flex w-full items-center gap-2 pr-3 text-[14px] text-muted"><Icon name={osIcon(m.os)} size={18} />{#if f.place}<span class="ml-1 flex items-center gap-1.5"><Icon name="place" size={15} />{f.place.name}</span>{/if}<Ring kind="live" size={20} class="ml-auto text-ink" /></span>
 						<span class="my-auto w-full">
 							<span class="block truncate font-display {close ? 'text-[26px]' : 'text-[36px]'} leading-tight font-semibold">{m.name}</span>
 							<span class="mt-1 flex items-center gap-2 font-mono text-[13px] text-muted tabular-nums"><Icon name="tunnel" size={16} />{reachText(desk, f)}</span>
@@ -37,7 +37,7 @@
 					<div class={close ? 'px-5 pt-2 pb-4' : 'p-5 pt-3'}>
 						{#if m.os.startsWith('Windows')}
 							<!-- One signal: the chosen computer's button is the orange one. The others open theirs just the same. -->
-							<FarAction id={m.id} look={close ? 'line' : 'hero'} strong={desk.selectedId === m.id} />
+							<RemoteAction id={m.id} look={close ? 'line' : 'hero'} strong={desk.selectedId === m.id} />
 						{:else}<p class="flex {close ? 'h-11' : 'h-12'} items-center text-[14px] text-muted">Remote Desktop opens Windows computers only.</p>{/if}
 					</div>
 					{#if desk.selectedId === m.id}<span class="brackets pointer-events-none absolute -inset-[7px] [--c:var(--color-accent-on-panel2)]" aria-hidden="true"></span>{/if}
@@ -60,13 +60,12 @@
 				{#if f}
 					{@const m = f.machine}
 					<div class="relative mx-[11%] mt-[10.5%] mb-[19.5%]" style:view-transition-name={travel.name(m.id)} style:view-transition-class="computer" data-anchor="silent-{m.id}">
-						<button type="button" aria-label="{m.name}, at {f.place.name}, {reachText(desk, f)}" aria-pressed={desk.selectedId === m.id} class="block size-full cursor-pointer text-left" onclick={() => desk.select(m.id)} data-computer={m.id}>
+						<button type="button" aria-label={farName(desk, f)} aria-pressed={desk.selectedId === m.id} class="block size-full cursor-pointer text-left" onclick={() => desk.select(m.id)} data-computer={m.id}>
 							<Plate name={m.name} os={m.os} class="border-dashed border-hair text-muted">
-								{#snippet corner()}<span class="mr-auto ml-1.5 truncate text-[12px] leading-none">{f.place.name}</span><Ring kind="offline" size={14} />{/snippet}
+								{#snippet corner()}<span class="mr-auto ml-1.5 truncate text-[12px] leading-none">{f.place?.name ?? ''}</span><Ring kind="offline" size={14} />{/snippet}
 							</Plate>
 						</button>
 						{#if desk.selectedId === m.id}<span class="brackets pointer-events-none absolute -inset-[6px]" aria-hidden="true"></span>{/if}
-						<div class="absolute top-[calc(100%+5px)] left-1/2 -translate-x-1/2"><FarAction id={m.id} look="small" /></div>
 					</div>
 				{/if}
 			</div>

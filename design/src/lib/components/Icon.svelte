@@ -75,8 +75,8 @@
 		<path d="M12 21C8 16.8 5.5 13.4 5.5 10a6.5 6.5 0 0 1 13 0c0 3.4-2.5 6.8-6.5 11Z" /><circle cx="12" cy="10" r="2.25" />
 	{:else if name === 'remote'}
 		<rect x="3" y="4" width="18" height="12" /><path d="M9 20h6M12 16v4" /><path d="M8 10h7M12.5 7.5 15 10l-2.5 2.5" />
-	{:else if name === 'wake'}
-		<path d="M3 18h18M7 18a5 5 0 0 1 10 0" /><path d="M12 5.5v3.5M4.8 9.8l2.2 2.2M19.2 9.8 17 12" />
+	{:else if name === 'remoteOff'}
+		<path d="M8 4h13v12h-1M16 16H3V4h1" /><path d="M9 20h6M12 16v4" /><path d="M3.5 2.5l17 17" />
 	{:else if name === 'tunnel'}
 		<path d="M3 19v-6a9 9 0 0 1 18 0v6" /><path d="M8 19v-6a4 4 0 0 1 8 0v6" />
 	{:else if name === 'pencil'}
