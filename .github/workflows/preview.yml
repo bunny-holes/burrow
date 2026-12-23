@@ -1,42 +1,138 @@
 name: Burrow 2.0 preview
 
 on:
+  pull_request:
+    branches: [main]
   push:
     tags: ['v2.0.0-next.*']
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  macos:
-    runs-on: macos-15
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            arch: arm64
+            suffix: macos-arm64.zip
+          # Build against glibc 2.35, even when ubuntu-latest moves on.
+          - os: ubuntu-22.04
+            arch: x86_64
+            suffix: linux-x86_64.tar.gz
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Check the tag, branch and architecture
-        run: |
-          [[ "$GITHUB_REF_NAME" =~ ^v2\.0\.0-next\.[0-9]+$ ]]
-          git merge-base --is-ancestor HEAD origin/main
-          [[ "$(uname -m)" == arm64 ]]
       - name: Install the pinned toolchain
         run: rustup toolchain install
-      - name: Bundle Burrow for Apple silicon
+      - name: Check the architecture, version and tag
+        shell: bash
         run: |
+          [[ "$(uname -m)" == "${{ matrix.arch }}" ]]
           pkgid=$(cargo pkgid --locked -p burrow)
-          [[ "${pkgid##*[#@]}" == "${GITHUB_REF_NAME#v}" ]]
+          version=${pkgid##*[#@]}
+          [[ "$version" =~ ^2\.0\.0-next\.[0-9]+$ ]]
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            [[ "$GITHUB_REF_NAME" == "v$version" ]]
+            git merge-base --is-ancestor HEAD origin/main
+          fi
+          echo "archive=burrow-$version-${{ matrix.suffix }}" >> "$GITHUB_ENV"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: preview
+      - name: Bundle Burrow for Apple silicon
+        if: runner.os == 'macOS'
+        run: |
           bundle=$(cargo xtask bundle --release --ad-hoc)
-          cd target/release
-          archive="burrow-${GITHUB_REF_NAME#v}-macos-arm64.zip"
           ditto -c -k --keepParent "$bundle" "$archive"
-          shasum -a 256 "$archive" > sums.txt
-      - name: Publish a pre-release
+      - name: Package Burrow for Linux
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libfontconfig-dev desktop-file-utils
+          cargo build --release --locked -p burrow
+          readelf --version-info target/release/burrow | grep "Name: GLIBC_"
+          folder=${archive%.tar.gz}
+          mkdir "$folder"
+          cp target/release/burrow crates/burrow/linux/* LICENSE "$folder/"
+          cp crates/burrow/macos/icon.svg "$folder/io.github.bunny-holes.burrow.svg"
+          desktop-file-validate "$folder/"*.desktop
+          tar -czf "$archive" "$folder"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: preview-${{ matrix.arch }}
+          path: ${{ env.archive }}
+          if-no-files-found: error
+          compression-level: 0
+
+  linux-window:
+    needs: build
+    runs-on: ubuntu-latest
+    container: ubuntu:22.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: preview-x86_64
+      - name: Install runtime libraries and display tools
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            libxkbcommon-x11-0 libxcb1 libwayland-client0 libwayland-cursor0 libx11-6 libx11-xcb1 libfontconfig1 \
+            libvulkan1 mesa-vulkan-drivers fonts-dejavu-core dbus-x11 xvfb xauth xdotool imagemagick
+      - name: Open the packaged app under Xvfb with lavapipe
+        shell: bash
+        env:
+          VK_ICD_FILENAMES: /usr/share/vulkan/icd.d/lvp_icd.x86_64.json
+          WGPU_BACKEND: vulkan
+        run: |
+          tar -xzf burrow-*-linux-x86_64.tar.gz
+          XDG_RUNTIME_DIR=$(mktemp -d)
+          export XDG_RUNTIME_DIR
+          ldd burrow-*-linux-x86_64/burrow
+          xvfb-run -a -s "-screen 0 1600x1000x24" dbus-run-session -- bash scripts/linux-window.sh ./burrow-*-linux-x86_64/burrow
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-window
+          path: linux.png
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [build, linux-window]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: preview-*
+          merge-multiple: true
+      - name: Publish both archives as one pre-release
         env:
           GH_TOKEN: ${{ github.token }}
-        working-directory: target/release
+          NOTES: |
+            Use the same preview on both computers. Verify your archive against `sums.txt` before opening it.
+
+            **macOS (Apple silicon)** supports keyboard, mouse and clipboard sharing. The app is signed ad hoc, without Developer ID signing or Apple notarization.
+
+            **Linux (x86_64)** requires glibc 2.35 or later. On Linux, you can open the window, find nearby computers and pair them. Keyboard, mouse and clipboard sharing are not available yet.
+
+            See the [installation guide](https://burrow.xiyo.dev/docs/install/) for first launch and Linux libraries. On Windows, build from source.
         run: |
+          mac="burrow-${GITHUB_REF_NAME#v}-macos-arm64.zip"
+          linux="burrow-${GITHUB_REF_NAME#v}-linux-x86_64.tar.gz"
+          sha256sum "$mac" "$linux" > sums.txt
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
             --verify-tag --prerelease --latest=false --title "Burrow $GITHUB_REF_NAME" \
-            --notes "Unsigned macOS preview for Apple silicon (ad hoc signature only, no Apple notarization). Check sums.txt before opening the ZIP. Use the same preview on both computers." \
-            "burrow-${GITHUB_REF_NAME#v}-macos-arm64.zip" sums.txt
+            --notes "$NOTES" "$mac" "$linux" sums.txt
