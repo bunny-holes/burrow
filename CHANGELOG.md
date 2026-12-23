@@ -11,6 +11,8 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Added
 
+- On a Mac, Burrow has an icon in the menu bar: **Open Burrow** brings the window back, **Bring the Pointer Back** and
+  **Quit Burrow** do what they do in the app menu. (#123)
 - On Windows, the taskbar and Explorer show Burrow's logo for its window and `burrow.exe`, as the Dock does on a
   Mac, instead of the default program icon. (#115)
 - On macOS, a notice below the inspector says that AirDrop makes the pointer stutter while AirDrop lets nearby
@@ -105,6 +107,9 @@ Burrow 2.0 is in development on `main`. It has not been released yet.
 
 ### Changed
 
+- **On a Mac, Close no longer quits Burrow.** It hides the window, and the mouse, keyboard and clipboard stay shared.
+  Bring the window back from the menu bar or the Dock. To quit, choose **Quit Burrow** in the menu bar or the app menu,
+  or press ⌘Q. Windows and Linux are as before. (#123)
 - The pointer comes onto the next computer's screen at the same height it left: crossing at the top of one screen
   comes in at the top of the other, at the middle at the middle, whatever the two screens' sizes. The place is a
   fraction of the whole screen along that edge, measured over all of a computer's displays. Coming back and handing on
