@@ -1,6 +1,6 @@
 //! Draws every Library story to a PNG, in light and dark, for the side-by-side check with the draft (`design/UI.md`,
 //! "Porting the draft"). macOS only: the pictures come from Metal and CoreText, the same renderer the app uses there.
-//! `scripts/ui-compare.mjs` runs the test and puts the draft's picture of the same part beside each one.
+//! `cargo compare` runs the test and puts the draft's picture of the same part beside each one.
 
 use std::cell::Cell;
 use std::fs;
@@ -153,7 +153,7 @@ fn draw(
 }
 
 #[test]
-#[ignore = "draws the stories to pictures for the side-by-side check with the draft; scripts/ui-compare.mjs runs it"]
+#[ignore = "draws the stories to pictures for the side-by-side check with the draft; cargo compare runs it"]
 fn story_pictures() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/ui-compare/app");
     // Removed first, so the picture of a story that no longer exists does not stay.

@@ -10,7 +10,6 @@ SPDX-License-Identifier = "GPL-3.0-or-later"
 # The site uses these parts of bunny-holes/saseon under the MIT option.
 [[annotations]]
 path = [
-    "scripts/site.sh",
     "site/vite.config.ts",
     "site/src/routes/layout.css",
     "site/src/lib/Hero.svelte",

@@ -11,7 +11,7 @@ Burrow는 토끼가 땅속에 파는 굴을 뜻합니다. 같은 네트워크에
 [burrow.xiyo.dev](https://burrow.xiyo.dev/ko/)에서 책상, [화면 컨셉](design/CONCEPT.ko.md)과
 [다운로드](https://burrow.xiyo.dev/ko/download/)를 확인하세요.
 
-로컬에서 보려면 [`scripts/site.sh`](scripts/site.sh)를 실행하고 `target/site`를 정적 HTTP 서버로 여세요.
+로컬에서 보려면 [`cargo site`](docs/ko/build.md)를 실행하고 `target/site`를 정적 HTTP 서버로 여세요.
 [안내서](docs/ko/README.md)와 [변경 기록](CHANGELOG.md)을 읽고 `/draft/`에서 한국어 화면 초안을
 사용해 볼 수 있습니다. 초안에는 예시 컴퓨터가 표시됩니다.
 
@@ -53,11 +53,12 @@ macOS와 Windows에서 입력과 클립보드를 공유합니다. Linux는 아�
 rustup과 [운영체제별 필수 도구](docs/ko/build.md)를 설치한 다음 `main` 브랜치에서 실행하세요.
 
 ```sh
-cargo run --locked -p burrow
+cargo dev
 ```
 
-macOS에서는 이렇게 실행해 모양만 볼 수 있습니다. 마우스와 키보드를 쓰려면 `cargo xtask try`로 설치하세요
-([Mac에서 빌드 써 보기](docs/ko/build.md)). 서명한 `/Applications/Burrow.app` 하나만 남겨 다음 빌드에도 권한이 유지됩니다.
+팀의 Developer ID가 있는 Mac에서는 서명한 `/Applications/Burrow.app` 하나만 남겨 다음 빌드에도 권한이 유지됩니다
+([Mac에서 빌드 써 보기](docs/ko/build.md)). 없으면 열어서 모양만 볼 수 있습니다.
+개발 작업은 모두 이런 [cargo 명령](docs/ko/build.md)으로 합니다.
 
 ## 문서
 

@@ -105,6 +105,10 @@ etcetera = "0.11"
 # Writes a file whole or not at all (a temporary file, then a rename), so a crash never leaves half a key. Already in the
 # lock through proptest.
 tempfile = "3.27"
+# How the developer commands hear of Ctrl-C and `kill`, and end what they started (`crates/xtask`, #154). Both are in the
+# lock already through tokio and tempfile.
+signal-hook = "0.4.6"
+rustix = { version = "1.1", features = ["process"] }
 anyhow = "1"
 # The shape of the file that keeps the desk; only `burrow-store` derives it, so the domain stays free of serde.
 serde = { version = "1", features = ["derive"] }
@@ -175,6 +179,12 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.rustls]
 opt-level = 3
+
+# The developer commands, apart from what they build: that goes when they end, and they stay (`crates/xtask`).
+[profile.xtask]
+inherits = "dev"
+debug = false
+incremental = false
 
 [profile.release]
 # A panic on any thread ends the process; the panic hook logs it first.

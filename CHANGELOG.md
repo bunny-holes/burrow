@@ -22,6 +22,11 @@ to move.
 
 ### Changed
 
+- **Building from source has one set of commands, and the old names are gone.** `cargo xtask check` is `cargo verify`,
+  `cargo xtask try` is `cargo dev` or, with hosts, `cargo mac --install [host…]`, `cargo xtask bundle` is `cargo mac`,
+  and `scripts/site.sh` is `cargo site`. `cargo desktop --install` builds and installs the Windows service, and
+  `cargo dist` makes the files of a preview. Each builds in a folder of its own and removes it, so `target` no longer
+  grows by gigabytes; delete an old `target` once. The [build guide](docs/build.md) lists them. (#154)
 - **Burrow now connects with `burrow/11` and advertises `v=11` nearby. 2.0.0-next.1 and earlier builds cannot
   connect.** Install the same new build on every computer; on Windows run `burrow service install` from it. Your desk
   and pairings are kept. A computer you placed with an earlier build is trusted even if its code was never typed there,

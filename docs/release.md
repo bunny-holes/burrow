@@ -28,13 +28,13 @@ gh workflow run preview.yml -R bunny-holes/burrow --ref BRANCH
 ```
 
 `.github/workflows/preview.yml` keeps it as the artifact `preview-arm64` and publishes nothing. It does not
-run on pull requests by itself. `cargo xtask bundle --release --ad-hoc` signs the app ad hoc, without
+run on pull requests by itself. `cargo dist` makes the ZIP and `sums.txt`. It signs the app ad hoc, without
 Developer ID signing or Apple notarization. See [Install Burrow](install.md) for the first launch.
 On Windows, [build from source](build.md). Linux is not supported yet, so there is no file for it.
 
 After the checks, pushing a `v2.0.0-next.N` tag on the reviewed commit runs the same job.
 The tag must match the package version and the commit must belong to `main`. Once the build
-passes, only the publish job gets write access. It records the ZIP's SHA-256 digest in `sums.txt`
+passes, only the publish job gets write access. It checks the ZIP against `sums.txt`
 and uses the repository token to attach both files in one
 `gh release create --verify-tag --prerelease --latest=false` call. Verify that the pre-release
 has no Latest label and rebuild the website.

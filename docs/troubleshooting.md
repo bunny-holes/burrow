@@ -21,7 +21,7 @@ Check that the cards share an edge and both are connected. Look for **No access*
 Input Monitoring. The buttons below the inspector and the **Burrow** menu open those panes.
 Burrow retries every two seconds. If macOS requests a restart, quit and reopen Burrow.
 If macOS asks again after a rebuild, or System Settings lists more than one Burrow,
-install with [`cargo xtask try`](build.md). It keeps one signed copy and says which
+install with [`cargo dev`](build.md). It keeps one signed copy and says which
 permissions are on. Add `--reset-permissions` to start over.
 When testing between Macs, check whether Universal Control is also moving the pointer.
 Linux is not supported yet.
