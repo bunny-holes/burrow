@@ -9,7 +9,7 @@ use burrow_domain::{
     Along, Arranger, Button, Cell, ComputerId, Edge, Input, KeyCode, Placed, Press,
 };
 use burrow_testkit::build::{
-    accepted_on, at, computer_with_fingerprint, fingerprint, pairing_code, port,
+    accepted_on, at, come_home, computer_with_fingerprint, fingerprint, pairing_code, port,
 };
 
 const STUDIO: u8 = 5;
@@ -27,10 +27,6 @@ fn placed(number: u8, name: &str, cell: Cell) -> Placed {
         cell,
         arranger: Arranger::ThisComputer,
     }
-}
-
-fn studio_placed() -> Placed {
-    placed(STUDIO, "studio", Cell::MIDDLE)
 }
 
 fn air_placed() -> Placed {
@@ -76,10 +72,10 @@ fn with_desk(placed: &[Placed]) -> State {
     );
     let _ = apply(&mut state, Msg::Started);
     let _ = apply(&mut state, Msg::InputChecked(InputStatus::Allowed));
+    for msg in come_home(placed.to_vec()) {
+        let _ = apply(&mut state, msg);
+    }
     let _ = apply(&mut state, Msg::Listening(port(24800)));
-    let mut desk = vec![studio_placed()];
-    desk.extend(placed.iter().cloned());
-    let _ = apply(&mut state, Msg::DeskRecalled(Ok(desk)));
     state
 }
 
@@ -813,7 +809,7 @@ fn taking_the_computer_off_the_desk_while_sending_tells_it_to_leave() {
 
     let told: Vec<_> = effects
         .into_iter()
-        .filter(|effect| !matches!(effect, Effect::KeepDesk(_)))
+        .filter(|effect| !matches!(effect, Effect::KeepPlaces(_)))
         .collect();
     assert_eq!(
         told,

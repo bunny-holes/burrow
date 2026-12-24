@@ -10,18 +10,26 @@ use burrow_domain::{
     Arranger, Cell, Computer, Nearby, OnShelf, Placed, PortRange, Standing, WindowFocus,
 };
 use burrow_testkit::build::{
-    accepted_on, at, code_typed_there, computer, computer_with_fingerprint, fingerprint, id,
-    nearby, pairing_code, port,
+    accepted_on, at, code_typed_there, come_home, computer, computer_with_fingerprint, fingerprint,
+    id, keeps, nearby, pairing_code, port,
 };
 
 fn new_state() -> State {
     State::new(computer("studio", "studio-mac"), fingerprint(5))
 }
 
-/// Started and listening at 1 s, with nothing recalled.
+/// Started and listening at 1 s, alone on the desk at home.
 fn started() -> State {
+    started_with(Vec::new())
+}
+
+/// Like `started`, with `computers` on the desk an earlier start kept.
+fn started_with(computers: Vec<Placed>) -> State {
     let mut state = new_state();
     let _ = apply_at(&mut state, 1, Msg::Started);
+    for msg in come_home(computers) {
+        let _ = apply_at(&mut state, 1, msg);
+    }
     let _ = apply_at(&mut state, 1, Msg::Listening(port(24800)));
     state
 }
@@ -42,14 +50,6 @@ fn cell(column: u8, row: u8) -> Cell {
 
 fn socket(text: &str) -> SocketAddr {
     text.parse().expect("a test address is an IP and a port")
-}
-
-fn this_placed() -> Placed {
-    Placed {
-        computer: computer("studio", "studio-mac"),
-        cell: Cell::MIDDLE,
-        arranger: Arranger::ThisComputer,
-    }
 }
 
 /// The computer with fingerprint 8, as the desk keeps it.
@@ -97,13 +97,7 @@ fn dialed_and_stood(connection: u64, other: u8, address: SocketAddr) -> Msg {
 
 /// The desk kept at an earlier start, recalled: this computer and `air` at (3, 1).
 fn recalled_with_air() -> State {
-    let mut state = started();
-    let _ = apply_at(
-        &mut state,
-        1,
-        Msg::DeskRecalled(Ok(vec![this_placed(), air_placed()])),
-    );
-    state
+    started_with(vec![air_placed()])
 }
 
 /// `nearby("air", "air-13")` heard and placed at (3, 1), after the quiet start.
@@ -122,7 +116,7 @@ fn with_air_placed_by_hand() -> State {
 }
 
 #[test]
-fn starting_recalls_the_kept_desk_before_listening() {
+fn starting_recalls_the_kept_places_before_the_network_is_told() {
     let mut state = new_state();
 
     let effects = apply_at(&mut state, 0, Msg::Started);
@@ -130,28 +124,31 @@ fn starting_recalls_the_kept_desk_before_listening() {
     assert_eq!(
         effects,
         [
-            Effect::RecallDesk,
+            Effect::RecallPlaces,
             Effect::StartCommands,
             Effect::ReadSshHosts,
-            Effect::Listen(PortRange::AUTO),
             Effect::StartInput,
-            Effect::StartClipboard
+            Effect::WatchNetwork,
         ]
     );
 }
 
 #[test]
-fn a_recalled_desk_is_the_desk_again() {
-    let mut state = started();
+fn a_recalled_desk_is_the_desk_again_once_the_network_says_so() {
+    let mut state = new_state();
+    let _ = apply_at(&mut state, 1, Msg::Started);
+    let [places, network] = come_home(vec![air_placed()]);
 
-    let (changed, effects) = apply_changing_at(
-        &mut state,
-        1,
-        Msg::DeskRecalled(Ok(vec![this_placed(), air_placed()])),
-    );
+    let recalled = apply_changing_at(&mut state, 1, places);
+    assert_eq!(recalled, (Changed::Yes, vec![]));
+    assert_eq!(state.snapshot().desk.len(), 1, "at no place yet");
+    let (changed, effects) = apply_changing_at(&mut state, 1, network);
 
     assert_eq!(changed, Changed::Yes);
-    assert_eq!(effects, []);
+    assert_eq!(
+        effects,
+        [Effect::Listen(PortRange::AUTO), Effect::StartClipboard]
+    );
     assert_eq!(
         state.snapshot().desk,
         [
@@ -206,13 +203,14 @@ fn a_computer_trusted_at_an_earlier_start_is_trusted_at_once() {
 }
 
 #[test]
-fn a_desk_that_cannot_be_recalled_leaves_a_new_one() {
-    let mut state = started();
+fn places_that_cannot_be_recalled_leave_none() {
+    let mut state = new_state();
+    let _ = apply_at(&mut state, 1, Msg::Started);
 
     let (changed, effects) = apply_changing_at(
         &mut state,
         1,
-        Msg::DeskRecalled(Err(store::Error::Failed("desk.toml: not toml".to_owned()))),
+        Msg::PlacesRecalled(Err(store::Error::Failed("desk.toml: not toml".to_owned()))),
     );
 
     assert_eq!(changed, Changed::No);
@@ -243,7 +241,7 @@ fn a_placed_computer_is_kept_once_its_code_was_typed_there_and_not_before() {
     let kept = |effects: Vec<Effect>| -> Vec<Effect> {
         effects
             .into_iter()
-            .filter(|effect| matches!(effect, Effect::KeepDesk(_)))
+            .filter(|effect| matches!(effect, Effect::KeepPlaces(_)))
             .collect()
     };
     let placing = apply_at(
@@ -259,10 +257,7 @@ fn a_placed_computer_is_kept_once_its_code_was_typed_there_and_not_before() {
     assert_eq!(kept(accepted), [], "anybody can say so");
 
     let typed = apply_at(&mut state, 12, code_typed_there(connection));
-    assert_eq!(
-        kept(typed),
-        [Effect::KeepDesk(vec![this_placed(), air_placed()])]
-    );
+    assert_eq!(kept(typed), [keeps(vec![air_placed()])]);
 }
 
 #[test]
@@ -271,7 +266,7 @@ fn taking_a_computer_back_keeps_the_desk() {
 
     let effects = apply_at(&mut state, 11, Msg::UndoPlace(id("air")));
 
-    assert_eq!(effects, [Effect::KeepDesk(vec![this_placed()])]);
+    assert_eq!(effects, [keeps(Vec::new())]);
 }
 
 #[test]
@@ -298,7 +293,7 @@ fn a_desk_not_kept_changes_nothing_on_screen() {
     let (changed, effects) = apply_changing_at(
         &mut state,
         11,
-        Msg::DeskNotKept(store::Error::PermissionNeeded("desk.toml".to_owned())),
+        Msg::PlacesNotKept(store::Error::PermissionNeeded("desk.toml".to_owned())),
     );
 
     assert_eq!(changed, Changed::No);

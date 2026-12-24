@@ -1,0 +1,18 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Heading "surface-7"  level=3
+  Label "Windows, —"
+  Label "Encryption: —"
+  Label "Key: 91f0 6c2b e730 a85d a5d1 7e3c 08f9 b264 3b7a c90e 51d8 f612 e04f 8a2d 6c95 17b3"
+  Label "On the Home desk"
+  Button "Copy this computer's key"  on_action=Click,Focus
+  Button "Paste a key…"  on_action=Click,Focus
+  Button "End pairing"  on_action=Click,Focus
+
+story               0,0 260x280.5
+inspector           0,0 260x280.5
+inspector-arranged  21,177.5 218x18
+inspector-remove    203,219.5 36x36

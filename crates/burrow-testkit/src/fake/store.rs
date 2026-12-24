@@ -6,6 +6,7 @@ use burrow_app::port::store::{Error, IdentityKey, Store};
 use burrow_domain::KeptPlaces;
 
 use super::lock;
+use crate::build::kept_at_home;
 
 /// The data folder the starts of one test share. `open` is a start: what an earlier start kept is there for the next.
 #[derive(Clone, Default)]
@@ -17,6 +18,13 @@ pub struct MemoryFolder {
 impl MemoryFolder {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// A folder in which an earlier start kept one place, `build::kept_at_home`, with this computer alone on its desk.
+    pub fn at_home() -> Self {
+        let folder = Self::default();
+        *lock(&folder.places) = kept_at_home(Vec::new());
+        folder
     }
 
     /// A store on this folder, as one more start of the app would open it.

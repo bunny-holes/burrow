@@ -11,7 +11,9 @@ use burrow_app::{
     Changed, ComputerStatus, Disagreement, Effect, Msg, State, Toast, TrustAsk, update,
 };
 use burrow_domain::{Arranger, Cell, Computer, ComputerKey, Nearby, Placed};
-use burrow_testkit::build::{at, computer_with_fingerprint, fingerprint, pairing_code, port};
+use burrow_testkit::build::{
+    at, come_home, computer_with_fingerprint, fingerprint, keeps, pairing_code, port,
+};
 
 const STUDIO: u8 = 5;
 const AIR: u8 = 8;
@@ -78,10 +80,12 @@ fn apply(state: &mut State, msg: Msg) -> (Changed, Vec<Effect>) {
 fn with(desk: Vec<Placed>, hosts: &[&str]) -> State {
     let mut state = State::new(studio(), fingerprint(STUDIO));
     let mut effects = Vec::new();
+    let [places, network] = come_home(desk);
     for msg in [
         Msg::Started,
+        places,
+        network,
         Msg::Listening(port(24800)),
-        Msg::DeskRecalled(Ok(desk)),
         Msg::SshHosts(hosts.iter().map(|name| host(name)).collect()),
     ] {
         let _ = update(&mut state, at(0), msg, &mut effects);
@@ -249,12 +253,9 @@ fn yes_to_a_pasted_key_places_its_computer_beside_this_one_which_arranges_the_tw
     let (changed, effects) = apply(&mut state, Msg::TrustPastedKey);
 
     assert_eq!(changed, Changed::Yes);
-    let with_air = vec![
-        studio_placed(),
-        placed(air(), cell(3, 1), Arranger::ThisComputer),
-    ];
-    assert_eq!(effects, [Effect::KeepDesk(with_air.clone())]);
-    assert_eq!(desk(&state), with_air);
+    let air_placed = placed(air(), cell(3, 1), Arranger::ThisComputer);
+    assert_eq!(effects, [keeps(vec![air_placed.clone()])]);
+    assert_eq!(desk(&state), [studio_placed(), air_placed]);
     assert_eq!(state.snapshot().trusting, None);
     assert_eq!(
         toast(&state),
@@ -322,10 +323,7 @@ fn a_key_trusted_while_its_computer_is_connected_tells_it_where_it_stands() {
     assert_eq!(
         effects,
         [
-            Effect::KeepDesk(vec![
-                studio_placed(),
-                placed(air(), cell(3, 1), Arranger::ThisComputer)
-            ]),
+            keeps(vec![placed(air(), cell(3, 1), Arranger::ThisComputer)]),
             Effect::ExpectCode(ConnectionId::new(1)),
             told_where(1, cell(3, 1)),
             answer(
@@ -380,10 +378,7 @@ fn trusting_the_key_of_a_computer_that_trusts_this_one_answers_it_as_its_code_wo
     assert_eq!(
         effects,
         [
-            Effect::KeepDesk(vec![
-                studio_placed(),
-                placed(air(), cell(1, 1), Arranger::Other)
-            ]),
+            keeps(vec![placed(air(), cell(1, 1), Arranger::Other)]),
             send(1, Message::Accepted),
             answer(
                 2,
@@ -413,10 +408,7 @@ fn a_key_given_for_a_computer_that_waits_for_its_code_leaves_its_question_standi
         command(2, trust(key_of(&air(), AIR), None, false)),
     );
 
-    let kept = Effect::KeepDesk(vec![
-        studio_placed(),
-        placed(air(), cell(1, 1), Arranger::Other),
-    ]);
+    let kept = keeps(vec![placed(air(), cell(1, 1), Arranger::Other)]);
     let answered = Answer::Trusted {
         computer: air(),
         how: Trusted::Followed(cell(1, 1)),
@@ -448,10 +440,7 @@ fn the_key_of_a_computer_that_waits_for_its_code_stands_for_the_code() {
     );
     let (_, effects) = apply(&mut state, Msg::TrustPastedKey);
 
-    let kept = Effect::KeepDesk(vec![
-        studio_placed(),
-        placed(air(), cell(3, 1), Arranger::ThisComputer),
-    ]);
+    let kept = keeps(vec![placed(air(), cell(3, 1), Arranger::ThisComputer)]);
     let expected = Effect::ExpectCode(ConnectionId::new(1));
     assert_eq!(effects, [kept, expected, told_where(1, cell(3, 1))]);
     assert_eq!(
@@ -474,11 +463,11 @@ fn a_key_with_its_cell_follows_the_computer_that_arranges_the_two_and_pairs_when
         command(1, trust(key_of(&air(), AIR), Some(cell(3, 1)), false)),
     );
 
-    let following = vec![studio_placed(), placed(air(), cell(1, 1), Arranger::Other)];
+    let following = placed(air(), cell(1, 1), Arranger::Other);
     assert_eq!(
         effects,
         [
-            Effect::KeepDesk(following.clone()),
+            keeps(vec![following.clone()]),
             answer(
                 1,
                 Answer::Trusted {
@@ -488,7 +477,7 @@ fn a_key_with_its_cell_follows_the_computer_that_arranges_the_two_and_pairs_when
             ),
         ]
     );
-    assert_eq!(desk(&state), following);
+    assert_eq!(desk(&state), [studio_placed(), following]);
 
     let (_, greeted) = apply(&mut state, stood(1, AIR));
     assert_eq!(greeted, [send(1, Message::Accepted)]);
@@ -720,10 +709,7 @@ fn pairing_over_ssh_fetches_the_cards_key_then_asks_the_other_burrow_to_trust_th
     assert_eq!(
         effects,
         [
-            Effect::KeepDesk(vec![
-                studio_placed(),
-                placed(air(), cell(3, 1), Arranger::ThisComputer)
-            ]),
+            keeps(vec![placed(air(), cell(3, 1), Arranger::ThisComputer)]),
             Effect::ExpectCode(ConnectionId::new(1)),
             told_where(1, cell(3, 1)),
             Effect::Introduce {
@@ -938,10 +924,7 @@ fn pairing_over_ssh_from_a_terminal_places_the_computer_and_answers_at_the_end()
     assert_eq!(
         effects,
         [
-            Effect::KeepDesk(vec![
-                studio_placed(),
-                placed(air(), cell(3, 1), Arranger::ThisComputer)
-            ]),
+            keeps(vec![placed(air(), cell(3, 1), Arranger::ThisComputer)]),
             Effect::Introduce {
                 host: host("air.lan"),
                 key: key_of(&studio(), STUDIO),

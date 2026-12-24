@@ -6,7 +6,7 @@ use burrow_domain::{
     WindowFocus,
 };
 use burrow_testkit::build::{
-    accepted_on, at, computer, computer_with_fingerprint, fingerprint, pairing_code, png,
+    accepted_on, at, come_home, computer, computer_with_fingerprint, fingerprint, pairing_code, png,
 };
 
 fn apply(state: &mut State, msg: Msg) -> (Changed, Vec<Effect>) {
@@ -16,10 +16,17 @@ fn apply(state: &mut State, msg: Msg) -> (Changed, Vec<Effect>) {
 }
 
 #[test]
-fn clipboard_watching_follows_sharing_until_quit() {
+fn clipboard_watching_follows_sharing_at_a_place_until_quit() {
     let mut state = State::new(computer("studio", "studio-mac"), fingerprint(5));
+    let started = apply(&mut state, Msg::Started).1;
+    assert!(
+        !started.contains(&Effect::StartClipboard),
+        "at no place yet: {started:?}"
+    );
+    let [places, network] = come_home(Vec::new());
+    let _ = apply(&mut state, places);
     for (msg, expected) in [
-        (Msg::Started, Effect::StartClipboard),
+        (network, Effect::StartClipboard),
         (Msg::StopSharing, Effect::StopClipboard),
         (Msg::StartSharing, Effect::StartClipboard),
         (Msg::Quit, Effect::StopClipboard),
@@ -48,7 +55,9 @@ fn desk(placed: &[u8], connected: &[u8]) -> State {
             arranger: Arranger::ThisComputer,
         })
         .collect();
-    let _ = apply(&mut state, Msg::DeskRecalled(Ok(kept)));
+    for msg in come_home(kept) {
+        let _ = apply(&mut state, msg);
+    }
     for &peer in connected {
         let _ = apply(
             &mut state,

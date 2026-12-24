@@ -25,6 +25,10 @@
 
 ## 끝난 것
 
+- (#135) 장소마다 책상이 따로 있다. 도메인 `Places`가 장소들과 지금 있는 곳(`Whereabouts`: 알아보는 중, 밖, 장소)을 갖고, 코어의 `state.desk`는 `places.desk()`가 됐다. 새 포트 `Network`(`Left`, `Settled(Option<NetworkId>)`)와 어댑터 `burrow-network`가 `jeopseon-network`(jeopseon#53)로 공유기를 읽어 신원 키에서 만든 키의 HMAC만 넘긴다. 공유는 장소에 있을 때만 하고(`places::is_open`), 떠날 때 `places::close`가 포트를 모두 멈춘다. `Unpair`는 모든 장소의 짝을 끝내고 `Decline`은 그 책상에서만 거절한다. `desk.toml`에 장소가 들어가고 예전 파일은 "Main"으로 읽힌다. 파이프 8, 와이어는 그대로 `burrow/13`. 화면: 툴바의 장소 단추와 목록(`app/window/places`), 장소를 만드는 창, 책상 화면의 `outside_view`와 `elsewhere_view`.
+  - 시안과 다른 것: 이름 바꾸기는 목록 안이 아니라 새 장소를 만드는 창과 같은 창에서 한다(팝오버 안에 팝오버를 겹치지 않으려고). 연필 아이콘은 saseon에 없어 "Rename"이라 적는다. Tailscale 줄은 없다.
+  - 확인하지 못한 것: 실제로 네트워크를 옮겨 다니며 쓰기, Windows 서비스(세션 0)에서 네트워크가 바뀌는 순간.
+  - 남은 것: 다른 장소의 컴퓨터에 Tailscale로 닿기, 트레이의 장소 패널(시안 #140).
 - (#130, #133 위) 연결된 Windows 컴퓨터의 화면을 여는 창을 Burrow가 직접 갖는다. 새 크레이트 `burrow-rdp`가 IronRDP의 하위 크레이트로 포트 둘을 맡는다: `RemoteScreen`(연결, 네트워크 수준 인증, 그림 조각, 포인터, 입력, 크기)과 `ShownCertificate`(이 컴퓨터의 원격 데스크톱에 스스로 접속해 보이는 인증서 읽기). 창마다 제 루프(`burrow_app::remote_screen`)가 창의 프로세스에서 돌아, 비밀번호와 화면은 SYSTEM 코어와 파이프로 가지 않는다. 창을 열면 데스크 코어가 짝에게 `OpenRemoteDesktop`을 묻고 그쪽이 `RemoteDesktopShows(SHA-256)`로 답한다. 열 때마다 새로 묻는 것은 Windows가 인증서를 새로 만들기 때문이고, 상태를 읽을 때마다 읽지 않는 것은 접속할 때마다 Windows의 이벤트 기록에 남기 때문이다. 와이어 `burrow/13`, 파이프 7. 화면은 saseon의 `live_picture`(조각 그림, 제 포인터)와 `keys::pressed_key`(자리로 읽는 키, macOS)로 그린다(saseon#135).
   - 확인한 것: 계약 시험을 가짜와 실제 어댑터에 똑같이 돌린다. 실제 쪽은 IronRDP의 서버를 loopback에 띄워 비트맵과 그래픽 파이프라인 두 방식으로 로그인, 그림, 바뀐 조각만 새로 오기, 크기 바꾸기, 입력 순서, 틀린 비밀번호, 다른 인증서, 인증서만 훔친 상대, TLS 1.2만 하는 상대를 본다.
   - 확인하지 못한 것: 실제 Windows에 로그인해 보기(사람의 비밀번호가 필요하다), Windows 창에서 포인터 숨기기, 화면이 많이 움직일 때 Mac의 CPU.

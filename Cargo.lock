@@ -941,6 +941,7 @@ dependencies = [
  "burrow-domain",
  "burrow-input",
  "burrow-net",
+ "burrow-network",
  "burrow-pipe",
  "burrow-rdp",
  "burrow-remote-desktop",
@@ -975,6 +976,7 @@ version = "2.0.0-next.1"
 dependencies = [
  "burrow-domain",
  "burrow-testkit",
+ "proptest",
  "serde",
  "thiserror 2.0.21",
  "tracing",
@@ -1069,6 +1071,18 @@ dependencies = [
  "system-configuration",
  "thiserror 2.0.21",
  "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "burrow-network"
+version = "2.0.0-next.1"
+dependencies = [
+ "aws-lc-rs",
+ "burrow-app",
+ "burrow-domain",
+ "burrow-testkit",
+ "jeopseon-network",
  "tracing",
 ]
 
@@ -4563,7 +4577,7 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 [[package]]
 name = "jeopseon"
 version = "0.2.0"
-source = "git+https://github.com/bunny-holes/jeopseon?branch=main#0d87651bd7bd1050209cba39790f48df1659d507"
+source = "git+https://github.com/bunny-holes/jeopseon?branch=main#08fc26b05966e5e721ba0553a757a23523fd625d"
 dependencies = [
  "astro-dnssd",
  "core-foundation",
@@ -4575,6 +4589,18 @@ dependencies = [
  "thiserror 2.0.21",
  "tracing",
  "windows 0.62.2",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "jeopseon-network"
+version = "0.2.0"
+source = "git+https://github.com/bunny-holes/jeopseon?branch=main#08fc26b05966e5e721ba0553a757a23523fd625d"
+dependencies = [
+ "core-foundation",
+ "system-configuration",
+ "thiserror 2.0.21",
+ "tracing",
  "windows-sys 0.61.2",
 ]
 

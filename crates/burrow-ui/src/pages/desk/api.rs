@@ -5,10 +5,12 @@ use burrow_app::port::remote;
 use burrow_app::port::transport::KeyExchange;
 use burrow_app::remote_screen::There;
 use burrow_app::{
-    ComputerStatus, DeskJoin, Disagreement, OnDesk, RemoteDesktopThere, Sharing, Snapshot, Toast,
+    ComputerStatus, DeskJoin, Disagreement, Far, OnDesk, Reach, RemoteDesktopThere, Sharing,
+    Snapshot, Toast,
 };
 use burrow_domain::{
     Arranger, ComputerId, ComputerName, OnShelf, Os, PAIRING_TRIES, RemoteDesktopStatus, Standing,
+    Whereabouts,
 };
 use gpui::SharedString;
 use saseon::IconName;
@@ -16,10 +18,11 @@ use saseon::IconName;
 use crate::shared::text::whole_milliseconds;
 
 use super::ui::{
-    AccessState, BoardCardState, BoardState, CardLook, InspectorState, JoinLook, JoinState,
-    Namesake, NoticeCardState, OpenRemoteDesktop, PairingAskState, PairingHintState,
-    PermissionsState, RemoteDesktopAsk, RemoteDesktopState, RemoteDesktopSwitch, RemoveAsk,
-    ShelfCardLook, ShelfCardState, ShelfState, SshAsk, SshOffer, ToastNews, ToastState, TrustAsk,
+    AccessState, BoardCardState, BoardState, CardLook, ElsewhereState, FarGroup, FarState,
+    InspectorState, JoinLook, JoinState, Namesake, NoticeCardState, OpenRemoteDesktop,
+    OutsideState, PairingAskState, PairingHintState, PermissionsState, RemoteDesktopAsk,
+    RemoteDesktopState, RemoteDesktopSwitch, RemoveAsk, ShelfCardLook, ShelfCardState, ShelfState,
+    SshAsk, SshOffer, ToastNews, ToastState, TrustAsk,
 };
 
 /// This computer's permissions, whatever they are. While sharing is stopped nothing asks the system, so no answer stands.
@@ -59,7 +62,9 @@ pub(super) fn shelf_state(snapshot: &Snapshot) -> ShelfState {
 /// The board, with `chosen` in brackets: the computer the user chose, or this computer when none is chosen or the one
 /// chosen left the desk.
 pub(super) fn board_state(snapshot: &Snapshot, chosen: Option<&ComputerId>) -> BoardState {
-    let chosen = chosen_on_desk(snapshot, chosen).map(|on_desk| &on_desk.computer.id);
+    let chosen = chosen_on_desk(snapshot, chosen)
+        .filter(|_| chosen_elsewhere(snapshot, chosen).is_none())
+        .map(|on_desk| &on_desk.computer.id);
     BoardState {
         cards: snapshot
             .desk
@@ -86,6 +91,94 @@ fn chosen_on_desk<'a>(snapshot: &'a Snapshot, chosen: Option<&ComputerId>) -> Op
                 .iter()
                 .find(|on_desk| on_desk.computer.id == snapshot.this_computer.id)
         })
+}
+
+/// The computer the user chose, when it is not on the desk in sight.
+fn chosen_elsewhere<'a>(snapshot: &'a Snapshot, chosen: Option<&ComputerId>) -> Option<&'a Far> {
+    let chosen = chosen?;
+    snapshot
+        .elsewhere
+        .iter()
+        .find(|far| &far.computer.id == chosen)
+}
+
+/// On which desks a computer stands.
+fn desks_text(snapshot: &Snapshot, computer: &ComputerId) -> SharedString {
+    let desks: Vec<String> = snapshot
+        .places
+        .iter()
+        .filter(|place| place.computers.iter().any(|there| &there.id == computer))
+        .map(|place| place.name.to_string())
+        .collect();
+    match desks.as_slice() {
+        [] => "On no desk".into(),
+        [desk] => format!("On the {desk} desk").into(),
+        _ => format!("On {} desks: {}", desks.len(), desks.join(", ")).into(),
+    }
+}
+
+/// What stands in the board's room while this computer is at no place; none at one. Between two networks the desk of the
+/// last place stays in sight.
+pub(super) fn outside_state(snapshot: &Snapshot) -> Option<OutsideState> {
+    let (heading, why) = match snapshot.whereabouts {
+        Whereabouts::At { .. } | Whereabouts::Between { last: Some(_) } => return None,
+        Whereabouts::Between { last: None } => (
+            "Checking the network",
+            "The desk opens once it is known which network this is.",
+        ),
+        Whereabouts::Outside { network: Some(_) } => (
+            "Nothing is shared on this network",
+            "It is not one of your places. Make it one, and the computers here can share.",
+        ),
+        Whereabouts::Outside { network: None } => (
+            "Nothing is shared here",
+            "This computer is on no network that Burrow can know again.",
+        ),
+    };
+    Some(OutsideState {
+        heading: heading.into(),
+        why: why.into(),
+    })
+}
+
+/// The paired computers that are not on the desk in sight, under their places, and outside what makes the network a place.
+/// None at a place that has every one of them on its desk.
+pub(super) fn elsewhere_state(
+    snapshot: &Snapshot,
+    chosen: Option<&ComputerId>,
+) -> Vec<ElsewhereState> {
+    let mut groups: Vec<FarGroup> = Vec::new();
+    let places = snapshot.places.iter().map(Some).chain([None]);
+    for place in places {
+        let computers: Vec<FarState> = snapshot
+            .elsewhere
+            .iter()
+            .filter(|far| far.place == place.map(|place| place.id))
+            .map(|far| FarState {
+                id: far.computer.id.clone(),
+                name: far.computer.name.to_string().into(),
+                is_nearby: far.reach == Reach::Nearby,
+                is_selected: chosen == Some(&far.computer.id),
+            })
+            .collect();
+        if !computers.is_empty() {
+            groups.push(FarGroup {
+                place: place.map(|place| (place.name.to_string().into(), place.mark)),
+                computers,
+            });
+        }
+    }
+    let outside = match snapshot.whereabouts {
+        Whereabouts::At { .. } | Whereabouts::Between { last: Some(_) } => None,
+        Whereabouts::Between { last: None } => Some(ElsewhereState::Outside { can_ask: false }),
+        Whereabouts::Outside { network } => Some(ElsewhereState::Outside {
+            can_ask: network.is_some(),
+        }),
+    };
+    outside
+        .into_iter()
+        .chain((!groups.is_empty()).then_some(ElsewhereState::Computers(groups)))
+        .collect()
 }
 
 fn join_state(desk_join: DeskJoin) -> JoinState {
@@ -293,6 +386,11 @@ fn refused(refusal: &Refusal) -> ToastNews {
             "That is this computer's own key. Paste it on the other computer.",
             ["This computer's own key".into()],
         ),
+        Refusal::Outside => said(
+            IconName::Warn,
+            "This computer is at no place, so it has no desk to put another on. Make this network a place first.",
+            ["At no place".into()],
+        ),
         Refusal::DeskFull => said(
             IconName::Warn,
             "The desk is full. Take a computer off it first.",
@@ -471,6 +569,18 @@ pub(super) fn trust_ask(snapshot: &Snapshot) -> Option<TrustAsk> {
 /// The inspector describes the chosen computer: where its connection reaches it, and how that is protected. This
 /// computer does not know its own address, and never comes off its desk.
 pub(super) fn inspector_state(snapshot: &Snapshot, chosen: Option<&ComputerId>) -> InspectorState {
+    if let Some(far) = chosen_elsewhere(snapshot, chosen) {
+        return InspectorState {
+            name: SharedString::from(far.computer.name.to_string()),
+            os: far.computer.os,
+            address: None,
+            encryption: None,
+            note: Some(desks_text(snapshot, &far.computer.id)),
+            removable: true,
+            key: key_lines(&far.computer.id),
+            ssh: None,
+        };
+    }
     let Some(on_desk) = chosen_on_desk(snapshot, chosen) else {
         let computer = &snapshot.this_computer;
         return InspectorState {
@@ -478,7 +588,7 @@ pub(super) fn inspector_state(snapshot: &Snapshot, chosen: Option<&ComputerId>) 
             os: computer.os,
             address: None,
             encryption: None,
-            arranged_on: None,
+            note: None,
             removable: false,
             key: key_lines(&computer.id),
             ssh: None,
@@ -502,8 +612,8 @@ pub(super) fn inspector_state(snapshot: &Snapshot, chosen: Option<&ComputerId>) 
                 KeyExchange::Classic => "TLS 1.3 \u{b7} X25519",
             })
         }),
-        arranged_on: (on_desk.arranger == Arranger::Other)
-            .then(|| SharedString::from(computer.name.to_string())),
+        note: (on_desk.arranger == Arranger::Other)
+            .then(|| SharedString::from(format!("Arranged on {}", computer.name))),
         removable: on_desk.status != ComputerStatus::ThisComputer,
         key: key_lines(&computer.id),
         ssh: ssh_offer(snapshot, on_desk),
@@ -636,6 +746,17 @@ pub(super) fn remote_desktop_ask(
 /// the pairing on both, and one not heard nearby is trusted no more and does not wait on the shelf. None for this
 /// computer, or one not on the desk.
 pub(super) fn remove_ask(snapshot: &Snapshot, computer: &ComputerId) -> Option<RemoveAsk> {
+    if let Some(far) = chosen_elsewhere(snapshot, Some(computer)) {
+        let name = &far.computer.name;
+        return Some(RemoveAsk {
+            computer: computer.clone(),
+            title: format!("End pairing with {name}?").into(),
+            detail: "It comes off the desk of every place. Pairing again starts with a new code."
+                .into(),
+            yes: "End pairing".into(),
+            everywhere: true,
+        });
+    }
     let on_desk = snapshot
         .desk
         .iter()
@@ -671,6 +792,7 @@ pub(super) fn remove_ask(snapshot: &Snapshot, computer: &ComputerId) -> Option<R
         } else {
             "Remove"
         }),
+        everywhere: false,
     })
 }
 
@@ -717,6 +839,10 @@ mod tests {
         Snapshot {
             this_computer: computer("this", "this-mac"),
             this_fingerprint: fingerprint(1),
+            whereabouts: burrow_testkit::build::at_home(),
+            places: vec![burrow_testkit::build::home()],
+            suggested_mark: burrow_domain::Mark::Ears,
+            elsewhere: Vec::new(),
             sharing: Sharing::On,
             desk: vec![OnDesk {
                 computer: computer("this", "this-mac"),
@@ -1076,7 +1202,7 @@ mod tests {
                 os: Os::Mac,
                 address: None,
                 encryption: None,
-                arranged_on: None,
+                note: None,
                 removable: false,
                 key: key_lines(&computer("this", "this-mac").id),
                 ssh: None,
@@ -1327,7 +1453,7 @@ mod tests {
                 os: Os::Mac,
                 address: Some("192.168.0.33".into()),
                 encryption: Some("TLS 1.3 \u{b7} ML-KEM".into()),
-                arranged_on: Some("macpro-xiyo".into()),
+                note: Some("Arranged on macpro-xiyo".into()),
                 removable: true,
                 key: inspector.key.clone(),
                 ssh: None,

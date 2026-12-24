@@ -3,7 +3,8 @@ use std::time::Duration;
 
 use burrow_domain::{
     Along, Cell, CertificateDigest, ComputerId, ComputerKey, Copied, Edge, Input, InputPermission,
-    InputStatus, Nearby, PairingCode, Placed, PortNumber, RemoteDesktopStatus, WindowFocus,
+    InputStatus, KeptPlaces, Mark, Nearby, NetworkId, PairingCode, PlaceId, PlaceName, PortNumber,
+    RemoteDesktopStatus, WindowFocus,
 };
 
 use crate::port::airdrop::{self, Visibility};
@@ -12,13 +13,21 @@ use crate::port::remote::{self, Host};
 use crate::port::transport::{
     self, ConnectionId, Direction, Message, Peer, Typed, Verdict, WifiCheck,
 };
-use crate::port::{clipboard, discovery, input_capture, remote_desktop, shown_certificate, store};
+use crate::port::{
+    clipboard, discovery, input_capture, network, remote_desktop, shown_certificate, store,
+};
 
 /// Everything that happens to the app.
 #[derive(Clone, PartialEq, Debug)]
 pub enum Msg {
     /// The loop began. `run` sends it first, itself.
     Started,
+    /// The network this computer was on went away or changed, and which one it is on now is not known yet.
+    NetworkLeft,
+    /// This computer is on this network, or on none that can be told from another.
+    NetworkSettled(Option<NetworkId>),
+    /// Which network this computer is on cannot be told.
+    NetworkFailed(network::Error),
     NearbyHeard(Nearby),
     NearbyGone(ComputerId),
     DiscoveryFailed(discovery::Error),
@@ -130,8 +139,32 @@ pub enum Msg {
         computer: ComputerId,
         toward: Edge,
     },
-    /// The user took a computer they placed off the desk; it waits on the shelf again.
+    /// The user took back placing a computer on this desk: it waits on the shelf again. That ends the pairing too, unless
+    /// the two were paired before, as at another place.
     UndoPlace(ComputerId),
+    /// The user ended the pairing with a computer, here or elsewhere: it comes off the desk of every place.
+    EndPairing(ComputerId),
+    /// The user said `network`, the one this computer is on, is a new place.
+    MakePlace {
+        network: NetworkId,
+        name: PlaceName,
+        mark: Mark,
+    },
+    /// The user said `network`, the one this computer is on, belongs to a place they have.
+    JoinPlace {
+        network: NetworkId,
+        place: PlaceId,
+    },
+    /// The user said this network, the one this computer is on, is not the place it opened.
+    ForgetNetwork(NetworkId),
+    /// The user gave a place a name and a mark.
+    RenamePlace {
+        place: PlaceId,
+        name: PlaceName,
+        mark: Mark,
+    },
+    /// The user deleted a place, with its desk and its networks. The computers on it stay paired.
+    ForgetPlace(PlaceId),
     /// The user typed the code a computer that asks to pair shows. `replacing` is the computer of the same name the user
     /// said it replaces, which comes off the desk.
     EnterPairingCode {
@@ -175,10 +208,10 @@ pub enum Msg {
     },
     /// Commands from a terminal cannot be taken.
     CommandsFailed(commands::Error),
-    /// What the store answered when asked for the kept desk.
-    DeskRecalled(Result<Vec<Placed>, store::Error>),
-    /// The desk could not be kept.
-    DeskNotKept(store::Error),
+    /// What the store answered when asked for the kept places.
+    PlacesRecalled(Result<KeptPlaces, store::Error>),
+    /// The places could not be kept.
+    PlacesNotKept(store::Error),
     /// The user held the run button to start sharing again.
     StartSharing,
     /// The user held the run button to stop sharing.
@@ -238,6 +271,15 @@ impl From<transport::Event> for Msg {
                 connection,
                 message,
             },
+        }
+    }
+}
+
+impl From<network::Event> for Msg {
+    fn from(event: network::Event) -> Self {
+        match event {
+            network::Event::Left => Self::NetworkLeft,
+            network::Event::Settled(network) => Self::NetworkSettled(network),
         }
     }
 }

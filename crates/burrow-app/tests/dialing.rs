@@ -7,13 +7,16 @@ use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Peer};
 use burrow_app::{Effect, Msg, State, update};
 use burrow_domain::{Cell, Computer, Nearby};
 use burrow_testkit::build::{
-    at, computer, computer_with_fingerprint, fingerprint, id, pairing_code, port,
+    at, come_home, computer, computer_with_fingerprint, fingerprint, id, pairing_code, port,
 };
 
 /// Started and listening at 1 s, so what is heard right after is in the quiet start and brings no notice.
 fn started() -> State {
     let mut state = State::new(computer("studio", "studio-mac"), fingerprint(5));
     apply(&mut state, Msg::Started);
+    for msg in come_home(Vec::new()) {
+        apply(&mut state, msg);
+    }
     apply(&mut state, Msg::Listening(port(24800)));
     state
 }

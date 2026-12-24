@@ -12,6 +12,9 @@ impl NetworkId {
     /// How many bytes of the hash are kept: enough that no two networks a person meets are taken for one.
     pub const LENGTH: usize = 16;
 
+    /// What a system is on that never says which network it is: all of them are one there. No hash is this.
+    pub const UNTOLD: Self = Self([0; Self::LENGTH]);
+
     pub const fn from_hash(hash: [u8; Self::LENGTH]) -> Self {
         Self(hash)
     }

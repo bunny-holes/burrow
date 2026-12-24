@@ -151,6 +151,26 @@ fn selectors() -> Vec<String> {
     all.extend(["settings", "log", "log-line", "log-warn-bar"].map(str::to_owned));
     all.extend(
         [
+            "place",
+            "place-mark",
+            "places",
+            "place-row-0",
+            "place-row-1",
+            "place-add-network",
+            "place-forget-network",
+            "place-form",
+            "place-name",
+            "outside",
+            "elsewhere",
+            "far-0-0",
+            "far-0-1",
+            "far-1-0",
+            "make-a-place",
+        ]
+        .map(str::to_owned),
+    );
+    all.extend(
+        [
             "debug",
             "debug-handle",
             "debug-close",

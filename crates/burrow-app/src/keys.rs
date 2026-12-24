@@ -20,11 +20,12 @@ use burrow_domain::{
 use crate::effect::Effect;
 use crate::logged::Short;
 use crate::pairing;
+use crate::places;
 use crate::port::commands::{Answer, Command, CommandId, Refusal, Trusted};
 use crate::port::remote::{self, Host};
 use crate::snapshot::Toast;
 use crate::state::State;
-use crate::update::{Changed, dial, keep_desk};
+use crate::update::{Changed, dial};
 
 /// A pairing over SSH while it runs.
 pub(crate) struct Introducing {
@@ -120,15 +121,19 @@ pub(crate) fn trust(
         tracing::info!("not trusted: the key is this computer's own");
         return Err(Refusal::OwnKey);
     }
+    if !places::has_a_desk(state) {
+        tracing::info!("not trusted: outside of every place there is no desk to put a computer on");
+        return Err(Refusal::Outside);
+    }
     let computer = named(state, key);
     if replace
         && let Some(old) =
             pairing::namesake(state, &computer).map(|placed| placed.computer.id.clone())
     {
         pairing::replace(state, now, &computer, &old, effects);
-        keep_desk(state, effects);
+        places::keep(state, effects);
     }
-    if let Some(placed) = state.desk.find(&computer.id).cloned() {
+    if let Some(placed) = state.places.desk().find(&computer.id).cloned() {
         if pairing::waits(state, &computer.id) {
             tracing::info!(name = %placed.computer.name, "its key is trusted, so it needs no code here");
             pairing::key_given(state, &computer.id, effects);
@@ -148,14 +153,14 @@ pub(crate) fn trust(
         let cell = pairing::accept_by_key(state, asking, effects).ok_or(Refusal::DeskFull)?;
         (computer, Trusted::Followed(cell))
     } else if let Some(asked) = at {
-        let Some(followed) = state.desk.follow(computer.clone(), asked.mirrored()) else {
+        let Some(followed) = state.places.follow(computer.clone(), asked.mirrored()) else {
             tracing::info!(name = %computer.name, "not trusted: no cell of the desk is free");
             return Err(Refusal::DeskFull);
         };
         let cell = pairing::stands(&followed);
         tracing::info!(name = %computer.name, column = cell.column(), row = cell.row(),
             "its key is trusted: shown where it has this computer, mirrored, as it arranges the two");
-        keep_desk(state, effects);
+        places::keep(state, effects);
         // Said only when a connection to it stands; once one does, it is said again on greeting.
         let _ = pairing::answer(
             state,
@@ -167,7 +172,7 @@ pub(crate) fn trust(
         );
         (computer, Trusted::Followed(cell))
     } else {
-        let Some(cell) = state.desk.place_beside(computer.clone()) else {
+        let Some(cell) = state.places.place_beside(computer.clone()) else {
             tracing::info!(name = %computer.name, "not trusted: no cell of the desk is free");
             return Err(Refusal::DeskFull);
         };
@@ -215,8 +220,13 @@ pub(crate) fn pasted(state: &mut State, key: Option<ComputerKey>) -> Changed {
         state.show_toast(Toast::Refused(Refusal::OwnKey));
         return Changed::Yes;
     }
+    if !places::has_a_desk(state) {
+        state.show_toast(Toast::Refused(Refusal::Outside));
+        return Changed::Yes;
+    }
     let id = key.computer().id;
-    if let Some(placed) = state.desk.find(&id).filter(|_| !pairing::waits(state, &id)) {
+    let on_desk = state.places.desk().find(&id);
+    if let Some(placed) = on_desk.filter(|_| !pairing::waits(state, &id)) {
         let computer = placed.computer.clone();
         state.show_toast(Toast::Trusted {
             computer,
@@ -266,7 +276,8 @@ pub(crate) fn pair_over_ssh(
     effects: &mut Vec<Effect>,
 ) -> Changed {
     let Some(card) = state
-        .desk
+        .places
+        .desk()
         .find(computer)
         .map(|placed| placed.computer.clone())
     else {
@@ -288,6 +299,10 @@ fn start(
     command: Option<CommandId>,
     effects: &mut Vec<Effect>,
 ) -> Changed {
+    if !places::has_a_desk(state) {
+        tracing::info!(%host, "not paired over SSH: outside of every place there is no desk to put it on");
+        return report(state, command, Err(Refusal::Outside), effects);
+    }
     if let Some(running) = &state.introducing {
         tracing::info!(%host, running = %running.host, "not paired over SSH: one pairing over SSH runs already");
         let refusal = Refusal::Busy {
@@ -336,7 +351,8 @@ pub(crate) fn remote_key_heard(
     };
     // Told where only when this computer arranges the two; otherwise the other one does, and keeps its own cell.
     let at = state
-        .desk
+        .places
+        .desk()
         .find(&computer.id)
         .filter(|placed| placed.arranger == Arranger::ThisComputer)
         .map(|placed| placed.cell);

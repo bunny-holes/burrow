@@ -3,8 +3,8 @@
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    App, FocusHandle, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, px, svg,
+    AnyElement, App, FocusHandle, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, px, svg,
 };
 use saseon::IconName;
 use saseon::text::NO_VALUE;
@@ -41,6 +41,8 @@ const FACTS: [(IconName, &str, f32); 5] = [
 pub(crate) struct ToolbarView {
     state: ToolbarState,
     run: RunActions,
+    /// Where this computer is, beside the page's name; none before the core has presented it.
+    place: Option<AnyElement>,
 }
 
 pub(crate) struct ToolbarState {
@@ -94,7 +96,16 @@ impl ToolbarFacts {
 
 impl ToolbarView {
     pub(crate) fn new(state: ToolbarState, run: RunActions) -> Self {
-        Self { state, run }
+        Self {
+            state,
+            run,
+            place: None,
+        }
+    }
+
+    pub(crate) fn place(mut self, place: impl IntoElement) -> Self {
+        self.place = Some(place.into_any_element());
+        self
     }
 }
 
@@ -119,6 +130,7 @@ impl RenderOnce for ToolbarView {
             .border_b_1()
             .border_color(theme.hair())
             .child(title(page, &theme))
+            .children(self.place.map(|place| div().ml(px(28.)).child(place)))
             .child(
                 div()
                     .ml_auto()

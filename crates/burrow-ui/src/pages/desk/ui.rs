@@ -6,9 +6,11 @@ mod board_card_view;
 mod board_view;
 mod card_face;
 mod desk_screen;
+mod elsewhere_view;
 mod inspector_view;
 mod notice_card_view;
 mod notice_screen;
+mod outside_view;
 mod pairing_dialog_view;
 mod pairing_hint_view;
 mod pairing_screen;
@@ -28,8 +30,11 @@ pub(crate) use board_card_view::{BoardCardState, CardLook};
 pub(crate) use board_view::{BoardPicking, BoardView};
 pub(crate) use board_view::{BoardState, JoinLook, JoinState};
 pub(crate) use desk_screen::{
-    DeskScreen, OpenRemoteDesktop, RemoteDesktopAsk, RemoveAsk, SshAsk, TrustAsk,
+    DeskScreen, MakeThisAPlace, OpenRemoteDesktop, RemoteDesktopAsk, RemoveAsk, SshAsk, TrustAsk,
 };
+#[cfg(debug_assertions)]
+pub(crate) use elsewhere_view::{ElsewhereActions, ElsewhereView};
+pub(crate) use elsewhere_view::{ElsewhereState, FarGroup, FarState};
 #[cfg(debug_assertions)]
 pub(crate) use inspector_view::InspectorView;
 pub(crate) use inspector_view::{InspectorState, SshOffer};
@@ -39,6 +44,9 @@ pub(crate) use notice_card_view::NoticeCardState;
 #[cfg(debug_assertions)]
 pub(crate) use notice_card_view::{NoticeCardActions, NoticeCardView, NoticeMotion};
 pub(crate) use notice_screen::{NoticeScreen, ShowDesk, ShowShelf};
+pub(crate) use outside_view::OutsideState;
+#[cfg(debug_assertions)]
+pub(crate) use outside_view::OutsideView;
 pub(crate) use pairing_dialog_view::DIALOG_KEYS as PAIRING_DIALOG_KEYS;
 #[cfg(debug_assertions)]
 pub(crate) use pairing_dialog_view::{PairingDialogActions, PairingDialogState, PairingDialogView};

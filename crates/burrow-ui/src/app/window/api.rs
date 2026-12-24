@@ -2,6 +2,7 @@
 
 use burrow_app::port::transport::KeyExchange;
 use burrow_app::{ComputerStatus, InputStatus, ListeningStatus, Sharing, Snapshot};
+use burrow_domain::Whereabouts;
 use gpui::SharedString;
 
 use super::toolbar_view::{Running, SharingState, ToolbarFacts};
@@ -26,7 +27,7 @@ pub(crate) fn sharing_state(snapshot: &Snapshot) -> SharingState {
     SharingState {
         running: match snapshot.sharing {
             Sharing::On => Running::On {
-                said: format!("Sharing with {connected} of {on_desk}").into(),
+                said: said(snapshot, connected, on_desk),
             },
             Sharing::Stopped => Running::Off,
         },
@@ -38,6 +39,19 @@ pub(crate) fn sharing_state(snapshot: &Snapshot) -> SharingState {
             key_exchange: snapshot.key_exchange.map(key_exchange_text),
         },
     }
+}
+
+/// Where this computer is comes first: the desk, and whether anything is shared, follow from it.
+fn said(snapshot: &Snapshot, connected: usize, on_desk: usize) -> SharedString {
+    let here = match snapshot.whereabouts {
+        Whereabouts::Between { .. } => return "The network changed".into(),
+        Whereabouts::Outside { .. } => {
+            return "Outside. Nothing is shared on this network".into();
+        }
+        Whereabouts::At { place, .. } => snapshot.places.iter().find(|named| named.id == place),
+    };
+    let here = here.map_or_default(|place| format!("At {}. ", place.name));
+    format!("{here}Sharing with {connected} of {on_desk}").into()
 }
 
 /// Who is in control comes with sharing. Until then the fact says only that the OS has not let Burrow use the mouse and
@@ -122,6 +136,10 @@ mod tests {
         Snapshot {
             this_computer: computer("this", "this-mac"),
             this_fingerprint: fingerprint(1),
+            whereabouts: burrow_testkit::build::at_home(),
+            places: vec![burrow_testkit::build::home()],
+            suggested_mark: burrow_domain::Mark::Ears,
+            elsewhere: Vec::new(),
             sharing,
             desk: vec![
                 on_desk("this", "this-mac", 2, ComputerStatus::ThisComputer),
@@ -170,7 +188,7 @@ mod tests {
 
         let sharing = sharing_state(&snapshot);
 
-        assert_eq!(said(&sharing), Some("Sharing with 1 of 2"));
+        assert_eq!(said(&sharing), Some("At Home. Sharing with 1 of 2"));
         assert_eq!(text(sharing.facts.connected.as_ref()), Some("1/2"));
         assert_eq!(text(sharing.facts.port.as_ref()), Some("24801"));
         assert_eq!(text(sharing.facts.key_exchange.as_ref()), Some("ML-KEM"));

@@ -106,6 +106,7 @@ fn ring(name: &str) -> Option<Ring> {
         | "burrow-store"
         | "burrow-ui"
         | "burrow-pipe"
+        | "burrow-network"
         | "burrow-rdp"
         | "burrow-remote-desktop"
         | "burrow-testkit" => Some(Ring::Uses(CORE)),

@@ -16,7 +16,9 @@ use super::access_view::AccessView;
 use super::airdrop_notice_view::AirDropNoticeView;
 use super::board_card_view::BoardCardState;
 use super::board_view::{BoardInput, BoardPicking, BoardState, BoardView};
+use super::elsewhere_view::{ElsewhereActions, ElsewhereView};
 use super::inspector_view::{InspectorState, InspectorView};
+use super::outside_view::OutsideView;
 use super::pairing_hint_view::{PairingHintState, PairingHintView};
 use super::permissions_view::PermissionsView;
 use super::remote_desktop_view::RemoteDesktopView;
@@ -47,6 +49,8 @@ pub(crate) struct RemoveAsk {
     pub(crate) title: SharedString,
     pub(crate) detail: SharedString,
     pub(crate) yes: SharedString,
+    /// Yes ends the pairing at every place, for a computer that is not on the desk in sight.
+    pub(crate) everywhere: bool,
 }
 
 /// What the user is asked before Burrow pairs a computer over SSH.
@@ -77,6 +81,12 @@ pub(crate) struct OpenRemoteDesktop {
 }
 
 impl EventEmitter<OpenRemoteDesktop> for DeskScreen {}
+
+/// The user says the network this computer is on is a place: the window asks which.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct MakeThisAPlace;
+
+impl EventEmitter<MakeThisAPlace> for DeskScreen {}
 
 /// What the user is asked about a pasted key before it is trusted. The core holds the key, so the question stands as
 /// long as the snapshot has it.
@@ -244,8 +254,18 @@ impl DeskScreen {
         cx.notify();
     }
 
-    /// The computer the inspector describes, when it is a card on the board.
+    /// The computer the inspector describes, when it is a card on the board or a computer elsewhere.
     fn shown(&self) -> Option<ComputerId> {
+        let is_elsewhere = |id: &&ComputerId| {
+            let elsewhere = self
+                .snapshot
+                .iter()
+                .flat_map(|snapshot| &snapshot.elsewhere);
+            elsewhere.into_iter().any(|far| &&far.computer.id == id)
+        };
+        if let Some(far) = self.chosen.as_ref().filter(is_elsewhere) {
+            return Some(far.clone());
+        }
         self.board
             .cards
             .iter()
@@ -401,6 +421,7 @@ impl DeskScreen {
         };
         if yes {
             (self.to_core)(match asking {
+                Asking::Remove(ask) if ask.everywhere => Msg::EndPairing(ask.computer),
                 Asking::Remove(ask) => Msg::UndoPlace(ask.computer),
                 Asking::PairOverSsh(ask) => Msg::PairOverSsh {
                     computer: ask.computer,
@@ -638,6 +659,19 @@ impl Render for DeskScreen {
             Some(picking) => board.picking(picking),
             None => board,
         };
+        let outside = self.snapshot.as_ref().and_then(api::outside_state);
+        let desk = match outside {
+            // Nothing is heard nearby either, so there is no shelf.
+            Some(state) => OutsideView { state }.into_any_element(),
+            None => div()
+                .child(board)
+                .child(div().mt(px(16.)).child(shelf_view))
+                .into_any_element(),
+        };
+        let elsewhere = self
+            .snapshot
+            .as_ref()
+            .map(|snapshot| api::elsewhere_state(snapshot, self.chosen.as_ref()));
         // The draft's frame: the board and the shelf in the left column, the inspector at the right.
         div()
             .size_full()
@@ -650,12 +684,7 @@ impl Render for DeskScreen {
                     .flex()
                     .flex_col()
                     .gap(px(20.))
-                    .child(
-                        div()
-                            .pb(px(8.))
-                            .child(board)
-                            .child(div().mt(px(16.)).child(shelf_view)),
-                    )
+                    .child(div().pb(px(8.)).child(desk))
                     // The line under the board: the code a computer placed here waits for. A removed computer is said
                     // here too once taking one off comes (slice 3).
                     .child(PairingHintView::new(self.pairing_hint.clone())),
@@ -704,6 +733,19 @@ impl Render for DeskScreen {
                                         }),
                                     }),
                             )
+                            .children(elsewhere.into_iter().flatten().map(|state| ElsewhereView {
+                                state,
+                                actions: ElsewhereActions {
+                                    select: Box::new(cx.listener(
+                                        |desk, computer: &ComputerId, _, cx| {
+                                            desk.choose(computer, cx);
+                                        },
+                                    )),
+                                    make_a_place: Box::new(cx.listener(
+                                        |_, _: &ClickEvent, _, cx| cx.emit(MakeThisAPlace),
+                                    )),
+                                },
+                            }))
                             .when(
                                 self.snapshot
                                     .as_ref()

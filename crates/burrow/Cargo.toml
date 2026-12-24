@@ -17,6 +17,7 @@ burrow-clipboard.workspace = true
 burrow-commands.workspace = true
 burrow-input.workspace = true
 burrow-net.workspace = true
+burrow-network.workspace = true
 burrow-pipe.workspace = true
 burrow-rdp.workspace = true
 burrow-remote-desktop.workspace = true

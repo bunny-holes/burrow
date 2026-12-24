@@ -1,7 +1,10 @@
 //! The stories of this app, in one window. Debug builds only; the bin reads `--library` and opens it. A `shared` View
 //! shows in every state it has, a slice View in the states it can be placed in.
 
-use burrow_domain::{Cell, ComputerId, InputStatus, NoticeKind, Os, PairingCode, Toward};
+use burrow_domain::{
+    Cell, ComputerId, InputStatus, Mark, NetworkId, NoticeKind, Os, PairingCode, PlaceId,
+    PlaceName, Toward,
+};
 use gpui::{
     AnyElement, App, AppContext, Bounds, Context, InteractiveElement, IntoElement, ParentElement,
     Pixels, Render, RenderOnce, SharedString, Size, StatefulInteractiveElement, Styled, Window,
@@ -22,6 +25,9 @@ use saseon::tooltip::TooltipLabel;
 use crate::app::motion;
 use crate::app::theme;
 use crate::app::window::{
+    At, ListActions, PlaceButtonView, PlaceForm, PlaceListView, PlaceRow, PlacesState,
+};
+use crate::app::window::{
     DESK_SIZE, HoldCursorView, NO_DESK_WIDTH, NoDeskView, Page, RunActions, RunLook, Running,
     SharingState, TabsActions, TabsView, ToolbarFacts, ToolbarState, ToolbarView, WindowActions,
     WindowView,
@@ -32,11 +38,12 @@ use crate::pages::debug::{
 };
 use crate::pages::desk::{
     AccessState, AccessView, AirDropNoticeView, BoardCardState, BoardPicking, BoardState,
-    BoardView, CardLook, InspectorState, InspectorView, JoinLook, JoinState, NoticeCardActions,
-    NoticeCardState, NoticeCardView, NoticeMotion, PairingDialogActions, PairingDialogState,
-    PairingDialogView, PairingHintState, PairingHintView, PermissionsState, PermissionsView,
-    RemoteDesktopState, RemoteDesktopSwitch, RemoteDesktopView, ShelfActions, ShelfCardLook,
-    ShelfCardState, ShelfState, ShelfView, SshOffer, ToastNews, toast as answer,
+    BoardView, CardLook, ElsewhereActions, ElsewhereState, ElsewhereView, FarGroup, FarState,
+    InspectorState, InspectorView, JoinLook, JoinState, NoticeCardActions, NoticeCardState,
+    NoticeCardView, NoticeMotion, OutsideState, OutsideView, PairingDialogActions,
+    PairingDialogState, PairingDialogView, PairingHintState, PairingHintView, PermissionsState,
+    PermissionsView, RemoteDesktopState, RemoteDesktopSwitch, RemoteDesktopView, ShelfActions,
+    ShelfCardLook, ShelfCardState, ShelfState, ShelfView, SshOffer, ToastNews, toast as answer,
 };
 use crate::pages::log::{LogLevel, LogLine, LogState, LogView};
 use crate::pages::remote_screen::{
@@ -61,6 +68,10 @@ const DRAFT_PAGE_WIDTH: f32 = 1198.;
 
 /// The width of the draft's Remote Desktop window: 1120px less its two 1px sides.
 const DRAFT_REMOTE_WIDTH: f32 = 1118.;
+
+/// The width of the draft's list of places, and of the form that names one, inside its dialog.
+const DRAFT_PLACES_WIDTH: f32 = 388.;
+const DRAFT_PLACE_FORM_WIDTH: f32 = 438.;
 
 /// The height of the draft's panel row, which the tab strip runs down.
 const DRAFT_PANEL_HEIGHT: f32 = 682.;
@@ -92,7 +103,7 @@ struct Story {
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 93] = [
+const STORIES: [Story; 105] = [
     Story {
         key: "window",
         title: "Window: the frame and its rows, with the toolbar sharing and an empty panel",
@@ -769,6 +780,90 @@ const STORIES: [Story; 93] = [
         pointer: None,
         view: logos,
     },
+    Story {
+        key: "toolbar-place",
+        title: "Toolbar: at a place",
+        frame: StoryFrame::Draft(DRAFT_TOOLBAR_WIDTH),
+        pointer: None,
+        view: toolbar_place,
+    },
+    Story {
+        key: "place-outside",
+        title: "Place: outside of every one",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: place_outside,
+    },
+    Story {
+        key: "place-checking",
+        title: "Place: which network this is, is being found out",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: place_checking,
+    },
+    Story {
+        key: "places",
+        title: "Places: the list, at one of them",
+        frame: StoryFrame::Draft(DRAFT_PLACES_WIDTH),
+        pointer: None,
+        view: places_here,
+    },
+    Story {
+        key: "places-outside",
+        title: "Places: the list, on a network of none",
+        frame: StoryFrame::Draft(DRAFT_PLACES_WIDTH),
+        pointer: None,
+        view: places_outside,
+    },
+    Story {
+        key: "places-none",
+        title: "Places: no list yet, on a network that cannot be told",
+        frame: StoryFrame::Draft(DRAFT_PLACES_WIDTH),
+        pointer: None,
+        view: places_none,
+    },
+    Story {
+        key: "place-form",
+        title: "Places: what this network is asked to be",
+        frame: StoryFrame::Draft(DRAFT_PLACE_FORM_WIDTH),
+        pointer: None,
+        view: place_form,
+    },
+    Story {
+        key: "place-form-existing",
+        title: "Places: one more network of a place there is",
+        frame: StoryFrame::Draft(DRAFT_PLACE_FORM_WIDTH),
+        pointer: None,
+        view: place_form_existing,
+    },
+    Story {
+        key: "outside",
+        title: "Desk: outside, in the board's room",
+        frame: StoryFrame::Draft(DRAFT_DESK_WIDTH),
+        pointer: None,
+        view: outside_desk,
+    },
+    Story {
+        key: "elsewhere",
+        title: "Desk: the paired computers of other places",
+        frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
+        pointer: None,
+        view: elsewhere,
+    },
+    Story {
+        key: "elsewhere-outside",
+        title: "Desk: what makes this network a place",
+        frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
+        pointer: None,
+        view: elsewhere_outside,
+    },
+    Story {
+        key: "inspector-elsewhere",
+        title: "Inspector: a computer of another place",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: inspector_elsewhere,
+    },
 ];
 
 /// A computer sample: card ids differ between stories, so no two cards in the window share an element id.
@@ -924,6 +1019,183 @@ fn toolbar_no_access(_: &Theme) -> AnyElement {
 
 fn toolbar_stopped(_: &Theme) -> AnyElement {
     ToolbarView::new(stopped_toolbar(), RunActions::idle()).into_any_element()
+}
+
+/// The draft's two places. This computer is at the office, or on a network of neither.
+fn sample_places(at: At) -> PlacesState {
+    let is_here = matches!(at, At::Here { .. });
+    let row = |id, name: &str, mark, networks, computers: &'static str, is_here| PlaceRow {
+        id: PlaceId::new(id),
+        name: PlaceName::from_typed(name).expect("a sample name has letters"),
+        mark,
+        networks,
+        computers: computers.into(),
+        is_here,
+    };
+    PlacesState {
+        at,
+        places: vec![
+            row(1, "Office", Mark::Steps, 2, "desk-pc, thinkpad", is_here),
+            row(
+                2,
+                "Home",
+                Mark::Ears,
+                1,
+                "surface-7, kiosk, thinkpad",
+                false,
+            ),
+        ],
+        suggested: Mark::Peak,
+    }
+}
+
+fn sample_network() -> NetworkId {
+    NetworkId::from_hash([7; NetworkId::LENGTH])
+}
+
+fn at_the_office() -> At {
+    At::Here {
+        name: "Office".into(),
+        mark: Mark::Steps,
+        network: sample_network(),
+    }
+}
+
+fn outside_now() -> At {
+    At::Outside {
+        network: Some(sample_network()),
+    }
+}
+
+fn toolbar_place(_: &Theme) -> AnyElement {
+    ToolbarView::new(sharing_toolbar(), RunActions::idle())
+        .place(PlaceButtonView::new(&sample_places(at_the_office())))
+        .into_any_element()
+}
+
+fn place_outside(_: &Theme) -> AnyElement {
+    PlaceButtonView::new(&sample_places(outside_now())).into_any_element()
+}
+
+fn place_checking(_: &Theme) -> AnyElement {
+    PlaceButtonView::new(&sample_places(At::Between)).into_any_element()
+}
+
+fn place_list(state: PlacesState) -> AnyElement {
+    PlaceListView {
+        state,
+        actions: ListActions {
+            forget_network: Box::new(|_, _, _| {}),
+            add_network: Box::new(|_, _, _| {}),
+            rename: Box::new(|_, _, _| {}),
+            delete: Box::new(|_, _, _| {}),
+        },
+    }
+    .into_any_element()
+}
+
+fn places_here(_: &Theme) -> AnyElement {
+    place_list(sample_places(at_the_office()))
+}
+
+fn places_outside(_: &Theme) -> AnyElement {
+    place_list(sample_places(outside_now()))
+}
+
+fn places_none(_: &Theme) -> AnyElement {
+    place_list(PlacesState {
+        places: Vec::new(),
+        ..sample_places(At::Outside { network: None })
+    })
+}
+
+/// The form that asks what this network is, which keeps what is typed in it.
+#[derive(IntoElement)]
+struct NamingAPlace {
+    existing: bool,
+}
+
+impl RenderOnce for NamingAPlace {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        window.use_keyed_state(
+            ("story-place-form", usize::from(self.existing)),
+            cx,
+            |window, cx| PlaceForm::sample(sample_places(outside_now()), self.existing, window, cx),
+        )
+    }
+}
+
+fn place_form(_: &Theme) -> AnyElement {
+    NamingAPlace { existing: false }.into_any_element()
+}
+
+fn place_form_existing(_: &Theme) -> AnyElement {
+    NamingAPlace { existing: true }.into_any_element()
+}
+
+fn outside_desk(_: &Theme) -> AnyElement {
+    OutsideView {
+        state: OutsideState {
+            heading: "Nothing is shared on this network".into(),
+            why: "It is not one of your places. Make it one, and the computers here can share."
+                .into(),
+        },
+    }
+    .into_any_element()
+}
+
+fn elsewhere_as(state: ElsewhereState) -> AnyElement {
+    ElsewhereView {
+        state,
+        actions: ElsewhereActions {
+            select: Box::new(|_, _, _| {}),
+            make_a_place: Box::new(|_, _, _| {}),
+        },
+    }
+    .into_any_element()
+}
+
+fn elsewhere(_: &Theme) -> AnyElement {
+    let far = |id: &str, name: &'static str, is_nearby, is_selected| FarState {
+        id: ComputerId::from_claim(id).expect("a sample id is letters"),
+        name: name.into(),
+        is_nearby,
+        is_selected,
+    };
+    elsewhere_as(ElsewhereState::Computers(vec![
+        FarGroup {
+            place: Some(("Home".into(), Mark::Ears)),
+            computers: vec![
+                far("surface", "surface-7", true, false),
+                far("kiosk", "kiosk", false, true),
+            ],
+        },
+        FarGroup {
+            place: None,
+            computers: vec![far("old", "old-mini", false, false)],
+        },
+    ]))
+}
+
+fn elsewhere_outside(_: &Theme) -> AnyElement {
+    elsewhere_as(ElsewhereState::Outside { can_ask: true })
+}
+
+fn inspector_elsewhere(_: &Theme) -> AnyElement {
+    InspectorView::new(InspectorState {
+        name: "surface-7".into(),
+        os: Os::Windows,
+        address: None,
+        encryption: None,
+        note: Some("On the Home desk".into()),
+        removable: true,
+        key: sample_key("91f0 6c2b e730 a85d"),
+        ssh: None,
+    })
+    .on_copy_key(|_, _, _| {})
+    .on_paste_key(|_, _, _| {})
+    .on_remove(|_, _, _| {})
+    .into_any_element()
 }
 
 fn tabs_desk(_: &Theme) -> AnyElement {
@@ -1153,7 +1425,7 @@ fn inspector(_: &Theme) -> AnyElement {
         os: Os::Windows,
         address: Some("192.168.0.21".into()),
         encryption: Some("TLS 1.3 \u{b7} ML-KEM".into()),
-        arranged_on: None,
+        note: None,
         removable: true,
         key: sample_key("4f1c 9a20 77de 03b5"),
         ssh: None,
@@ -1168,7 +1440,7 @@ fn inspector_airdrop(show: bool) -> AnyElement {
         os: Os::Windows,
         address: None,
         encryption: Some("TLS 1.3 \u{b7} ML-KEM".into()),
-        arranged_on: None,
+        note: None,
         removable: true,
         key: Default::default(),
         ssh: None,
@@ -1192,7 +1464,7 @@ fn inspector_this_computer(_: &Theme) -> AnyElement {
         os: Os::Mac,
         address: Some("192.168.0.12".into()),
         encryption: None,
-        arranged_on: None,
+        note: None,
         removable: false,
         key: sample_key("0b6e 51c3 9d82 fa47"),
         ssh: None,
@@ -1681,7 +1953,7 @@ fn inspector_unheard(_: &Theme) -> AnyElement {
         os: Os::Mac,
         address: None,
         encryption: None,
-        arranged_on: Some("macpro-xiyo".into()),
+        note: Some("Arranged on macpro-xiyo".into()),
         removable: true,
         key: sample_key("e2a9 6b10 c4f7 3d58"),
         ssh: Some(SshOffer::NoHost),
@@ -1709,7 +1981,7 @@ fn inspector_arranged(_: &Theme) -> AnyElement {
         os: Os::Linux,
         address: Some("192.168.0.33".into()),
         encryption: Some("TLS 1.3 \u{b7} ML-KEM".into()),
-        arranged_on: Some("thinkpad".into()),
+        note: Some("Arranged on thinkpad".into()),
         removable: true,
         key: sample_key("7d04 e8b2 19af 6c35"),
         ssh: None,
@@ -1725,7 +1997,7 @@ fn inspector_ssh(_: &Theme) -> AnyElement {
         os: Os::Windows,
         address: Some("192.168.0.40".into()),
         encryption: None,
-        arranged_on: None,
+        note: None,
         removable: true,
         key: sample_key("9c3e 0a71 f25b 84d6"),
         ssh: Some(SshOffer::Ready {

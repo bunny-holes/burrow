@@ -1,8 +1,8 @@
 use std::time::Duration;
 
 use burrow_domain::{
-    Arranger, Cell, Computer, ComputerKey, Desk, Edge, Fingerprint, Join, Placed, ReturnHome,
-    Shelf, Timestamp, WindowFocus,
+    Arranger, Cell, Computer, ComputerKey, Edge, Fingerprint, Join, Place, Placed, Places,
+    ReturnHome, Shelf, Timestamp, WindowFocus,
 };
 
 use crate::airdrop::{self, AirDropWatch};
@@ -15,8 +15,9 @@ use crate::pairing::{self, Ask, Unsettled, Waiting};
 use crate::port::remote::Host;
 use crate::remote_desktop::RemoteDesktopWatch;
 use crate::snapshot::{
-    ComputerStatus, DeskJoin, DiscoveryStatus, InputStatus, LastClipboard, ListeningStatus, OnDesk,
-    PairingAsk, Sharing, Snapshot, Toast, TrustAsk, WindowNotice, WindowToast,
+    ComputerStatus, DeskJoin, DiscoveryStatus, Far, InputStatus, LastClipboard, ListeningStatus,
+    NamedPlace, OnDesk, PairingAsk, Reach, Sharing, Snapshot, Toast, TrustAsk, WindowNotice,
+    WindowToast,
 };
 
 /// Everything the core knows. Only `update` changes it.
@@ -24,14 +25,15 @@ pub struct State {
     pub(crate) this_computer: Computer,
     pub(crate) this_fingerprint: Fingerprint,
     pub(crate) phase: Phase,
-    pub(crate) desk: Desk,
+    /// The places and which one this computer is at. The desk in sight is the one there.
+    pub(crate) places: Places,
     pub(crate) shelf: Shelf,
     pub(crate) window: WindowFocus,
     pub(crate) notice: Option<WindowNotice>,
     pub(crate) toast: Option<WindowToast>,
     /// Computers that placed this one and ask the user to place them too, the oldest first.
     pub(crate) asks: Vec<Ask>,
-    /// Computers the user placed whose code has not been typed there yet.
+    /// Computers the user placed on the desk in sight whose code has not been typed there yet.
     pub(crate) waiting: Vec<Waiting>,
     /// Paired computers whose desks and this one's disagree on where the two stand.
     pub(crate) unsettled: Vec<Unsettled>,
@@ -100,7 +102,8 @@ impl Control {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Phase {
     NotStarted,
-    /// Sharing since the last start, at launch or by the user.
+    /// The user has sharing on. `since` is the last start, at launch or by the user, or when this computer came to the
+    /// place it is at, if that was later.
     Sharing {
         since: Timestamp,
     },
@@ -112,7 +115,7 @@ pub(crate) enum Phase {
 impl State {
     pub fn new(this_computer: Computer, this_fingerprint: Fingerprint) -> Self {
         Self {
-            desk: Desk::new(this_computer.clone()),
+            places: Places::new(this_computer.clone()),
             shelf: Shelf::new(this_computer.id.clone()),
             this_computer,
             this_fingerprint,
@@ -168,7 +171,7 @@ impl State {
             self.input_retry_at,
             self.airdrop.wake_at(),
             self.remote_desktop.wake_at(),
-            self.dialing.wake_at(&self.desk),
+            self.dialing.wake_at(self.places.desk()),
         ]
         .into_iter()
         .flatten()
@@ -177,7 +180,8 @@ impl State {
 
     pub fn snapshot(&self) -> Snapshot {
         let desk: Vec<OnDesk> = self
-            .desk
+            .places
+            .desk()
             .placed()
             .iter()
             .map(|placed| self.on_desk(placed))
@@ -186,9 +190,30 @@ impl State {
             this_computer: self.this_computer.clone(),
             this_fingerprint: self.this_fingerprint,
             sharing: self.sharing(),
+            whereabouts: self.places.whereabouts(),
+            places: self
+                .places
+                .iter()
+                .map(|place| self.named_place(place))
+                .collect(),
+            suggested_mark: self.places.suggested_mark(),
+            elsewhere: self
+                .places
+                .elsewhere()
+                .into_iter()
+                .map(|(computer, place)| Far {
+                    computer: computer.clone(),
+                    place,
+                    reach: if self.connections.is_connected_to(&computer.id) {
+                        Reach::Nearby
+                    } else {
+                        Reach::OutOfReach
+                    },
+                })
+                .collect(),
             joins: self.desk_joins(&desk),
             desk,
-            shelf: self.shelf.computers(&self.desk),
+            shelf: self.shelf.computers(self.places.desk()),
             notice: self.notice.clone(),
             toast: self.toast.clone(),
             pairing: self.asks.first().map(|ask| PairingAsk {
@@ -217,6 +242,22 @@ impl State {
         }
     }
 
+    fn named_place(&self, place: &Place) -> NamedPlace {
+        NamedPlace {
+            id: place.id(),
+            name: place.name().clone(),
+            mark: place.mark(),
+            networks: place.networks().len(),
+            computers: place
+                .desk()
+                .others()
+                .map(|placed| &placed.computer)
+                .filter(|computer| !pairing::waits(self, &computer.id))
+                .cloned()
+                .collect(),
+        }
+    }
+
     fn sharing(&self) -> Sharing {
         match self.phase {
             Phase::Sharing { .. } => Sharing::On,
@@ -237,7 +278,8 @@ impl State {
                     _ => false,
                 })
         };
-        self.desk
+        self.places
+            .desk()
             .joins()
             .into_iter()
             .map(|join| {
@@ -292,9 +334,11 @@ impl State {
         });
     }
 
-    /// Only a placed computer with this proved fingerprint is trusted with input or clipboard data.
+    /// The computer on the desk in sight with this proved fingerprint. Only one that is there is trusted with input or
+    /// clipboard data: paired at another place alone, it shares nothing here.
     pub(crate) fn computer_on_desk(&self, fingerprint: Fingerprint) -> Option<&Computer> {
-        self.desk
+        self.places
+            .desk()
             .placed()
             .iter()
             .map(|placed| &placed.computer)

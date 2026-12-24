@@ -15,6 +15,11 @@
 //! Neither puts a computer over another: when the cell asked for is taken, the two desks disagree, both say so, and
 //! the person settles it. Only the person can say a computer with a new key is the one on the desk under an old key,
 //! since a name proves nothing (#66).
+//!
+//! The pairing is one for every place (#135), while each place has a desk of its own. A computer trusted already, from
+//! another place or from one forgotten since, needs no code to stand on this desk too: its fingerprint, which TLS proves,
+//! is what the code vouched for. What the two say here is about the desk in sight. `Decline` keeps it off this one alone,
+//! and `Unpair` ends the pairing at every place.
 
 use burrow_domain::{
     Arranger, Cell, Computer, ComputerId, ComputerName, Delivery, Fingerprint, Followed, Notice,
@@ -24,11 +29,12 @@ use burrow_domain::{
 use crate::control;
 use crate::effect::Effect;
 use crate::logged::{Short, name_of, name_of_id, short_id};
+use crate::places;
 use crate::port::transport::{ConnectionId, Message, Trust, Typed, Verdict};
 use crate::remote_desktop;
 use crate::snapshot::{Disagreement, Toast};
 use crate::state::State;
-use crate::update::{Changed, announce_on_desk, keep_desk};
+use crate::update::{Changed, announce_on_desk, announce_pairing_ended, dial};
 
 /// A computer that placed this one asks this one's user to place it too.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -106,10 +112,10 @@ pub(crate) fn is_paired(state: &State, fingerprint: Fingerprint) -> bool {
 }
 
 /// A connection stood to a computer: what this desk holds of it is said again, as nothing said on an earlier
-/// connection carries over.
+/// connection carries over. One paired at another place alone hears nothing: this desk has no cell for it.
 pub(crate) fn greet(state: &State, fingerprint: Fingerprint, effects: &mut Vec<Effect>) {
     let id = ComputerId::from_fingerprint(fingerprint);
-    match state.desk.arranger_of(&id) {
+    match state.places.desk().arranger_of(&id) {
         Some(Arranger::ThisComputer) => tell_where(state, fingerprint, effects),
         Some(Arranger::Other) => say(state, fingerprint, Message::Accepted, effects),
         None => {}
@@ -122,19 +128,32 @@ pub(crate) fn waits(state: &State, id: &ComputerId) -> bool {
     state.waiting.iter().any(|waiting| &waiting.computer == id)
 }
 
-/// The user placed a computer from the shelf: it waits for its code from now on, and is told where it stands.
-pub(crate) fn placed(state: &mut State, id: &ComputerId, effects: &mut Vec<Effect>) {
-    state.waiting.push(Waiting {
-        computer: id.clone(),
-        wrong: 0,
-    });
+/// Whether the computer is trusted: its code was typed there or its key was given, on whichever desk that was, and the
+/// pairing has not ended since. The id is only what a computer says of itself: what is trusted is the fingerprint it is
+/// written from, which TLS proves on every connection.
+pub(crate) fn trusts(state: &State, id: &ComputerId) -> bool {
+    state.places.knows(id) && !waits(state, id)
+}
+
+/// The user placed a computer from the shelf, and it is told where it stands. It waits for its code from now on, unless it
+/// was `trusted` before.
+pub(crate) fn placed(state: &mut State, id: &ComputerId, trusted: bool, effects: &mut Vec<Effect>) {
+    if trusted {
+        tracing::info!(name = %name_of_id(state, id), "it is paired already, so it needs no code to stand here");
+        places::keep(state, effects);
+    } else {
+        state.waiting.push(Waiting {
+            computer: id.clone(),
+            wrong: 0,
+        });
+    }
     moved(state, id, effects);
 }
 
 /// The user gave the key of a computer on this desk: it needs no code here, and is told so with where it stands.
 pub(crate) fn key_given(state: &mut State, id: &ComputerId, effects: &mut Vec<Effect>) {
     wait_no_more(state, id);
-    keep_desk(state, effects);
+    places::keep(state, effects);
     moved(state, id, effects);
 }
 
@@ -144,9 +163,9 @@ fn wait_no_more(state: &mut State, id: &ComputerId) {
 
 /// Whether the user may move a computer on this desk: not one that arranges the two itself.
 pub(crate) fn may_move(state: &State, id: &ComputerId) -> bool {
-    if state.desk.arranger_of(id) == Some(Arranger::Other) {
+    if state.places.desk().arranger_of(id) == Some(Arranger::Other) {
         tracing::info!(
-            name = %state.desk.find(id).map_or("?", |placed| placed.computer.name.as_str()),
+            name = %name_of_id(state, id),
             "not moved: that computer arranges the two, so only it moves them"
         );
         return false;
@@ -161,14 +180,87 @@ pub(crate) fn moved(state: &State, id: &ComputerId, effects: &mut Vec<Effect>) {
     }
 }
 
-/// The user took a computer off this desk, or ended the pairing with it: it is told, and takes this one off too.
-pub(crate) fn taken_off(state: &mut State, id: &ComputerId, effects: &mut Vec<Effect>) {
-    wait_no_more(state, id);
-    let Some(fingerprint) = state.connections.fingerprint_of(id) else {
+/// The user took back placing a computer on this desk. When this desk is all the two had, the pairing ends with it.
+/// Paired before it stood here, as at another place, they stay so.
+pub(crate) fn placing_undone(
+    state: &mut State,
+    now: Timestamp,
+    id: &ComputerId,
+    effects: &mut Vec<Effect>,
+) -> Changed {
+    let name = name_of_id(state, id).to_owned();
+    let arranger = state.places.desk().arranger_of(id);
+    if !state.places.take_off(id) {
+        return Changed::No;
+    }
+    if !state.places.knows(id) {
+        tracing::info!(%name, "taken off the desk");
+        end_pairing(state, now, id, effects);
+        return Changed::Yes;
+    }
+    tracing::info!(%name, "taken off this desk, and still paired from before it stood here");
+    settled(state, id);
+    if arranger == Some(Arranger::Other) {
+        // Its user put it here and would again, so it is set aside on the shelf: then it is declined at this place.
+        state.shelf.ignore(id, state.places.desk());
+    }
+    start_anew(state, now, id, effects);
+    places::keep(state, effects);
+    Changed::Yes
+}
+
+/// Closes the connection on which the two were paired at this place, and dials again. No word says "off this desk, and
+/// still paired", while a new connection starts with neither having said that it shares, so both desks show the truth.
+fn start_anew(state: &mut State, now: Timestamp, id: &ComputerId, effects: &mut Vec<Effect>) {
+    let Some((connection, fingerprint)) = state
+        .connections
+        .standing_to(id)
+        .map(|standing| (standing.id, standing.peer.fingerprint))
+    else {
         return;
     };
-    state.connections.unpair(fingerprint);
-    say(state, fingerprint, Message::Unpair, effects);
+    // The pointer comes home first, so the other computer is told to leave while it still listens.
+    control::control_lost(state, now, fingerprint, effects);
+    let _ = state.connections.close(connection);
+    effects.push(Effect::CloseConnection(connection));
+    dial(state, id, effects);
+}
+
+/// The user ended the pairing with a computer on this desk or elsewhere: it comes off the desk of every place.
+pub(crate) fn ended_by_user(
+    state: &mut State,
+    now: Timestamp,
+    id: &ComputerId,
+    effects: &mut Vec<Effect>,
+) -> Changed {
+    if !state.places.knows(id) {
+        return Changed::No;
+    }
+    tracing::info!(name = %name_of_id(state, id), "the user ended the pairing: off every desk");
+    end_pairing(state, now, id, effects);
+    Changed::Yes
+}
+
+/// Ends the pairing from this side: the computer is trusted no more, at no place, and is told when a connection to it
+/// stands, so that it takes this one off too.
+fn end_pairing(state: &mut State, now: Timestamp, id: &ComputerId, effects: &mut Vec<Effect>) {
+    trust_no_more(state, now, id, effects);
+    if let Some(fingerprint) = state.connections.fingerprint_of(id) {
+        say(state, fingerprint, Message::Unpair, effects);
+    }
+    places::keep(state, effects);
+}
+
+/// Takes a computer off every desk: what was captured or put in for it is let go, before it is told, so that it hears
+/// `Leave` while it still listens.
+fn trust_no_more(state: &mut State, now: Timestamp, id: &ComputerId, effects: &mut Vec<Effect>) {
+    state.places.forget_computer(id);
+    wait_no_more(state, id);
+    settled(state, id);
+    if let Some(fingerprint) = state.connections.fingerprint_of(id) {
+        control::control_lost(state, now, fingerprint, effects);
+        state.connections.unpair(fingerprint);
+    }
 }
 
 /// What the computer at the other end of `connection` said about pairing.
@@ -220,18 +312,27 @@ fn received_pair(
     effects: &mut Vec<Effect>,
 ) -> Changed {
     let waits_here = waits(state, &sender.id);
-    match (state.desk.arranger_of(&sender.id), trust) {
+    match (state.places.desk().arranger_of(&sender.id), trust) {
         (Some(_), Trust::WaitsForCode) if waits_here && state.this_fingerprint < fingerprint => {
             // The other hears the same of this one, and asks its user.
             tracing::info!(name = %sender.name, fingerprint = %Short(fingerprint),
                 "each placed the other and shows a code: this one's is typed there, as its fingerprint is the smaller");
             Changed::No
         }
+        // Each trusts the other already, from another place: no code is needed to stand on this desk too.
+        (None, Trust::Given) if trusts(state, &sender.id) => {
+            if is_ignored(state, &sender.id) {
+                return decline_ignored(state, fingerprint, &sender, effects);
+            }
+            tracing::info!(name = %sender.name, fingerprint = %Short(fingerprint),
+                "it is paired already and placed this computer here: it stands on this desk too");
+            follow(state, now, fingerprint, sender, cell, effects)
+        }
         (None, _) | (Some(_), Trust::WaitsForCode) => {
             if waits_here {
                 tracing::info!(name = %sender.name, fingerprint = %Short(fingerprint),
                     "each placed the other and shows a code: its code is typed here, as its fingerprint is the smaller");
-                state.desk.remove(&sender.id);
+                state.places.take_off(&sender.id);
                 wait_no_more(state, &sender.id);
             }
             ask(state, now, fingerprint, sender, cell, trust, effects)
@@ -274,12 +375,15 @@ fn follow(
     state.asks.retain(|ask| ask.fingerprint != fingerprint);
     let answered = state.asks.len() != asked;
     let before = state
-        .desk
+        .places
+        .desk()
         .find(&sender.id)
         .map(|placed| (placed.cell, placed.arranger));
-    let Some(followed) = state.desk.follow(sender, cell.mirrored()) else {
-        tracing::info!(%name, "it arranges the two, but no cell of the desk is free: ended");
-        return end(state, now, fingerprint, effects);
+    let Some(followed) = state.places.follow(sender, cell.mirrored()) else {
+        // Only one that is not on the desk yet can find it full.
+        tracing::info!(%name, "it arranges the two, but no cell of the desk is free: declined");
+        say(state, fingerprint, Message::Decline, effects);
+        return if answered { Changed::Yes } else { Changed::No };
     };
     let stands = stands(&followed);
     let moved = before != Some((stands, Arranger::Other));
@@ -292,7 +396,7 @@ fn follow(
             tracing::info!(%name, column = stands.column(), row = stands.row(),
                 "shown where the computer that arranges the two has it, mirrored");
         }
-        keep_desk(state, effects);
+        places::keep(state, effects);
     }
     let unsettled = answer(state, fingerprint, &id, cell, &followed, effects);
     if paired_now(state, now, fingerprint, effects) || moved || unsettled || answered {
@@ -325,7 +429,8 @@ pub(crate) fn answer(
         }
         Followed::Taken { stands, by } => {
             let by = state
-                .desk
+                .places
+                .desk()
                 .find(by)
                 .map_or_else(ComputerName::unnamed, |placed| placed.computer.name.clone());
             tracing::info!(name = %name_of(state, fingerprint), column = stands.column(), row = stands.row(),
@@ -384,7 +489,7 @@ fn received_accepted(
     effects: &mut Vec<Effect>,
 ) -> Changed {
     let id = ComputerId::from_fingerprint(fingerprint);
-    match state.desk.arranger_of(&id) {
+    match state.places.desk().arranger_of(&id) {
         Some(_) if waits(state, &id) => {
             tracing::warn!(name = %name_of(state, fingerprint), fingerprint = %Short(fingerprint),
                 "it says its user accepted, but the code shown here was not typed there: not paired");
@@ -404,14 +509,20 @@ fn received_accepted(
         Some(Arranger::Other) if state.this_fingerprint < fingerprint => {
             // Each takes the other for the one that arranges: the smaller fingerprint does.
             tracing::info!(name = %name_of(state, fingerprint), "each computer takes the other to arrange: this one does, as its fingerprint is the smaller");
-            state.desk.set_arranger(&id, Arranger::ThisComputer);
-            keep_desk(state, effects);
+            state.places.set_arranger(&id, Arranger::ThisComputer);
+            places::keep(state, effects);
             tell_where(state, fingerprint, effects);
             Changed::Yes
         }
         Some(Arranger::Other) => Changed::No,
+        None if trusts(state, &id) => {
+            // Its card there shows this computer offline, which it is for sharing. To say more would end the pairing.
+            tracing::info!(name = %name_of(state, fingerprint), fingerprint = %Short(fingerprint),
+                "it has this computer on its desk here, and this one has it at another place alone: nothing is shared until the user places it");
+            Changed::No
+        }
         None => {
-            tracing::info!(fingerprint = %Short(fingerprint), "it has this computer on its desk, but this one does not have it: told to take it off");
+            tracing::info!(fingerprint = %Short(fingerprint), "it has this computer on its desk, but this one does not know it: told to take it off");
             say(state, fingerprint, Message::Unpair, effects);
             Changed::No
         }
@@ -430,7 +541,8 @@ fn received_taken(
 ) -> Changed {
     let accepted = received_accepted(state, now, fingerprint, effects);
     let id = ComputerId::from_fingerprint(fingerprint);
-    let Some(placed) = state.desk.find(&id).filter(|_| !waits(state, &id)) else {
+    let desk = state.places.desk();
+    let Some(placed) = desk.find(&id).filter(|_| !waits(state, &id)) else {
         return accepted;
     };
     if placed.arranger != Arranger::ThisComputer || placed.cell != cell {
@@ -449,7 +561,8 @@ fn received_taken(
     if unsettled { Changed::Yes } else { accepted }
 }
 
-/// It will not place this computer, so it comes off this desk and the user is told.
+/// It will not place this computer here, so it comes off this desk and the user is told. Paired at another place too, it
+/// stays so there.
 fn received_decline(
     state: &mut State,
     now: Timestamp,
@@ -460,7 +573,7 @@ fn received_decline(
         tracing::debug!(fingerprint = %Short(fingerprint), "declined by a computer not on the desk: nothing to undo");
         return Changed::No;
     };
-    if state.desk.arranger_of(&computer.id) != Some(Arranger::ThisComputer)
+    if state.places.desk().arranger_of(&computer.id) != Some(Arranger::ThisComputer)
         || state.connections.is_paired(fingerprint)
     {
         tracing::debug!(name = %computer.name, "declined by a computer that is not waiting: ignored");
@@ -471,13 +584,20 @@ fn received_decline(
     Changed::Yes
 }
 
-/// A computer the user placed comes off the desk without having been paired, and the user is told.
+/// A computer the user placed comes off this desk without having been paired here, and the user is told.
 fn declined(state: &mut State, now: Timestamp, computer: Computer, effects: &mut Vec<Effect>) {
-    take_off(state, now, &computer, effects);
+    state.places.take_off(&computer.id);
+    wait_no_more(state, &computer.id);
+    settled(state, &computer.id);
+    if let Some(fingerprint) = state.connections.fingerprint_of(&computer.id) {
+        state.connections.unpair(fingerprint);
+        control::control_lost(state, now, fingerprint, effects);
+    }
+    places::keep(state, effects);
     state.show_toast(Toast::Declined(computer));
 }
 
-/// It took this computer off its desk, so it comes off this one too and the user is told.
+/// It ended the pairing, so it comes off every desk here too and the user is told.
 fn received_unpair(
     state: &mut State,
     now: Timestamp,
@@ -486,17 +606,32 @@ fn received_unpair(
 ) -> Changed {
     let asked = state.asks.len();
     state.asks.retain(|ask| ask.fingerprint != fingerprint);
-    let Some(computer) = state.computer_on_desk(fingerprint).cloned() else {
+    let Some(computer) = known(state, fingerprint) else {
         return if state.asks.len() == asked {
             Changed::No
         } else {
             Changed::Yes
         };
     };
-    tracing::info!(name = %computer.name, fingerprint = %Short(fingerprint), "it ended the pairing: taken off the desk");
-    announce_on_desk(state, now, NoticeKind::PairingEnded, fingerprint, effects);
-    take_off(state, now, &computer, effects);
+    tracing::info!(name = %computer.name, fingerprint = %Short(fingerprint), "it ended the pairing: off every desk");
+    announce_pairing_ended(state, now, computer.clone(), effects);
+    trust_no_more(state, now, &computer.id, effects);
+    places::keep(state, effects);
     Changed::Yes
+}
+
+/// The computer with this proved fingerprint, on the desk in sight or paired at another place.
+fn known(state: &State, fingerprint: Fingerprint) -> Option<Computer> {
+    let elsewhere = || {
+        let mut elsewhere = state.places.elsewhere().into_iter();
+        elsewhere
+            .find(|(computer, _)| computer.id.is_fingerprint(fingerprint))
+            .map(|(computer, _)| computer.clone())
+    };
+    state
+        .computer_on_desk(fingerprint)
+        .cloned()
+        .or_else(elsewhere)
 }
 
 /// The user typed a code for a computer that asks: the transport holds it against the one that computer shows. One code
@@ -623,7 +758,7 @@ fn typed_there(
     if verdict == Verdict::Right {
         wait_no_more(state, &id);
         tracing::info!(name = %name_of(state, fingerprint), fingerprint = %Short(fingerprint), "the code shown here was typed there: it is trusted");
-        keep_desk(state, effects);
+        places::keep(state, effects);
         return Changed::No;
     }
     waiting.wrong += 1;
@@ -688,15 +823,18 @@ fn follow_asked(
     effects: &mut Vec<Effect>,
 ) -> Option<Followed> {
     let name = &ask.computer.name;
-    let Some(followed) = state.desk.follow(ask.computer.clone(), ask.cell.mirrored()) else {
+    let Some(followed) = state
+        .places
+        .follow(ask.computer.clone(), ask.cell.mirrored())
+    else {
         tracing::info!(%name, "{because}, but no cell of the desk is free: declined");
-        keep_desk(state, effects);
+        places::keep(state, effects);
         say(state, ask.fingerprint, Message::Decline, effects);
         return None;
     };
     let cell = stands(&followed);
     tracing::info!(%name, column = cell.column(), row = cell.row(), "{because}: on the desk, arranged by it");
-    keep_desk(state, effects);
+    places::keep(state, effects);
     Some(followed)
 }
 
@@ -704,13 +842,14 @@ fn follow_asked(
 /// now, since a computer that answers with its own key is another one.
 pub(crate) fn namesake<'a>(state: &'a State, computer: &Computer) -> Option<&'a Placed> {
     state
-        .desk
+        .places
+        .desk()
         .namesake(computer)
         .filter(|placed| !state.connections.is_connected_to(&placed.computer.id))
 }
 
-/// The user said `new` is the computer `old` was, under a new key: `old` comes off the desk and is trusted no more, so
-/// `new` can take its place. Only a namesake is replaced.
+/// The user said `new` is the computer `old` was, under a new key: `old` comes off every desk and is trusted no more, so
+/// `new` can take its place on this one. Only a namesake is replaced.
 pub(crate) fn replace(
     state: &mut State,
     now: Timestamp,
@@ -727,12 +866,8 @@ pub(crate) fn replace(
     };
     tracing::info!(name = %new.name, old = %short_id(&old.id), new = %short_id(&new.id),
         "the user said it is the computer on the desk under a key it had before: that one comes off the desk and is trusted no more");
-    state.desk.remove(&old.id);
-    wait_no_more(state, &old.id);
-    settled(state, &old.id);
+    trust_no_more(state, now, &old.id, effects);
     if let Some(fingerprint) = state.connections.fingerprint_of(&old.id) {
-        state.connections.unpair(fingerprint);
-        control::control_lost(state, now, fingerprint, effects);
         say(state, fingerprint, Message::Unpair, effects);
     }
 }
@@ -784,7 +919,7 @@ pub(crate) fn settle(state: &mut State, effects: &mut Vec<Effect>) -> Changed {
         return Changed::No;
     }
     let before = state.unsettled.len();
-    let desk = &state.desk;
+    let desk = state.places.desk();
     state.unsettled.retain(|known| {
         matches!(
             (desk.arranger_of(&known.computer), &known.side),
@@ -794,19 +929,20 @@ pub(crate) fn settle(state: &mut State, effects: &mut Vec<Effect>) -> Changed {
     });
     let mut changed = state.unsettled.len() != before;
     while let Some((id, asked)) = state.unsettled.iter().find_map(|known| match known.side {
-        Side::Here { asked } if state.desk.at(asked).is_none() => {
+        Side::Here { asked } if state.places.desk().at(asked).is_none() => {
             Some((known.computer.clone(), asked))
         }
         Side::Here { .. } | Side::There { .. } => None,
     }) {
         settled(state, &id);
-        let Some(computer) = state.desk.find(&id).map(|placed| placed.computer.clone()) else {
+        let placed = state.places.desk().find(&id);
+        let Some(computer) = placed.map(|placed| placed.computer.clone()) else {
             continue;
         };
-        if state.desk.follow(computer, asked) == Some(Followed::AsAsked(asked)) {
+        if state.places.follow(computer, asked) == Some(Followed::AsAsked(asked)) {
             tracing::info!(name = %name_of_id(state, &id), column = asked.column(), row = asked.row(),
                 "the cell it asks for here is free now: it stands there, and the two desks agree");
-            keep_desk(state, effects);
+            places::keep(state, effects);
             if let Some(fingerprint) = state.connections.fingerprint_of(&id) {
                 say(state, fingerprint, Message::Accepted, effects);
             }
@@ -823,13 +959,32 @@ pub(crate) fn disagreement(state: &State, placed: &Placed) -> Option<Disagreemen
         .iter()
         .find(|known| known.computer == placed.computer.id)?;
     match &known.side {
-        Side::Here { asked } => state.desk.at(*asked).map(|by| Disagreement::Here {
+        Side::Here { asked } => state.places.desk().at(*asked).map(|by| Disagreement::Here {
             by: by.computer.clone(),
         }),
         Side::There { cell, by } => {
             (*cell == placed.cell).then(|| Disagreement::There { by: by.clone() })
         }
     }
+}
+
+/// Whether the user set the computer aside on the shelf.
+fn is_ignored(state: &State, id: &ComputerId) -> bool {
+    state
+        .shelf
+        .find(id, state.places.desk())
+        .is_some_and(|on_shelf| on_shelf.standing == Standing::Ignored)
+}
+
+fn decline_ignored(
+    state: &State,
+    fingerprint: Fingerprint,
+    computer: &Computer,
+    effects: &mut Vec<Effect>,
+) -> Changed {
+    tracing::info!(name = %computer.name, fingerprint = %Short(fingerprint), "it placed this computer, but the user ignored it: declined");
+    say(state, fingerprint, Message::Decline, effects);
+    Changed::No
 }
 
 fn ask(
@@ -841,14 +996,8 @@ fn ask(
     trust: Trust,
     effects: &mut Vec<Effect>,
 ) -> Changed {
-    let ignored = state
-        .shelf
-        .find(&computer.id, &state.desk)
-        .is_some_and(|on_shelf| on_shelf.standing == Standing::Ignored);
-    if ignored {
-        tracing::info!(name = %computer.name, fingerprint = %Short(fingerprint), "asked to pair, but the user ignored it: declined");
-        say(state, fingerprint, Message::Decline, effects);
-        return Changed::No;
+    if is_ignored(state, &computer.id) {
+        return decline_ignored(state, fingerprint, &computer, effects);
     }
     if let Some(asking) = state
         .asks
@@ -915,7 +1064,7 @@ fn tell_of_this_computer(state: &State, fingerprint: Fingerprint, effects: &mut 
 /// ahead.
 fn expect_code(state: &State, fingerprint: Fingerprint, effects: &mut Vec<Effect>) {
     let id = ComputerId::from_fingerprint(fingerprint);
-    let shown = state.desk.arranger_of(&id) == Some(Arranger::ThisComputer)
+    let shown = state.places.desk().arranger_of(&id) == Some(Arranger::ThisComputer)
         && !state.connections.is_paired(fingerprint);
     if let Some(connection) = state.connections.connection_to(fingerprint)
         && shown
@@ -927,7 +1076,7 @@ fn expect_code(state: &State, fingerprint: Fingerprint, effects: &mut Vec<Effect
 /// Tells a computer this one arranges where it stands on this desk, and whether it is trusted already.
 fn tell_where(state: &State, fingerprint: Fingerprint, effects: &mut Vec<Effect>) {
     let id = ComputerId::from_fingerprint(fingerprint);
-    let Some(placed) = state.desk.find(&id) else {
+    let Some(placed) = state.places.desk().find(&id) else {
         return;
     };
     let trust = if waits(state, &id) {
@@ -946,34 +1095,6 @@ fn tell_where(state: &State, fingerprint: Fingerprint, effects: &mut Vec<Effect>
         trust,
     };
     say(state, fingerprint, message, effects);
-}
-
-/// Takes a computer off this desk on word from it: what was captured or put in for it is let go.
-fn take_off(state: &mut State, now: Timestamp, computer: &Computer, effects: &mut Vec<Effect>) {
-    let fingerprint = state.connections.fingerprint_of(&computer.id);
-    state.desk.remove(&computer.id);
-    wait_no_more(state, &computer.id);
-    if let Some(fingerprint) = fingerprint {
-        state.connections.unpair(fingerprint);
-        control::control_lost(state, now, fingerprint, effects);
-    }
-    keep_desk(state, effects);
-}
-
-/// Ends the pairing from this side when this desk cannot show the computer that arranges it.
-fn end(
-    state: &mut State,
-    now: Timestamp,
-    fingerprint: Fingerprint,
-    effects: &mut Vec<Effect>,
-) -> Changed {
-    let Some(computer) = state.computer_on_desk(fingerprint).cloned() else {
-        say(state, fingerprint, Message::Decline, effects);
-        return Changed::No;
-    };
-    take_off(state, now, &computer, effects);
-    say(state, fingerprint, Message::Unpair, effects);
-    Changed::Yes
 }
 
 fn end_ask(state: &mut State, at: usize, effects: &mut Vec<Effect>) {

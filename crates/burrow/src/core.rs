@@ -12,6 +12,7 @@ use burrow_commands::{Endpoint, LocalCommands, SshRemote};
 use burrow_discovery::MdnsDiscovery;
 use burrow_input::{LetGo, SystemInputCapture, SystemInputEmulation};
 use burrow_net::{Identity, QuicTransport};
+use burrow_network::SystemNetwork;
 use burrow_rdp::RdpCertificate;
 use burrow_store::FileStore;
 use tokio::runtime::Handle;
@@ -25,6 +26,7 @@ const LET_GO_ON_PANIC: Duration = Duration::from_millis(300);
 /// This computer as the core starts: who it is, and the network that proves it.
 pub(crate) struct Core {
     state: State,
+    network: SystemNetwork,
     transport: QuicTransport,
     store: FileStore,
     /// The terminal's `burrow key`, `burrow trust` and `burrow pair --ssh`, at the endpoint of `store`'s folder.
@@ -54,6 +56,7 @@ impl Core {
             LocalCommands::new(Endpoint::of_data_folder(store.folder()), runtime.clone());
         Ok(Self {
             state: State::new(this_computer::new(fingerprint), fingerprint),
+            network: SystemNetwork::new(&key),
             transport: QuicTransport::new(identity, runtime.clone()),
             store,
             commands,
@@ -70,6 +73,7 @@ impl Core {
         let input_emulation = SystemInputEmulation::new();
         let_go_on_panic(input_emulation.letting_go());
         let ports = Ports {
+            network: Box::new(self.network),
             discovery: Box::new(MdnsDiscovery::new()),
             transport: Box::new(self.transport),
             presenter,

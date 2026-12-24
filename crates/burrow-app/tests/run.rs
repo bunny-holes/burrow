@@ -22,18 +22,19 @@ use burrow_domain::{
     RemoteDesktopStatus, Timestamp,
 };
 use burrow_testkit::build::{
-    at, computer, computer_with_fingerprint, fingerprint, id, nearby, port, waiting,
+    at, computer, computer_with_fingerprint, fingerprint, id, nearby, network, port, waiting,
 };
 use burrow_testkit::{
     FakeAirDrop, FakeClipboard, FakeCommands, FakeDiscovery, FakeInputCapture, FakeInputEmulation,
-    FakeRemoteDesktop, FakeTransport, ManualClock, MemoryFolder, NearbyNetwork, RecordingNotifier,
-    RecordingPresenter, SshNetwork, Wire, fake_discovery,
+    FakeNetwork, FakeRemoteDesktop, FakeTransport, ManualClock, MemoryFolder, NearbyNetwork,
+    RecordingNotifier, RecordingPresenter, SshNetwork, Wire, fake_discovery,
 };
 
 /// Long enough for any machine; a test that waits longer has hung.
 const PATIENCE: Duration = Duration::from_secs(10);
 
 struct Fakes {
+    network: FakeNetwork,
     /// The terminal of this computer: `burrow key`, `burrow trust`, `burrow pair --ssh`, and what SSH relays.
     commands: FakeCommands,
     clipboard: FakeClipboard,
@@ -45,7 +46,7 @@ struct Fakes {
 }
 
 fn ports(discovery: FakeDiscovery, transport: FakeTransport) -> (Ports, Fakes) {
-    ports_kept_in(discovery, transport, &MemoryFolder::new())
+    ports_kept_in(discovery, transport, &MemoryFolder::at_home())
 }
 
 fn ports_kept_in(
@@ -64,6 +65,7 @@ fn ports_reaching(
     ssh: &SshNetwork,
 ) -> (Ports, Fakes) {
     let fakes = Fakes {
+        network: FakeNetwork::default(),
         commands: FakeCommands::default(),
         clipboard: FakeClipboard::default(),
         presenter: RecordingPresenter::default(),
@@ -73,6 +75,7 @@ fn ports_reaching(
         clock: ManualClock::default(),
     };
     let ports = Ports {
+        network: Box::new(fakes.network.clone()),
         discovery: Box::new(discovery),
         transport: Box::new(transport),
         presenter: Box::new(fakes.presenter.clone()),
@@ -109,10 +112,17 @@ fn run_on_network(
     key: &str,
     fingerprint_number: u8,
 ) -> Running {
-    run_kept_in(wire, network, key, fingerprint_number, &MemoryFolder::new())
+    run_kept_in(
+        wire,
+        network,
+        key,
+        fingerprint_number,
+        &MemoryFolder::at_home(),
+    )
 }
 
-/// Like `run_on_network`, with `desk` kept by an earlier start: whoever is on it is trusted.
+/// Like `run_on_network`, with `desk` kept by an earlier start: whoever is on it is trusted. It is a desk of before there
+/// were places, so it opens on the first network.
 fn run_with_desk(
     wire: &Wire,
     network: &NearbyNetwork,
@@ -243,6 +253,7 @@ fn a_refused_start_reaches_the_screen_before_anything_else() {
         Wire::new().join(fingerprint(5)),
     );
     let (outbox, inbox) = mailbox();
+    outbox.send(Msg::NetworkSettled(Some(network(1))));
     outbox.send(Msg::Quit);
     run(
         State::new(computer("studio", "studio-mac"), fingerprint(5)),
@@ -1417,7 +1428,7 @@ fn studio_reaching_air_over_ssh() -> (Running, Running) {
     let air = run_on_network(&wire, &network, "air", 8);
     let ssh = SshNetwork::new();
     ssh.add("air", &air.fakes.commands);
-    let studio = run_reaching(&wire, &network, "studio", 5, &MemoryFolder::new(), &ssh);
+    let studio = run_reaching(&wire, &network, "studio", 5, &MemoryFolder::at_home(), &ssh);
     let _ = studio
         .fakes
         .presenter

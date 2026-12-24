@@ -7,6 +7,7 @@ mod debug_window;
 mod hold_cursor_view;
 mod no_desk_view;
 mod no_desk_window;
+mod places;
 mod remote_window;
 mod run_button_view;
 mod tabs_view;
@@ -25,7 +26,7 @@ use saseon::Theme;
 use crate::app::keymap;
 use crate::app::motion;
 use crate::app::notifier::{self, UiAdapters};
-use crate::app::root::Root;
+use crate::app::root::{Parts, Root};
 use crate::app::theme;
 use crate::pages::desk::{DeskScreen, NoticeScreen, PairingScreen};
 
@@ -38,6 +39,11 @@ pub(crate) use no_desk_view::NoDeskView;
 #[cfg(debug_assertions)]
 pub(crate) use no_desk_window::NO_DESK_WIDTH;
 pub use no_desk_window::open_no_desk;
+pub(crate) use places::PlacesScreen;
+#[cfg(debug_assertions)]
+pub(crate) use places::{
+    At, ListActions, PlaceButtonView, PlaceForm, PlaceListView, PlaceRow, PlacesState,
+};
 pub(crate) use remote_window::RemoteWindows;
 pub use remote_window::{StartRemoteScreen, UiScreenPresenter};
 pub(crate) use run_button_view::{
@@ -90,7 +96,15 @@ pub fn open_desk(cx: &mut App, to_core: Outbox, remote_screens: StartRemoteScree
         let root = cx.new(|cx| {
             report_focus(window, &to_core, cx);
             motion::follow_reduced_motion(window, cx);
-            Root::new(desk, notice, pairing, remote_screens, to_core, window, cx)
+            let places_outbox = to_core.clone();
+            let places = cx.new(|cx| PlacesScreen::new(move |msg| places_outbox.send(msg), cx));
+            let parts = Parts {
+                desk,
+                notice,
+                pairing,
+                places,
+            };
+            Root::new(parts, remote_screens, to_core, window, cx)
         });
         notifier::deliver(from_core, root.downgrade(), cx);
         notifier::answer_presses(window.window_handle(), root.downgrade(), cx);
@@ -175,11 +189,12 @@ pub(crate) mod tests {
         let (discovery, network) = fake_discovery();
         let clock = ManualClock::default();
         let ports = Ports {
+            network: Box::new(burrow_testkit::FakeNetwork::default()),
             discovery: Box::new(discovery),
             transport: Box::new(Wire::new().join(fingerprint(1))),
             presenter,
             notifier,
-            store: Box::new(MemoryFolder::new().open()),
+            store: Box::new(MemoryFolder::at_home().open()),
             input_capture: Box::new(FakeInputCapture::new()),
             clipboard: Box::new(burrow_testkit::FakeClipboard::default()),
             airdrop: Box::new(burrow_testkit::FakeAirDrop::default()),
@@ -260,6 +275,10 @@ pub(crate) mod tests {
         Snapshot {
             this_computer: computer("this", "this-mac"),
             this_fingerprint: fingerprint(1),
+            whereabouts: burrow_testkit::build::at_home(),
+            places: vec![burrow_testkit::build::home()],
+            suggested_mark: burrow_domain::Mark::Ears,
+            elsewhere: Vec::new(),
             // Just started: sharing is on before the core has a port.
             sharing: Sharing::On,
             desk: vec![OnDesk {
@@ -620,7 +639,7 @@ pub(crate) mod tests {
         let nodes = accessibility_nodes(&mut window);
 
         assert!(
-            node_named(&nodes, "Status", "Sharing with 1 of 2").is_some(),
+            node_named(&nodes, "Status", "At Home. Sharing with 1 of 2").is_some(),
             "a screen reader is told it is sharing"
         );
         for (name, value) in [
@@ -897,9 +916,12 @@ pub(crate) mod tests {
         let mut ui = cx.update(|cx| open_desk(cx, to_core.clone(), no_remote_screens()));
         cx.run_until_parked();
         let window = VisualTestContext::from_window(the_desk_window(cx), cx);
-        let first = core.presenter.wait_for("the core sharing", |snapshot| {
-            snapshot.sharing == Sharing::On
-        });
+        let first = core
+            .presenter
+            .wait_for("the core sharing at home", |snapshot| {
+                snapshot.sharing == Sharing::On
+                    && snapshot.whereabouts == burrow_testkit::build::at_home()
+            });
         ui.presenter.present(first);
         cx.run_until_parked();
         (to_core, core, ui.presenter, window)
@@ -974,7 +996,7 @@ pub(crate) mod tests {
     fn holding_stop_stops_sharing_and_holding_start_starts_it(cx: &mut TestAppContext) {
         let (to_core, core, mut presenter, mut window) = the_desk_over_a_sharing_core(cx);
         let before = toolbar_boxes(&mut window);
-        assert!(status_says(&mut window, "Sharing with 0 of 0"));
+        assert!(status_says(&mut window, "At Home. Sharing with 0 of 0"));
 
         let seen = core.presenter.count();
         hold_the_run_button(cx, &mut window, ms(900));
@@ -991,7 +1013,7 @@ pub(crate) mod tests {
         hold_the_run_button(cx, &mut window, ms(900));
         show_the_core_sharing(cx, (&core, &mut presenter), seen, Sharing::On);
 
-        assert!(status_says(&mut window, "Sharing with 0 of 0"));
+        assert!(status_says(&mut window, "At Home. Sharing with 0 of 0"));
         assert_eq!(
             toolbar_boxes(&mut window),
             before,
@@ -1020,7 +1042,7 @@ pub(crate) mod tests {
             "it says so for 1.6 seconds"
         );
         pass(cx, ms(200));
-        assert!(status_says(&mut window, "Sharing with 0 of 0"));
+        assert!(status_says(&mut window, "At Home. Sharing with 0 of 0"));
         let (snapshot, _) = core.quit(&to_core);
         assert_eq!(snapshot.sharing, Sharing::On, "the core kept sharing");
     }
@@ -1039,7 +1061,7 @@ pub(crate) mod tests {
             "1 second after the second, 2.2 after the first, which would have ended it"
         );
         pass(cx, ms(700));
-        assert!(status_says(&mut window, "Sharing with 0 of 0"));
+        assert!(status_says(&mut window, "At Home. Sharing with 0 of 0"));
     }
 
     #[gpui::test]
@@ -1077,7 +1099,7 @@ pub(crate) mod tests {
         let seen = core.presenter.count();
         hold_the_run_button_with(cx, &mut window, "enter", ms(900));
         show_the_core_sharing(cx, (&core, &mut presenter), seen, Sharing::On);
-        assert!(status_says(&mut window, "Sharing with 0 of 0"));
+        assert!(status_says(&mut window, "At Home. Sharing with 0 of 0"));
         core.quit(&to_core);
     }
 
@@ -2195,12 +2217,16 @@ pub(crate) mod tests {
         cx.run_until_parked();
     }
 
-    /// The first stop of the window is the run button, as the toolbar comes before the tabs in the draft too.
+    /// The first stops of the window are where this computer is, once the core has said so, and the run button: the
+    /// toolbar comes before the tabs, as in the draft.
     fn tab_to_the_run_button(cx: &mut TestAppContext, window: &mut VisualTestContext) {
         press_keys(cx, window, "tab");
+        if window.debug_bounds("place").is_some() {
+            press_keys(cx, window, "tab");
+        }
         assert!(
             ring_is_round(window, "toolbar-run"),
-            "the first tab reaches the run button"
+            "the toolbar's stops come first"
         );
     }
 

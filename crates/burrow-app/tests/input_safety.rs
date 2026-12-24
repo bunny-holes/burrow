@@ -13,7 +13,7 @@ use burrow_domain::{
     SystemMotion, Timestamp,
 };
 use burrow_testkit::build::{
-    accepted_on, computer_with_fingerprint, fingerprint, pairing_code, port,
+    accepted_on, come_home, computer_with_fingerprint, fingerprint, pairing_code, port,
 };
 
 const STUDIO: u8 = 5;
@@ -112,20 +112,15 @@ fn with_air() -> State {
     );
     let _ = apply(&mut state, 0, Msg::Started);
     let _ = apply(&mut state, 0, Msg::InputChecked(InputStatus::Allowed));
+    let air = Placed {
+        computer: computer_with_fingerprint(AIR, "air"),
+        cell: Cell::new(3, 1).expect("a test cell is on the board"),
+        arranger: Arranger::ThisComputer,
+    };
+    for msg in come_home(vec![air]) {
+        let _ = apply(&mut state, 0, msg);
+    }
     let _ = apply(&mut state, 0, Msg::Listening(port(24800)));
-    let desk = vec![
-        Placed {
-            computer: computer_with_fingerprint(STUDIO, "studio"),
-            cell: Cell::MIDDLE,
-            arranger: Arranger::ThisComputer,
-        },
-        Placed {
-            computer: computer_with_fingerprint(AIR, "air"),
-            cell: Cell::new(3, 1).expect("a test cell is on the board"),
-            arranger: Arranger::ThisComputer,
-        },
-    ];
-    let _ = apply(&mut state, 0, Msg::DeskRecalled(Ok(desk)));
     let _ = apply(
         &mut state,
         0,

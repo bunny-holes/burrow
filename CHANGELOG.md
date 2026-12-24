@@ -22,6 +22,12 @@ to move.
 
 ### Added
 
+- **Every place has a desk of its own.** Burrow knows by the network whether you are at home or at work, and opens the desk
+  you arranged there. The button beside the page's name says where you are. On a new network Burrow shares nothing and
+  keeps itself off it until you choose **Make this a place**, or add the network to a place you have. A computer you
+  paired once stands on any desk without a new code. Places are renamed and deleted in the same list, and deleting one
+  ends no pairing. No permission is needed: the router tells networks apart, and only a hash of its addresses is kept.
+  Computers of other places are listed, but not reached yet. (#135)
 - Choosing the card of a connected Windows computer says whether it takes Remote Desktop connections, and **Turn on
   Remote Desktop** turns it on from there, after asking. The Burrow on that computer reads and changes Windows's own
   settings: connections allowed, the firewall's Remote Desktop rules on, and signing in before a session starts
@@ -52,8 +58,12 @@ to move.
   so take any you do not know off the desk. (#126, #130, #133)
 - A computer whose code was not typed yet is back on the shelf when Burrow starts again. When each of two computers
   placed the other, one of them asks for the code; before, they were paired without one. (#126)
-- **On Windows, the window and Burrow's service speak pipe protocol 7, and refuse a build that speaks another.** Run
-  `burrow service install` from the new build, as after every build. (#130, #133, #146)
+- **Burrow shares only at a place.** The desk you have becomes a place named Main on the first network this build finds
+  itself on, so there nothing changes. On any other network open Burrow once and say which place it is. (#135)
+- **`desk.toml` holds your places, each with its desk, and an earlier build cannot read it.** The desk of an earlier
+  build is read and kept anew by itself. (#135)
+- **On Windows, the window and Burrow's service speak pipe protocol 8, and refuse a build that speaks another.** Run
+  `burrow service install` from the new build, as after every build. (#130, #133, #135, #146)
 
 ### Fixed
 

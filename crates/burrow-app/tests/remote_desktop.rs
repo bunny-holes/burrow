@@ -9,7 +9,7 @@ use burrow_app::{
 };
 use burrow_domain::{Cell, CertificateDigest, ComputerId, Nearby, RemoteDesktopStatus};
 use burrow_testkit::build::{
-    accepted_on, at, code_typed_there, computer, computer_with_fingerprint, fingerprint,
+    accepted_on, at, code_typed_there, come_home, computer, computer_with_fingerprint, fingerprint,
     pairing_code,
 };
 
@@ -17,15 +17,22 @@ use burrow_testkit::build::{
 fn windows() -> State {
     let mut state = State::new(computer("local", "This computer"), fingerprint(1));
     state.watch_remote_desktop();
-    step(&mut state, 0, Msg::Started);
+    start_at_home(&mut state);
     state
 }
 
 /// The core of one that cannot, as on a Mac.
 fn mac() -> State {
     let mut state = State::new(computer("local", "This computer"), fingerprint(1));
-    step(&mut state, 0, Msg::Started);
+    start_at_home(&mut state);
     state
+}
+
+fn start_at_home(state: &mut State) {
+    step(state, 0, Msg::Started);
+    for msg in come_home(Vec::new()) {
+        step(state, 0, msg);
+    }
 }
 
 fn step(state: &mut State, secs: u64, msg: Msg) -> Vec<Effect> {

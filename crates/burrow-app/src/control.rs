@@ -510,12 +510,12 @@ fn reached_edge(
 }
 
 fn beyond(state: &State, of: Fingerprint, edge: Edge) -> Option<Past> {
-    let at = state
-        .desk
+    let desk = state.places.desk();
+    let at = desk
         .placed()
         .iter()
         .find(|placed| placed.computer.id.is_fingerprint(of))?;
-    let neighbour = state.desk.neighbour(&at.computer.id, edge)?;
+    let neighbour = desk.neighbour(&at.computer.id, edge)?;
     if neighbour.computer.id == state.this_computer.id {
         return Some(Past::ThisComputer);
     }
@@ -634,7 +634,7 @@ fn connected_neighbour(state: &State, of: &ComputerId, edge: Edge) -> Option<Fin
     if !state.input.controllable() {
         return None;
     }
-    let neighbour = state.desk.neighbour(of, edge)?;
+    let neighbour = state.places.desk().neighbour(of, edge)?;
     state.connections.controllable(&neighbour.computer.id)
 }
 

@@ -6,7 +6,8 @@ use std::io;
 
 use burrow_app::{Msg, Snapshot};
 use burrow_domain::{
-    Cell, ComputerId, ComputerKey, Edge, InputPermission, Notice, PairingCode, WindowFocus,
+    Cell, ComputerId, ComputerKey, Edge, InputPermission, Mark, NetworkId, Notice, PairingCode,
+    PlaceId, PlaceName, WindowFocus,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -15,8 +16,10 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 /// Changes whenever what crosses the pipe changes its shape. 2: the snapshot says whether `AirDrop` slows a connection
 /// (#100). 3: whoever is signed in may open the window, so only another build is refused (#131). 4: the window says what
 /// the user does with keys, and asks for the pointer back (#146). 5: a connection says whether Remote Desktop to the other
-/// computer is on, and the window can ask to turn it on (#133).
-const PROTOCOL: u32 = 7;
+/// computer is on, and the window can ask to turn it on (#133). 7: a connection says which certificate that Remote Desktop
+/// shows, and the window can ask for it (#130). 8: the snapshot says where this computer is and what its places are, and
+/// the window makes, joins, renames and deletes them (#135).
+const PROTOCOL: u32 = 8;
 
 /// The longest frame. A snapshot with a full shelf and a full desk is far below it.
 const LONGEST: u32 = 4 * 1024 * 1024;
@@ -71,6 +74,23 @@ pub(crate) enum FromWindow {
         toward: Edge,
     },
     UndoPlace(ComputerId),
+    EndPairing(ComputerId),
+    MakePlace {
+        network: NetworkId,
+        name: PlaceName,
+        mark: Mark,
+    },
+    JoinPlace {
+        network: NetworkId,
+        place: PlaceId,
+    },
+    ForgetNetwork(NetworkId),
+    RenamePlace {
+        place: PlaceId,
+        name: PlaceName,
+        mark: Mark,
+    },
+    ForgetPlace(PlaceId),
     EnterPairingCode {
         computer: ComputerId,
         code: PairingCode,
@@ -101,6 +121,12 @@ impl FromWindow {
             Msg::Move { computer, cell } => Self::Move { computer, cell },
             Msg::Nudge { computer, toward } => Self::Nudge { computer, toward },
             Msg::UndoPlace(computer) => Self::UndoPlace(computer),
+            Msg::EndPairing(computer) => Self::EndPairing(computer),
+            Msg::MakePlace { network, name, mark } => Self::MakePlace { network, name, mark },
+            Msg::JoinPlace { network, place } => Self::JoinPlace { network, place },
+            Msg::ForgetNetwork(network) => Self::ForgetNetwork(network),
+            Msg::RenamePlace { place, name, mark } => Self::RenamePlace { place, name, mark },
+            Msg::ForgetPlace(place) => Self::ForgetPlace(place),
             Msg::EnterPairingCode {
                 computer,
                 code,
@@ -128,6 +154,9 @@ impl FromWindow {
             | Msg::OpenAirDropSettings
             // What only a port, a terminal or the core's own loop says.
             | Msg::Started
+            | Msg::NetworkLeft
+            | Msg::NetworkSettled(_)
+            | Msg::NetworkFailed(_)
             | Msg::NearbyHeard(_)
             | Msg::NearbyGone(_)
             | Msg::DiscoveryFailed(_)
@@ -159,8 +188,8 @@ impl FromWindow {
             | Msg::Introduced { .. }
             | Msg::Command { .. }
             | Msg::CommandsFailed(_)
-            | Msg::DeskRecalled(_)
-            | Msg::DeskNotKept(_)
+            | Msg::PlacesRecalled(_)
+            | Msg::PlacesNotKept(_)
             | Msg::Woke => return None,
         })
     }
@@ -177,6 +206,20 @@ impl FromWindow {
             Self::Move { computer, cell } => Msg::Move { computer, cell },
             Self::Nudge { computer, toward } => Msg::Nudge { computer, toward },
             Self::UndoPlace(computer) => Msg::UndoPlace(computer),
+            Self::EndPairing(computer) => Msg::EndPairing(computer),
+            Self::MakePlace {
+                network,
+                name,
+                mark,
+            } => Msg::MakePlace {
+                network,
+                name,
+                mark,
+            },
+            Self::JoinPlace { network, place } => Msg::JoinPlace { network, place },
+            Self::ForgetNetwork(network) => Msg::ForgetNetwork(network),
+            Self::RenamePlace { place, name, mark } => Msg::RenamePlace { place, name, mark },
+            Self::ForgetPlace(place) => Msg::ForgetPlace(place),
             Self::EnterPairingCode {
                 computer,
                 code,
@@ -263,6 +306,9 @@ mod tests {
 
     fn what_the_window_says() -> Vec<Msg> {
         let cell = Cell::new(3, 1).expect("on the board");
+        let network = NetworkId::from_hash([7; NetworkId::LENGTH]);
+        let place = PlaceId::new(1);
+        let name = PlaceName::from_typed("Home").expect("a name has letters");
         vec![
             Msg::WindowFocus(WindowFocus::Active),
             Msg::OpenInputSettings(InputPermission::Accessibility),
@@ -281,6 +327,20 @@ mod tests {
                 toward: Edge::Left,
             },
             Msg::UndoPlace(id("a")),
+            Msg::EndPairing(id("a")),
+            Msg::MakePlace {
+                network,
+                name: name.clone(),
+                mark: Mark::Ears,
+            },
+            Msg::JoinPlace { network, place },
+            Msg::ForgetNetwork(network),
+            Msg::RenamePlace {
+                place,
+                name,
+                mark: Mark::Number(13),
+            },
+            Msg::ForgetPlace(place),
             Msg::EnterPairingCode {
                 computer: id("a"),
                 code: PairingCode::from_typed("012345").expect("six digits"),

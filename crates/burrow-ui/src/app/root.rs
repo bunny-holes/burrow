@@ -10,13 +10,13 @@ use gpui::{
 
 use crate::app::closing::close_desk;
 use crate::app::window::{
-    DebugWindow, HINT_FOR, HOLD, Held, HeldFrom, LettingGo, Page, RemoteWindows, RunActions,
-    RunLook, Running, SharingState, StartRemoteScreen, ToolbarState, WindowActions, WindowView,
-    held_share, open_debug, sharing_state,
+    DebugWindow, HINT_FOR, HOLD, Held, HeldFrom, LettingGo, Page, PlacesScreen, RemoteWindows,
+    RunActions, RunLook, Running, SharingState, StartRemoteScreen, ToolbarState, WindowActions,
+    WindowView, held_share, open_debug, sharing_state,
 };
 use crate::pages::debug::DebugScreen;
 use crate::pages::desk::{
-    DeskScreen, NoticeScreen, OpenRemoteDesktop, PairingScreen, ShowDesk, ShowShelf,
+    DeskScreen, MakeThisAPlace, NoticeScreen, OpenRemoteDesktop, PairingScreen, ShowDesk, ShowShelf,
 };
 use crate::pages::log::{LogState, LogView};
 use crate::pages::settings::{SettingsState, SettingsView};
@@ -84,6 +84,8 @@ pub(crate) struct Root {
     /// Kept whether the debug window is open or not, so it shows the latest facts the moment it opens.
     debug_screen: Entity<DebugScreen>,
     debug: DebugWindowState,
+    /// Where this computer is, in the toolbar of every page.
+    places: Entity<PlacesScreen>,
     /// The windows with the screens of other computers.
     remotes: Entity<RemoteWindows>,
     run: RunHold,
@@ -93,19 +95,32 @@ pub(crate) struct Root {
     /// Hear the notice when it is pressed: to the shelf, or to the desk.
     _notice_presses: [Subscription; 2],
     _remote_opened: Subscription,
+    _place_asked: Subscription,
     _run_blur: Subscription,
+}
+
+/// What the root puts together.
+pub(crate) struct Parts {
+    pub(crate) desk: Entity<DeskScreen>,
+    pub(crate) notice: Entity<NoticeScreen>,
+    pub(crate) pairing: Entity<PairingScreen>,
+    pub(crate) places: Entity<PlacesScreen>,
 }
 
 impl Root {
     pub(crate) fn new(
-        desk: Entity<DeskScreen>,
-        notice: Entity<NoticeScreen>,
-        pairing: Entity<PairingScreen>,
+        parts: Parts,
         remote_screens: StartRemoteScreen,
         to_core: Outbox,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        let Parts {
+            desk,
+            notice,
+            pairing,
+            places,
+        } = parts;
         let notice_presses = [
             cx.subscribe_in(&notice, window, |root, _, _: &ShowShelf, window, cx| {
                 root.show_shelf(window, cx);
@@ -119,6 +134,12 @@ impl Root {
             root.remotes
                 .update(cx, |remotes, cx| remotes.open(computer, there, cx));
         });
+        let place_asked =
+            cx.subscribe_in(&desk, window, |root, _, _: &MakeThisAPlace, window, cx| {
+                root.places.update(cx, |places, cx| {
+                    places.ask_about_this_network(window, cx);
+                });
+            });
         // The debug window belongs to this one: it goes when this window does.
         cx.on_release(Self::close_debug_window).detach();
         let run_focus = cx.focus_handle();
@@ -131,12 +152,14 @@ impl Root {
             sharing: SharingState::default(),
             debug_screen: cx.new(|_| DebugScreen::new()),
             debug: DebugWindowState::Closed,
+            places,
             remotes: cx.new(|_| RemoteWindows::new(remote_screens)),
             run: RunHold::default(),
             run_focus,
             to_core,
             _notice_presses: notice_presses,
             _remote_opened: remote_opened,
+            _place_asked: place_asked,
             _run_blur: run_blur,
         }
     }
@@ -149,6 +172,8 @@ impl Root {
             .update(cx, |notice, cx| notice.show(snapshot, cx));
         self.pairing
             .update(cx, |pairing, cx| pairing.show(snapshot, cx));
+        self.places
+            .update(cx, |places, cx| places.show(snapshot, cx));
         self.sharing = sharing_state(snapshot);
         self.debug_screen
             .update(cx, |screen, cx| screen.show(snapshot, cx));
@@ -386,6 +411,7 @@ impl Render for Root {
         };
         let desk = self.desk.read(cx);
         let view = WindowView::new(actions, toolbar, self.panel())
+            .place(self.places.clone())
             .notice(self.notice.clone())
             .toast(desk.toast())
             .shelf_waiting(desk.shelf_waiting())

@@ -20,8 +20,9 @@ Only what the window shows and what the user does in it cross the pipe. Each com
 
 | Crate | Responsibility |
 | --- | --- |
-| `burrow-domain` | Desk, shelf, pairing values, edges and input |
+| `burrow-domain` | Places, desk, shelf, pairing values, edges and input |
 | `burrow-app` | State transitions, effects, ports and core loop |
+| `burrow-network` | Which network this computer is on, as a hash of its router, through jeopseon |
 | `burrow-discovery`, `burrow-net` | Nearby discovery through jeopseon and QUIC connections with TLS |
 | `burrow-input`, `burrow-clipboard` | System input, and clipboard text and pictures |
 | `burrow-remote-desktop` | Whether Windows takes Remote Desktop connections, and turning it on |

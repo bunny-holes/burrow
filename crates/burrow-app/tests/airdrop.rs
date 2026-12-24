@@ -6,14 +6,21 @@ use std::net::{Ipv4Addr, SocketAddr};
 use burrow_app::port::airdrop::Visibility;
 use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Peer, WifiCheck};
 use burrow_app::{Changed, Effect, Msg, State, update};
-use burrow_testkit::build::{at, computer, fingerprint, pairing_code};
+use burrow_testkit::build::{at, come_home, computer, fingerprint, pairing_code};
 
 /// The core of a Mac with `AirDrop`, sharing since second 0.
 fn mac() -> State {
     let mut state = State::new(computer("local", "This computer"), fingerprint(1));
     state.watch_airdrop();
-    step(&mut state, 0, Msg::Started);
+    start_at_home(&mut state);
     state
+}
+
+fn start_at_home(state: &mut State) {
+    step(state, 0, Msg::Started);
+    for msg in come_home(Vec::new()) {
+        step(state, 0, msg);
+    }
 }
 
 fn step(state: &mut State, secs: u64, msg: Msg) -> Vec<Effect> {
@@ -65,8 +72,8 @@ fn shown(state: &State) -> bool {
 #[test]
 fn a_computer_without_airdrop_never_checks_it() {
     let mut state = State::new(computer("local", "This computer"), fingerprint(1));
-    let mut effects = step(&mut state, 0, Msg::Started);
-    effects.extend(step(&mut state, 1, connected(2)));
+    start_at_home(&mut state);
+    let mut effects = step(&mut state, 1, connected(2));
     effects.extend(step(&mut state, 5, Msg::Woke));
     effects.extend(step(
         &mut state,

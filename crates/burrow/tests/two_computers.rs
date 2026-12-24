@@ -40,11 +40,12 @@ fn start(name: &str, runtime: &Runtime) -> Running {
     };
     let presenter = RecordingPresenter::default();
     let ports = Ports {
+        network: Box::new(burrow_testkit::FakeNetwork::default()),
         discovery: Box::new(MdnsDiscovery::new()),
         transport: Box::new(QuicTransport::new(identity, runtime.handle().clone())),
         presenter: Box::new(presenter.clone()),
         notifier: Box::new(RecordingNotifier::default()),
-        store: Box::new(MemoryFolder::new().open()),
+        store: Box::new(MemoryFolder::at_home().open()),
         input_capture: Box::new(FakeInputCapture::new()),
         clipboard: Box::new(burrow_testkit::FakeClipboard::default()),
         airdrop: Box::new(burrow_testkit::FakeAirDrop::default()),

@@ -3,11 +3,12 @@
 use std::net::{Ipv4Addr, SocketAddr};
 use std::time::Duration;
 
-use burrow_app::Msg;
 use burrow_app::port::transport::{ConnectionId, Message, Typed, Verdict};
+use burrow_app::{Effect, Msg, NamedPlace};
 use burrow_domain::{
-    Computer, ComputerId, ComputerName, Fingerprint, Nearby, OnShelf, Os, PairingCode, PortNumber,
-    Standing, Timestamp,
+    Computer, ComputerId, ComputerName, Fingerprint, KeptPlace, KeptPlaces, Mark, Nearby,
+    NetworkId, OnShelf, Os, PairingCode, PlaceId, PlaceName, Placed, PortNumber, Standing,
+    Timestamp, Whereabouts,
 };
 
 pub fn id(text: &str) -> ComputerId {
@@ -110,4 +111,61 @@ pub fn png(width: u32, height: u32) -> Vec<u8> {
     png.extend(width.to_be_bytes());
     png.extend(height.to_be_bytes());
     png
+}
+
+/// A network, told from every other by its number.
+pub fn network(n: u8) -> NetworkId {
+    NetworkId::from_hash([n; NetworkId::LENGTH])
+}
+
+/// A place as it is kept, on these networks and with these computers on its desk.
+pub fn kept_place(name: &str, mark: Mark, networks: &[u8], computers: Vec<Placed>) -> KeptPlace {
+    KeptPlace {
+        name: PlaceName::from_typed(name).expect("a test name has letters"),
+        mark,
+        networks: networks.iter().map(|&n| network(n)).collect(),
+        computers,
+    }
+}
+
+/// What an earlier start kept: one place, Home, with `computers` on its desk. It is on `network(1)`, where a
+/// `FakeNetwork` starts.
+pub fn kept_at_home(computers: Vec<Placed>) -> KeptPlaces {
+    KeptPlaces {
+        places: vec![kept_place("Home", Mark::Steps, &[1], computers)],
+        ..KeptPlaces::default()
+    }
+}
+
+/// Home as the window is told of it, with nobody else on its desk.
+pub fn home() -> NamedPlace {
+    NamedPlace {
+        id: PlaceId::new(1),
+        name: PlaceName::from_typed("Home").expect("a test name has letters"),
+        mark: Mark::Steps,
+        networks: 1,
+        computers: Vec::new(),
+    }
+}
+
+/// This computer is at `home`.
+pub fn at_home() -> Whereabouts {
+    Whereabouts::At {
+        place: home().id,
+        network: network(1),
+    }
+}
+
+/// What is asked to be kept once Home changed, with `computers` on its desk now.
+pub fn keeps(computers: Vec<Placed>) -> Effect {
+    Effect::KeepPlaces(kept_at_home(computers))
+}
+
+/// What the store and the network tell a computer that starts at home, with `computers` on the desk there. Until then it
+/// is at no place, and takes nothing from the network.
+pub fn come_home(computers: Vec<Placed>) -> [Msg; 2] {
+    [
+        Msg::PlacesRecalled(Ok(kept_at_home(computers))),
+        Msg::NetworkSettled(Some(network(1))),
+    ]
 }
