@@ -46,6 +46,12 @@ impl Presenter for PipePresenter {
     fn present(&mut self, snapshot: Snapshot) {
         self.newest.send_replace(Some(Arc::new(snapshot)));
     }
+
+    /// Nobody asks for it here yet: a second window hears that one is open (`Error::Busy`) and says so itself, and a
+    /// terminal does not reach the core in the service (#83).
+    fn bring_forward(&mut self) {
+        tracing::debug!("a window in another process is not brought forward");
+    }
 }
 
 /// What the core holds to tell the OS: the window's process shows each notice, as the core's own process cannot

@@ -6,7 +6,7 @@ use std::thread;
 
 use burrow_app::mailbox;
 use burrow_pipe::{Error, Reach, Reached};
-use gpui::{App, AsyncApp};
+use gpui::{App, AsyncApp, SharedString};
 
 /// Opens the desk window on a core that welcomed it. The window stays when the core ends and another starts, as when
 /// the screen moves to another session; when none comes, a window says why in its place.
@@ -58,8 +58,6 @@ pub(crate) fn open<R: Reach>(cx: &mut App, core: Reached<R>) {
     .detach();
 }
 
-/// Says why there is no desk, in the desk's place: `burrow` was started from its icon as often as not, where nobody
-/// reads a log.
 #[cfg_attr(
     not(windows),
     expect(
@@ -68,8 +66,14 @@ pub(crate) fn open<R: Reach>(cx: &mut App, core: Reached<R>) {
     )
 )]
 pub(crate) fn open_without_core(cx: &mut App, error: &Error) {
+    open_saying(cx, why(error));
+}
+
+/// Says why there is no desk, in the desk's place: `burrow` was started from its icon as often as not, where nobody
+/// reads a log.
+pub(crate) fn open_saying(cx: &mut App, why: impl Into<SharedString>) {
     cx.set_app_identity(crate::APP_ID, crate::APP_NAME);
-    burrow_ui::open_no_desk(cx, why(error));
+    burrow_ui::open_no_desk(cx, why);
 }
 
 /// Why there is no desk, and what the user can do about it.

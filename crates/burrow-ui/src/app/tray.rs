@@ -9,7 +9,7 @@ use tray_icon::menu::{self, IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMen
 use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 
 use crate::app::closing::close_puts_away;
-use crate::app::root::Root;
+use crate::app::notifier::bring_desk_forward;
 use crate::shared::logo::{MARK_SIDE, mark};
 
 /// Keeps the icon in the menu bar: dropping it takes it out.
@@ -108,19 +108,6 @@ fn answer(item: Item, to_core: &Outbox, cx: &mut App) {
         Item::Open => bring_desk_forward(cx),
         Item::BringPointerBack => to_core.send(Msg::BringPointerBack),
         Item::Quit => to_core.send(Msg::Quit),
-    }
-}
-
-/// Shows Burrow again when it is hidden, with the desk window in front.
-fn bring_desk_forward(cx: &mut App) {
-    cx.activate(true);
-    let desk = cx
-        .windows()
-        .into_iter()
-        .find(|window| saseon::window::view::<Root>(*window, cx).is_some());
-    if let Some(desk) = desk {
-        // Fails only when the window has closed in the meantime, and then there is none to bring.
-        let _ = desk.update(cx, |_, window, _| window.activate_window());
     }
 }
 

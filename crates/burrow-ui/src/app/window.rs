@@ -2067,6 +2067,24 @@ mod tests {
     }
 
     #[gpui::test]
+    fn burrow_opened_again_brings_the_desk_forward(cx: &mut TestAppContext) {
+        let (mut presenter, mut window) = the_desk(cx);
+        activate(cx);
+        window.deactivate_window();
+        let desk = the_desk_window(cx);
+        let is_active = |cx: &mut TestAppContext| {
+            desk.update(cx, |_, window, _| window.is_window_active())
+                .expect("the desk window is open")
+        };
+        assert!(!is_active(cx));
+
+        presenter.bring_forward();
+        cx.run_until_parked();
+
+        assert!(is_active(cx));
+    }
+
+    #[gpui::test]
     fn pressing_a_banner_brings_the_window_forward_with_the_shelf_focused(cx: &mut TestAppContext) {
         let mut ui = the_desk_with_an_app_identity(cx);
         assert!(!window_is_active(cx), "the window starts behind");

@@ -7,6 +7,13 @@ to move.
 
 ## [Unreleased]
 
+### Fixed
+
+- On macOS and Linux, opening Burrow while it runs brings its window forward, also from the menu bar, instead of
+  starting a second one. Two raced for the mouse and keyboard and for the desk file, and took two ports. When the one
+  that runs is an earlier build or does not answer, a window says so. On Windows a second window says that one is open
+  already, as before. (#72)
+
 ## 2.0.0-next.1 - 2026-12-24
 
 The first Burrow 2.0 [preview](docs/install.md) is a ZIP for Macs with Apple silicon. Check it against `sums.txt`

@@ -34,8 +34,9 @@ mid-gesture, Burrow cancels the gesture on the receiving computer.
 ## Close the window
 
 On a Mac, Close hides the window and Burrow goes on sharing. Its icon stays in the menu bar: choose
-**Open Burrow** there, or press Burrow in the Dock, to bring the window back. To end Burrow and its
-sharing, choose **Quit Burrow** in the menu bar or the **Burrow** menu, or press ⌘Q.
+**Open Burrow** there, or press Burrow in the Dock, to bring the window back. Opening Burrow again
+does the same: only one runs at a time. To end Burrow and its sharing, choose **Quit Burrow** in the
+menu bar or the **Burrow** menu, or press ⌘Q.
 
 On Windows, Close ends only the window; Burrow's service goes on sharing. On Linux, Close quits Burrow.
 

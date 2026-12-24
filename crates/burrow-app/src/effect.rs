@@ -29,6 +29,8 @@ pub enum Effect {
     CloseConnection(ConnectionId),
     /// Show an OS notification.
     Notify(Notice),
+    /// Bring the desk window to the user, who opened Burrow again.
+    BringForward,
     /// Ready the mouse and keyboard of this computer: capturing them and putting in those of another.
     StartInput,
     OpenInputSettings(InputPermission),

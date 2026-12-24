@@ -1438,6 +1438,19 @@ fn burrow_pair_ssh_in_a_terminal_places_the_other_computer_beside_and_both_desks
 }
 
 #[test]
+fn a_burrow_opened_again_brings_the_window_of_the_one_that_runs_forward() {
+    let wire = Wire::new();
+    let network = NearbyNetwork::new();
+    let studio = run_on_network(&wire, &network, "studio", 5);
+
+    let answer = studio.fakes.commands.run(Command::Show);
+
+    assert_eq!(answer, Answer::Shown);
+    assert_eq!(studio.fakes.presenter.brought_forward(), 1);
+    studio.quit();
+}
+
+#[test]
 fn keys_pasted_on_both_computers_pair_them_and_the_smaller_fingerprint_arranges() {
     let wire = Wire::new();
     let network = NearbyNetwork::new();

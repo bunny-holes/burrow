@@ -30,7 +30,7 @@ Mac은 시스템과 앱의 제스처를 받습니다. Windows는 쓸어넘기기
 ## 창 닫기 <!-- Close the window -->
 
 Mac에서는 창을 닫아도 창만 숨고 공유는 이어집니다. 메뉴 막대에 남은 Burrow 아이콘에서 **Open Burrow**를 고르거나
-Dock의 Burrow를 누르면 창이 돌아옵니다. Burrow와 공유를 끝내려면 메뉴 막대나 **Burrow** 메뉴에서 **Quit Burrow**를
+Dock의 Burrow를 누르면 창이 돌아옵니다. Burrow를 다시 열어도 마찬가지입니다. 한 번에 하나만 실행됩니다. Burrow와 공유를 끝내려면 메뉴 막대나 **Burrow** 메뉴에서 **Quit Burrow**를
 고르거나 ⌘Q를 누르세요.
 
 Windows에서는 창만 끝나고 Burrow 서비스가 공유를 이어 갑니다. Linux에서는 창을 닫으면 Burrow가 끝납니다.

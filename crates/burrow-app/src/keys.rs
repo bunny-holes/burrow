@@ -72,6 +72,15 @@ pub(crate) fn command(
     effects: &mut Vec<Effect>,
 ) -> Changed {
     match asked {
+        Command::Show => {
+            tracing::info!("Burrow was opened again: the desk window comes forward");
+            effects.push(Effect::BringForward);
+            effects.push(Effect::Answer {
+                command,
+                answer: Answer::Shown,
+            });
+            Changed::No
+        }
         Command::Key => {
             tracing::info!("a terminal asked for this computer's key");
             effects.push(Effect::Answer {

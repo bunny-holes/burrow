@@ -17,6 +17,7 @@ pub(crate) enum ToUi {
     // Boxed: a snapshot is much bigger than a notice.
     Snapshot(Box<Snapshot>),
     Notice(Notice),
+    BringForward,
 }
 
 /// What the core holds to show the screen: it pushes each snapshot into the channel and goes on.
@@ -29,6 +30,11 @@ impl Presenter for UiPresenter {
         // A send fails only when the receiving task is gone, which is only after the app quit. The core keeps running
         // without a UI (a later `--headless`), so this is not an error.
         let _ = self.to_ui.try_send(ToUi::Snapshot(Box::new(snapshot)));
+    }
+
+    fn bring_forward(&mut self) {
+        // As in `present`.
+        let _ = self.to_ui.try_send(ToUi::BringForward);
     }
 }
 
@@ -85,10 +91,24 @@ fn take_batch(first: ToUi, from_core: &Receiver<ToUi>, cx: &AsyncApp) -> Option<
         match message {
             ToUi::Snapshot(snapshot) => latest = Some(*snapshot),
             ToUi::Notice(notice) => cx.update(|cx| cx.show_system_notification(banner(&notice))),
+            ToUi::BringForward => cx.update(bring_desk_forward),
         }
         next = from_core.try_recv().ok();
     }
     latest
+}
+
+/// Shows Burrow again when it is hidden, with the desk window in front.
+pub(crate) fn bring_desk_forward(cx: &mut App) {
+    cx.activate(true);
+    let desk = cx
+        .windows()
+        .into_iter()
+        .find(|window| saseon::window::view::<Root>(*window, cx).is_some());
+    if let Some(desk) = desk {
+        // Fails only when the window has closed in the meantime, and then there is none to bring.
+        let _ = desk.update(cx, |_, window, _| window.activate_window());
+    }
 }
 
 /// An OS banner carries content only: the computer's name over one line.

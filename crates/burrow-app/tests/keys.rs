@@ -198,6 +198,16 @@ fn desk(state: &State) -> Vec<Placed> {
 }
 
 #[test]
+fn opened_again_the_desk_window_comes_forward() {
+    let mut state = started();
+
+    let (changed, effects) = apply(&mut state, command(1, Command::Show));
+
+    assert_eq!(changed, Changed::No);
+    assert_eq!(effects, [Effect::BringForward, answer(1, Answer::Shown)]);
+}
+
+#[test]
 fn a_terminal_gets_this_computers_key() {
     let mut state = started();
 

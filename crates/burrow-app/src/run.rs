@@ -143,6 +143,7 @@ fn perform(effect: Effect, ports: &mut Ports, outbox: &Outbox, replies: &mut Vec
         Effect::Enter { edge, along } => ports.input_emulation.enter(edge, along),
         Effect::Emulate(input) => ports.input_emulation.emulate(input),
         Effect::ReleaseEmulated => ports.input_emulation.release_all(),
+        Effect::BringForward => ports.presenter.bring_forward(),
         Effect::Notify(notice) => ports.notifier.notify(&notice),
         Effect::RecallDesk => replies.push_back(Msg::DeskRecalled(ports.store.desk())),
         Effect::KeepDesk(placed) => {
