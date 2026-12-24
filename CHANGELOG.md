@@ -114,6 +114,9 @@ to move.
   computer, at its screen, over Remote Desktop or over SSH. Before, no Burrow answered them. `burrow pair --ssh` runs
   `ssh` in the terminal, with your keys and hosts, which the service does not have. Another computer's
   `burrow pair --ssh` finds Burrow on a Windows computer without a change to its `Path`. (#83)
+- On a Mac, the notice that AirDrop makes the pointer stutter stays for as long as it is true. Before, it was missing on
+  a connection over IPv6 when macOS sent from another of the Mac's addresses than the one the other computer had
+  reached, which it does with a new one every day. (#102)
 
 ## 2.0.0-next.1 - 2026-12-24
 

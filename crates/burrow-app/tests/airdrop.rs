@@ -96,9 +96,11 @@ fn airdrop_is_read_every_two_seconds_while_sharing_has_a_connection() {
     assert!(!step(&mut state, 0, Msg::Woke).contains(&Effect::CheckAirDrop));
 
     assert!(step(&mut state, 1, connected(2)).contains(&Effect::CheckAirDrop));
+    step(&mut state, 1, Msg::AirDropChecked(Visibility::Hidden));
     assert_eq!(state.wake_at(), Some(at(3)));
     assert!(!step(&mut state, 2, Msg::Woke).contains(&Effect::CheckAirDrop));
     assert!(step(&mut state, 3, Msg::Woke).contains(&Effect::CheckAirDrop));
+    step(&mut state, 3, Msg::AirDropChecked(Visibility::Hidden));
 
     step(&mut state, 4, Msg::ConnectionClosed(connection(2)));
     assert!(!step(&mut state, 9, Msg::Woke).contains(&Effect::CheckAirDrop));
@@ -106,6 +108,28 @@ fn airdrop_is_read_every_two_seconds_while_sharing_has_a_connection() {
     assert!(step(&mut state, 10, connected(3)).contains(&Effect::CheckAirDrop));
     step(&mut state, 11, Msg::StopSharing);
     assert!(!step(&mut state, 20, Msg::Woke).contains(&Effect::CheckAirDrop));
+}
+
+#[test]
+fn airdrop_is_not_read_again_before_the_last_reading_is_there() {
+    let mut state = mac();
+    assert!(step(&mut state, 1, connected(2)).contains(&Effect::CheckAirDrop));
+
+    // The system keeps the answer. Neither the time nor a new connection starts another reading.
+    assert!(state.wake_at().is_none_or(|wake| wake > at(9)));
+    assert!(!step(&mut state, 9, Msg::Woke).contains(&Effect::CheckAirDrop));
+    step(&mut state, 10, Msg::ConnectionClosed(connection(2)));
+    assert!(!step(&mut state, 11, connected(3)).contains(&Effect::CheckAirDrop));
+
+    // It is taken when it comes, and the next one is due already.
+    assert_eq!(
+        step(
+            &mut state,
+            12,
+            Msg::AirDropChecked(Visibility::Discoverable)
+        ),
+        [wifi_check(1, &[3]), Effect::CheckAirDrop]
+    );
 }
 
 #[test]

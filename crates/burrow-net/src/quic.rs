@@ -258,7 +258,7 @@ impl Transport for QuicTransport {
                     },
                 ))
             });
-            let over_wifi = wifi::over_wifi(paths);
+            let over_wifi = shared.interfaces.over_wifi(paths);
             shared.outlet.send(Event::WifiChecked { check, over_wifi });
         });
     }
@@ -319,13 +319,14 @@ fn failed<T>(result: Result<T, TlsError>) -> Result<T, Error> {
     result.map_err(|error| Error::Failed(error.to_string()))
 }
 
-/// What the tasks of one start share: where events go, the numbers of the connections, the connections that stand, and
-/// this computer's fingerprint, which goes into each check of a pairing code.
+/// What the tasks of one start share: where events go, the numbers of the connections, the connections that stand, this
+/// computer's fingerprint, which goes into each check of a pairing code, and its interfaces.
 struct Shared {
     outlet: Outlet,
     next_connection: Arc<AtomicU64>,
     standing: Mutex<HashMap<ConnectionId, Standing>>,
     this: Fingerprint,
+    interfaces: wifi::Interfaces,
 }
 
 /// Each has one writer, which keeps messages in the order they were sent.
@@ -358,6 +359,7 @@ impl Shared {
             next_connection,
             standing: Mutex::new(HashMap::new()),
             this,
+            interfaces: wifi::Interfaces::default(),
         }
     }
 
