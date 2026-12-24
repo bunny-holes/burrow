@@ -60,6 +60,8 @@ png = "0.18.1"
 windows = { version = "0.62", default-features = false }
 # The Windows service's end of the Service Control Manager, and installing the service (`burrow-service`).
 windows-service = "=0.8.1"
+# The registry without `unsafe`, for the Path of the system.
+windows-registry = { version = "0.6", default-features = false }
 
 thiserror = "2"
 tracing = { version = "0.1", default-features = false, features = ["std"] }

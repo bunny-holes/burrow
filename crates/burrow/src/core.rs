@@ -8,7 +8,7 @@ use burrow_app::port::notifier::Notifier;
 use burrow_app::port::presenter::Presenter;
 use burrow_app::port::store::IdentityKey;
 use burrow_app::{Ports, State, identity_key};
-use burrow_commands::{Endpoint, LocalCommands, SshRemote};
+use burrow_commands::{LocalCommands, SshRemote};
 use burrow_discovery::MdnsDiscovery;
 use burrow_input::{LetGo, SystemInputCapture, SystemInputEmulation};
 use burrow_net::{Identity, QuicTransport};
@@ -29,14 +29,21 @@ pub(crate) struct Core {
     network: SystemNetwork,
     transport: QuicTransport,
     store: FileStore,
-    /// The terminal's `burrow key`, `burrow trust` and `burrow pair --ssh`, at the endpoint of `store`'s folder.
+    /// The terminal's `burrow key`, `burrow trust` and `burrow pair --ssh`.
     commands: LocalCommands,
+    remote: SshRemote,
     shown_certificate: RdpCertificate,
 }
 
 impl Core {
-    /// Reads this computer's identity key from `store`, or makes and keeps one, and opens the network on `runtime`.
-    pub(crate) fn new(mut store: FileStore, runtime: Handle) -> anyhow::Result<Self> {
+    /// Reads this computer's identity key from `store`, or makes and keeps one, and opens the network on `runtime`. A
+    /// terminal asks at `commands`, and `remote` reaches the Burrow of another computer over the user's SSH.
+    pub(crate) fn new(
+        mut store: FileStore,
+        runtime: Handle,
+        commands: LocalCommands,
+        remote: SshRemote,
+    ) -> anyhow::Result<Self> {
         tracing::info!(
             data_folder = %store.folder().display(),
             "{} {} starting",
@@ -52,14 +59,13 @@ impl Core {
             anyhow!("the identity key kept in the data folder cannot be read: {error}")
         })?;
         let fingerprint = identity.fingerprint();
-        let commands =
-            LocalCommands::new(Endpoint::of_data_folder(store.folder()), runtime.clone());
         Ok(Self {
             state: State::new(this_computer::new(fingerprint), fingerprint),
             network: SystemNetwork::new(&key),
             transport: QuicTransport::new(identity, runtime.clone()),
             store,
             commands,
+            remote,
             shown_certificate: RdpCertificate::new(runtime),
         })
     }
@@ -86,7 +92,7 @@ impl Core {
             input_capture: Box::new(SystemInputCapture::new()),
             input_emulation: Box::new(input_emulation),
             commands: Box::new(self.commands),
-            remote: Box::new(SshRemote::system()),
+            remote: Box::new(self.remote),
             clock: Box::new(SystemClock::start()),
         };
         (self.state, ports)

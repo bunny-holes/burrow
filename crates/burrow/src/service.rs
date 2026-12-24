@@ -3,6 +3,7 @@
 
 use anyhow::Context;
 use burrow_app::{Msg, mailbox, run};
+use burrow_commands::{Endpoint, LocalCommands, SshRemote};
 use burrow_pipe::Listen;
 use burrow_store::FileStore;
 use tokio::runtime::Runtime;
@@ -11,8 +12,8 @@ use tokio::runtime::Runtime;
 use crate::command::Service;
 use crate::core::Core;
 
-/// Runs Burrow's core for the computer's screen, its window coming through `listen`, until the service closes this
-/// process's input.
+/// Runs Burrow's core for the computer's screen, its window coming through `listen` and the terminals to `endpoint`,
+/// until the service closes this process's input.
 #[cfg_attr(
     not(windows),
     expect(
@@ -22,10 +23,14 @@ use crate::core::Core;
 )]
 pub(crate) fn serve_core(
     listen: impl Listen,
+    endpoint: Endpoint,
     store: FileStore,
     runtime: &Runtime,
 ) -> anyhow::Result<()> {
-    let core = Core::new(store, runtime.handle().clone())?;
+    let commands = LocalCommands::new(endpoint, runtime.handle().clone());
+    // This process is the system's, with nothing of the user's SSH: the terminal that asks has it (#83).
+    let remote = SshRemote::through(commands.terminals());
+    let core = Core::new(store, runtime.handle().clone(), commands, remote)?;
     let (to_core, inbox) = mailbox();
     let window = burrow_pipe::serve(runtime.handle(), listen, to_core.clone());
     burrow_service::stop_when_input_ends(move || to_core.send(Msg::Quit))
@@ -52,6 +57,7 @@ mod on_windows {
     use std::io::{self, Write};
 
     use anyhow::{Context, anyhow};
+    use burrow_commands::Endpoint;
     use burrow_domain::PortRange;
     use burrow_pipe::NamedPipe;
     use burrow_service::Config;
@@ -60,7 +66,7 @@ mod on_windows {
 
     use super::serve_core;
     use crate::command::{self, Service};
-    use crate::logging;
+    use crate::{logging, programs};
 
     /// The service's log and its core's, in this computer's folder.
     const SERVICE_LOG: &str = "service.log";
@@ -77,10 +83,11 @@ mod on_windows {
     }
 
     fn install(allowed: Choice) -> anyhow::Result<()> {
-        logging::start();
-        let this_program = env::current_exe().context("this program's path could not be read")?;
+        logging::start_in_terminal();
+        let program =
+            programs::for_the_window().context("this program's path could not be read")?;
         let listens = PortRange::AUTO.first().get()..=PortRange::AUTO.last().get();
-        let installed = burrow_service::install(&this_program, command::RUN, &listens, allowed)?;
+        let installed = burrow_service::install(&program, command::RUN, &listens, allowed)?;
         let computer = this_computer()?;
         let mut out = io::stdout().lock();
         writeln!(
@@ -94,12 +101,12 @@ mod on_windows {
             "This computer's identity and desk: {}",
             computer.folder().display()
         )?;
-        writeln!(out, "Open the desk with `burrow`.")?;
+        writeln!(out, "Open the desk with `burrow`, in a new terminal.")?;
         Ok(())
     }
 
     fn uninstall() -> anyhow::Result<()> {
-        logging::start();
+        logging::start_in_terminal();
         burrow_service::uninstall()?;
         writeln!(
             io::stdout().lock(),
@@ -109,7 +116,7 @@ mod on_windows {
     }
 
     fn status() -> anyhow::Result<()> {
-        logging::start();
+        logging::start_in_terminal();
         let status = burrow_service::status()?;
         write!(io::stdout().lock(), "{status}")?;
         Ok(())
@@ -137,7 +144,7 @@ mod on_windows {
         let ran = crate::network_runtime().and_then(|runtime| {
             let pipe = NamedPipe::create(runtime.handle())
                 .map_err(|error| anyhow!("the pipe for the window could not be made: {error}"))?;
-            serve_core(pipe, computer, &runtime)
+            serve_core(pipe, Endpoint::of_this_computer(), computer, &runtime)
         });
         if let Err(error) = &ran {
             tracing::error!(error = %format!("{error:#}"), "the core could not run");

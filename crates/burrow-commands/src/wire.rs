@@ -1,9 +1,10 @@
 //! The lines a terminal and the running app trade: one request, one answer, each a line of JSON. The same lines cross
 //! SSH, where `burrow relay` passes them between the SSH session and the Burrow running there, so nothing a key holds
-//! is ever on a command line or seen by a shell.
+//! is ever on a command line or seen by a shell. Before its answer, a terminal that asked to pair over SSH may be told to
+//! pass such a line on itself, and says what came back.
 
 use burrow_app::port::commands::{Answer, Command};
-use burrow_app::port::remote::Host;
+use burrow_app::port::remote::{self, Host};
 use burrow_domain::{Cell, ComputerKey};
 use serde::{Deserialize, Serialize};
 
@@ -61,6 +62,27 @@ pub enum Reply {
     Refused(String),
     /// Only `burrow relay` says it: no Burrow runs for this user on its computer.
     Absent(String),
+}
+
+/// What the running app says to a terminal that waits.
+#[derive(Serialize, Deserialize, PartialEq, Eq, Debug)]
+#[serde(untagged)]
+pub(crate) enum ToTerminal {
+    /// A request line, without its newline, for the Burrow at the host the terminal asked to pair with. The terminal
+    /// runs `ssh` there and says what came back.
+    PassOn {
+        #[serde(rename = "pass-on")]
+        line: String,
+    },
+    /// The answer, after which the terminal waits no more.
+    Answer(Reply),
+}
+
+/// What a terminal says once it passed a line on.
+#[derive(Serialize, Deserialize, PartialEq, Eq, Debug)]
+pub(crate) struct CameBack {
+    #[serde(rename = "came-back")]
+    pub(crate) answer: Result<Reply, remote::Error>,
 }
 
 /// The line that asks `command`, with its newline.
@@ -138,9 +160,62 @@ impl Reply {
     }
 }
 
+impl ToTerminal {
+    pub(crate) fn line(&self) -> String {
+        line(self)
+    }
+
+    pub(crate) fn read(line: &str) -> Option<Self> {
+        serde_json::from_str(line).ok()
+    }
+}
+
+impl CameBack {
+    pub(crate) fn line(&self) -> String {
+        line(self)
+    }
+
+    pub(crate) fn read(line: &str) -> Option<Self> {
+        serde_json::from_str(line).ok()
+    }
+}
+
 fn line(value: &impl Serialize) -> String {
     // A request or reply has only strings, numbers and booleans, which always serialize.
     let mut line = serde_json::to_string(value).unwrap_or_default();
     line.push('\n');
     line
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Both ends are of one build, unlike the lines that cross SSH, so these are pinned only here.
+    #[test]
+    fn an_errand_and_what_came_back_of_it_are_lines_of_their_own() {
+        let errand = ToTerminal::PassOn {
+            line: request_line(&Command::Key).trim_end().to_owned(),
+        };
+        let answer = ToTerminal::Answer(Reply::Done("Paired.".into()));
+        let failed = CameBack {
+            answer: Err(remote::Error::SignIn("Permission denied.".into())),
+        };
+
+        assert_eq!(
+            [errand.line(), answer.line(), failed.line()].concat(),
+            concat!(
+                r#"{"pass-on":"{\"burrow\":1,\"ask\":\"key\"}"}"#,
+                "\n",
+                r#"{"done":"Paired."}"#,
+                "\n",
+                r#"{"came-back":{"Err":{"SignIn":"Permission denied."}}}"#,
+                "\n",
+            )
+        );
+        assert_eq!(ToTerminal::read(&errand.line()), Some(errand));
+        assert_eq!(ToTerminal::read(&answer.line()), Some(answer));
+        assert_eq!(CameBack::read(&failed.line()), Some(failed));
+        assert_eq!(ToTerminal::read("not json"), None);
+    }
 }

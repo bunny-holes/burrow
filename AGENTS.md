@@ -19,7 +19,7 @@ Read first: `HANDOFF.md` (where the work stands, what comes next, what failed), 
 
 ## Clean Architecture: rings
 
-One binary. On macOS and Linux one process: the window, the tray and the core run together. On Windows the core runs apart from its window, so it drives the computer's own screen, the lock screen, the sign-in screen and elevation prompts included: the service `Burrow` (LocalSystem) only supervises and starts the core as SYSTEM in the session on the screen (`burrow service core`), and `burrow` opens the window alone in the signed-in user's session. They talk over a local pipe (`burrow-pipe`) that carries only snapshots and notices one way and the window's `Msg`s the other, never a port's events. Boundaries are otherwise crates and traits, not processes. Later, not now: `--headless` (the same binary without a window).
+One binary. On macOS and Linux one process: the window, the tray and the core run together. On Windows the core runs apart from its window, so it drives the computer's own screen, the lock screen, the sign-in screen and elevation prompts included: the service `Burrow` (LocalSystem) only supervises and starts the core as SYSTEM in the session on the screen (`burrow service core`), and `burrow` opens the window alone in the signed-in user's session. They talk over a local pipe (`burrow-pipe`) that carries only what `Presenter` and `Notifier` are told one way and the window's `Msg`s the other, never a port's events. Boundaries are otherwise crates and traits, not processes. Later, not now: `--headless` (the same binary without a window).
 
 A Cargo workspace at the repo root, crates in `crates/`; `design/gpui` is excluded from it.
 

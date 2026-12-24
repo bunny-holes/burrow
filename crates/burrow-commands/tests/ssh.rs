@@ -117,9 +117,14 @@ fn the_key_is_asked_of_burrow_relay_over_ssh_that_never_asks() {
 }
 
 #[test]
-fn burrow_off_the_path_is_looked_for_where_a_mac_keeps_the_app() {
+fn burrow_off_the_path_is_looked_for_where_a_mac_and_windows_keep_it() {
     let ssh = FakeSsh::ending(vec![
-        Ok(failed(127, "zsh:1: command not found: burrow\n")),
+        // A shell that says it in Korean, with no code of its own for it.
+        Ok(failed(
+            1,
+            "'burrow'은(는) 내부 또는 외부 명령이 아닙니다.\n",
+        )),
+        Ok(failed(1, "The system cannot find the path specified.\n")),
         Ok(answered(&Reply::Key(air_key().to_string()))),
     ]);
 
@@ -131,7 +136,11 @@ fn burrow_off_the_path_is_looked_for_where_a_mac_keeps_the_app() {
         .collect();
     assert_eq!(
         programs,
-        ["burrow", "/Applications/Burrow.app/Contents/MacOS/burrow"]
+        [
+            "burrow",
+            "/Applications/Burrow.app/Contents/MacOS/burrow",
+            r"C:\PROGRA~1\Burrow\burrow.com"
+        ]
     );
 }
 
@@ -152,13 +161,18 @@ fn each_way_ssh_fails_reaches_the_core_as_what_it_is() {
             remote::Error::SignIn("Host key verification failed.".into()),
         ),
         (
-            vec![Ok(failed(1, not_recognized)), Ok(failed(1, not_recognized))],
+            vec![
+                Ok(failed(1, not_recognized)),
+                Ok(failed(127, "")),
+                Ok(failed(9009, "")),
+            ],
             remote::Error::NoBurrow,
         ),
         (
             vec![
                 Ok(failed(9009, "")),
                 Ok(failed(1, "The system cannot find the path specified.\n")),
+                Ok(failed(1, "Something else.\n")),
             ],
             remote::Error::Failed("The system cannot find the path specified.".into()),
         ),

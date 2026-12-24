@@ -2,7 +2,6 @@
 
 use std::ffi::{OsStr, OsString};
 use std::fmt;
-use std::fs;
 use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -21,18 +20,11 @@ use windows_service::service::{
 use windows_service::service_manager::{ServiceManager, ServiceManagerAccess};
 
 use super::firewall::Rules;
-use super::{Error, NAME};
+use super::{Error, NAME, programs, search_path};
 use crate::firewall::{Choice, Firewall};
 use crate::supervisor::SessionId;
 
 const DESCRIPTION: &str = "Keeps Burrow's core on this computer's own screen, the lock screen, the sign-in screen and elevation prompts included.";
-
-/// Where the program is copied: a folder under Program Files, which only the administrators may change, so the service
-/// never runs a program another user could replace.
-const FOLDER: &str = "Burrow";
-const PROGRAM: &str = "burrow.exe";
-/// The copy a running window kept open, moved aside so the new one can take its name. Removed at the next install.
-const PROGRAM_SET_ASIDE: &str = "burrow.exe.old";
 
 /// The name of its rule in the firewall.
 const FIREWALL_RULE: &str = "Burrow";
@@ -67,7 +59,14 @@ pub fn install(
     if remove_service(&manager)? {
         tracing::info!("the service that was there is removed");
     }
-    let program = place(from)?;
+    let program = programs::place(from)?;
+    let found = programs::folder().and_then(|folder| {
+        search_path::add(&folder.to_string_lossy())
+            .map_err(|error| Error::failed("the system's Path could not be changed", error))
+    });
+    if let Err(error) = found {
+        tracing::warn!(%error, "terminals do not find burrow by its name");
+    }
     let firewall = allow_through_firewall(&program, listens, allowed)?;
     let service = manager
         .create_service(
@@ -97,7 +96,7 @@ pub fn install(
     Ok(Installed { program, firewall })
 }
 
-/// Stops and removes the service, its firewall rule and its program. This computer's identity and desk stay.
+/// Stops and removes the service, its firewall rule and its programs. This computer's identity and desk stay.
 pub fn uninstall() -> Result<(), Error> {
     let manager = manager(ServiceManagerAccess::CONNECT)?;
     if !remove_service(&manager)? {
@@ -106,19 +105,10 @@ pub fn uninstall() -> Result<(), Error> {
     if let Err(error) = Rules::named(FIREWALL_RULE).and_then(|rules| rules.remove()) {
         tracing::warn!(%error, "the firewall rule could not be removed");
     }
-    let folder = program_folder()?;
-    for name in [PROGRAM, PROGRAM_SET_ASIDE] {
-        match fs::remove_file(folder.join(name)) {
-            Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => {
-                let program = folder.join(name);
-                tracing::warn!(%error, program = %program.display(), "the program stays: it is running");
-            }
-        }
+    if let Err(error) = search_path::remove(&programs::folder()?.to_string_lossy()) {
+        tracing::warn!(%error, "the system's Path could not be changed");
     }
-    let _ = fs::remove_dir(&folder);
-    Ok(())
+    programs::remove()
 }
 
 /// How the service is, as anyone may ask.
@@ -160,8 +150,8 @@ pub fn status() -> Result<Status, Error> {
     let config = service
         .query_config()
         .map_err(|error| Error::failed("the service's program could not be read", error))?;
-    let firewall = program_folder()
-        .and_then(|folder| firewall_for(&folder.join(PROGRAM)))
+    let firewall = programs::program()
+        .and_then(|program| firewall_for(&program))
         .inspect_err(|error| tracing::warn!(%error, "the firewall was left out"))
         .ok();
     Ok(Status {
@@ -358,41 +348,6 @@ fn restart_on_failure(service: &Service) -> Result<(), Error> {
         })
         .and_then(|()| service.set_failure_actions_on_non_crash_failures(true))
         .map_err(|error| Error::failed("the service's restarts could not be set", error))
-}
-
-/// Copies this program under Program Files, unless it runs from there already.
-fn place(from: &Path) -> Result<PathBuf, Error> {
-    let folder = program_folder()?;
-    let program = folder.join(PROGRAM);
-    if same_file(from, &program) {
-        return Ok(program);
-    }
-    fs::create_dir_all(&folder)
-        .map_err(|error| Error::failed("the program's folder could not be made", error))?;
-    let set_aside = folder.join(PROGRAM_SET_ASIDE);
-    let _ = fs::remove_file(&set_aside);
-    if fs::copy(from, &program).is_err() {
-        // A window still running from the copy there keeps it open; Windows lets a running program be renamed.
-        fs::rename(&program, &set_aside)
-            .and_then(|()| fs::copy(from, &program))
-            .map_err(|error| {
-                Error::failed("the program could not be copied under Program Files", error)
-            })?;
-    }
-    Ok(program)
-}
-
-fn same_file(one: &Path, other: &Path) -> bool {
-    match (fs::canonicalize(one), fs::canonicalize(other)) {
-        (Ok(one), Ok(other)) => one == other,
-        _ => false,
-    }
-}
-
-fn program_folder() -> Result<PathBuf, Error> {
-    std::env::var_os("ProgramFiles")
-        .map(|folder| PathBuf::from(folder).join(FOLDER))
-        .ok_or_else(|| Error::Failed("ProgramFiles is not set".into()))
 }
 
 fn system_program(name: &str) -> PathBuf {

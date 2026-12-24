@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 use super::Sink;
 use super::remote::{self, Host};
 
-/// One command, from its asking to its answer. The adapter numbers them and never reuses a number.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+/// One command, from its asking to its answer. The adapter numbers them in the order they come and never reuses a number.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub struct CommandId(u64);
 
 impl CommandId {

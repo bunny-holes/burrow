@@ -19,7 +19,8 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 /// computer is on, and the window can ask to turn it on (#133). 7: a connection says which certificate that Remote Desktop
 /// shows, and the window can ask for it (#130). 8: the snapshot says where this computer is and what its places are, and
 /// the window makes, joins, renames and deletes them (#135). 9: a notice says how many computers it is about (#157).
-const PROTOCOL: u32 = 9;
+/// 10: the core has the window come forward (#72).
+const PROTOCOL: u32 = 10;
 
 /// The longest frame. A snapshot with a full shelf and a full desk is far below it.
 const LONGEST: u32 = 4 * 1024 * 1024;
@@ -50,6 +51,8 @@ pub(crate) enum ToWindow {
     Snapshot(Box<Snapshot>),
     /// For the OS to show, as `Notifier::notify` asks.
     Notice(Notice),
+    /// To the user, in front of what covers it, as `Presenter::bring_forward` asks.
+    BringForward,
 }
 
 /// What a window says: first its hello, then what the user did. Nothing a port would say crosses here, so a program
@@ -150,7 +153,8 @@ impl FromWindow {
             Msg::Quit
             // Only a Mac asks for it, and there the window and the core are one process.
             | Msg::StartAgain
-            // The core would run `ssh` as SYSTEM, with SYSTEM's keys and hosts and not the user's (#83).
+            // The core runs as SYSTEM, with none of the user's keys and hosts, so the desk does not offer it: a terminal
+            // does it, which is the user's (#83).
             | Msg::PairOverSsh { .. }
             // Only a Mac has AirDrop, and there the window and the core are one process.
             | Msg::OpenAirDropSettings
