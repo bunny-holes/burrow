@@ -41,8 +41,16 @@ const HOLD_MS = 800;
 // stays changed for the shots after it. With `selector`, the shot is of the element it matches rather than of the
 // `data-anchor`: a tip has no anchor. With `hover`, the pointer rests on the element it matches first, since that is
 // what shows a tip. With `press`, the element it matches (or each of a list, in turn) is pressed first and the pointer
-// put away, which changes the draft's state, so a shot that presses goes last too. With `after`, the element it matches
-// (or each of a list) is pressed once the picture is taken, to put the draft back as it was for the shots after it.
+// put away, which changes the draft's state, so a shot that presses goes last too. One of the list may instead be a field
+// and the text to put in it, or what to wait for until it is there. With `after`, the element it matches (or each of a
+// list) is pressed once the picture is taken, to put the draft back as it was for the shots after it.
+const OPEN_REMOTE = 'button[aria-label="Open Remote Desktop to desk-pc"]';
+const SIGN_IN = [
+  { field: '[data-anchor=remote-sign-in] input >> nth=0', text: 'ada' },
+  '[data-anchor=remote-sign-in] button[type=submit]',
+  { until: '[data-anchor=remote-screen]' },
+];
+const CLOSE_REMOTE = 'button[aria-label="Close Remote Desktop"]';
 const SHOTS = [
   { name: 'window', anchor: 'window', tab: 'layout' },
   { name: 'toolbar', anchor: 'toolbar', tab: 'layout' },
@@ -78,6 +86,11 @@ const SHOTS = [
     press: 'button[aria-label="Debug window"]',
     after: 'button[aria-label="Close debug window"]',
   },
+  // Another computer's screen has a window of its own, which floats over the page: each of its shots opens and closes it.
+  // How to get the keyboard back is told once, so that goes before the strip.
+  { name: 'remote-sign-in', anchor: 'remote-sign-in', tab: 'layout', press: OPEN_REMOTE, after: CLOSE_REMOTE },
+  { name: 'remote-told', anchor: 'remote-told', tab: 'layout', press: [OPEN_REMOTE, ...SIGN_IN], after: CLOSE_REMOTE },
+  { name: 'remote-strip', anchor: 'remote-strip', tab: 'layout', press: [OPEN_REMOTE, ...SIGN_IN], after: CLOSE_REMOTE },
   // desk-pc is connected and clipboard sharing is on until the later shots change those settings.
   { name: 'notice-clipboard', selector: '[data-notice] > button[data-kind=clipboardTooBig]', tab: 'log',
     press: 'button:has-text("클립보드 너무 큼")', after: '[data-notice] > button' },
@@ -158,6 +171,9 @@ const PAIRS = [
   { story: 'notice-disconnected', shot: 'notice-disconnected' },
   { story: 'log', shot: 'log' },
   { story: 'debug', shot: 'debug' },
+  { story: 'remote-sign-in', shot: 'remote-sign-in' },
+  { story: 'remote-told', shot: 'remote-told' },
+  { story: 'remote-strip', shot: 'remote-strip' },
 ];
 
 function startDraft() {
@@ -207,10 +223,13 @@ async function holdDown(page, id) {
   await page.mouse.move(0, 0);
 }
 
-// Presses the element, or each of the elements in turn, then moves the pointer away so no hover is in the picture.
-async function pressOn(page, selectors) {
-  for (const selector of [selectors].flat()) {
-    await page.locator(selector).click();
+// Presses the element, or goes through the list in turn, pressing, filling fields and waiting, then moves the pointer
+// away so no hover is in the picture.
+async function pressOn(page, steps) {
+  for (const step of [steps].flat()) {
+    if (typeof step === 'string') await page.locator(step).click();
+    else if (step.until) await page.locator(step.until).waitFor();
+    else await page.locator(step.field).fill(step.text);
   }
   await page.mouse.move(0, 0);
 }

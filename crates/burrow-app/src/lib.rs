@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 pub mod port;
+pub mod remote_screen;
 
 mod airdrop;
 mod clipboard;
@@ -30,9 +31,9 @@ pub use mailbox::{Inbox, Outbox, mailbox};
 pub use msg::Msg;
 pub use run::{Ports, run};
 pub use snapshot::{
-    ClipboardSize, ComputerStatus, Connection, DeskJoin, Disagreement, DiscoveryStatus, InControl,
-    InputStatus, LastClipboard, ListeningStatus, OnDesk, PairingAsk, RemoteDesktopThere, Sharing,
-    Snapshot, Toast, TrustAsk, WindowNotice, WindowToast,
+    CertificateThere, ClipboardSize, ComputerStatus, Connection, DeskJoin, Disagreement,
+    DiscoveryStatus, InControl, InputStatus, LastClipboard, ListeningStatus, OnDesk, PairingAsk,
+    RemoteDesktopThere, Sharing, Snapshot, Toast, TrustAsk, WindowNotice, WindowToast,
 };
 pub use state::State;
 pub use update::{Changed, update};

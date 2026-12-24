@@ -3,6 +3,7 @@
 use burrow_app::port::commands::{Refusal, Trusted};
 use burrow_app::port::remote;
 use burrow_app::port::transport::KeyExchange;
+use burrow_app::remote_screen::There;
 use burrow_app::{
     ComputerStatus, DeskJoin, Disagreement, OnDesk, RemoteDesktopThere, Sharing, Snapshot, Toast,
 };
@@ -16,9 +17,9 @@ use crate::shared::text::whole_milliseconds;
 
 use super::ui::{
     AccessState, BoardCardState, BoardState, CardLook, InspectorState, JoinLook, JoinState,
-    Namesake, NoticeCardState, PairingAskState, PairingHintState, PermissionsState,
-    RemoteDesktopAsk, RemoteDesktopState, RemoteDesktopSwitch, RemoveAsk, ShelfCardLook,
-    ShelfCardState, ShelfState, SshAsk, SshOffer, ToastNews, ToastState, TrustAsk,
+    Namesake, NoticeCardState, OpenRemoteDesktop, PairingAskState, PairingHintState,
+    PermissionsState, RemoteDesktopAsk, RemoteDesktopState, RemoteDesktopSwitch, RemoveAsk,
+    ShelfCardLook, ShelfCardState, ShelfState, SshAsk, SshOffer, ToastNews, ToastState, TrustAsk,
 };
 
 /// This computer's permissions, whatever they are. While sharing is stopped nothing asks the system, so no answer stands.
@@ -537,7 +538,7 @@ pub(super) fn remote_desktop_state(
                 format!(
                     "{name} takes Remote Desktop connections. Sign in with an account of {name} that has a password."
                 ),
-                None,
+                Some(RemoteDesktopSwitch::Open),
             ),
             RemoteDesktopStatus::Off => (
                 "Remote Desktop is off",
@@ -585,6 +586,23 @@ fn remote_desktop_there(snapshot: &Snapshot, on_desk: &OnDesk) -> Option<RemoteD
                 .is_fingerprint(connection.peer.fingerprint)
         })
         .map(|connection| connection.remote_desktop)
+}
+
+/// The computer whose screen the user opens, with what the desk knows of it. None once Remote Desktop to it is not on.
+pub(super) fn open_remote_desktop(
+    snapshot: &Snapshot,
+    computer: &ComputerId,
+) -> Option<OpenRemoteDesktop> {
+    let on_desk = snapshot
+        .desk
+        .iter()
+        .find(|on_desk| &on_desk.computer.id == computer)?;
+    let is_on = remote_desktop_there(snapshot, on_desk)?
+        == RemoteDesktopThere::Said(RemoteDesktopStatus::On);
+    is_on.then(|| OpenRemoteDesktop {
+        computer: on_desk.computer.clone(),
+        there: There::of(snapshot, computer),
+    })
 }
 
 /// What the user is asked before Remote Desktop to a computer is turned on: what it opens, and to whom. None once it
@@ -1151,6 +1169,7 @@ mod tests {
         snapshot.desk.push(macpro);
         snapshot.connections = vec![Connection {
             remote_desktop: burrow_app::RemoteDesktopThere::NotSaid,
+            remote_desktop_certificate: burrow_app::CertificateThere::NotAsked,
             input: burrow_app::InputStatus::Allowed,
             peer: Peer {
                 fingerprint: fingerprint(5),
@@ -1326,7 +1345,7 @@ mod tests {
     }
 
     #[test]
-    fn a_windows_computer_says_whether_remote_desktop_is_on_and_offers_to_turn_it_on() {
+    fn a_windows_computer_says_whether_remote_desktop_is_on_and_offers_what_can_be_done() {
         use RemoteDesktopStatus::{HeldOff, NoHost, Off, On, Unreadable};
         use RemoteDesktopThere::{Said, TurningOn};
         let said = |there| {
@@ -1347,7 +1366,7 @@ mod tests {
             words(
                 "Remote Desktop is on",
                 "macpro-xiyo takes Remote Desktop connections. Sign in with an account of macpro-xiyo that has a password.",
-                None
+                Some(RemoteDesktopSwitch::Open)
             )
         );
         assert_eq!(

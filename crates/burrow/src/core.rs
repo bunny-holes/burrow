@@ -12,6 +12,7 @@ use burrow_commands::{Endpoint, LocalCommands, SshRemote};
 use burrow_discovery::MdnsDiscovery;
 use burrow_input::{LetGo, SystemInputCapture, SystemInputEmulation};
 use burrow_net::{Identity, QuicTransport};
+use burrow_rdp::RdpCertificate;
 use burrow_store::FileStore;
 use tokio::runtime::Handle;
 
@@ -28,6 +29,7 @@ pub(crate) struct Core {
     store: FileStore,
     /// The terminal's `burrow key`, `burrow trust` and `burrow pair --ssh`, at the endpoint of `store`'s folder.
     commands: LocalCommands,
+    shown_certificate: RdpCertificate,
 }
 
 impl Core {
@@ -52,9 +54,10 @@ impl Core {
             LocalCommands::new(Endpoint::of_data_folder(store.folder()), runtime.clone());
         Ok(Self {
             state: State::new(this_computer::new(fingerprint), fingerprint),
-            transport: QuicTransport::new(identity, runtime),
+            transport: QuicTransport::new(identity, runtime.clone()),
             store,
             commands,
+            shown_certificate: RdpCertificate::new(runtime),
         })
     }
 
@@ -75,6 +78,7 @@ impl Core {
             clipboard: Box::new(burrow_clipboard::SystemClipboard::default()),
             airdrop: Box::new(burrow_airdrop::SystemAirDrop),
             remote_desktop: Box::new(burrow_remote_desktop::SystemRemoteDesktop::default()),
+            shown_certificate: Box::new(self.shown_certificate),
             input_capture: Box::new(SystemInputCapture::new()),
             input_emulation: Box::new(input_emulation),
             commands: Box::new(self.commands),

@@ -15,7 +15,8 @@ use crate::msg::Msg;
 use crate::port::store;
 use crate::port::transport::{self, ConnectionId, Direction, KeyExchange, Message, Peer};
 use crate::snapshot::{
-    DiscoveryStatus, InputStatus, ListeningStatus, RemoteDesktopThere, WindowNotice,
+    CertificateThere, DiscoveryStatus, InputStatus, ListeningStatus, RemoteDesktopThere,
+    WindowNotice,
 };
 use crate::state::{Control, Phase, State};
 use crate::{airdrop, clipboard, control, keys, pairing, remote_desktop};
@@ -148,6 +149,7 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
                 paired: false,
                 input: InputStatus::Checking,
                 remote_desktop: RemoteDesktopThere::NotSaid,
+                remote_desktop_certificate: CertificateThere::NotAsked,
                 takes_clipboards: false,
             },
             effects,
@@ -208,7 +210,12 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
             remote_desktop::tried(state, status, effects);
             Changed::No
         }
+        Msg::RemoteDesktopShows(certificate) => {
+            remote_desktop::shows(state, certificate, effects);
+            Changed::No
+        }
         Msg::TurnOnRemoteDesktop(computer) => remote_desktop::turn_on(state, &computer, effects),
+        Msg::OpenRemoteDesktop(computer) => remote_desktop::open(state, &computer, effects),
         Msg::ProgressRead {
             connection,
             probe,
@@ -689,6 +696,13 @@ fn received(
         }
         Message::TriedRemoteDesktop(status) => {
             return remote_desktop::answered(state, connection, status);
+        }
+        Message::OpenRemoteDesktop => {
+            remote_desktop::asked_to_open(state, connection, effects);
+            return Changed::No;
+        }
+        Message::RemoteDesktopShows(certificate) => {
+            return remote_desktop::shown(state, connection, certificate);
         }
         Message::Enter { .. }
         | Message::Input(_)

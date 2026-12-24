@@ -365,12 +365,10 @@
 				</p>
 			</div>
 			<div class="grid gap-2.5">
-				{#if places}
-					<!-- Remote Desktop to it, or in words why there is none. Three lines are kept, which the longest of them takes. -->
-					<div class="h-[54px]" style:view-transition-name={travel.words('remote')} style:view-transition-class="words" data-anchor="inspector-remote">
-						{#if note}<p class="text-[13px] leading-[18px] text-muted">{note}</p>{:else}<RemoteAction id={sel.id} look="line" />{/if}
-					</div>
-				{/if}
+				<!-- Remote Desktop to it, or in words why there is none. Three lines are kept, which the longest of them takes. -->
+				<div class="h-[54px]" style:view-transition-name={travel.words('remote')} style:view-transition-class="words" data-anchor="inspector-remote">
+					{#if note}<p class="text-[13px] leading-[18px] text-muted">{note}</p>{:else}<RemoteAction id={sel.id} look="line" />{/if}
+				</div>
 				<button type="button" aria-label={sel.arrangedOn || far ? 'End pairing' : 'Remove from layout'} class="group relative cmd cmd-line justify-self-end size-11 px-0 cut-br-9" disabled={sel.status === 'this'} onclick={() => removeAsk(sel)} data-anchor="inspector-remove">
 					<Icon name="trash" size={20} /><Tip text={sel.arrangedOn || far ? 'End pairing' : 'Remove'} at="top" />
 				</button>

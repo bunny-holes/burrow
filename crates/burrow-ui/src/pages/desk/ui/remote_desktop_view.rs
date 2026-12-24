@@ -16,9 +16,11 @@ pub(crate) struct RemoteDesktopState {
     pub(crate) switch: Option<RemoteDesktopSwitch>,
 }
 
-/// The button that turns it on: there only while it is off, or being turned on.
+/// The button for it, one for all it does, so the focus stays on it while that changes. There is none where neither can
+/// be done.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum RemoteDesktopSwitch {
+    Open,
     TurnOn,
     TurningOn,
 }
@@ -27,7 +29,7 @@ pub(crate) enum RemoteDesktopSwitch {
 #[derive(IntoElement)]
 pub(crate) struct RemoteDesktopView<F: Fn(&ClickEvent, &mut Window, &mut App) + 'static> {
     pub(crate) state: RemoteDesktopState,
-    pub(crate) turn_on: F,
+    pub(crate) press: F,
 }
 
 impl<F: Fn(&ClickEvent, &mut Window, &mut App) + 'static> RenderOnce for RemoteDesktopView<F> {
@@ -37,7 +39,7 @@ impl<F: Fn(&ClickEvent, &mut Window, &mut App) + 'static> RenderOnce for RemoteD
             help,
             switch,
         } = self.state;
-        let turn_on = self.turn_on;
+        let press = self.press;
         div()
             .debug_selector(|| "remote-desktop".into())
             .flex()
@@ -57,12 +59,14 @@ impl<F: Fn(&ClickEvent, &mut Window, &mut App) + 'static> RenderOnce for RemoteD
             ))
             .children(switch.map(|switch| {
                 let (label, waiting) = match switch {
+                    RemoteDesktopSwitch::Open => ("Open Remote Desktop", false),
                     RemoteDesktopSwitch::TurnOn => ("Turn on Remote Desktop", false),
                     RemoteDesktopSwitch::TurningOn => ("Turning on\u{2026}", true),
                 };
-                Button::new("turn-on-remote-desktop", label)
+                Button::new("remote-desktop-button")
+                    .label(label)
                     .disabled(waiting)
-                    .on_click(turn_on)
+                    .on_click(press)
             }))
     }
 }

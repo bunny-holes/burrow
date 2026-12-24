@@ -3,6 +3,7 @@
 pub mod clipboard;
 pub mod discovery;
 pub mod remote_desktop;
+pub mod remote_screen;
 pub mod store;
 pub mod transport;
 

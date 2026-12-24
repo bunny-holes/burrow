@@ -65,12 +65,15 @@ pub struct KeyCode(u16);
 
 impl KeyCode {
     pub const CAPS_LOCK: Self = Self(0x39);
+    /// Forward delete on a Mac, not the key above Return.
+    pub const DELETE: Self = Self(0x4C);
     pub const LEFT_CONTROL: Self = Self(0xE0);
     pub const LEFT_SHIFT: Self = Self(0xE1);
     /// Option on a Mac.
     pub const LEFT_ALT: Self = Self(0xE2);
     /// Command on a Mac, the Windows key on a PC: the HID tables call it GUI.
     pub const LEFT_META: Self = Self(0xE3);
+    pub const RIGHT_META: Self = Self(0xE7);
 
     /// The key with this usage, or `None` where the keyboard page has no key: 0x00 to 0x03, which say there is no key or
     /// that the keyboard failed, 0xA5 to 0xAF, 0xDE and 0xDF, and above 0xE7.
@@ -83,6 +86,11 @@ impl KeyCode {
 
     pub const fn usage(self) -> u16 {
         self.0
+    }
+
+    /// Whether it is a Control, a Shift, an Alt or a Command, left or right: the keys that change what others do.
+    pub const fn is_modifier(self) -> bool {
+        matches!(self.0, 0xE0..=0xE7)
     }
 }
 

@@ -39,13 +39,39 @@ takes Remote Desktop connections. Its own Burrow reads this from Windows, so not
 - **Remote Desktop is off:** choose **Turn on Remote Desktop** and confirm. The Burrow there allows the connections, turns on
   the firewall rules Windows has for them and requires signing in before a session starts. Any device on that
   computer's network can then try to sign in, so Burrow never does this by itself. Only a paired computer can ask.
-- **Remote Desktop is on:** connect with a Remote Desktop app and an account of that computer that has a password and is an
-  administrator there or one of its Remote Desktop users. Burrow does not open the session yet.
+- **Remote Desktop is on:** choose **Open Remote Desktop** to see that computer's screen in a window here, as the next
+  section says.
 - **An administrator's policy holds it off**, or the computer has **Windows Home**, which takes no such connections: Burrow
   says so and changes nothing.
 
 To turn it off again, use **Settings › System › Remote Desktop** on that computer. A change made there shows on the
 other desks after about ten seconds.
+
+## Open a Windows computer's screen
+
+Choose the card of a connected Windows computer whose Remote Desktop is on, then **Open Remote Desktop**. Its screen gets a
+window of its own, so the desk stays free beside it. Burrow connects by itself; no other Remote Desktop app is needed.
+
+1. Sign in with an account of that computer that has a password and is an administrator there or one of its Remote Desktop
+   users: its name, `DOMAIN\name`, or the e-mail address of a Microsoft account. The password goes to that computer alone and
+   is not kept, so you type it each time.
+2. While the screen has the focus, your keyboard types there, shortcuts included. To get it back, hold the left Control,
+   Shift, Option and Command (on Windows and Linux Ctrl, Shift, Alt and the Windows key), or press outside the screen. Keys
+   the system keeps for itself, such as ⌘Tab, stay here.
+3. **Ctrl+Alt+Del** in the title strip sends those three keys. On a Mac the right Option is the right Alt there, which types
+   Hangul or English on a Korean Windows.
+4. The other screen takes the size of the window. **1:1** keeps the size it has, and scrolls when the window is smaller.
+
+Burrow signs you in only to the computer it is paired with. The Burrow there says which certificate its Remote Desktop shows,
+over the paired connection, and what answers has to show that one and have its key. Anything else is told neither your name
+nor your password.
+
+Close the window to leave: what runs there goes on. Signing out there ends it and brings the sign-in back. The screen goes on
+while the two Burrows lose each other, as when one starts again; the strip says **Not reachable** meanwhile.
+
+Windows lets one person use it at a time. While you are signed in over Remote Desktop, the computer's own screen shows its
+lock screen. The window does not carry the clipboard, sound, files or several displays yet. The shared clipboard is the one
+at the computer's own screen, so what you copy here cannot be pasted into the window.
 
 ## Close the window
 

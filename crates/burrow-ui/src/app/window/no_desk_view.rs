@@ -82,7 +82,8 @@ impl RenderOnce for NoDeskView {
                     .border_t_1()
                     .border_color(theme.hair())
                     .child(
-                        Button::new("no-desk-close", "Close")
+                        Button::new("no-desk-close")
+                            .label("Close")
                             .primary()
                             .autofocus()
                             .on_click(move |event, window, cx| on_close(event, window, cx)),

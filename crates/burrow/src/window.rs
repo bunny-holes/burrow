@@ -7,8 +7,12 @@ use std::thread;
 use burrow_app::mailbox;
 use burrow_pipe::{Error, Reach, Reached};
 use gpui::{App, AsyncApp, SharedString};
+use tokio::runtime::Handle;
 
-/// Opens the desk window on a core that welcomed it. The window stays when the core ends and another starts, as when
+use crate::remote_screens;
+
+/// Opens the desk window on a core that welcomed it. The screens of other computers connect on `runtime`, from this
+/// process: the core, which runs as the system, has no part in them. The window stays when the core ends and another starts, as when
 /// the screen moves to another session; when none comes, a window says why in its place.
 #[cfg_attr(
     not(windows),
@@ -17,10 +21,11 @@ use gpui::{App, AsyncApp, SharedString};
         reason = "only Windows splits the core from its window; built everywhere so every OS checks it"
     )
 )]
-pub(crate) fn open<R: Reach>(cx: &mut App, core: Reached<R>) {
+pub(crate) fn open<R: Reach>(cx: &mut App, core: Reached<R>, runtime: Handle) {
     cx.set_app_identity(crate::APP_ID, crate::APP_NAME);
     let (to_core, inbox) = mailbox();
-    let ui = burrow_ui::open_desk(cx, to_core.clone());
+    let remote_screens = remote_screens::starter(runtime, to_core.clone());
+    let ui = burrow_ui::open_desk(cx, to_core.clone(), remote_screens);
 
     let (over, relay_over) = async_channel::bounded(1);
     let window = to_core.clone();

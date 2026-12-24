@@ -118,6 +118,7 @@ mod tests {
 
     use super::*;
     use crate::app::window::open_desk;
+    use crate::app::window::tests::no_remote_screens;
 
     #[test]
     fn every_item_reads_back_from_its_id() {
@@ -135,7 +136,7 @@ mod tests {
     #[gpui::test]
     fn open_brings_the_desk_forward(cx: &mut TestAppContext) {
         let (to_core, _inbox) = mailbox();
-        let _ui = cx.update(|cx| open_desk(cx, to_core.clone()));
+        let _ui = cx.update(|cx| open_desk(cx, to_core.clone(), no_remote_screens()));
         cx.run_until_parked();
         let desk = cx.windows()[0];
         let is_active = |cx: &mut TestAppContext| {

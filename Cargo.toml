@@ -23,6 +23,7 @@ burrow-input = { path = "crates/burrow-input" }
 burrow-net = { path = "crates/burrow-net" }
 burrow-store = { path = "crates/burrow-store" }
 burrow-pipe = { path = "crates/burrow-pipe" }
+burrow-rdp = { path = "crates/burrow-rdp" }
 burrow-remote-desktop = { path = "crates/burrow-remote-desktop" }
 burrow-service = { path = "crates/burrow-service" }
 burrow-ui = { path = "crates/burrow-ui" }
@@ -99,6 +100,25 @@ aws-lc-rs = { version = "1.19", default-features = false, features = ["aws-lc-sy
 # pre-release is the first on curve25519-dalek 5, which RUSTSEC-2026-0620 asks for. Exactly this one: two computers
 # understand each other only while what it sends stays the same.
 spake2 = { version = "=0.5.0-pre.0", features = ["getrandom"] }
+# Remote Desktop to another computer (`burrow-rdp`, #130): Devolutions' IronRDP, in Rust. Its parts and not its client,
+# which trusts any certificate and follows a server's redirection.
+ironrdp-connector = "0.14"
+ironrdp-core = "0.3"
+ironrdp-displaycontrol = "0.12"
+ironrdp-dvc = "0.11"
+ironrdp-egfx = "0.6"
+ironrdp-graphics = "0.12"
+ironrdp-input = "0.10"
+ironrdp-pdu = "0.12"
+ironrdp-session = "0.15"
+ironrdp-tokio = { version = "0.14", default-features = false }
+# What the tests connect to, in the test itself.
+ironrdp-server = { version = "0.15", default-features = false, features = ["egfx", "rustls-aws-lc-rs"] }
+ironrdp-svc = "0.11"
+async-trait = "0.1"
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs", "tls12"] }
+# Reads the public key out of the certificate, which signing in over Remote Desktop is bound to.
+x509-cert = { version = "0.3.2", default-features = false }
 # This computer's self-signed certificate; `aws_lc_rs` so `ring` stays out.
 rcgen = { version = "0.14.12", default-features = false, features = ["crypto", "aws_lc_rs"] }
 

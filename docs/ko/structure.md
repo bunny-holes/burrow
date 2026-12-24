@@ -20,6 +20,7 @@ macOS와 Linux에서 `burrow` 실행 파일은 한 프로세스에서 GPUI 창�
 | `burrow-discovery`, `burrow-net` | 접선을 통한 근처 찾기와 TLS를 쓰는 QUIC 연결 |
 | `burrow-input`, `burrow-clipboard` | 시스템 입력, 클립보드의 텍스트와 이미지 |
 | `burrow-remote-desktop` | Windows가 원격 데스크톱 연결을 받는지 읽기와 켜기 |
+| `burrow-rdp` | 원격 데스크톱으로 다른 컴퓨터의 화면 보기, 이 컴퓨터의 원격 데스크톱이 보이는 인증서 읽기 |
 | `burrow-store` | 저장한 책상과 신원 |
 | `burrow-ui` | 사선으로 그린 GPUI 화면, 뷰와 알림 |
 | `burrow-pipe` | 창이 다른 프로세스에 있을 때 코어의 프레젠터와 알리미, 그리고 창 쪽 끝 |

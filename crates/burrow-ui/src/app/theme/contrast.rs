@@ -18,7 +18,9 @@ const INK_TEXT: &str = "ink on panel: names, titles, values, the log's lines, a 
 const INK_HEAD: &str = "ink on panel2: the debug window's head, the desk window's title on hover";
 const MUTED_TEXT: &str = "muted on panel: details, micro lines, a log line's time, a name offline, placed or ignored, a code to type";
 const MUTED_ON_PANEL2: &str = "muted on panel2: a number field's unit, a join's latency";
-const ACCENT_TEXT: &str = "accent text on panel, 700 in light: the log's count of warnings";
+const ACCENT_TEXT: &str =
+    "accent text on panel, 700 in light: the log's count of warnings, why there is no screen";
+const ACCENT_ON_HEAD: &str = "accent text on panel2: not reachable, on the strip under the pointer";
 const ONACCENT_TEXT: &str =
     "onaccent on accent: this computer's card, the Place button pressed, a notice's icon";
 const ONPLATE_TEXT: &str = "onplate on plate: a notice's name, the chosen port";
@@ -49,7 +51,7 @@ const TAKEN_CROSS: &str =
 const FAINT_RING: f32 = 0.75;
 
 /// The pairs Burrow's views draw, in the colours and shares the draft gives them.
-fn pairs_drawn(theme: &Theme) -> [Pair; 23] {
+fn pairs_drawn(theme: &Theme) -> [Pair; 24] {
     let pair = Pair::new;
     // What a translucent fill shows over what it covers, as the pair's ground.
     let over = |under: Hsla, fill: Hsla| under.blend(fill);
@@ -59,6 +61,12 @@ fn pairs_drawn(theme: &Theme) -> [Pair; 23] {
         pair(MUTED_TEXT, theme.muted(), theme.panel(), Need::Text),
         pair(MUTED_ON_PANEL2, theme.muted(), theme.panel2(), Need::Text),
         pair(ACCENT_TEXT, accent_text(theme), theme.panel(), Need::Text),
+        pair(
+            ACCENT_ON_HEAD,
+            accent_text(theme),
+            theme.panel2(),
+            Need::Text,
+        ),
         pair(ONACCENT_TEXT, theme.onaccent(), theme.accent(), Need::Text),
         pair(ONPLATE_TEXT, theme.onplate(), theme.plate(), Need::Text),
         pair(

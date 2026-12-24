@@ -10,11 +10,14 @@ use gpui::{
 
 use crate::app::closing::close_desk;
 use crate::app::window::{
-    DebugWindow, HINT_FOR, HOLD, Held, HeldFrom, LettingGo, Page, RunActions, RunLook, Running,
-    SharingState, ToolbarState, WindowActions, WindowView, held_share, open_debug, sharing_state,
+    DebugWindow, HINT_FOR, HOLD, Held, HeldFrom, LettingGo, Page, RemoteWindows, RunActions,
+    RunLook, Running, SharingState, StartRemoteScreen, ToolbarState, WindowActions, WindowView,
+    held_share, open_debug, sharing_state,
 };
 use crate::pages::debug::DebugScreen;
-use crate::pages::desk::{DeskScreen, NoticeScreen, PairingScreen, ShowDesk, ShowShelf};
+use crate::pages::desk::{
+    DeskScreen, NoticeScreen, OpenRemoteDesktop, PairingScreen, ShowDesk, ShowShelf,
+};
 use crate::pages::log::{LogState, LogView};
 use crate::pages::settings::{SettingsState, SettingsView};
 
@@ -81,12 +84,15 @@ pub(crate) struct Root {
     /// Kept whether the debug window is open or not, so it shows the latest facts the moment it opens.
     debug_screen: Entity<DebugScreen>,
     debug: DebugWindowState,
+    /// The windows with the screens of other computers.
+    remotes: Entity<RemoteWindows>,
     run: RunHold,
     /// The run button's focus: when it goes, a hold in progress ends.
     run_focus: FocusHandle,
     to_core: Outbox,
     /// Hear the notice when it is pressed: to the shelf, or to the desk.
     _notice_presses: [Subscription; 2],
+    _remote_opened: Subscription,
     _run_blur: Subscription,
 }
 
@@ -95,6 +101,7 @@ impl Root {
         desk: Entity<DeskScreen>,
         notice: Entity<NoticeScreen>,
         pairing: Entity<PairingScreen>,
+        remote_screens: StartRemoteScreen,
         to_core: Outbox,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -107,6 +114,11 @@ impl Root {
                 root.open(Page::Desk, cx);
             }),
         ];
+        let remote_opened = cx.subscribe(&desk, |root, _, open: &OpenRemoteDesktop, cx| {
+            let OpenRemoteDesktop { computer, there } = open.clone();
+            root.remotes
+                .update(cx, |remotes, cx| remotes.open(computer, there, cx));
+        });
         // The debug window belongs to this one: it goes when this window does.
         cx.on_release(Self::close_debug_window).detach();
         let run_focus = cx.focus_handle();
@@ -119,16 +131,18 @@ impl Root {
             sharing: SharingState::default(),
             debug_screen: cx.new(|_| DebugScreen::new()),
             debug: DebugWindowState::Closed,
+            remotes: cx.new(|_| RemoteWindows::new(remote_screens)),
             run: RunHold::default(),
             run_focus,
             to_core,
             _notice_presses: notice_presses,
+            _remote_opened: remote_opened,
             _run_blur: run_blur,
         }
     }
 
-    /// Hands the latest snapshot to the pages, the notice, the pairing dialog, the toolbar and the debug window. The Desk
-    /// tab's dot follows the shelf, so the root draws again too.
+    /// Hands the latest snapshot to the pages, the notice, the pairing dialog, the toolbar, the debug window and the
+    /// windows with other screens. The Desk tab's dot follows the shelf, so the root draws again too.
     pub(crate) fn show(&mut self, snapshot: &Snapshot, cx: &mut Context<Self>) {
         self.desk.update(cx, |desk, cx| desk.show(snapshot, cx));
         self.notice
@@ -138,6 +152,7 @@ impl Root {
         self.sharing = sharing_state(snapshot);
         self.debug_screen
             .update(cx, |screen, cx| screen.show(snapshot, cx));
+        self.remotes.update(cx, |remotes, _| remotes.show(snapshot));
         cx.notify();
     }
 

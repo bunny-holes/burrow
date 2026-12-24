@@ -20,6 +20,8 @@ mod clipboard;
 mod input;
 mod remote;
 mod remote_desktop;
+mod remote_screen;
+mod shown_certificate;
 mod store;
 mod transport;
 
@@ -28,6 +30,8 @@ pub use clipboard::FakeClipboard;
 pub use input::{FakeInputCapture, FakeInputEmulation};
 pub use remote::{FakeCommands, FakeRemote, SshNetwork};
 pub use remote_desktop::FakeRemoteDesktop;
+pub use remote_screen::FakeRemoteScreen;
+pub use shown_certificate::FakeShownCertificate;
 pub use store::{FakeStore, MemoryFolder};
 pub use transport::{FakeTransport, Wire};
 
@@ -39,14 +43,18 @@ struct Observed<T> {
 
 impl<T: Default> Observed<T> {
     fn new() -> Arc<Self> {
-        Arc::new(Self {
-            record: Mutex::new(T::default()),
-            changed: Condvar::new(),
-        })
+        Self::keeping(T::default())
     }
 }
 
 impl<T> Observed<T> {
+    fn keeping(record: T) -> Arc<Self> {
+        Arc::new(Self {
+            record: Mutex::new(record),
+            changed: Condvar::new(),
+        })
+    }
+
     fn lock(&self) -> std::sync::MutexGuard<'_, T> {
         lock(&self.record)
     }

@@ -73,6 +73,7 @@ fn stands_classic(connection: u64, other: u8, host: u8) -> Msg {
 fn shown(other: u8, host: u8) -> Connection {
     Connection {
         remote_desktop: burrow_app::RemoteDesktopThere::NotSaid,
+        remote_desktop_certificate: burrow_app::CertificateThere::NotAsked,
         input: burrow_app::InputStatus::Checking,
         peer: peer(other),
         address: address(host),

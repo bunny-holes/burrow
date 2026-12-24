@@ -829,11 +829,42 @@ for (const width of [1440, 900]) {
       }
     });
 
+    /** Signs in as the window asks, until the other screen has the keyboard. */
+    async function signIn(name: string) {
+      const win = page.getByRole("dialog", { name: `Remote Desktop to ${name}` });
+      await win.getByLabelText("User name").fill("ada");
+      await win.getByLabelText("Password").fill("correct horse");
+      await still(() => win.getByRole("button", { name: /^Sign in/ }).click());
+      await expect.element(win.getByRole("group", { name: `Screen of ${name}` })).toHaveFocus();
+    }
+
+    it("the Remote Desktop window asks who signs in, and the password stays nowhere", async () => {
+      const open = button("Open Remote Desktop to surface-7");
+      await still(() => open.click());
+      const win = page.getByRole("dialog", { name: "Remote Desktop to surface-7" });
+      const user = win.getByLabelText("User name");
+      const password = win.getByLabelText("Password");
+      await expect.element(user).toHaveFocus();
+      await expect.element(password).toHaveAttribute("type", "password");
+      await expect.element(win.getByRole("button", { name: "Send Ctrl+Alt+Del" })).toBeDisabled();
+      // Without a name nobody signs in.
+      await win.getByRole("button", { name: /^Sign in/ }).click();
+      await expect.element(user).toHaveFocus();
+      await password.fill("correct horse");
+      await user.fill("ada");
+      await win.getByRole("button", { name: /^Sign in/ }).click();
+      await expect.element(password).toHaveValue("");
+      await win.getByRole("button", { name: "Close Remote Desktop" }).click();
+      await open.click();
+      await expect.element(user).toHaveFocus();
+      await win.getByRole("button", { name: "Close Remote Desktop" }).click();
+    });
+
     it("the Remote Desktop window opens over the desk, takes the focus and gives it back", async () => {
       const open = button("Open Remote Desktop to surface-7");
       await still(() => open.click());
       const win = page.getByRole("dialog", { name: "Remote Desktop to surface-7" });
-      await expect.element(win.getByRole("group", { name: "Screen of surface-7" })).toHaveFocus();
+      await signIn("surface-7");
       await expect.element(win.getByText(/^Home · Tailscale · \d+ ms$/)).toBeVisible();
       const screen = document.querySelector<HTMLElement>("[data-anchor=remote-screen]")!;
       expect(screen.scrollWidth).toBe(screen.clientWidth);
@@ -856,8 +887,9 @@ for (const width of [1440, 900]) {
       const says = win.getByText("Your keyboard now types on surface-7.");
       const close = win.getByRole("button", { name: "Close Remote Desktop" });
       await open.click();
+      await expect.element(says).not.toBeInTheDocument();
+      await signIn("surface-7");
       await expect.element(says).toBeVisible();
-      await expect.element(screen).toHaveFocus();
       await expect.element(screen).toHaveAccessibleDescription(/left Control \+? ?Shift/);
       const press = (code: string) =>
         screen.element().dispatchEvent(new KeyboardEvent("keydown", { code, bubbles: true }));
@@ -868,7 +900,7 @@ for (const width of [1440, 900]) {
       await expect.element(says).not.toBeInTheDocument();
       await close.click();
       await open.click();
-      await expect.element(screen).toHaveFocus();
+      await signIn("surface-7");
       await expect.element(says).not.toBeInTheDocument();
       await close.click();
     });

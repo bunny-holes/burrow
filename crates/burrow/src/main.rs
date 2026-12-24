@@ -21,6 +21,7 @@ mod logging;
 mod only_one;
 #[cfg(target_os = "macos")]
 mod permissions;
+mod remote_screens;
 mod service;
 mod this_computer;
 mod window;
@@ -123,7 +124,10 @@ fn run_desk() -> anyhow::Result<()> {
     let app = application();
     let runtime = network_runtime()?;
     let core = core::Core::new(data_folder()?, runtime.handle().clone())?;
-    app.run(move |cx| desk::open(cx, core));
+    let handle = runtime.handle().clone();
+    app.run(move |cx| desk::open(cx, core, handle));
+    // It lives until the process ends, which is now: the screens that are open end with it, not before it.
+    std::mem::forget(runtime);
     Ok(())
 }
 
@@ -133,7 +137,10 @@ fn run_desk() -> anyhow::Result<()> {
     let runtime = network_runtime()?;
     match burrow_pipe::reach(runtime.handle(), burrow_pipe::CoreOfThisComputer) {
         Ok(core) => {
-            application().run(move |cx| window::open(cx, core));
+            let handle = runtime.handle().clone();
+            application().run(move |cx| window::open(cx, core, handle));
+            // As on the other systems: it ends with the process, and the screens that are open with it.
+            std::mem::forget(runtime);
             Ok(())
         }
         Err(error) => {

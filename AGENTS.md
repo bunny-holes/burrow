@@ -27,7 +27,7 @@ A Cargo workspace at the repo root, crates in `crates/`; `design/gpui` is exclud
 |---|---|---|---|
 | Entities | `burrow-domain` | Desk, shelf, computer, layout rev, control, screen edges, notice rules. Time and ids are arguments. | — |
 | Use cases | `burrow-app` | `State`, `Msg`, `Effect`, `Snapshot`, `update`, the ports, the core loop | domain |
-| Adapters | `burrow-discovery`, `burrow-net`, `burrow-input`, `burrow-clipboard`, `burrow-airdrop`, `burrow-remote-desktop`, `burrow-store`, `burrow-commands` | One mechanism each, behind its port | app, domain |
+| Adapters | `burrow-discovery`, `burrow-net`, `burrow-input`, `burrow-clipboard`, `burrow-airdrop`, `burrow-remote-desktop`, `burrow-rdp`, `burrow-store`, `burrow-commands` | One mechanism each, behind its port | app, domain |
 | Adapters | `burrow-ui` | GPUI views, the tray, the `Presenter` and `Notifier` adapters | app, domain |
 | Adapters | `burrow-pipe` | The `Presenter` and `Notifier` of a core whose window is in another process, and the window's end of that pipe | app, domain |
 | Adapters | `burrow-service` | The Windows service: which session runs the core, when it starts again, installing it | — |
@@ -44,13 +44,14 @@ A Cargo workspace at the repo root, crates in `crates/`; `design/gpui` is exclud
 - Ports return at once; async work stays inside the adapter. The bin makes one tokio runtime and gives its `Handle` to the adapters that need it. No tokio type appears in a port.
 - Only when `update` returns `Changed` does `run` hand a `Snapshot` to `Presenter`. `burrow-ui` implements `Presenter` and `Notifier` by pushing into one awaitable channel that one GPUI foreground task drains, keeping the latest `Snapshot`. No polling timers.
 - A fact only the UI knows but the core decides on (is the window active) arrives as a `Msg` and is kept in `State`. The UI never routes a notice itself.
+- A window with the screen of another computer has a loop of its own, `burrow_app::remote_screen::run`, of the same shape. It runs in the process of the window on every system. The password and the screen never go to the desk's core, which runs as SYSTEM on Windows, nor over its pipe.
 - A panic on any thread ends the process: the panic hook logs it, and release builds use `panic = "abort"`. Quitting is a `Msg`: the loop stops every port, the bin joins it, then GPUI exits.
 
 ## Hexagonal: ports and adapters
 
 - Everything that happens to the app (a click, a key, a packet, a computer found nearby, a timer) arrives as a `Msg`. Everything it wants done is an `Effect`, which the loop turns into a port call.
 - No skipping: UI → `Msg` → `update` → `Effect` → port. The UI never calls a port or an adapter.
-- Ports live in `burrow_app::port`, one module each: `Discovery`, `Transport`, `InputCapture`, `InputEmulation`, `Clipboard`, `AirDrop`, `RemoteDesktop`, `Store`, `Commands`, `Remote`, `Presenter`, `Notifier`, `Clock`. Name them after what the app needs (`Transport::send_pointer`), never after the mechanism. A port module holds the trait and the types it speaks, nothing else.
+- Ports live in `burrow_app::port`, one module each: `Discovery`, `Transport`, `InputCapture`, `InputEmulation`, `Clipboard`, `AirDrop`, `RemoteDesktop`, `ShownCertificate`, `RemoteScreen`, `Store`, `Commands`, `Remote`, `Presenter`, `Notifier`, `Clock`. Name them after what the app needs (`Transport::send_pointer`), never after the mechanism. A port module holds the trait and the types it speaks, nothing else.
 - A port that produces events is started with a sink for its own event type (`port::discovery::Event`). Adapters and contract suites never name `Msg`; `run` maps port events into `Msg`.
 - A port whose adapter can fail has its own error enum; no mechanism type (quinn, mdns-sd, arboard, OS handles) crosses a port. Errors tell "a permission is needed" apart from "it failed".
 - Adapters only translate. A decision found in an adapter or in the UI moves into `burrow-app`.

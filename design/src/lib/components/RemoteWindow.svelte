@@ -3,6 +3,7 @@
 	// the system; here it floats in the top layer. Everything of ours sits in the title strip, as tall as the desk window's:
 	// nothing lies over the other screen, and closing the window is what closes the session. Only the first time a card over
 	// it says how to get the keyboard back, which is what the keys that let captured input go do everywhere.
+	// Nobody is signed in when it opens: the account is that computer's, and its password is typed each time and not kept.
 	import { tick, untrack } from 'svelte';
 	import Icon from './Icon.svelte';
 	import Tip from './Tip.svelte';
@@ -23,6 +24,10 @@
 	let fit = $state(true);
 	let sent = $state(false);
 	let telling = $state(false);
+	let stage = $state<'asking' | 'signingIn' | 'shown'>('asking');
+	let user = $state('');
+	let password = $state('');
+	let userField = $state<HTMLInputElement>();
 	let opener: HTMLElement | null = null;
 	let strip = $state<HTMLDivElement>();
 	let screen = $state<HTMLDivElement>();
@@ -38,17 +43,35 @@
 		if (desk.remoteId && !shown) {
 			opener = document.activeElement as HTMLElement | null;
 			fit = true;
-			telling = untrack(() => !desk.remoteTold);
-			desk.remoteTold = true;
+			telling = false;
+			stage = 'asking';
+			password = '';
 			el.showPopover();
-			// The card is there before the focus comes, so a screen reader says it with the screen.
-			void tick().then(() => screen?.focus({ preventScroll: true }));
+			void tick().then(() => userField?.focus({ preventScroll: true }));
 		} else if (!desk.remoteId && shown) {
 			el.hidePopover();
 			if (onreturn) void tick().then(onreturn);
 			else opener?.focus({ preventScroll: true });
 		}
 	});
+
+	// The password leaves its field as it is sent. The form keeps its place while that computer answers.
+	function signIn(e: SubmitEvent) {
+		e.preventDefault();
+		if (!user.trim()) return userField?.focus();
+		const asked = id;
+		password = '';
+		stage = 'signingIn';
+		setTimeout(async () => {
+			if (desk.remoteId !== asked) return;
+			stage = 'shown';
+			telling = !desk.remoteTold;
+			desk.remoteTold = true;
+			// The card is there before the focus comes, so a screen reader says it with the screen.
+			await tick();
+			screen?.focus({ preventScroll: true });
+		}, 700);
+	}
 
 	// All four together, and the keyboard is this computer's again: the focus leaves the screen for the title strip.
 	function press(e: KeyboardEvent) {
@@ -96,10 +119,10 @@
 			<div class="ml-auto flex shrink-0 items-center gap-3">
 				<div role="radiogroup" aria-label="Size of the screen" class="flex border border-ink">
 					{#each [[true, 'Fit', 'Fit the window'], [false, '1:1', 'Actual size']] as const as [value, label, name] (label)}
-						<button type="button" role="radio" aria-checked={fit === value} aria-label={name} class="group relative h-[26px] w-11 cursor-pointer font-mono text-[12px] tracking-[.06em] {fit === value ? 'bg-plate text-onplate hover:bg-(--plate-hover)' : 'text-muted hover:bg-panel2 hover:text-ink'}" onclick={() => (fit = value)}>{label}<Tip text={name} /></button>
+						<button type="button" role="radio" aria-checked={fit === value} aria-label={name} disabled={stage !== 'shown'} class="group relative h-[26px] w-11 cursor-pointer font-mono disabled:cursor-default disabled:opacity-45 text-[12px] tracking-[.06em] {fit === value ? 'bg-plate text-onplate hover:bg-(--plate-hover)' : 'text-muted hover:bg-panel2 hover:text-ink'}" onclick={() => (fit = value)}>{label}<Tip text={name} /></button>
 					{/each}
 				</div>
-				<button type="button" aria-label="Send Ctrl+Alt+Del" class="group relative cmd cmd-line h-7 px-3 font-mono text-[12px] font-medium" disabled={!linked} onclick={sendKeys}>
+				<button type="button" aria-label="Send Ctrl+Alt+Del" class="group relative cmd cmd-line h-7 px-3 font-mono text-[12px] font-medium" disabled={!linked || stage !== 'shown'} onclick={sendKeys}>
 					<span class="stack place-items-center"><span class={sent ? 'invisible' : ''}>Ctrl+Alt+Del</span><span class={sent ? '' : 'invisible'}>Sent</span></span>
 					<Tip text="Send Ctrl+Alt+Del" />
 				</button>
@@ -109,11 +132,25 @@
 
 		<!-- Fitted, the whole screen shows; at 1:1 this box scrolls over it. Its own size never changes. -->
 		<div class="relative">
-			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-			<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-			<div bind:this={screen} role="group" tabindex="0" aria-label="Screen of {machine.name}" aria-describedby={telling ? 'remote-told' : undefined} class="aspect-video w-full bg-ground outline-offset-[-3px]! {fit ? 'overflow-hidden' : 'overflow-auto'} {linked ? '' : 'opacity-40'}" onkeydown={press} onkeyup={(e) => down.delete(e.code)} onblur={() => down.clear()} data-anchor="remote-screen">
-				<SampleScreen name={machine.name} class={fit ? 'block size-full' : 'block h-[1080px] w-[1920px] max-w-none'} />
-			</div>
+			{#if stage !== 'shown'}
+				<form class="grid aspect-video w-full place-items-center bg-panel p-8" onsubmit={signIn} data-anchor="remote-sign-in">
+					<div class="flex w-full max-w-[380px] flex-col gap-4">
+						<h3 class="font-display text-[26px] leading-tight font-semibold">Sign in to {machine.name}</h3>
+						<p class="text-[14px] text-muted">With an account of {machine.name} that has a password. The password goes to {machine.name} alone and is not kept.</p>
+						<label class="flex flex-col gap-1.5"><span class="micro text-muted">User name</span><input bind:this={userField} bind:value={user} autocomplete="off" spellcheck="false" placeholder="name or e-mail address" readonly={stage === 'signingIn'} class="field border border-ink bg-panel placeholder:text-muted" /></label>
+						<label class="flex flex-col gap-1.5"><span class="micro text-muted">Password</span><input type="password" bind:value={password} autocomplete="off" readonly={stage === 'signingIn'} class="field border border-ink bg-panel" /></label>
+						<button type="submit" class="cmd cmd-primary h-11 self-end px-5" aria-disabled={stage === 'signingIn' || undefined} inert={stage === 'signingIn'}>
+							<span class="stack place-items-center"><span class={stage === 'signingIn' ? 'invisible' : ''}>Sign in</span><span class={stage === 'signingIn' ? '' : 'invisible'}>Signing in…</span></span>
+						</button>
+					</div>
+				</form>
+			{:else}
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+				<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+				<div bind:this={screen} role="group" tabindex="0" aria-label="Screen of {machine.name}" aria-describedby={telling ? 'remote-told' : undefined} class="aspect-video w-full bg-ground outline-offset-[-3px]! {fit ? 'overflow-hidden' : 'overflow-auto'} {linked ? '' : 'opacity-40'}" onkeydown={press} onkeyup={(e) => down.delete(e.code)} onblur={() => down.clear()} data-anchor="remote-screen">
+					<SampleScreen name={machine.name} class={fit ? 'block size-full' : 'block h-[1080px] w-[1920px] max-w-none'} />
+				</div>
+			{/if}
 			{#if telling}
 				<div class="absolute bottom-[12%] left-1/2 flex w-max max-w-[calc(100%-32px)] -translate-x-1/2 items-center gap-6 border border-plate bg-plate py-3 pr-3 pl-5 text-onplate shadow-[0_10px_24px_rgb(0_0_0/0.25)] cut-br-9" data-anchor="remote-told">
 					<div id="remote-told">

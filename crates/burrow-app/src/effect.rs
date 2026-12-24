@@ -42,6 +42,8 @@ pub enum Effect {
     CheckRemoteDesktop,
     /// Let Remote Desktop connections in to this computer, as a paired one asked.
     TurnOnRemoteDesktop,
+    /// Read the certificate that Remote Desktop to this computer shows, for a paired computer that connects next.
+    ReadRemoteDesktopCertificate,
     /// Find which of these connections go over Wi-Fi now.
     CheckWifi {
         check: WifiCheck,

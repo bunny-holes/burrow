@@ -214,7 +214,11 @@ fn card(state: BoardCardState, theme: &Theme) -> Stateful<Div> {
                 })
                 // saseon's mark of a state: a warning glyph whose tip and name say how the desks disagree.
                 .when_some(disagrees, |row, said| {
-                    row.child(Icon::new(mark_key, IconName::Warn).accessibility_label(said))
+                    row.child(
+                        Icon::new(IconName::Warn)
+                            .id(mark_key)
+                            .accessibility_label(said),
+                    )
                 }),
         )
         .map(|card| match look {

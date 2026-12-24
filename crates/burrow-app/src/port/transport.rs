@@ -4,8 +4,8 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use burrow_domain::{
-    Along, Cell, ComputerName, Copied, Edge, Fingerprint, Input, InputStatus, Os, PairingCode,
-    PortNumber, PortRange, RemoteDesktopStatus,
+    Along, Cell, CertificateDigest, ComputerName, Copied, Edge, Fingerprint, Input, InputStatus,
+    Os, PairingCode, PortNumber, PortRange, RemoteDesktopStatus,
 };
 use serde::{Deserialize, Serialize};
 
@@ -114,6 +114,11 @@ pub enum Message {
     TurnOnRemoteDesktop,
     /// The answer to `TurnOnRemoteDesktop`: what the receiver of it read once it had tried.
     TriedRemoteDesktop(RemoteDesktopStatus),
+    /// The sender's user opens Remote Desktop to the receiver, and asks how to know it. Heard only from a paired
+    /// computer.
+    OpenRemoteDesktop,
+    /// The answer to `OpenRemoteDesktop`: the certificate its Remote Desktop shows. None when it could not be read.
+    RemoteDesktopShows(Option<CertificateDigest>),
     /// Keeps held keys alive and asks whether input is getting through, even when no key is down.
     Probe(u64),
     /// A reply to one probe. Being alive and actually putting input in are separate facts.

@@ -82,6 +82,7 @@ fn ports_reaching(
         clipboard: Box::new(fakes.clipboard.clone()),
         airdrop: Box::new(FakeAirDrop::default()),
         remote_desktop: Box::new(FakeRemoteDesktop::default()),
+        shown_certificate: Box::new(burrow_testkit::FakeShownCertificate::default()),
         input_emulation: Box::new(fakes.input_emulation.clone()),
         commands: Box::new(fakes.commands.clone()),
         remote: Box::new(ssh.remote()),

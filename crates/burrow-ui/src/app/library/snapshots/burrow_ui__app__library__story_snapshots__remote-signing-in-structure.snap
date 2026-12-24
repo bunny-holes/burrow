@@ -1,0 +1,13 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Heading "Sign in to able-tei"  level=2
+  Label  value="With an account of able-tei that has a password. The password goes to able-tei alone and is not kept."
+  TextInput "User name"  on_action=Focus placeholder="name or e-mail address" value=""
+    TextRun  value=""
+  PasswordInput "Password"  on_action=Focus
+  Button "Signing in…"
+
+story  0,0 1118x420

@@ -5,7 +5,7 @@ use gpui::{Div, FontWeight, Hsla, IntoElement, ParentElement, SharedString, Styl
 use saseon::IconName;
 use saseon::theme::DISPLAY;
 
-use crate::pages::desk::lib::os_icon;
+use crate::entities::computer::os_icon;
 
 /// How much the card's top right corner is cut: the draft's `cut-tr-11`.
 pub(super) const PLATE_CUT: f32 = 11.;

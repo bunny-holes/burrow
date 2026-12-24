@@ -110,6 +110,10 @@ it("turns on Remote Desktop only after confirmation and opens it without the des
   await button("Turn on").click();
   await expect.element(button("Open Remote Desktop to surface-7")).toBeVisible();
   await button("Open Remote Desktop to surface-7").click();
+  const user = page.getByLabelText("User name");
+  await expect.element(user).toHaveFocus();
+  await user.fill("ada");
+  await button(/^Sign in/).click();
   await expect.element(page.getByRole("group", { name: "Screen of surface-7" })).toHaveFocus();
   await button("Close Remote Desktop").click();
   await expect.element(panel()).toHaveFocus();

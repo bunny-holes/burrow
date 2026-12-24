@@ -9,7 +9,7 @@ If a card is visible but dimmed, choose **Restore**. If the problem persists, ch
 
 ## The computers appear but cannot connect
 
-Run the same build on both ends. The development protocol is `burrow/12`.
+Run the same build on both ends. The development protocol is `burrow/13`.
 Builds with different protocol versions cannot connect. If the card returns to the shelf
 with a decline message, [place it again](pairing.md) and enter the new code within two minutes.
 

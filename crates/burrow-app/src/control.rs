@@ -304,6 +304,8 @@ pub(crate) fn received(
         | Message::RemoteDesktop(_)
         | Message::TurnOnRemoteDesktop
         | Message::TriedRemoteDesktop(_)
+        | Message::OpenRemoteDesktop
+        | Message::RemoteDesktopShows(_)
         | Message::Pair { .. }
         | Message::Accepted
         | Message::Taken { .. }
