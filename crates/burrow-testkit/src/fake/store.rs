@@ -3,7 +3,7 @@
 use std::sync::{Arc, Mutex};
 
 use burrow_app::port::store::{Error, IdentityKey, Store};
-use burrow_domain::Placed;
+use burrow_domain::KeptPlaces;
 
 use super::lock;
 
@@ -11,7 +11,7 @@ use super::lock;
 #[derive(Clone, Default)]
 pub struct MemoryFolder {
     identity_key: Arc<Mutex<Option<IdentityKey>>>,
-    desk: Arc<Mutex<Vec<Placed>>>,
+    places: Arc<Mutex<KeptPlaces>>,
 }
 
 impl MemoryFolder {
@@ -32,9 +32,9 @@ impl MemoryFolder {
         lock(&self.identity_key).clone()
     }
 
-    /// The desk kept so far; empty until one is kept.
-    pub fn desk(&self) -> Vec<Placed> {
-        lock(&self.desk).clone()
+    /// The places kept so far; none until some are kept.
+    pub fn places(&self) -> KeptPlaces {
+        lock(&self.places).clone()
     }
 }
 
@@ -84,18 +84,18 @@ impl Store for FakeStore {
         Ok(())
     }
 
-    fn desk(&mut self) -> Result<Vec<Placed>, Error> {
+    fn places(&mut self) -> Result<KeptPlaces, Error> {
         match &self.refusal {
             Refusal::Reading(error) => Err(error.clone()),
-            Refusal::None | Refusal::Keeping(_) => Ok(self.folder.desk()),
+            Refusal::None | Refusal::Keeping(_) => Ok(self.folder.places()),
         }
     }
 
-    fn keep_desk(&mut self, desk: &[Placed]) -> Result<(), Error> {
+    fn keep_places(&mut self, places: &KeptPlaces) -> Result<(), Error> {
         if let Refusal::Keeping(error) = &self.refusal {
             return Err(error.clone());
         }
-        *lock(&self.folder.desk) = desk.to_vec();
+        *lock(&self.folder.places) = places.clone();
         Ok(())
     }
 }

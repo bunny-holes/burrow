@@ -1,5 +1,7 @@
 use std::collections::VecDeque;
 
+use burrow_domain::KeptPlaces;
+
 use crate::effect::Effect;
 use crate::mailbox::{Inbox, Outbox};
 use crate::msg::Msg;
@@ -161,9 +163,16 @@ fn perform(effect: Effect, ports: &mut Ports, outbox: &Outbox, replies: &mut Vec
         Effect::ReleaseEmulated => ports.input_emulation.release_all(),
         Effect::BringForward => ports.presenter.bring_forward(),
         Effect::Notify(notice) => ports.notifier.notify(&notice),
-        Effect::RecallDesk => replies.push_back(Msg::DeskRecalled(ports.store.desk())),
-        Effect::KeepDesk(placed) => {
-            replies.extend(ports.store.keep_desk(&placed).err().map(Msg::DeskNotKept));
+        // The core still has the one desk of before there were places.
+        Effect::RecallDesk => replies.push_back(Msg::DeskRecalled(
+            ports.store.places().map(|kept| kept.desk_without_a_place),
+        )),
+        Effect::KeepDesk(desk) => {
+            let kept = KeptPlaces {
+                desk_without_a_place: desk,
+                ..KeptPlaces::default()
+            };
+            replies.extend(ports.store.keep_places(&kept).err().map(Msg::DeskNotKept));
         }
         Effect::StartCommands => replies.extend(
             ports
