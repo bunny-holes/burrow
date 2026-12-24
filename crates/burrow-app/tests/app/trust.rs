@@ -68,17 +68,22 @@ enum Step {
     StartSharing,
 }
 
-/// What a case is made of. Three of four begin at a place, for nothing is shared anywhere else, and most of what happens
-/// happens to one computer: what makes one trusted takes several steps with the same.
+/// What a case is made of. Three of four begin at a place, for nothing is shared anywhere else. Most of what happens
+/// happens to two computers, and more of it to the first: what makes one trusted takes several steps with the same, and
+/// one that is taken for another takes several with both.
 fn steps() -> impl Strategy<Value = Vec<Step>> {
     let home = proptest::option::weighted(0.75, Just(Step::NetworkSettled(Some(1))));
-    let then = prop::sample::select(&OTHERS[..])
-        .prop_flat_map(|one| proptest::collection::vec(step(one), 1..90));
+    let then = (other(), other())
+        .prop_flat_map(|(one, two)| proptest::collection::vec(step(one, two), 1..90));
     (home, then).prop_map(|(home, then)| home.into_iter().chain(then).collect())
 }
 
-fn mostly(one: u8) -> impl Strategy<Value = u8> {
-    prop_oneof![3 => Just(one), 1 => prop::sample::select(&OTHERS[..])]
+fn other() -> impl Strategy<Value = u8> {
+    prop::sample::select(&OTHERS[..])
+}
+
+fn mostly(one: u8, two: u8) -> impl Strategy<Value = u8> {
+    prop_oneof![3 => Just(one), 2 => Just(two), 1 => other()]
 }
 
 fn cell() -> impl Strategy<Value = Cell> {
@@ -101,8 +106,8 @@ fn says() -> impl Strategy<Value = Says> {
     ]
 }
 
-fn step(one: u8) -> impl Strategy<Value = Step> {
-    let other = || mostly(one);
+fn step(one: u8, two: u8) -> impl Strategy<Value = Step> {
+    let other = || mostly(one, two);
     prop_oneof![
         1 => Just(Step::NetworkLeft),
         2 => proptest::option::weighted(0.9, 1u8..4).prop_map(Step::NetworkSettled),
@@ -457,8 +462,9 @@ fn what_got_a_computer_trusted_before_does_not_now() -> Result<(), TestCaseError
 }
 
 proptest! {
-    // Twelve rules of the core were broken on purpose, one at a time. The rarest to be noticed, that a wrong code typed
-    // here is refused, takes 100 cases. So 2000 miss none of them, and one ten times as rare in one run of seven.
+    // Rules of the core were broken on purpose, one at a time. Most of what shows with one computer is noticed within some
+    // hundred cases, so 2000 do not miss it. One computer taken for another shows in 200 to 2000. So the rarest of that
+    // have tests of their own, with two that wait or ask (`places`, `keys`).
     #![proptest_config(ProptestConfig::with_cases(2000))]
 
     #[test]
