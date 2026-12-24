@@ -5,10 +5,14 @@
 //! carries the pointer. It connects and signs in (`connect`), then shows what is drawn there and puts in what the user
 //! does (`session`), until either side ends it.
 
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 
 mod connect;
+mod cores;
+mod h264;
 mod keys;
+mod pace;
+mod pipeline;
 mod session;
 mod shown;
 mod tiles;

@@ -16,7 +16,6 @@ use ironrdp_connector::{
 };
 use ironrdp_displaycontrol::client::DisplayControlClient;
 use ironrdp_dvc::DrdynvcClient;
-use ironrdp_egfx::client::{GraphicsPipelineClient, GraphicsPipelineHandler};
 use ironrdp_pdu::gcc::{ConnectionType, KeyboardType, RdpVersion};
 use ironrdp_pdu::rdp::capability_sets::{
     MajorPlatformType, RailSupportLevel, client_codecs_capabilities,
@@ -27,8 +26,8 @@ use tokio::net::TcpStream;
 use tokio::time::timeout;
 use tokio_rustls::client::TlsStream;
 
-use crate::failed;
 use crate::tls::{self, Shown};
+use crate::{failed, pipeline};
 
 /// How long a computer has to take the connection. One on the desk answers in milliseconds.
 const ANSWERS_WITHIN: Duration = Duration::from_secs(10);
@@ -82,7 +81,7 @@ async fn sign_in_over(
     let mut connector = ClientConnector::new(config(size)?, this_end).with_static_channel(
         DrdynvcClient::new()
             .with_dynamic_channel(DisplayControlClient::new(|_| Ok(Vec::new())))
-            .with_dynamic_channel(GraphicsPipelineClient::new(Box::new(Drawing), None)),
+            .with_dynamic_channel(pipeline::client()),
     );
 
     let mut framed = TokioFramed::new(stream);
@@ -250,7 +249,11 @@ pub(crate) fn config(size: ScreenSize) -> Result<Config, End> {
         enable_audio_capture: false,
         redirect_multiple_audio_devices: false,
         audio_playback_mode: Some(AudioPlaybackMode::Disabled),
-        performance_flags: PerformanceFlags::ENABLE_FONT_SMOOTHING
+        // What moves only to look nice is a whole picture for each step on its way here.
+        performance_flags: PerformanceFlags::DISABLE_MENUANIMATIONS
+            | PerformanceFlags::DISABLE_FULLWINDOWDRAG
+            | PerformanceFlags::DISABLE_CURSOR_SHADOW
+            | PerformanceFlags::ENABLE_FONT_SMOOTHING
             | PerformanceFlags::ENABLE_DESKTOP_COMPOSITION,
         license_cache: None,
         timezone_info: TimezoneInfo::default(),
@@ -263,11 +266,6 @@ pub(crate) fn config(size: ScreenSize) -> Result<Config, End> {
         rdp_version: RdpVersion::V10_12,
     })
 }
-
-/// The graphics pipeline draws into the session's image itself.
-struct Drawing;
-
-impl GraphicsPipelineHandler for Drawing {}
 
 /// Signing in with a name and a password asks no third computer.
 struct NoNetwork;

@@ -39,8 +39,9 @@ to move.
   computer and no other, and never asks you to judge a certificate. The password goes to that computer alone and is not
   kept. The screen follows the size of the window, the title strip sends Ctrl+Alt+Del, and the four left modifiers
   together give the keyboard back. The clipboard, sound, files and several displays are not carried into the window yet.
-  Beside the board, **Remote Desktop** lists the computers whose screen can be opened, whichever card is chosen.
-  (#130, #159)
+  Beside the board, **Remote Desktop** lists the computers whose screen can be opened, whichever card is chosen. What
+  moves comes in H.264 where Windows sends it, decoded in hardware on a Mac, and Windows is asked to leave out its
+  animations. (#130, #159, #163)
 - The interactive draft opens a place panel from the Windows tray or Mac menu bar. Try sharing, Remote
   Desktop and returning the pointer without opening the desk. (#140)
 - In the interactive draft, each place has its own mark. Several networks can open the same desk.

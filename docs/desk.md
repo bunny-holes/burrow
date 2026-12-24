@@ -84,6 +84,9 @@ stays free beside it. Burrow connects by itself; no other Remote Desktop app is 
    Hangul or English on a Korean Windows.
 4. The other screen takes the size of the window. **1:1** keeps the size it has, and scrolls when the window is smaller.
 
+So that the screen keeps up with you, Burrow asks Windows to leave out the animations of menus and windows, and to show only
+the frame of a window while you drag it. Windows does so for this connection alone.
+
 Burrow signs you in only to the computer it is paired with. The Burrow there says which certificate its Remote Desktop shows,
 over the paired connection, and what answers has to show that one and have its key. Anything else is told neither your name
 nor your password.
