@@ -17,9 +17,15 @@ Burrow는 `main`에서 개발합니다. 미리 보기는 `v2.0.0-next.N` 태그�
 
 ## 미리 보기 파일 만들기 <!-- Make the preview files -->
 
-태그를 붙이기 전에 워크스페이스와 잠금 파일의 버전을 확인하세요. `main`을 대상으로 한 풀 리퀘스트에서
-`.github/workflows/preview.yml`이 Apple silicon용 ZIP을 게시 없이 만들어 `preview-arm64` 아티팩트로 남깁니다.
-`cargo xtask bundle --release --ad-hoc`으로 임시 서명만 합니다. Developer ID 서명과 Apple 공증은 없습니다.
+태그를 붙이기 전에 워크스페이스와 잠금 파일의 버전을 확인하세요. 그런 다음 릴리스 풀 리퀘스트의 브랜치에서
+Apple silicon용 ZIP을 한 번 만들어 보세요.
+
+```sh
+gh workflow run preview.yml -R bunny-holes/burrow --ref BRANCH
+```
+
+`.github/workflows/preview.yml`은 ZIP을 `preview-arm64` 아티팩트로 남기고 아무것도 게시하지 않습니다.
+풀 리퀘스트에서 저절로 돌지는 않습니다. `cargo xtask bundle --release --ad-hoc`으로 임시 서명만 합니다. Developer ID 서명과 Apple 공증은 없습니다.
 처음 여는 방법은 [설치 안내](install.md)에 있습니다. Windows에서는 [소스에서 빌드하세요](build.md).
 Linux는 아직 지원하지 않으므로 파일도 없습니다.
 

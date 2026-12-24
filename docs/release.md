@@ -20,9 +20,15 @@ The [plan](../design/PLAN.md) describes the preview sequence.
 
 ## Make the preview files
 
-Check the workspace and lockfile versions before tagging. On a pull request to `main`,
-`.github/workflows/preview.yml` builds the Apple silicon ZIP without publishing it and keeps it as the
-artifact `preview-arm64`. `cargo xtask bundle --release --ad-hoc` signs the app ad hoc, without
+Check the workspace and lockfile versions before tagging. Then build the Apple silicon ZIP once on the
+branch of the release pull request:
+
+```sh
+gh workflow run preview.yml -R bunny-holes/burrow --ref BRANCH
+```
+
+`.github/workflows/preview.yml` keeps it as the artifact `preview-arm64` and publishes nothing. It does not
+run on pull requests by itself. `cargo xtask bundle --release --ad-hoc` signs the app ad hoc, without
 Developer ID signing or Apple notarization. See [Install Burrow](install.md) for the first launch.
 On Windows, [build from source](build.md). Linux is not supported yet, so there is no file for it.
 

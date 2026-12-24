@@ -1,8 +1,9 @@
 name: Burrow 2.0 preview
 
 on:
-  pull_request:
-    branches: [main]
+  # By hand on the branch of a release, so that its tag runs nothing for the first time. Not on every pull request: a run
+  # fails when GitHub has no macOS runner free for 15 minutes (#151).
+  workflow_dispatch:
   push:
     tags: ['v2.0.0-next.*']
 
