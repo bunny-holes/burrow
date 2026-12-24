@@ -222,6 +222,8 @@ pub enum Msg {
     /// The moment the core asked to be woken at (`State::wake_at`) came with nothing else to do. `run` sends it itself.
     Woke,
     Quit,
+    /// The user has Burrow end and start again, as macOS wants it for a change of Input Monitoring.
+    StartAgain,
 }
 
 impl From<transport::Event> for Msg {

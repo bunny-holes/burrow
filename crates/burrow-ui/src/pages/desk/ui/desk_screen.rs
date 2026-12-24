@@ -778,6 +778,11 @@ impl Render for DeskScreen {
                                                 (desk.to_core)(Msg::OpenInputSettings(*permission));
                                             },
                                         )),
+                                        start_again: Box::new(cx.listener(
+                                            |desk, _: &ClickEvent, _, _| {
+                                                (desk.to_core)(Msg::StartAgain);
+                                            },
+                                        )),
                                     }
                                 }))
                             })

@@ -8,7 +8,7 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use burrow_app::{
-    ComputerStatus, ListeningStatus, Msg, Outbox, Ports, Sharing, State, mailbox, run,
+    ComputerStatus, Ending, ListeningStatus, Msg, Outbox, Ports, Sharing, State, mailbox, run,
 };
 use burrow_pipe::{Error, Listen, Reach, reach, serve};
 use burrow_testkit::build::{computer_with_fingerprint, fingerprint};
@@ -174,7 +174,7 @@ impl Computer {
 struct Core {
     hung_up: Arc<AtomicUsize>,
     outbox: Outbox,
-    thread: JoinHandle<()>,
+    thread: JoinHandle<Ending>,
 }
 
 impl Core {

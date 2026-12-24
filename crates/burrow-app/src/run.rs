@@ -19,7 +19,7 @@ use crate::port::remote_desktop::RemoteDesktop;
 use crate::port::shown_certificate::ShownCertificate;
 use crate::port::store::Store;
 use crate::port::transport::Transport;
-use crate::state::State;
+use crate::state::{Ending, State};
 use crate::update::{Changed, update};
 
 /// The adapters the loop drives: the real ones in the bin, fakes in the tests.
@@ -43,9 +43,9 @@ pub struct Ports {
 
 /// The core loop, on the thread that calls it. For each message it reads the clock once, calls `update`, hands each
 /// effect to its port and, when something changed, a snapshot to the screen. When the state asks to be woken at a
-/// moment and nothing comes by then, the message is `Msg::Woke`. It returns after `Msg::Quit`, once every port is
-/// stopped.
-pub fn run(mut state: State, mut ports: Ports, inbox: &Inbox) {
+/// moment and nothing comes by then, the message is `Msg::Woke`. It returns after `Msg::Quit` or `Msg::StartAgain`, once
+/// every port is stopped, and says which.
+pub fn run(mut state: State, mut ports: Ports, inbox: &Inbox) -> Ending {
     if ports.airdrop.exists() {
         state.watch_airdrop();
     }
@@ -65,8 +65,8 @@ pub fn run(mut state: State, mut ports: Ports, inbox: &Inbox) {
         if changed == Changed::Yes {
             ports.presenter.present(state.snapshot());
         }
-        if state.has_quit() {
-            return;
+        if let Some(ending) = state.ending() {
+            return ending;
         }
         msg = replies.pop_front().unwrap_or_else(|| {
             let wait = state.wake_at().map(|at| at.since(now));

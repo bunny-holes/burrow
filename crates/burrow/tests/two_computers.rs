@@ -5,7 +5,9 @@
 use std::thread::{self, JoinHandle};
 
 use burrow_app::port::transport::KeyExchange;
-use burrow_app::{ComputerStatus, Msg, Outbox, Ports, Sharing, Snapshot, State, mailbox, run};
+use burrow_app::{
+    ComputerStatus, Ending, Msg, Outbox, Ports, Sharing, Snapshot, State, mailbox, run,
+};
 use burrow_discovery::MdnsDiscovery;
 use burrow_domain::{Cell, Computer, ComputerId, ComputerName, Fingerprint, Os, PairingCode};
 use burrow_net::{Identity, QuicTransport};
@@ -20,7 +22,7 @@ struct Running {
     fingerprint: Fingerprint,
     presenter: RecordingPresenter,
     outbox: Outbox,
-    core: JoinHandle<()>,
+    core: JoinHandle<Ending>,
 }
 
 fn runtime() -> Runtime {

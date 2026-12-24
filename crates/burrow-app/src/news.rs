@@ -206,6 +206,6 @@ fn deliver(state: &mut State, notice: Notice, effects: &mut Vec<Effect>) {
 fn is_quiet(phase: Phase, now: Timestamp) -> bool {
     match phase {
         Phase::Sharing { since } => is_startup_burst(since, now),
-        Phase::NotStarted | Phase::Stopped | Phase::Quit => true,
+        Phase::NotStarted | Phase::Stopped | Phase::Over(_) => true,
     }
 }

@@ -38,5 +38,5 @@ pub use snapshot::{
     OnDesk, PairingAsk, Reach, RemoteDesktopThere, Sharing, Snapshot, Toast, TrustAsk,
     WindowNotice, WindowToast,
 };
-pub use state::State;
+pub use state::{Ending, State};
 pub use update::{Changed, update};

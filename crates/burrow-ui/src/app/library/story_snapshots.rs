@@ -135,6 +135,7 @@ fn selectors() -> Vec<String> {
             "permissions",
             "open-accessibility",
             "open-input-monitoring",
+            "start-again",
             "input-access",
             "remote-desktop",
             "remote-desktops",

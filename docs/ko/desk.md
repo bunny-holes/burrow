@@ -33,7 +33,11 @@
 Mac에서는 상세 패널 아래에 이 컴퓨터의 권한이 늘 보입니다. 손쉬운 사용과 입력 모니터링마다 **On**, **Off**,
 **Checking…**(공유를 멈춘 동안은 대시)이 표시되고, **Open Accessibility**와 **Open Input Monitoring**으로 해당
 시스템 설정 화면을 엽니다. **Burrow** 메뉴의 **Open Accessibility Settings…**와 **Open Input Monitoring Settings…**도
-같은 화면을 엽니다. 공유 중에는 그곳에서 바꾼 것이 재시작 없이 표시됩니다.
+같은 화면을 엽니다.
+
+공유 중에 손쉬운 사용을 바꾸면 몇 초 안에 표시됩니다. 입력 모니터링은 Burrow가 다시 시작해야 macOS가 바뀐 것을 적용하고, 다시
+시작할지도 macOS가 묻습니다. 입력 모니터링이 꺼져 있는 동안 보이는 **Restart Burrow**로도 다시 시작할 수 있습니다. 그전까지 책상은
+Burrow가 실제로 가진 권한을 표시합니다.
 
 ## Mac 트랙패드 사용하기 <!-- Use a Mac trackpad -->
 

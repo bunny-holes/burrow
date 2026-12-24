@@ -1340,6 +1340,7 @@ fn permissions(input: Option<InputStatus>) -> AnyElement {
     PermissionsView {
         state: PermissionsState { input },
         open: std::rc::Rc::new(|_, _, _| {}),
+        start_again: Box::new(|_, _, _| {}),
     }
     .into_any_element()
 }

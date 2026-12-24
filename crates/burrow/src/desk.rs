@@ -3,7 +3,7 @@
 use std::thread;
 
 use async_channel::Receiver;
-use burrow_app::{Msg, Outbox, mailbox, run};
+use burrow_app::{Ending, Msg, Outbox, mailbox, run};
 use gpui::{App, AsyncApp};
 use tokio::runtime::Handle;
 
@@ -28,7 +28,7 @@ pub(crate) fn open(cx: &mut App, core: Core, runtime: Handle) {
     let (core_over, core_ended) = async_channel::bounded::<()>(1);
     let spawned = thread::Builder::new().name("core".into()).spawn(move || {
         let _core_over = core_over;
-        run(state, ports, &inbox);
+        run(state, ports, &inbox)
     });
     let core = match spawned {
         Ok(core) => core,
@@ -39,23 +39,28 @@ pub(crate) fn open(cx: &mut App, core: Core, runtime: Handle) {
         }
     };
 
-    quit_gpui_when_the_core_ends(cx, core, core_ended.clone());
+    end_gpui_when_the_core_ends(cx, core, core_ended.clone());
     end_the_core_when_gpui_quits(cx, to_core, core_ended);
 }
 
 /// The only place GPUI is ended by the app itself: Quit, and Close where there is no tray, reach it as
-/// `Msg::Quit`, which stops the core.
-fn quit_gpui_when_the_core_ends(
+/// `Msg::Quit`, which stops the core, and starting again as `Msg::StartAgain`.
+fn end_gpui_when_the_core_ends(
     cx: &mut App,
-    core: thread::JoinHandle<()>,
+    core: thread::JoinHandle<Ending>,
     core_ended: Receiver<()>,
 ) {
     cx.spawn(async move |cx: &mut AsyncApp| {
         let _ = core_ended.recv().await;
-        if core.join().is_err() {
+        let ending = core.join().unwrap_or_else(|_| {
             tracing::error!("the core thread panicked");
-        }
-        cx.update(|cx| cx.quit());
+            Ending::Quit
+        });
+        cx.update(|cx| match ending {
+            Ending::Quit => cx.quit(),
+            // Opens the app anew once this process is gone, so the two never run at once.
+            Ending::StartAgain => cx.restart(),
+        });
     })
     .detach();
 }

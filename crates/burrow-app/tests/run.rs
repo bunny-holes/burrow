@@ -13,8 +13,8 @@ use burrow_app::port::store::Store;
 use burrow_app::port::transport::{ConnectionId, Direction, Event, Message, Transport};
 use burrow_app::port::{discovery, input_capture, input_emulation};
 use burrow_app::{
-    ComputerStatus, Disagreement, DiscoveryStatus, InControl, ListeningStatus, Msg, Outbox, Ports,
-    RemoteDesktopThere, Sharing, Snapshot, State, Toast, mailbox, run,
+    ComputerStatus, Disagreement, DiscoveryStatus, Ending, InControl, ListeningStatus, Msg, Outbox,
+    Ports, RemoteDesktopThere, Sharing, Snapshot, State, Toast, mailbox, run,
 };
 use burrow_domain::{
     Along, Arranger, Button, Cell, ComputerId, Copied, Edge, Gesture, GesturePhase, Input,
@@ -98,7 +98,7 @@ fn ports_reaching(
 struct Running {
     fakes: Fakes,
     outbox: Outbox,
-    core: JoinHandle<()>,
+    core: JoinHandle<Ending>,
 }
 
 fn run_on(wire: &Wire, key: &str, fingerprint_number: u8) -> Running {
@@ -245,6 +245,22 @@ fn the_loop_puts_what_it_hears_on_the_shelf_and_leaves_the_network_on_quit() {
     let found = Notice::of(NoticeKind::FoundNearby, computer("air", "air-13"));
     assert_eq!(fakes.notifier.notices(), [found]);
     assert!(!network.is_on_air(&id("studio")));
+}
+
+#[test]
+fn the_loop_says_how_it_ended() {
+    for (msg, ending) in [
+        (Msg::Quit, Ending::Quit),
+        (Msg::StartAgain, Ending::StartAgain),
+    ] {
+        let (discovery, _network) = fake_discovery();
+        let (ports, _fakes) = ports(discovery, Wire::new().join(fingerprint(5)));
+        let (outbox, inbox) = mailbox();
+        outbox.send(msg);
+
+        let state = State::new(computer("studio", "studio-mac"), fingerprint(5));
+        assert_eq!(run(state, ports, &inbox), ending);
+    }
 }
 
 #[test]

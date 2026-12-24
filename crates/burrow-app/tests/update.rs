@@ -1,7 +1,9 @@
 //! The decisions in `update`, one message at a time. No threads, no clock: time is the `now` argument.
 
 use burrow_app::port::{discovery, transport};
-use burrow_app::{Changed, ComputerStatus, DiscoveryStatus, Effect, Msg, OnDesk, State, update};
+use burrow_app::{
+    Changed, ComputerStatus, DiscoveryStatus, Effect, Ending, Msg, OnDesk, State, update,
+};
 use burrow_domain::{
     Arranger, Cell, Notice, NoticeKind, PortRange, SHELF_CAPACITY, Timestamp, WindowFocus,
 };
@@ -380,31 +382,38 @@ fn a_failure_to_look_nearby_shows_why() {
     assert_eq!(state.snapshot().discovery, DiscoveryStatus::Failed(error));
 }
 
+/// Starting again ends this Burrow as quitting does: the next one needs the ports, the lock and the desk file.
 #[test]
-fn quitting_takes_this_computer_off_the_network_and_then_nothing_happens() {
-    let (mut state, mut effects) = started();
-    effects.clear();
-    let _ = update(&mut state, later(), Msg::Quit, &mut effects);
-    assert_eq!(
-        effects,
-        [
-            Effect::StopNetwork,
-            Effect::StopDiscovery,
-            Effect::StopListening,
-            Effect::StopInput,
-            Effect::StopClipboard,
-            Effect::StopCommands
-        ]
-    );
-    assert!(state.has_quit());
+fn ending_takes_this_computer_off_the_network_and_then_nothing_happens() {
+    for (msg, ending) in [
+        (Msg::Quit, Ending::Quit),
+        (Msg::StartAgain, Ending::StartAgain),
+    ] {
+        let (mut state, mut effects) = started();
+        effects.clear();
+        assert_eq!(state.ending(), None);
+        let _ = update(&mut state, later(), msg, &mut effects);
+        assert_eq!(
+            effects,
+            [
+                Effect::StopNetwork,
+                Effect::StopDiscovery,
+                Effect::StopListening,
+                Effect::StopInput,
+                Effect::StopClipboard,
+                Effect::StopCommands
+            ]
+        );
+        assert_eq!(state.ending(), Some(ending));
 
-    effects.clear();
-    let changed = update(
-        &mut state,
-        later(),
-        Msg::NearbyHeard(nearby("air", "air-13")),
-        &mut effects,
-    );
-    assert_eq!(changed, Changed::No);
-    assert_eq!(effects, []);
+        effects.clear();
+        let changed = update(
+            &mut state,
+            later(),
+            Msg::NearbyHeard(nearby("air", "air-13")),
+            &mut effects,
+        );
+        assert_eq!(changed, Changed::No);
+        assert_eq!(effects, []);
+    }
 }
