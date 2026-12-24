@@ -1489,6 +1489,7 @@ pub(crate) mod tests {
             ui
         });
         cx.run_until_parked();
+        put_the_desk_behind(cx);
         let mut window = VisualTestContext::from_window(the_desk_window(cx), cx);
         let close = row_bounds(&mut window, "window-bar-close");
 
