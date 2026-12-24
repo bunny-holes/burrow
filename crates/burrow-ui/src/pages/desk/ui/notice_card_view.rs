@@ -20,7 +20,10 @@ pub(crate) const NOTICE_FADE: Duration = Duration::from_millis(180);
 pub(crate) struct NoticeCardState {
     /// The same news again has a new number, so the screen can tell it from the one it already showed.
     pub(crate) number: u64,
-    pub(crate) name: SharedString,
+    /// The computer's name, or how many there are.
+    pub(crate) who: SharedString,
+    /// Whether it is about more than one.
+    pub(crate) several: bool,
     pub(crate) kind: NoticeKind,
 }
 
@@ -76,12 +79,17 @@ impl NoticeCardView {
 impl RenderOnce for NoticeCardView {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
-        let NoticeCardState { name, kind, number } = self.state;
+        let NoticeCardState {
+            who,
+            several,
+            kind,
+            number,
+        } = self.state;
         let motion = self.motion;
         let live = motion == NoticeMotion::Arriving;
         let NoticeCardActions { on_press, on_hover } = self.actions;
-        let label = SharedString::from(go(kind, &name));
-        let announcement = say(kind, &name);
+        let label = SharedString::from(go(kind, &who, several));
+        let announcement = say(kind, &who, several);
         let focus = self.focus.filter(|_| live);
         let card = div()
             .id("notice")
@@ -159,7 +167,7 @@ impl RenderOnce for NoticeCardView {
                             .font_weight(gpui::FontWeight::SEMIBOLD)
                             // The draft's `leading-tight`: 1.25 times the size.
                             .line_height(px(21.25))
-                            .child(name),
+                            .child(who),
                     )
                     .child(
                         Label::micro(line(kind))
@@ -254,33 +262,37 @@ fn line(kind: NoticeKind) -> &'static str {
 }
 
 /// The accessible name of the button includes where pressing it goes.
-fn go(kind: NoticeKind, name: &str) -> String {
+fn go(kind: NoticeKind, who: &str, several: bool) -> String {
+    let them = if several { "them" } else { "it" };
     match kind {
         NoticeKind::ClipboardTooBig => {
-            format!("{name} copied something too big to share. Show it on the desk")
+            format!("{who} copied something too big to share. Show it on the desk")
         }
-        NoticeKind::FoundNearby => format!("{name} found nearby. Show the shelf"),
-        NoticeKind::Connected => format!("{name} connected. Show it on the desk"),
-        NoticeKind::Disconnected => format!("{name} disconnected. Show it on the desk"),
-        NoticeKind::PairingAsked => format!("{name} asks to pair. Show the desk"),
-        NoticeKind::PairingEnded => format!("{name} ended the pairing. Show the shelf"),
+        NoticeKind::FoundNearby => format!("{who} found nearby. Show the shelf"),
+        NoticeKind::Connected => format!("{who} connected. Show {them} on the desk"),
+        NoticeKind::Disconnected => format!("{who} disconnected. Show {them} on the desk"),
+        NoticeKind::PairingAsked => format!("{who} asks to pair. Show the desk"),
+        NoticeKind::PairingEnded => format!("{who} ended the pairing. Show the shelf"),
     }
 }
 
 /// The status announces the news independently of the button's accessible name.
-fn say(kind: NoticeKind, name: &str) -> String {
+fn say(kind: NoticeKind, who: &str, several: bool) -> String {
     match kind {
-        NoticeKind::FoundNearby => {
-            format!("{name} found nearby. It waits on the shelf below the board.")
+        NoticeKind::FoundNearby if several => {
+            format!("{who} found nearby. They wait on the shelf below the board.")
         }
-        NoticeKind::Connected => format!("{name} connected."),
-        NoticeKind::Disconnected => format!("{name} disconnected."),
+        NoticeKind::FoundNearby => {
+            format!("{who} found nearby. It waits on the shelf below the board.")
+        }
+        NoticeKind::Connected => format!("{who} connected."),
+        NoticeKind::Disconnected => format!("{who} disconnected."),
         NoticeKind::ClipboardTooBig => format!(
-            "{name} copied something too big to share. Pasting here gives the last thing that came over."
+            "{who} copied something too big to share. Pasting here gives the last thing that came over."
         ),
-        NoticeKind::PairingAsked => format!("{name} asks to pair."),
+        NoticeKind::PairingAsked => format!("{who} asks to pair."),
         NoticeKind::PairingEnded => format!(
-            "{name} ended the pairing, so it is off the desk here too. It waits on the shelf below the board."
+            "{who} ended the pairing, so it is off the desk here too. It waits on the shelf below the board."
         ),
     }
 }

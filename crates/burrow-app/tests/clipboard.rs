@@ -102,10 +102,10 @@ fn too_big() -> Copied {
 }
 
 fn notice() -> Notice {
-    Notice {
-        kind: NoticeKind::ClipboardTooBig,
-        computer: computer_with_fingerprint(8, "other"),
-    }
+    Notice::of(
+        NoticeKind::ClipboardTooBig,
+        computer_with_fingerprint(8, "other"),
+    )
 }
 
 #[test]

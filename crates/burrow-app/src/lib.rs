@@ -18,6 +18,7 @@ mod keys;
 mod logged;
 mod mailbox;
 mod msg;
+mod news;
 mod pairing;
 mod places;
 mod remote_desktop;

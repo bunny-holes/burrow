@@ -64,8 +64,12 @@ to move.
   itself on, so there nothing changes. On any other network open Burrow once and say which place it is. (#135)
 - **`desk.toml` holds your places, each with its desk, and an earlier build cannot read it.** The desk of an earlier
   build is read and kept anew by itself. (#135)
-- **On Windows, the window and Burrow's service speak pipe protocol 8, and refuse a build that speaks another.** Run
-  `burrow service install` from the new build, as after every build. (#130, #133, #135, #146)
+- **On Windows, the window and Burrow's service speak pipe protocol 9, and refuse a build that speaks another.** Run
+  `burrow service install` from the new build, as after every build. (#130, #133, #135, #146, #157)
+- Computers that come and go tell less. What several do within three seconds is one notice, "3 computers". A computer
+  found nearby is told once while Burrow runs, however often it leaves and comes back. A connection that drops and is back
+  within ten seconds, as when Burrow there starts again, tells nothing. Nobody is told as disconnected when it is this
+  computer that leaves the network. (#157)
 
 ### Fixed
 

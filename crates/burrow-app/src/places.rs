@@ -63,6 +63,8 @@ pub(crate) fn close(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>
     state.asks.clear();
     state.dialing = Dialing::new();
     state.shelf.forget_heard();
+    // Whoever dropped off a moment ago did so because this computer is leaving.
+    state.news.drop_held();
     state.listening = ListeningStatus::Off;
     state.discovery = DiscoveryStatus::Off;
 }

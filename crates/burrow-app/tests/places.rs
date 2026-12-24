@@ -535,9 +535,12 @@ fn what_connects_on_arrival_is_no_news() {
     let _ = apply_at(&mut state, 101, heard(PC));
     let _ = apply_at(&mut state, 101, stood(PC));
     let (_, paired) = apply_at(&mut state, 101, received(PC, Message::Accepted));
-    let (_, later) = apply_at(&mut state, 160, heard(STRANGER));
+    let (_, held) = apply_at(&mut state, 120, Msg::Woke);
+    let _ = apply_at(&mut state, 160, heard(STRANGER));
+    let (_, later) = apply_at(&mut state, 163, Msg::Woke);
 
     assert!(!is_notice(&paired), "{paired:?}");
+    assert!(!is_notice(&held), "{held:?}");
     assert!(is_notice(&later), "{later:?}");
 }
 
@@ -931,14 +934,7 @@ fn a_computer_paired_at_another_place_that_has_this_one_here_is_shown_where_it_a
     ];
     assert_eq!(
         shown,
-        [
-            Effect::KeepPlaces(kept),
-            send(AIR, Message::Accepted),
-            Effect::Notify(Notice {
-                kind: NoticeKind::Connected,
-                computer: computer(AIR),
-            }),
-        ]
+        [Effect::KeepPlaces(kept), send(AIR, Message::Accepted),]
     );
     assert_eq!(state.snapshot().pairing, None, "nobody is asked for a code");
     assert_eq!(status_of(&state, AIR), Some(ComputerStatus::Connected));
@@ -962,10 +958,10 @@ fn nothing_said_stands_a_computer_here_that_was_not_paired_before() {
 
         assert_eq!(
             said,
-            [Effect::Notify(Notice {
-                kind: NoticeKind::PairingAsked,
-                computer: computer(number),
-            })]
+            [Effect::Notify(Notice::of(
+                NoticeKind::PairingAsked,
+                computer(number)
+            ))]
         );
         assert_eq!(status_of(&state, number), None);
         assert!(state.snapshot().pairing.is_some(), "its code is asked for");
@@ -1158,10 +1154,7 @@ fn a_pairing_ended_there_ends_at_every_place_and_is_told() {
     assert_eq!(
         ended,
         [
-            Effect::Notify(Notice {
-                kind: NoticeKind::PairingEnded,
-                computer: computer(AIR),
-            }),
+            Effect::Notify(Notice::of(NoticeKind::PairingEnded, computer(AIR))),
             Effect::KeepPlaces(kept),
         ]
     );

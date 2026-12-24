@@ -18,8 +18,8 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 /// the user does with keys, and asks for the pointer back (#146). 5: a connection says whether Remote Desktop to the other
 /// computer is on, and the window can ask to turn it on (#133). 7: a connection says which certificate that Remote Desktop
 /// shows, and the window can ask for it (#130). 8: the snapshot says where this computer is and what its places are, and
-/// the window makes, joins, renames and deletes them (#135).
-const PROTOCOL: u32 = 8;
+/// the window makes, joins, renames and deletes them (#135). 9: a notice says how many computers it is about (#157).
+const PROTOCOL: u32 = 9;
 
 /// The longest frame. A snapshot with a full shelf and a full desk is far below it.
 const LONGEST: u32 = 4 * 1024 * 1024;

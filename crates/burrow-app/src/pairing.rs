@@ -29,12 +29,13 @@ use burrow_domain::{
 use crate::control;
 use crate::effect::Effect;
 use crate::logged::{Short, name_of, name_of_id, short_id};
+use crate::news::{announce_on_desk, announce_pairing_ended};
 use crate::places;
 use crate::port::transport::{ConnectionId, Message, Trust, Typed, Verdict};
 use crate::remote_desktop;
 use crate::snapshot::{Disagreement, Toast};
 use crate::state::State;
-use crate::update::{Changed, announce_on_desk, announce_pairing_ended, dial};
+use crate::update::{Changed, dial};
 
 /// A computer that placed this one asks this one's user to place it too.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -1011,10 +1012,10 @@ fn ask(
     }
     tracing::info!(name = %computer.name, fingerprint = %Short(fingerprint), "it placed this computer: asking the user for the code it shows");
     if state.window.delivery() == Delivery::Os {
-        effects.push(Effect::Notify(Notice {
-            kind: NoticeKind::PairingAsked,
-            computer: computer.clone(),
-        }));
+        effects.push(Effect::Notify(Notice::of(
+            NoticeKind::PairingAsked,
+            computer.clone(),
+        )));
     }
     state.asks.push(Ask {
         fingerprint,

@@ -104,7 +104,7 @@ struct Story {
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 106] = [
+const STORIES: [Story; 107] = [
     Story {
         key: "window",
         title: "Window: the frame and its rows, with the toolbar sharing and an empty panel",
@@ -612,6 +612,13 @@ const STORIES: [Story; 106] = [
         frame: StoryFrame::Own,
         pointer: None,
         view: notice_found,
+    },
+    Story {
+        key: "notice-found-several",
+        title: "Notice: several computers found nearby at once, at its own size",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: notice_found_several,
     },
     Story {
         key: "notice-connected",
@@ -1739,6 +1746,11 @@ fn notice_found(_: &Theme) -> AnyElement {
     notice("pi-zero", NoticeKind::FoundNearby)
 }
 
+/// What several computers do at once is one notice, which says how many they are.
+fn notice_found_several(_: &Theme) -> AnyElement {
+    notice_about("3 computers", true, NoticeKind::FoundNearby)
+}
+
 // The names are the draft's samples: its "connected" button joins thinkpad and its "disconnected" one drops desk-pc.
 fn notice_connected(_: &Theme) -> AnyElement {
     notice("thinkpad", NoticeKind::Connected)
@@ -1753,10 +1765,15 @@ fn notice_clipboard(_: &Theme) -> AnyElement {
 }
 
 fn notice(name: &'static str, kind: NoticeKind) -> AnyElement {
+    notice_about(name, false, kind)
+}
+
+fn notice_about(who: &'static str, several: bool, kind: NoticeKind) -> AnyElement {
     NoticeCardView::new(
         NoticeCardState {
             number: 1,
-            name: name.into(),
+            who: who.into(),
+            several,
             kind,
         },
         NoticeMotion::Arriving,

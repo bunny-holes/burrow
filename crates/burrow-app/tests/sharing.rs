@@ -143,6 +143,7 @@ fn stopping_lets_go_of_every_connection_without_a_notice() {
             round_trip: Duration::from_millis(12),
         },
     );
+    let _ = apply_at(&mut state, 23, Msg::Woke);
     let before = state.snapshot();
     assert_eq!(before.desk[1].status, ComputerStatus::Connected);
     assert_eq!(before.desk[1].round_trips, [Duration::from_millis(12)]);
@@ -318,12 +319,13 @@ fn computers_heard_right_after_starting_again_are_not_news() {
     assert!(!quiet.iter().any(is_notify), "{quiet:?}");
 
     let later = 100 + STARTUP_QUIET.as_secs() + 1;
-    let (_, news) = apply_at(&mut state, later, Msg::NearbyHeard(nearby("pi", "pi-zero")));
+    let _ = apply_at(&mut state, later, Msg::NearbyHeard(nearby("pi", "pi-zero")));
+    let (_, news) = apply_at(&mut state, later + 3, Msg::Woke);
     assert!(
-        news.contains(&Effect::Notify(Notice {
-            kind: NoticeKind::FoundNearby,
-            computer: computer("pi", "pi-zero"),
-        })),
+        news.contains(&Effect::Notify(Notice::of(
+            NoticeKind::FoundNearby,
+            computer("pi", "pi-zero")
+        ))),
         "{news:?}"
     );
 }

@@ -4,9 +4,7 @@ use std::net::SocketAddr;
 
 use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Message, Peer, Trust};
 use burrow_app::{Changed, ComputerStatus, Effect, Msg, OnDesk, State, update};
-use burrow_domain::{
-    Arranger, Cell, Edge, Nearby, Notice, NoticeKind, Placed, Toward, WindowFocus,
-};
+use burrow_domain::{Arranger, Cell, Edge, Nearby, Placed, Toward, WindowFocus};
 use burrow_testkit::build::{
     accepted_on, at, code_typed_there, come_home, computer, computer_with_fingerprint, fingerprint,
     id, keeps, nearby, pairing_code, placed, port, waiting,
@@ -308,12 +306,13 @@ fn a_computer_on_the_desk_that_comes_back_is_not_announced() {
     let mut state = started();
     let _ = apply_at(&mut state, 60, Msg::WindowFocus(WindowFocus::Active));
     let _ = apply_at(&mut state, 60, Msg::NearbyHeard(nearby("air", "air-13")));
+    let _ = apply_at(&mut state, 63, Msg::Woke);
     let number = state.snapshot().notice.expect("announced").number;
-    let _ = apply_at(&mut state, 60, place("air", cell(3, 1)));
-    let _ = apply_at(&mut state, 60, Msg::NearbyGone(id("air")));
+    let _ = apply_at(&mut state, 64, place("air", cell(3, 1)));
+    let _ = apply_at(&mut state, 64, Msg::NearbyGone(id("air")));
 
     let (changed, effects) =
-        apply_changing_at(&mut state, 60, Msg::NearbyHeard(nearby("air", "air-13")));
+        apply_changing_at(&mut state, 64, Msg::NearbyHeard(nearby("air", "air-13")));
 
     assert_eq!(changed, Changed::Yes, "it is on the shelf again");
     assert_eq!(
@@ -321,6 +320,7 @@ fn a_computer_on_the_desk_that_comes_back_is_not_announced() {
         [Effect::Connect(socket("192.168.0.40:24809"))],
         "dialed, and no OS notification"
     );
+    let _ = apply_at(&mut state, 120, Msg::Woke);
     let snapshot = state.snapshot();
     assert_eq!(snapshot.notice.expect("the old one").number, number);
     assert_eq!(snapshot.shelf, [placed("air", "air-13")]);
@@ -346,13 +346,7 @@ fn a_placed_computer_is_dialed_again_when_a_steady_connection_closes() {
 
     assert_eq!(
         apply_at(&mut state, 10, closed(0)),
-        [
-            Effect::Notify(Notice {
-                kind: NoticeKind::Disconnected,
-                computer: computer_with_fingerprint(8, "air")
-            }),
-            Effect::Connect(socket("192.168.0.40:24801"))
-        ]
+        [Effect::Connect(socket("192.168.0.40:24801"))]
     );
 }
 

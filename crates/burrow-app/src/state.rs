@@ -11,6 +11,7 @@ use crate::control::{self, Flood};
 use crate::dialing::Dialing;
 use crate::held::Held;
 use crate::keys::{self, Introducing};
+use crate::news::News;
 use crate::pairing::{self, Ask, Unsettled, Waiting};
 use crate::port::remote::Host;
 use crate::remote_desktop::RemoteDesktopWatch;
@@ -30,6 +31,8 @@ pub struct State {
     pub(crate) shelf: Shelf,
     pub(crate) window: WindowFocus,
     pub(crate) notice: Option<WindowNotice>,
+    /// News that is held for a moment before it is told.
+    pub(crate) news: News,
     pub(crate) toast: Option<WindowToast>,
     /// Computers that placed this one and ask the user to place them too, the oldest first.
     pub(crate) asks: Vec<Ask>,
@@ -122,6 +125,7 @@ impl State {
             phase: Phase::NotStarted,
             window: WindowFocus::default(),
             notice: None,
+            news: News::default(),
             toast: None,
             asks: Vec::new(),
             waiting: Vec::new(),
@@ -172,6 +176,7 @@ impl State {
             self.airdrop.wake_at(),
             self.remote_desktop.wake_at(),
             self.dialing.wake_at(self.places.desk()),
+            self.news.wake_at(),
         ]
         .into_iter()
         .flatten()

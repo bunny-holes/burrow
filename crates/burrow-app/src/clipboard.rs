@@ -1,11 +1,11 @@
 //! Sharing a clipboard with the computers the user placed on the desk that placed this one too.
 
-use burrow_domain::{Computer, Contents, Copied, Notice, NoticeKind};
+use burrow_domain::{Computer, Contents, Copied, NoticeKind, Timestamp};
 
 use crate::logged::Short;
+use crate::news::announce;
 use crate::pairing;
 use crate::port::transport::ConnectionId;
-use crate::update::announce;
 use crate::{Changed, ClipboardSize, Effect, LastClipboard, State};
 
 fn last_clipboard(from: &Computer, copied: &Copied) -> LastClipboard {
@@ -77,6 +77,7 @@ pub(crate) fn copied(state: &mut State, copied: &Copied, effects: &mut Vec<Effec
 
 pub(crate) fn received(
     state: &mut State,
+    now: Timestamp,
     connection: ConnectionId,
     copied: Copied,
     effects: &mut Vec<Effect>,
@@ -107,11 +108,8 @@ pub(crate) fn received(
         }
         Copied::TooBig { .. } => {
             // The user copied something on another computer. Only automatic connection news waits during startup.
-            let notice = Notice {
-                kind: NoticeKind::ClipboardTooBig,
-                computer: computer.clone(),
-            };
-            announce(state, notice, effects);
+            let computer = computer.clone();
+            announce(state, now, NoticeKind::ClipboardTooBig, computer, effects);
         }
     }
     state.last_clipboard = Some(last);

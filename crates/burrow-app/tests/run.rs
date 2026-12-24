@@ -19,7 +19,7 @@ use burrow_app::{
 use burrow_domain::{
     Along, Arranger, Button, Cell, ComputerId, Copied, Edge, Gesture, GesturePhase, Input,
     KeptPlaces, KeyCode, Nearby, Notice, NoticeKind, Placed, PortNumber, PortRange, Press,
-    RemoteDesktopStatus, Timestamp,
+    RemoteDesktopStatus, Timestamp, WindowFocus,
 };
 use burrow_testkit::build::{
     at, computer, computer_with_fingerprint, fingerprint, id, nearby, network, port, waiting,
@@ -228,6 +228,12 @@ fn the_loop_puts_what_it_hears_on_the_shelf_and_leaves_the_network_on_quit() {
     );
     fakes.clock.set(at(60));
     network.hear(&nearby("air", "air-13"));
+    fakes
+        .presenter
+        .wait_for("air on the shelf", |snapshot| !snapshot.shelf.is_empty());
+    // What was found is told three seconds later, with whatever comes next.
+    fakes.clock.set(at(63));
+    outbox.send(Msg::WindowFocus(WindowFocus::Inactive));
     outbox.send(Msg::Quit);
     core.join().expect("the core loop ends on Quit");
 
@@ -236,10 +242,7 @@ fn the_loop_puts_what_it_hears_on_the_shelf_and_leaves_the_network_on_quit() {
         .last()
         .expect("the screen was given a snapshot");
     assert_eq!(snapshot.shelf, [waiting("air", "air-13")]);
-    let found = Notice {
-        kind: NoticeKind::FoundNearby,
-        computer: computer("air", "air-13"),
-    };
+    let found = Notice::of(NoticeKind::FoundNearby, computer("air", "air-13"));
     assert_eq!(fakes.notifier.notices(), [found]);
     assert!(!network.is_on_air(&id("studio")));
 }
