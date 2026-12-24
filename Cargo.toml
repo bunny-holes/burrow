@@ -192,8 +192,9 @@ unwrap_used = "warn"
 undocumented_unsafe_blocks = "warn"
 redundant_clone = "warn"
 
-# While developing: quick to build again and small on disk. A backtrace still shows the lines of our own code; a debugger that
-# is to show variables needs `--config profile.dev.debug=2`.
+# While developing: quick to build again and small on disk. On macOS a backtrace has lines for our libraries, and only names
+# for what is linked last, the app or a test program: `--config 'profile.dev.split-debuginfo="unpacked"'` gives it lines
+# too. A debugger that is to show variables needs `--config profile.dev.debug=2` with it.
 [profile.dev]
 debug = "line-tables-only"
 # On macOS every compilation leaves its object files behind, under new names (rust-lang/rust#161824).

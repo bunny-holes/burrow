@@ -362,12 +362,14 @@ fn a_heard_computer_whose_key_is_trusted_is_dialed() {
     assert!(effects.contains(&Effect::Connect(address())), "{effects:?}");
 }
 
+/// Mini asked before it, and its question stands.
 #[test]
 fn trusting_the_key_of_a_computer_that_trusts_this_one_answers_it_as_its_code_would() {
     let mut state = started();
+    let _ = apply(&mut state, stood(3, MINI));
+    let _ = apply(&mut state, pair(3, &mini(), cell(2, 0)));
     let _ = apply(&mut state, stood(1, AIR));
     let _ = apply(&mut state, pair(1, &air(), cell(3, 1)));
-    assert!(state.snapshot().pairing.is_some(), "air asks for its code");
 
     let (changed, effects) = apply(
         &mut state,
@@ -390,8 +392,10 @@ fn trusting_the_key_of_a_computer_that_trusts_this_one_answers_it_as_its_code_wo
             Effect::TakeClipboards(ConnectionId::new(1)),
         ]
     );
-    assert_eq!(state.snapshot().pairing, None);
     assert_eq!(status_of(&state, &air()), Some(ComputerStatus::Connected));
+    assert_eq!(status_of(&state, &mini()), None);
+    let asks = state.snapshot().pairing.expect("mini still asks");
+    assert_eq!(asks.computer, mini());
 }
 
 /// Air's user placed studio and waits for the code. Studio's user gives air's key instead, which proves air to studio,

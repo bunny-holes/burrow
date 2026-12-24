@@ -26,8 +26,9 @@ const STUDIO: u8 = 5;
 const PC: u8 = 6;
 const MINI: u8 = 3;
 const AIR: u8 = 8;
-/// A computer this one has never met.
+/// Computers this one has never met.
 const STRANGER: u8 = 9;
+const VISITOR: u8 = 10;
 
 const OFFICE: u8 = 1;
 const HOME: u8 = 2;
@@ -39,6 +40,7 @@ fn computer(number: u8) -> Computer {
         PC => "pc",
         MINI => "mini",
         AIR => "air",
+        VISITOR => "visitor",
         _ => "stranger",
     };
     computer_with_fingerprint(number, name)
@@ -1162,23 +1164,21 @@ fn a_pairing_ended_there_ends_at_every_place_and_is_told() {
 
 // --- A computer whose code has not been typed yet is trusted by nobody ------------------------------------------------
 
-/// Studio at the office, with the stranger placed there and waiting for its code.
-fn with_a_stranger_waiting() -> State {
+/// Studio at the office, with the stranger and the visitor placed there, each waiting for its code.
+fn with_strangers_waiting() -> State {
     let mut state = at_the_office();
-    let _ = meet(&mut state, STRANGER);
-    let _ = apply(
-        &mut state,
-        Msg::Place {
-            computer: computer(STRANGER).id,
-            cell: cell(4, 1),
-        },
-    );
+    for (number, cell) in [(STRANGER, cell(4, 1)), (VISITOR, cell(0, 1))] {
+        let _ = meet(&mut state, number);
+        let computer = computer(number).id;
+        let _ = apply(&mut state, Msg::Place { computer, cell });
+    }
     state
 }
 
-/// Whether anything this computer keeps or shows of its places has the stranger in it.
-fn knows_the_stranger(state: &State, effects: &[Effect]) -> bool {
-    let is_it = |other: &Computer| other.id == computer(STRANGER).id;
+/// Whether anything this computer keeps or shows of its places has the stranger or the visitor in it.
+fn knows_a_stranger(state: &State, effects: &[Effect]) -> bool {
+    let strangers = [STRANGER, VISITOR].map(|number| computer(number).id);
+    let is_it = |other: &Computer| strangers.contains(&other.id);
     let snapshot = state.snapshot();
     let kept = effects.iter().any(|effect| {
         let Effect::KeepPlaces(kept) = effect else {
@@ -1204,23 +1204,27 @@ fn a_pairing_that_waits_for_its_code_ends_with_the_network() {
         Msg::ForgetNetwork(network(OFFICE)),
         Msg::ForgetPlace(office),
     ] {
-        let mut state = with_a_stranger_waiting();
+        let mut state = with_strangers_waiting();
 
         let mut done = effects(&mut state, leaving.clone());
         done.extend(effects(&mut state, settled(OFFICE)));
-        assert_eq!(status_of(&state, STRANGER), None, "{leaving:?}");
+        for number in [STRANGER, VISITOR] {
+            assert_eq!(status_of(&state, number), None, "{leaving:?}");
+        }
         done.extend(effects(&mut state, settled(HOME)));
 
-        assert!(!knows_the_stranger(&state, &done), "{leaving:?}");
+        assert!(!knows_a_stranger(&state, &done), "{leaving:?}");
         let _ = apply(&mut state, Msg::Listening(port(24800)));
-        assert_eq!(meet(&mut state, STRANGER), [], "{leaving:?}");
-        assert_eq!(standing_of(&state, STRANGER), Some(Standing::New));
+        for number in [STRANGER, VISITOR] {
+            assert_eq!(meet(&mut state, number), [], "{leaving:?}");
+            assert_eq!(standing_of(&state, number), Some(Standing::New));
+        }
     }
 }
 
 #[test]
 fn what_is_kept_meanwhile_leaves_out_who_waits_for_a_code() {
-    let mut state = with_a_stranger_waiting();
+    let mut state = with_strangers_waiting();
     let home = place_id(&state, "Home");
 
     let moved = effects(
@@ -1232,21 +1236,19 @@ fn what_is_kept_meanwhile_leaves_out_who_waits_for_a_code() {
     );
     let deleted = effects(&mut state, Msg::ForgetPlace(home));
 
-    assert!(!knows_the_stranger(&state, &moved));
-    assert!(!knows_the_stranger(&state, &deleted));
-    assert!(
-        matches!(
-            status_of(&state, STRANGER),
-            Some(ComputerStatus::Waiting(_))
-        ),
-        "it still waits"
-    );
+    assert!(!knows_a_stranger(&state, &moved));
+    assert!(!knows_a_stranger(&state, &deleted));
+    for number in [STRANGER, VISITOR] {
+        let status = status_of(&state, number);
+        let still_waits = matches!(status, Some(ComputerStatus::Waiting(_)));
+        assert!(still_waits, "{status:?}");
+    }
 }
 
 /// The code was typed there in time, so from then on it is as trusted as any.
 #[test]
 fn a_computer_whose_code_was_typed_is_trusted_at_the_next_place_too() {
-    let mut state = with_a_stranger_waiting();
+    let mut state = with_strangers_waiting();
     let _ = apply(&mut state, checked(STRANGER, Typed::There, Verdict::Right));
     let _ = apply(&mut state, Msg::NetworkLeft);
     let _ = apply(&mut state, settled(HOME));
@@ -1309,5 +1311,5 @@ fn yes_to_a_pasted_key_after_the_network_changed_trusts_nobody() {
     let trusted = effects(&mut state, Msg::TrustPastedKey);
 
     assert_eq!(trusted, []);
-    assert!(!knows_the_stranger(&state, &trusted));
+    assert!(!knows_a_stranger(&state, &trusted));
 }
