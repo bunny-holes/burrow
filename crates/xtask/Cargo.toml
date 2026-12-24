@@ -1,6 +1,6 @@
 [package]
 name = "xtask"
-description = "Burrow's developer commands: cargo dev, desktop, mac, verify, dist, site and compare. Not part of the app."
+description = "Burrow's developer commands, `cargo xtask <word>`. Not part of the app."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,6 +10,8 @@ publish.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+jeopseon-tasks.workspace = true
+serde_json.workspace = true
 signal-hook.workspace = true
 
 # Ends a process group.

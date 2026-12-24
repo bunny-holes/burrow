@@ -40,7 +40,7 @@ macOS는 두 권한을 서명에 묶어 두는데, 임시 서명은 빌드할 �
 
 ## 소스에서 2.0 써 보기 <!-- Try 2.0 from source -->
 
-두 컴퓨터에서 `main`의 [같은 커밋을 빌드하세요](build.md). macOS에서는 [`cargo dev`](build.md)로 서명한
+두 컴퓨터에서 `main`의 [같은 커밋을 빌드하세요](build.md). macOS에서는 [`cargo xtask dev`](build.md)로 서명한
 `/Applications/Burrow.app` 하나만 유지하세요. Windows에서는 아래 설명대로 서비스를 먼저 설치하세요.
 Linux는 아직 지원하지 않습니다. 소스는 빌드되지만 실제 Linux 컴퓨터에서 써 본 적이 없습니다.
 
@@ -52,7 +52,7 @@ Windows에서 `burrow`는 창만 엽니다. Burrow의 코어는 **Burrow** 서�
 **관리자 권한으로 실행**한 터미널에서 Burrow를 빌드하고 서비스와 함께 설치하세요.
 
 ```powershell
-cargo desktop --install
+cargo xtask desktop --install
 ```
 
 새 빌드의 `burrow service install`을 실행합니다. 이 명령은 Burrow 1.x와 Burrow라는 이름의 다른 서비스를 지우고, 프로그램을 `C:\Program Files\Burrow\burrow.exe`로 복사하고,

@@ -9,7 +9,7 @@ computer can take control with its own keyboard or mouse.
 [한국어](README.ko.md) · [Visit burrow.xiyo.dev](https://burrow.xiyo.dev) for the desk, the [interface concept](design/CONCEPT.md)
 and [downloads](https://burrow.xiyo.dev/download/).
 
-**See it locally** with [`cargo site`](docs/build.md). Serve `target/site` with a static HTTP server
+**See it locally** with [`cargo xtask site`](docs/build.md). Serve `target/site` with a static HTTP server
 to read the [guides](docs/README.md), browse the [changelog](CHANGELOG.md) and try the Korean interface
 draft at `/draft/`. The draft uses sample computers.
 
@@ -50,7 +50,7 @@ older debug build, follow the [migration steps](CHANGELOG.md) before the first r
 From a checkout of `main` with rustup and the [platform prerequisites](docs/build.md), run
 
 ```sh
-cargo dev
+cargo xtask dev
 ```
 
 On a Mac with the team's Developer ID this keeps one signed `/Applications/Burrow.app`, whose permissions survive

@@ -1,27 +1,30 @@
-//! `cargo compare`: pictures of the app's parts beside the draft's, for the last comparison (`design/UI.md`). They stay in
-//! `target/ui-compare` and are never committed.
+//! `cargo xtask compare`: pictures of the app's parts beside the draft's, for the last comparison (`design/UI.md`).
+//! They stay in `target/ui-compare` and are never committed.
 
-use anyhow::bail;
+use anyhow::{Context as _, bail, ensure};
 
-use crate::job::Job;
+use crate::process;
 use crate::shell::{Cmd, Machine};
 
 /// The ignored test that draws every story of the Library, with no window.
 const STORIES: [&str; 6] = [
+    "test",
     "-p",
     "burrow-ui",
-    "--locked",
-    "--run-ignored",
-    "only",
+    "--",
+    "--ignored",
     "story_pictures",
 ];
 
-pub(crate) fn compare(job: &Job) -> anyhow::Result<()> {
+pub(crate) fn compare() -> anyhow::Result<()> {
     if !cfg!(target_os = "macos") {
-        bail!("cargo compare runs only on macOS, where the app's pictures are drawn");
+        bail!("cargo xtask compare runs only on macOS, where the app's pictures are drawn");
     }
-    let here = Machine::ThisComputer;
-    here.run(&job.cargo(&["nextest", "run"], &STORIES))?;
+    let drawn = process::again(STORIES).and_then(|mut test| process::status(&mut test));
+    ensure!(
+        drawn.context("cannot draw the stories")?.success(),
+        "the stories could not be drawn"
+    );
     // Playwright, which takes the draft's pictures, is run from Node.
-    here.run(&Cmd::new(["node", "scripts/ui-compare.mjs"]))
+    Machine::ThisComputer.run(&Cmd::new(["node", "scripts/ui-compare.mjs"]))
 }

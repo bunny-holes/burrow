@@ -45,7 +45,7 @@ If macOS asks for it, quit and reopen Burrow.
 
 ## Try 2.0 from source
 
-[Build the same revision](build.md) of `main` on both computers. On macOS, use [`cargo dev`](build.md)
+[Build the same revision](build.md) of `main` on both computers. On macOS, use [`cargo xtask dev`](build.md)
 to keep one signed `/Applications/Burrow.app`. On Windows, install the service first as described below.
 Linux is not supported yet. The source builds there, but nobody has used it on a real Linux computer.
 
@@ -58,7 +58,7 @@ signed in over Remote Desktop, and it reaches the lock screen, the sign-in scree
 In a terminal opened with **Run as administrator**, build Burrow and install it with its service:
 
 ```powershell
-cargo desktop --install
+cargo xtask desktop --install
 ```
 
 It runs `burrow service install` from the new build. That removes Burrow 1.x and any other service named Burrow, copies

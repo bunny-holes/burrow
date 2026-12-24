@@ -60,11 +60,14 @@ to move.
   Close, from the menu, a key or the system, does to the desk what its own Close does, and ends any other window alone.
   On Windows and Linux that key is Alt-F4. (#63)
 - The code to pair is typed in a text field: paste it with or without the space, select, undo and redo. (#63)
-- **Building from source has one set of commands, and the old names are gone.** `cargo xtask check` is `cargo verify`,
-  `cargo xtask try` is `cargo dev` or, with hosts, `cargo mac --install [host…]`, `cargo xtask bundle` is `cargo mac`,
-  and `scripts/site.sh` is `cargo site`. `cargo desktop --install` builds and installs the Windows service, and
-  `cargo dist` makes the files of a preview. Each builds in a folder of its own and removes it, so `target` no longer
-  grows by gigabytes; delete an old `target` once. The [build guide](docs/build.md) lists them. (#154)
+- **Building from source has one set of commands, and the old names are gone.** Every one is `cargo xtask` and a word.
+  The whole check is `cargo xtask verify`, and `cargo xtask check` is Clippy alone now. `cargo xtask try` is
+  `cargo xtask dev` or, with hosts, `cargo xtask mac --install [host…]`, `cargo xtask bundle` is `cargo xtask mac`, and
+  `scripts/site.sh` is `cargo xtask site`. `cargo xtask desktop --install` builds and installs the Windows service, and
+  `cargo xtask dist` makes the files of a preview. What was built stays in `target` for the next command, and what none
+  uses any more is removed, so the folder no longer grows by gigabytes; run `cargo xtask clean` once. The
+  [build guide](docs/build.md) lists them. (#154, #170)
+- Building from source takes Rust 1.101.0, which rustup installs by itself. (#170)
 - **Burrow now connects with `burrow/13` and advertises `v=13` nearby. 2.0.0-next.1 and earlier builds cannot
   connect.** Install the same new build on every computer; on Windows run `burrow service install` from it. Your desk
   and pairings are kept. A computer you placed with an earlier build is trusted even if its code was never typed there,

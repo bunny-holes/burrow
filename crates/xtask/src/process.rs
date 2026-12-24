@@ -3,11 +3,13 @@
 //! Each runs in a process group of its own and gets nothing from the terminal. A signal ends the whole group, cargo with
 //! every rustc and test it started, so nothing writes any more into the folder that is removed after them (`job`).
 
-use std::io;
+use std::env;
+use std::ffi::OsStr;
+use std::io::{self, BufRead as _, BufReader};
 use std::process::{Child, Command, ExitStatus, Output, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-pub(crate) use group::listen;
+pub(crate) use group::{is_again, listen};
 
 /// The number of the signal that told this command to stop; 0 until one does.
 static STOPPED_BY: AtomicUsize = AtomicUsize::new(0);
@@ -23,6 +25,29 @@ pub(crate) fn stopped_by() -> Option<usize> {
 pub(crate) fn status(command: &mut Command) -> io::Result<ExitStatus> {
     let ended = start(command)?.wait();
     unless_stopped(ended)
+}
+
+/// Runs `command` to its end and gives `take` each line it writes to stdout, as soon as it is there.
+pub(crate) fn lines(
+    command: &mut Command,
+    mut take: impl FnMut(Vec<u8>) -> io::Result<()>,
+) -> io::Result<ExitStatus> {
+    let mut child = start(command.stdout(Stdio::piped()))?;
+    let written = child.stdout.take().expect("stdout is piped");
+    let taken = BufReader::new(written)
+        .split(b'\n')
+        .try_for_each(|line| take(line?));
+    let ended = child.wait();
+    unless_stopped(taken.and(ended))
+}
+
+/// This program once more, for the words that come from `jeopseon-tasks`. They start cargo themselves, so a signal ends
+/// that only when they run as a program like any other.
+pub(crate) fn again<S: AsRef<OsStr>>(words: impl IntoIterator<Item = S>) -> io::Result<Command> {
+    let mut again = Command::new(env::current_exe()?);
+    group::name_again(&mut again);
+    again.args(words);
+    Ok(again)
 }
 
 /// Runs `command` to its end and gives what it wrote.
@@ -52,6 +77,7 @@ fn stopped() -> io::Error {
 /// The group of the program that runs now.
 #[cfg(unix)]
 mod group {
+    use std::env;
     use std::io;
     use std::os::unix::process::CommandExt as _;
     use std::process::{Child, Command};
@@ -65,7 +91,19 @@ mod group {
 
     use super::{STOPPED_BY, stopped, stopped_by};
 
+    /// What `again` calls this program. Not a variable, which every program started below would have too.
+    const AGAIN: &str = "xtask-in-a-group";
+
     static RUNNING: Mutex<Option<Pid>> = Mutex::new(None);
+
+    pub(super) fn name_again(command: &mut Command) {
+        command.arg0(AGAIN);
+    }
+
+    /// Whether this is the program `again` names, which is in a group already.
+    pub(crate) fn is_again() -> bool {
+        env::args_os().next().is_some_and(|name| name == AGAIN)
+    }
 
     fn running() -> MutexGuard<'static, Option<Pid>> {
         RUNNING.lock().unwrap_or_else(PoisonError::into_inner)
@@ -113,6 +151,13 @@ mod group {
     use signal_hook::consts::{SIGINT, SIGTERM};
 
     use super::{STOPPED_BY, stopped, stopped_by};
+
+    pub(super) fn name_again(_: &mut Command) {}
+
+    /// There are no groups here, so nothing is gained by running once more.
+    pub(crate) fn is_again() -> bool {
+        true
+    }
 
     pub(crate) fn listen() -> io::Result<()> {
         for signal in [SIGINT, SIGTERM] {

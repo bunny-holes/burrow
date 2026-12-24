@@ -1,26 +1,27 @@
 # 빌드와 테스트 <!-- Build and test -->
 
-개발 작업은 모두 cargo로 시작합니다. 각 명령이 받는 옵션은 `cargo xtask`가 알려 주고, 절차는 `crates/xtask`에 Rust로 있습니다.
+개발 작업은 모두 `cargo xtask` 뒤에 낱말 하나를 붙여 실행합니다. `cargo xtask`만 치면 각 낱말이 받는 옵션을 알려 줍니다.
+앞의 넷은 우리 저장소 어디서나 같고 [jeopseon-tasks](https://github.com/bunny-holes/jeopseon)에서 옵니다. 나머지의 절차는
+`crates/xtask`에 Rust로 있습니다.
 
 | 명령 | 하는 일 |
 | --- | --- |
-| `cargo dev` | 이 빌드의 Burrow를 이 컴퓨터에서 엽니다 |
-| `cargo desktop` | 이 컴퓨터용 Burrow를 빌드합니다. `--install`을 붙이면 설치합니다 |
-| `cargo mac` | `Burrow.app`을 빌드합니다. `--install`을 붙이면 이 Mac과 다른 Mac에 설치합니다 |
-| `cargo verify` | rustfmt, cargo-deny, Clippy와 테스트를 실행합니다 |
-| `cargo dist` | 미리 보기 파일을 만듭니다 |
-| `cargo site` | 홈페이지와 이 안내서를 검사하고 빌드합니다 |
-| `cargo compare` | 앱의 그림을 초안의 그림 옆에 놓습니다 |
+| `cargo xtask check` | 코드와 테스트를 Clippy로 검사합니다 |
+| `cargo xtask test` | 테스트를 실행합니다 |
+| `cargo xtask verify` | rustfmt, cargo-deny, Clippy와 테스트를 실행합니다. 커밋 전에 하는 검사입니다 |
+| `cargo xtask clean` | 빌드한 것을 모두 지웁니다 |
+| `cargo xtask dev` | 이 빌드의 Burrow를 이 컴퓨터에서 엽니다 |
+| `cargo xtask desktop` | 이 컴퓨터용 Burrow를 빌드합니다. `--install`을 붙이면 설치합니다 |
+| `cargo xtask mac` | `Burrow.app`을 빌드합니다. `--install`을 붙이면 이 Mac과 다른 Mac에 설치합니다 |
+| `cargo xtask dist` | 미리 보기 파일을 만듭니다 |
+| `cargo xtask site` | 홈페이지와 이 안내서를 검사하고 빌드합니다 |
+| `cargo xtask compare` | 앱의 그림을 초안의 그림 옆에 놓습니다 |
 
-설치와 게시는 요청할 때만 합니다. 명령은 `target/jobs` 아래 자기 폴더에서 빌드하고 끝나면 지웁니다. 실패하거나 중간에 멈춰도 지웁니다.
-결과물은 다 만들어진 뒤에만 이전 것을 대신합니다.
+설치와 게시는 요청할 때만 합니다. 결과물은 다 만들어진 뒤에만 이전 것을 대신합니다.
 
-컴파일한 크레이트를 보관하는 [sccache](https://github.com/mozilla/sccache)가 있으면 빠릅니다. 없으면 명령마다 전부 다시 컴파일합니다.
-그럴 때나 연달아 검사할 때는 남겨 둘 폴더를 직접 지정하세요. CI도 캐시를 위해 이렇게 합니다.
-
-```sh
-CARGO_TARGET_DIR=target cargo verify
-```
+빌드한 것은 다음 명령을 위해 `target`에 남습니다. 5GB쯤입니다. 명령이 끝날 때마다 어느 명령도 더 쓰지 않는 것을 지우므로
+폴더가 계속 커지지 않고, 직접 지울 필요도 없습니다. cargo 명령을 직접 실행하면 고른 크레이트가 달라 의존 크레이트를 다른
+기능으로 한 번 더 빌드합니다.
 
 ## Rust 앱 <!-- Rust app -->
 
@@ -32,7 +33,7 @@ CI는 Linux에서 검사를 돌리지만 Burrow는 아직 Linux를 지원하지 
 ```sh
 git clone --branch main https://github.com/bunny-holes/burrow.git
 cd burrow
-cargo dev
+cargo xtask dev
 ```
 
 팀의 Developer ID가 없는 Mac에서는 Burrow를 열어 화면만 볼 수 있습니다. macOS가 마우스와 키보드를 쓸 권한을 유지해 주지 않기 때문입니다.
@@ -45,7 +46,7 @@ Developer ID가 있으면 아래처럼 먼저 설치합니다. Windows에서는 
 예시 데이터로 UI를 살펴보려면 디버그 빌드의 라이브러리를 사용하세요. 코어를 띄우지 않아 신원 키를 건드리지 않습니다.
 
 ```sh
-cargo dev --library
+cargo xtask dev --library
 ```
 
 ## Mac에서 빌드 써 보기 <!-- Try a build on a Mac -->
@@ -55,9 +56,9 @@ macOS는 손쉬운 사용과 입력 모니터링 권한을 요청한 앱에 줍�
 써 보세요. `burrow` 실행 파일이나 다른 사본에는 권한을 주지 마세요.
 
 ```sh
-cargo dev                                   # 이 Mac
-cargo mac --install studio laptop           # 이 Mac과 ssh로 각 호스트
-cargo mac --install --dry-run studio        # 빌드하고 서명한 뒤 할 일만 출력
+cargo xtask dev                                   # 이 Mac
+cargo xtask mac --install studio laptop           # 이 Mac과 ssh로 각 호스트
+cargo xtask mac --install --dry-run studio        # 빌드하고 서명한 뒤 할 일만 출력
 ```
 
 두 명령 모두 Burrow.app을 빌드하고 서명합니다(릴리스 빌드는 `--release`). 그리고 Mac마다 다음을 합니다.
@@ -75,20 +76,22 @@ cargo mac --install --dry-run studio        # 빌드하고 서명한 뒤 할 일
 Burrow는 [기록](diagnostics.md)을 `~/Library/Logs/Burrow/burrow.log`에 씁니다.
 
 서명 신원은 `BURROW_SIGN_IDENTITY`나 키체인에 하나 있는 팀 `FN2KZ2J47B`의 Developer ID Application입니다.
-없으면 아무것도 설치하지 않습니다. `cargo mac`만 실행하면 서명한 앱을 `target/Burrow.app`에 두고 경로를 출력합니다.
+없으면 아무것도 설치하지 않습니다. `cargo xtask mac`만 실행하면 서명한 앱을 `target/Burrow.app`에 두고 경로를 출력합니다.
 Developer ID가 없으면 임시로 서명하므로 macOS가 빌드할 때마다 권한을 다시 묻습니다.
 
 ## 검사 <!-- Checks -->
 
 ```sh
-cargo verify                    # rustfmt, cargo-deny, Clippy와 워크스페이스 테스트
-cargo verify --all              # 운영체제나 네트워크가 필요한 테스트까지
-cargo verify -p burrow-net      # 크레이트 하나의 Clippy와 테스트
+cargo xtask verify                     # rustfmt, cargo-deny, Clippy와 워크스페이스 테스트
+cargo xtask verify --all               # 운영체제나 네트워크가 필요한 테스트까지
+cargo xtask check -p burrow-net        # 크레이트 하나를 Clippy로
+cargo xtask test -p burrow-net         # 크레이트 하나의 테스트
+cargo xtask test -- a_part_of_a_name   # 이름에 이 글자가 든 테스트
 reuse lint
 ```
 
-클립보드 테스트가 시스템 클립보드를 덮어쓸 수 있으므로 `--all`은 시험 환경에서 사용하세요. 그 테스트들은 서로 간섭하지 않게
-하나씩 실행합니다. 변경에 필요한 검사는 [AGENTS.md](../../AGENTS.md)를 보세요.
+클립보드 테스트가 시스템 클립보드를 덮어쓸 수 있으므로 `--all`은 시험 환경에서 사용하세요. 컴퓨터의 클립보드, 포인터, 네트워크를
+함께 쓰는 테스트는 하나씩 실행합니다(`.config/nextest.toml`). 변경에 필요한 검사는 [AGENTS.md](../../AGENTS.md)를 보세요.
 
 ## 홈페이지와 초안 <!-- Homepage and draft -->
 
@@ -96,7 +99,7 @@ Node.js, pnpm, 공개 저장소 읽기 권한으로 인증한 GitHub CLI(`gh`)�
 저장소 루트에서 실행하세요.
 
 ```sh
-cargo site
+cargo xtask site
 python3 -m http.server --bind 127.0.0.1 --directory target/site 8000
 ```
 
@@ -119,7 +122,7 @@ SvelteKit이 홈페이지, 컨셉, 다운로드, 모든 `docs/*.md`와 변경 �
 두 파일의 키는 같아야 합니다. 영어 원본과 함께 `docs/ko/`와 `design/CONCEPT.ko.md`를 갱신하세요.
 번역한 제목마다 마크다운 주석으로 원래 제목을 적어 빌드할 때 순서를 확인합니다. 변경 기록은 양쪽 모두 영어로 유지합니다.
 
-웹사이트를 배포할 때는 `cargo site --deploy`가 같은 검사를 실행하고 `vpx`로 Wrangler를 호출해 정적 파일을
+웹사이트를 배포할 때는 `cargo xtask site --deploy`가 같은 검사를 실행하고 `vpx`로 Wrangler를 호출해 정적 파일을
 [burrow.xiyo.dev](https://burrow.xiyo.dev)에 게시합니다. `--deploy`가 없으면 로컬 빌드만 합니다.
 
 [Marked](https://github.com/markedjs/marked) 18.4.1은 유지보수 중인 MIT 라이선스의 파서입니다.

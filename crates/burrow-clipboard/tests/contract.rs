@@ -1,4 +1,4 @@
-//! Manual checks. Run serially with `cargo nextest run -p burrow-clipboard --run-ignored only -j1`.
+//! Manual checks, one at a time: `cargo xtask test -p burrow-clipboard -- --ignored`.
 #![cfg(any(target_os = "macos", windows))]
 
 use burrow_clipboard::SystemClipboard;

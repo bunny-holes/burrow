@@ -29,7 +29,7 @@ a new file and keeps the one before as `burrow.previous.log`. The default level 
 network detail in a POSIX shell, run
 
 ```sh
-BURROW_LOG=burrow_net=debug,info cargo dev
+BURROW_LOG=burrow_net=debug,info cargo xtask dev
 ```
 
 On a Mac this passes the level to the app it installs and opens.

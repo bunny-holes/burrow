@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Compares the app with the Svelte draft, part by part, in light and dark. `cargo compare` runs it, after it drew every
+// Compares the app with the Svelte draft, part by part, in light and dark. `cargo xtask compare` runs it, after it drew every
 // Library story to a PNG (the ignored test `story_pictures`, macOS only). This script
 //
 // 1. starts the draft with `vp dev` and captures each part by its `data-anchor` with Playwright, at device scale 2;

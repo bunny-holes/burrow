@@ -13,9 +13,6 @@ permissions:
 jobs:
   macos:
     runs-on: macos-15
-    env:
-      # Keeps what is built, for rust-cache.
-      CARGO_TARGET_DIR: target
     steps:
       - uses: actions/checkout@v7
         with:
@@ -30,9 +27,9 @@ jobs:
         shell: bash
         run: |
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            cargo dist --tag "$GITHUB_REF_NAME"
+            cargo xtask dist --tag "$GITHUB_REF_NAME"
           else
-            cargo dist
+            cargo xtask dist
           fi
       - uses: actions/upload-artifact@v7
         with:

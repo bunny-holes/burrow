@@ -1,20 +1,21 @@
-//! `cargo dist`: the files of a preview, in `target/dist`: the ZIP for Macs with Apple silicon, signed ad hoc, and
-//! `sums.txt`. `.github/workflows/preview.yml` runs it, and publishes them for a tag.
+//! `cargo xtask dist`: the files of a preview, in `target/dist`: the ZIP for Macs with Apple silicon, signed ad hoc,
+//! and `sums.txt`. `.github/workflows/preview.yml` runs it, and publishes them for a tag.
 
 use std::fs;
 use std::path::{self, Path};
 
 use anyhow::{Context as _, bail, ensure};
 
+use crate::builds::Profile;
 use crate::bundle::{self, Signing};
-use crate::job::{Job, Profile};
+use crate::job::Job;
 use crate::shell::{Cmd, Machine, say, text};
 
 /// Makes them, for `tag` when one is given: then it has to be the tag of this version, on a commit of `main`.
 pub(crate) fn dist(job: &Job, tag: Option<&str>) -> anyhow::Result<()> {
     if !cfg!(all(target_os = "macos", target_arch = "aarch64")) {
         bail!(
-            "cargo dist runs only on a Mac with Apple silicon, the one computer there are previews for"
+            "cargo xtask dist runs only on a Mac with Apple silicon, the one computer there are previews for"
         );
     }
     let here = Machine::ThisComputer;
