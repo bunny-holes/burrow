@@ -7,6 +7,17 @@ to move.
 
 ## [Unreleased]
 
+### Changed
+
+- **On Windows, the window and Burrow's service speak pipe protocol 4, and refuse a build that speaks another.** Run
+  `burrow service install` from the new build, as after every build. (#146)
+
+### Fixed
+
+- On Windows, **Copy this computer's key** and **Paste a key…** work. Before, the window dropped what they asked for
+  before it reached Burrow's service, and nothing happened. The window now reads the key itself, so nothing else on
+  the clipboard leaves it. (#146)
+
 ## 2.0.0-next.1 - 2026-12-24
 
 The first Burrow 2.0 [preview](docs/install.md) is a ZIP for Macs with Apple silicon. Check it against `sums.txt`

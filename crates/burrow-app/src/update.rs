@@ -84,7 +84,7 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
         } => pairing::code_entered(state, now, &computer, code, replacing.as_ref(), effects),
         Msg::DeclinePairing(computer) => pairing::declined_by_user(state, &computer, effects),
         Msg::CopyKey => keys::copy_key(state, effects),
-        Msg::KeyPasted(text) => keys::pasted(state, &text),
+        Msg::KeyPasted(key) => keys::pasted(state, key),
         Msg::TrustPastedKey => keys::trust_pasted(state, now, effects),
         Msg::ForgetPastedKey => keys::forget_pasted(state),
         Msg::PairOverSsh { computer, replace } => {

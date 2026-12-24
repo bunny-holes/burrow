@@ -28,7 +28,7 @@ Burrow는 사용자 자신의 SSH 설정으로 `ssh -T -o BatchMode=yes <host> b
 
 컴퓨터마다 키가 있습니다. 지문 전체이며, 배치판 옆 패널에 네 줄로 보입니다.
 
-1. 한 컴퓨터에서 **Copy this computer's key**(이 컴퓨터의 키 복사, 복사 버튼)를 누르거나 `burrow key`를 실행하세요.
+1. 한 컴퓨터에서 **Copy this computer's key**(이 컴퓨터의 키 복사, 복사 버튼)를 누르거나 `burrow key`를 실행하세요. Windows에서는 그 컴퓨터의 화면 앞에서 버튼을 쓰세요. 명령은 아직 Burrow 서비스에 닿지 않고, 원격 데스크톱에서 누르면 키가 내 클립보드가 아니라 그 화면의 클립보드로 갑니다.
 2. 그 글을 다른 컴퓨터로 옮겨 **Paste a key…**(키 붙여넣기)를 누르고, 첫 컴퓨터가 보여 주는 키와 같은지 비교한 뒤 확인하세요. `burrow trust <key>`로도 됩니다. `ssh <host> burrow key | burrow trust -`는 이 둘을 한 줄로 합니다.
 3. 반대 방향으로도 똑같이 하거나, 어느 쪽에서든 SSH로 짝을 맺으세요. 서로를 신뢰하는 순간 두 컴퓨터는 짝이 됩니다.
 

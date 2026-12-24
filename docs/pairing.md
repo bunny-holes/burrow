@@ -44,7 +44,9 @@ Windows, add the folder that holds `burrow.exe` to your user `Path`. SSH runs ou
 
 Each computer has a key: its fingerprint in full, shown in the panel beside the board in four lines.
 
-1. On one computer, choose **Copy this computer's key** (the copy button), or run `burrow key`.
+1. On one computer, choose **Copy this computer's key** (the copy button), or run `burrow key`. On Windows, use the
+   button at the computer's own screen: the commands do not reach Burrow's service yet, and over Remote Desktop the key
+   lands on that screen's clipboard, not on yours.
 2. Bring the text to the other computer, choose **Paste a key…** there, compare the key with the one the first
    computer shows, and confirm. Or run `burrow trust <key>`. `ssh <host> burrow key | burrow trust -` does both in one
    line.

@@ -1447,7 +1447,7 @@ fn keys_pasted_on_both_computers_pair_them_and_the_smaller_fingerprint_arranges(
     let air_key = answer_key(&air);
 
     for (running, other_key) in [(&studio, air_key), (&air, studio_key)] {
-        running.outbox.send(Msg::KeyPasted(other_key.to_string()));
+        running.outbox.send(Msg::KeyPasted(Some(other_key)));
         let _ = running
             .fakes
             .presenter

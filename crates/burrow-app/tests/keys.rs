@@ -211,7 +211,7 @@ fn a_terminal_gets_this_computers_key() {
 fn a_pasted_key_is_asked_about_before_it_is_trusted() {
     let mut state = started();
 
-    let (changed, effects) = apply(&mut state, Msg::KeyPasted(key_of(&air(), AIR).to_string()));
+    let (changed, effects) = apply(&mut state, Msg::KeyPasted(Some(key_of(&air(), AIR))));
 
     assert_eq!(changed, Changed::Yes);
     assert_eq!(effects, [], "nothing is trusted yet");
@@ -228,7 +228,7 @@ fn a_pasted_key_is_asked_about_before_it_is_trusted() {
 #[test]
 fn yes_to_a_pasted_key_places_its_computer_beside_this_one_which_arranges_the_two() {
     let mut state = started();
-    let _ = apply(&mut state, Msg::KeyPasted(key_of(&air(), AIR).to_string()));
+    let _ = apply(&mut state, Msg::KeyPasted(Some(key_of(&air(), AIR))));
 
     let (changed, effects) = apply(&mut state, Msg::TrustPastedKey);
 
@@ -253,7 +253,7 @@ fn yes_to_a_pasted_key_places_its_computer_beside_this_one_which_arranges_the_tw
 #[test]
 fn no_to_a_pasted_key_forgets_it() {
     let mut state = started();
-    let _ = apply(&mut state, Msg::KeyPasted(key_of(&air(), AIR).to_string()));
+    let _ = apply(&mut state, Msg::KeyPasted(Some(key_of(&air(), AIR))));
 
     let (changed, effects) = apply(&mut state, Msg::ForgetPastedKey);
 
@@ -267,13 +267,10 @@ fn no_to_a_pasted_key_forgets_it() {
 fn pasted_text_that_is_no_key_or_this_computers_own_says_so_and_asks_nothing() {
     let mut state = started();
 
-    let _ = apply(&mut state, Msg::KeyPasted("482 913".into()));
+    let _ = apply(&mut state, Msg::KeyPasted(None));
     assert_eq!(toast(&state), Some(Toast::NotAKey));
 
-    let _ = apply(
-        &mut state,
-        Msg::KeyPasted(key_of(&studio(), STUDIO).to_string()),
-    );
+    let _ = apply(&mut state, Msg::KeyPasted(Some(key_of(&studio(), STUDIO))));
     assert_eq!(toast(&state), Some(Toast::Refused(Refusal::OwnKey)));
 
     assert_eq!(state.snapshot().trusting, None);
@@ -285,7 +282,8 @@ fn a_pasted_fingerprint_alone_takes_the_name_its_computer_is_heard_with() {
     let mut state = started();
     let _ = apply(&mut state, heard(air()));
 
-    let _ = apply(&mut state, Msg::KeyPasted(fingerprint(AIR).to_string()));
+    let alone = ComputerKey::parse(&fingerprint(AIR).to_string()).expect("a fingerprint is a key");
+    let _ = apply(&mut state, Msg::KeyPasted(Some(alone)));
 
     assert_eq!(
         state.snapshot().trusting.map(|asked| asked.key),
@@ -503,7 +501,7 @@ fn a_pasted_key_with_a_namesake_on_the_desk_says_so_and_yes_replaces_it() {
         ],
         &[],
     );
-    let _ = apply(&mut state, Msg::KeyPasted(key_of(&air(), AIR).to_string()));
+    let _ = apply(&mut state, Msg::KeyPasted(Some(key_of(&air(), AIR))));
     assert_eq!(
         state.snapshot().trusting.and_then(|asked| asked.namesake),
         Some(old_air())
