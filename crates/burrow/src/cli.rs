@@ -34,8 +34,12 @@ Usage:
                                           `ssh <host> burrow key | burrow trust -`.
   burrow pair --ssh <host> [--replace]    Swap keys with the Burrow at <host> over SSH, so each trusts the other.
   burrow relay                            What `burrow pair --ssh` runs on the other computer.
-  burrow service install                  Put Burrow's service on this computer and start it (Windows, as
-                                          administrator).
+  burrow service install [--networks private|all] [--allow-from <address>[,<address>...]]
+                                          Put Burrow's service on this computer and start it (Windows, as
+                                          administrator). The firewall lets other computers in on private networks,
+                                          or on `all`, those Windows takes for public too. --allow-from lets in only
+                                          these addresses or subnets, and `anyone` all again. What is left out stays
+                                          as it was.
   burrow service uninstall                Stop the service and take it off (Windows, as administrator).
   burrow service status                   Say how the service is (Windows).
 

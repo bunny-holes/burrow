@@ -1,6 +1,7 @@
 //! The Windows end: the service as the Service Control Manager runs it, the core's process, and installing.
 
 mod core;
+mod firewall;
 mod install;
 mod service;
 
@@ -8,7 +9,7 @@ use std::os::windows::io::AsRawHandle;
 
 use windows::Win32::Foundation::HANDLE;
 
-pub use install::{Status, install, status, uninstall};
+pub use install::{Installed, Status, install, status, uninstall};
 pub use service::{Config, run};
 
 /// The service's name, the one Burrow 1.x's service had too: installing replaces that one.

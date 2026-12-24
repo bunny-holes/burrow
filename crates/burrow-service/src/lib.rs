@@ -3,11 +3,13 @@
 //! service stops. Running as SYSTEM in that session, the core can follow the desktop that takes input, so it reaches the
 //! lock screen, the sign-in screen and elevation prompts. The desk window talks to it over `burrow-pipe`.
 //!
-//! What the service decides is plain (`supervisor`, `command_line`) and tested on every OS; the Windows end only does it.
+//! What the service decides is plain (`supervisor`, `firewall`, `command_line`) and tested on every OS; the Windows end
+//! only does it.
 
 #![deny(unsafe_code)]
 
 mod command_line;
+pub mod firewall;
 pub mod supervisor;
 mod told_to_stop;
 
@@ -21,4 +23,4 @@ mod windows;
 pub use command_line::command_line;
 pub use told_to_stop::stop_when_input_ends;
 #[cfg(windows)]
-pub use windows::{Config, Error, Status, install, run, status, uninstall};
+pub use windows::{Config, Error, Installed, Status, install, run, status, uninstall};
