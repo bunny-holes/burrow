@@ -25,6 +25,7 @@
 
 ## 끝난 것
 
+- (#157) 저절로 오고 가는 소식을 잠깐 쥐었다가 알린다. 새 모듈 `burrow-app/src/news.rs`가 알리는 결정을 모두 갖는다(전에는 `update.rs`): 쥐는 시간은 도메인 `NoticeKind::held_for`(찾음·연결됨 3초, 끊김 10초, 나머지는 곧바로), 서로 지우는 짝은 `takes_back`. 같은 종류는 먼저 온 것의 시각에 하나로 묶어 `Notice.others`에 몇 대 더인지 싣고, 화면과 배너는 `entities::notice::who`로 "3 computers"라 한다. 알릴 때 아직 그런지 다시 본다(떠났거나 놓았거나 무시했으면 뺀다). `News::known`이 찾은 컴퓨터를 256대까지 기억해 돌아온 것은 알리지 않는다. 알리기 전에 떠난 것은 아무도 못 들었으니 기억하지 않고, 돌아오면 알린다. `places::close`가 쥔 것만 버리고 기억은 남긴다. `Notice`의 모양이 바뀌어 파이프는 9, 와이어는 그대로 `burrow/13`. Library 이야기 `notice-found-several`이 늘었고 있던 스냅숏은 그대로다. 확인하지 못한 것: 신고한 사람의 두 컴퓨터에서 몰려 뜨던 것이 정말 사라졌는지.
 - (#135) 장소마다 책상이 따로 있다. 도메인 `Places`가 장소들과 지금 있는 곳(`Whereabouts`: 알아보는 중, 밖, 장소)을 갖고, 코어의 `state.desk`는 `places.desk()`가 됐다. 새 포트 `Network`(`Left`, `Settled(Option<NetworkId>)`)와 어댑터 `burrow-network`가 `jeopseon-network`(jeopseon#53)로 공유기를 읽어 신원 키에서 만든 키의 HMAC만 넘긴다. 공유는 장소에 있을 때만 하고(`places::is_open`), 떠날 때 `places::close`가 포트를 모두 멈춘다. `Unpair`는 모든 장소의 짝을 끝내고 `Decline`은 그 책상에서만 거절한다. `desk.toml`에 장소가 들어가고 예전 파일은 "Main"으로 읽힌다. 파이프 8, 와이어는 그대로 `burrow/13`. 화면: 툴바의 장소 단추와 목록(`app/window/places`), 장소를 만드는 창, 책상 화면의 `outside_view`와 `elsewhere_view`.
   - 시안과 다른 것: 이름 바꾸기는 목록 안이 아니라 새 장소를 만드는 창과 같은 창에서 한다(팝오버 안에 팝오버를 겹치지 않으려고). 연필 아이콘은 saseon에 없어 "Rename"이라 적는다. Tailscale 줄은 없다.
   - 확인하지 못한 것: 실제로 네트워크를 옮겨 다니며 쓰기, Windows 서비스(세션 0)에서 네트워크가 바뀌는 순간.

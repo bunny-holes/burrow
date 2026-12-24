@@ -34,16 +34,18 @@ fn later() -> Timestamp {
     at(60)
 }
 
+/// What was found is told by then (`notices.rs`).
+fn told(state: &mut State, effects: &mut Vec<Effect>) -> Changed {
+    update(state, at(63), Msg::Woke, effects)
+}
+
 /// The dial to a computer made by `nearby`.
 fn dial_nearby() -> Effect {
     Effect::Connect("192.168.0.40:24809".parse().expect("a test address"))
 }
 
 fn found(key: &str, name: &str) -> Notice {
-    Notice {
-        kind: NoticeKind::FoundNearby,
-        computer: computer(key, name),
-    }
+    Notice::of(NoticeKind::FoundNearby, computer(key, name))
 }
 
 #[test]
@@ -130,10 +132,16 @@ fn a_computer_heard_while_the_window_is_active_is_announced_in_the_window() {
     );
 
     assert_eq!(changed, Changed::Yes);
-    assert_eq!(effects, [dial_nearby()]);
     let snapshot = state.snapshot();
-    assert_eq!(snapshot.shelf, [waiting("air", "air-13")]);
-    let shown = snapshot.notice.expect("the window shows the notice");
+    assert_eq!(snapshot.shelf, [waiting("air", "air-13")], "at once");
+    assert_eq!(snapshot.notice, None);
+
+    assert_eq!(told(&mut state, &mut effects), Changed::Yes);
+    assert_eq!(effects, [dial_nearby()], "and the OS tells nothing");
+    let shown = state
+        .snapshot()
+        .notice
+        .expect("the window shows the notice");
     assert_eq!(shown.notice, found("air", "air-13"));
 }
 
@@ -148,9 +156,10 @@ fn a_computer_heard_while_the_window_is_inactive_is_an_os_notification() {
         &mut effects,
     );
 
+    assert_eq!(told(&mut state, &mut effects), Changed::No);
     assert_eq!(
         effects,
-        [Effect::Notify(found("air", "air-13")), dial_nearby()]
+        [dial_nearby(), Effect::Notify(found("air", "air-13"))]
     );
     assert_eq!(state.snapshot().notice, None);
 }
@@ -227,7 +236,7 @@ fn this_computer_heard_on_the_network_changes_nothing() {
 }
 
 #[test]
-fn a_computer_that_comes_back_is_announced_again_with_a_new_number() {
+fn a_computer_that_comes_back_is_on_the_shelf_again_and_not_announced() {
     let (mut state, mut effects) = started();
     let _ = update(
         &mut state,
@@ -241,6 +250,7 @@ fn a_computer_that_comes_back_is_announced_again_with_a_new_number() {
         Msg::NearbyHeard(nearby("air", "air-13")),
         &mut effects,
     );
+    let _ = told(&mut state, &mut effects);
     let first = state.snapshot().notice.expect("announced").number;
 
     let gone = update(
@@ -258,8 +268,10 @@ fn a_computer_that_comes_back_is_announced_again_with_a_new_number() {
         Msg::NearbyHeard(nearby("air", "air-13")),
         &mut effects,
     );
-    let second = state.snapshot().notice.expect("announced again").number;
-    assert!(second > first);
+    let _ = update(&mut state, at(120), Msg::Woke, &mut effects);
+    let snapshot = state.snapshot();
+    assert_eq!(snapshot.shelf, [waiting("air", "air-13")]);
+    assert_eq!(snapshot.notice.expect("the old one").number, first);
 }
 
 #[test]
@@ -305,6 +317,7 @@ fn an_ignored_computer_that_comes_back_is_not_announced() {
         Msg::NearbyHeard(nearby("air", "air-13")),
         &mut effects,
     );
+    let _ = told(&mut state, &mut effects);
     let number = state.snapshot().notice.expect("announced").number;
     let _ = update(&mut state, later(), Msg::Ignore(id("air")), &mut effects);
     let _ = update(

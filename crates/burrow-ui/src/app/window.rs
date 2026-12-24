@@ -144,6 +144,8 @@ pub(crate) mod tests {
     use std::rc::Rc;
     use std::thread::{self, JoinHandle};
 
+    use burrow_app::port::clock::Clock as _;
+    use burrow_app::port::commands::Command;
     use burrow_app::port::notifier::Notifier;
     use burrow_app::port::presenter::Presenter;
     use burrow_app::port::transport::{
@@ -159,8 +161,8 @@ pub(crate) mod tests {
         placed, waiting,
     };
     use burrow_testkit::{
-        FakeInputCapture, FakeInputEmulation, ManualClock, MemoryFolder, NearbyNetwork,
-        RecordingNotifier, RecordingPresenter, Wire, fake_discovery,
+        FakeCommands, FakeInputCapture, FakeInputEmulation, ManualClock, MemoryFolder,
+        NearbyNetwork, RecordingNotifier, RecordingPresenter, Wire, fake_discovery,
     };
     use gpui::{
         AnyWindowHandle, Bounds, ClipboardItem, Entity, InputEvent, KeyUpEvent, Keystroke,
@@ -178,7 +180,29 @@ pub(crate) mod tests {
     /// The core on its own thread with a fake discovery, as in `burrow-app/tests/run.rs`, past its quiet start.
     struct CoreThread {
         network: NearbyNetwork,
+        time: CoreTime,
         thread: JoinHandle<()>,
+    }
+
+    /// The time a running core knows.
+    struct CoreTime {
+        clock: ManualClock,
+        commands: FakeCommands,
+    }
+
+    impl CoreTime {
+        /// Lets three seconds pass once the core has heard everything sent to it so far. By then it tells who was found.
+        fn pass(&self) {
+            self.let_it_hear();
+            self.clock.set(self.clock.now() + Duration::from_secs(3));
+            self.let_it_hear();
+        }
+
+        /// The core answers a terminal after everything that was sent to it before.
+        fn let_it_hear(&self) {
+            let asked = self.commands.ask(Command::Key);
+            let _ = self.commands.answer_to(asked);
+        }
     }
 
     fn spawn_core(
@@ -188,6 +212,7 @@ pub(crate) mod tests {
     ) -> CoreThread {
         let (discovery, network) = fake_discovery();
         let clock = ManualClock::default();
+        let commands = FakeCommands::default();
         let ports = Ports {
             network: Box::new(burrow_testkit::FakeNetwork::default()),
             discovery: Box::new(discovery),
@@ -202,7 +227,7 @@ pub(crate) mod tests {
             shown_certificate: Box::new(burrow_testkit::FakeShownCertificate::default()),
             input_emulation: Box::new(FakeInputEmulation::new()),
 
-            commands: Box::new(burrow_testkit::FakeCommands::default()),
+            commands: Box::new(commands.clone()),
 
             remote: Box::new(burrow_testkit::SshNetwork::new().remote()),
             clock: Box::new(clock.clone()),
@@ -216,12 +241,17 @@ pub(crate) mod tests {
         });
         network.wait_until_started();
         clock.set(at(60));
-        CoreThread { network, thread }
+        CoreThread {
+            network,
+            time: CoreTime { clock, commands },
+            thread,
+        }
     }
 
     /// The core with both its screen ports recorded, so a test sees what the core decided.
     struct RunningCore {
         network: NearbyNetwork,
+        time: CoreTime,
         presenter: RecordingPresenter,
         notifier: RecordingNotifier,
         thread: JoinHandle<()>,
@@ -230,13 +260,18 @@ pub(crate) mod tests {
     fn start_core(inbox: Inbox) -> RunningCore {
         let presenter = RecordingPresenter::default();
         let notifier = RecordingNotifier::default();
-        let CoreThread { network, thread } = spawn_core(
+        let CoreThread {
+            network,
+            time,
+            thread,
+        } = spawn_core(
             inbox,
             Box::new(presenter.clone()),
             Box::new(notifier.clone()),
         );
         RunningCore {
             network,
+            time,
             presenter,
             notifier,
             thread,
@@ -254,10 +289,7 @@ pub(crate) mod tests {
     }
 
     fn found(id: &str, name: &str) -> Notice {
-        Notice {
-            kind: NoticeKind::FoundNearby,
-            computer: computer(id, name),
-        }
+        Notice::of(NoticeKind::FoundNearby, computer(id, name))
     }
 
     fn shown_notice(snapshot: &Snapshot) -> Option<Notice> {
@@ -364,10 +396,7 @@ pub(crate) mod tests {
     }
 
     fn news_of(kind: NoticeKind, id: &str, name: &str) -> Notice {
-        Notice {
-            kind,
-            computer: computer(id, name),
-        }
+        Notice::of(kind, computer(id, name))
     }
 
     fn pass(cx: &mut TestAppContext, time: Duration) {
@@ -1454,6 +1483,7 @@ pub(crate) mod tests {
         assert_eq!(cx.windows().len(), 1, "the window is kept to come back");
         // The core still hears the network, which it would not after Quit.
         core.network.hear(&nearby("air", "air-13"));
+        core.time.pass();
         let (_, left_to_the_os) = core.quit(&to_core);
         assert_eq!(left_to_the_os, [found("air", "air-13")]);
     }
@@ -1749,6 +1779,7 @@ pub(crate) mod tests {
         let core = spawn_core(inbox, Box::new(ui.presenter), Box::new(ui.notifier));
 
         core.network.hear(&nearby("pi", "pi-zero"));
+        core.time.pass();
         to_core.send(Msg::Quit);
         core.thread.join().expect("the core loop ends on Quit");
         cx.run_until_parked();
@@ -1771,9 +1802,11 @@ pub(crate) mod tests {
         activate(cx);
 
         core.network.hear(&nearby("air", "air-13"));
+        core.time.pass();
         let mut window = VisualTestContext::from_window(the_desk_window(cx), cx);
         window.deactivate_window();
         core.network.hear(&nearby("pi", "pi-zero"));
+        core.time.pass();
         let (snapshot, left_to_the_os) = core.quit(&to_core);
 
         assert_eq!(shown_notice(&snapshot), Some(found("air", "air-13")));
@@ -1793,6 +1826,7 @@ pub(crate) mod tests {
         cx.run_until_parked();
 
         core.network.hear(&nearby("air", "air-13"));
+        core.time.pass();
         let (snapshot, left_to_the_os) = core.quit(&to_core);
 
         assert_eq!(shown_notice(&snapshot), None);

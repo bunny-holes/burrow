@@ -7,6 +7,9 @@ system notifications. Burrow reports nearby computers, connections and disconnec
 clipboard copies, pairing requests and ended pairings. A pairing request opens a dialog.
 Crossing a screen edge is quiet.
 
+What several computers do within three seconds is one notice. A computer is reported as found nearby
+once while Burrow runs, and a connection that is back within ten seconds is not reported at all.
+
 ## Toolbar and Debug
 
 The **Connected** count compares connected computers with the others on the desk. **Latency**

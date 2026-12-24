@@ -338,10 +338,7 @@ fn a_computer_that_placed_this_one_asks_for_its_code_and_the_os_tells_while_the_
     assert_eq!(changed, Changed::Yes);
     assert_eq!(
         effects,
-        [Effect::Notify(Notice {
-            kind: NoticeKind::PairingAsked,
-            computer: air(),
-        })]
+        [Effect::Notify(Notice::of(NoticeKind::PairingAsked, air()))]
     );
     assert_eq!(state.snapshot().pairing, Some(ask(air(), 0)));
     assert!(status_of(&state, &air()).is_none(), "not on the desk yet");
@@ -874,10 +871,7 @@ fn a_pairing_ended_there_takes_it_off_here_with_a_notice() {
     assert_eq!(
         effects,
         [
-            Effect::Notify(Notice {
-                kind: NoticeKind::PairingEnded,
-                computer: air(),
-            }),
+            Effect::Notify(Notice::of(NoticeKind::PairingEnded, air())),
             keeps(Vec::new()),
             Effect::RefuseClipboards(connection(1)),
         ]
@@ -969,10 +963,6 @@ fn when_both_arrange_the_larger_fingerprint_follows_the_smaller() {
         [
             keeps(vec![placed(mini(), cell(2, 2), Arranger::Other)]),
             send(1, Message::Accepted),
-            Effect::Notify(Notice {
-                kind: NoticeKind::Connected,
-                computer: mini(),
-            }),
             Effect::TakeClipboards(connection(1)),
         ]
     );

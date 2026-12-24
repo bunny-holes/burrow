@@ -15,6 +15,7 @@ use burrow_domain::{
 use gpui::SharedString;
 use saseon::IconName;
 
+use crate::entities::notice::who;
 use crate::shared::text::whole_milliseconds;
 
 use super::ui::{
@@ -831,7 +832,8 @@ pub(super) fn notice_state(snapshot: &Snapshot) -> Option<NoticeCardState> {
     let shown = snapshot.notice.as_ref()?;
     Some(NoticeCardState {
         number: shown.number,
-        name: SharedString::from(shown.notice.computer.name.to_string()),
+        who: SharedString::from(who(&shown.notice)),
+        several: shown.notice.others > 0,
         kind: shown.notice.kind,
     })
 }
@@ -1257,17 +1259,15 @@ mod tests {
         let mut snapshot = snapshot_with(Vec::new());
         snapshot.notice = Some(WindowNotice {
             number: 3,
-            notice: Notice {
-                kind: NoticeKind::FoundNearby,
-                computer: computer("air", "air-13"),
-            },
+            notice: Notice::of(NoticeKind::FoundNearby, computer("air", "air-13")),
         });
 
         assert_eq!(
             notice_state(&snapshot),
             Some(NoticeCardState {
                 number: 3,
-                name: "air-13".into(),
+                who: "air-13".into(),
+                several: false,
                 kind: NoticeKind::FoundNearby,
             })
         );

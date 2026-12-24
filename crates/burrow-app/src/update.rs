@@ -3,8 +3,8 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use burrow_domain::{
-    Cell, Computer, ComputerId, Delivery, Edge, Fingerprint, Heard, Nearby, Notice, NoticeKind,
-    PAIRING_PATIENCE, PortNumber, SHELF_CAPACITY, Timestamp, is_startup_burst,
+    Cell, ComputerId, Edge, Fingerprint, Heard, Nearby, NoticeKind, PAIRING_PATIENCE, PortNumber,
+    SHELF_CAPACITY, Timestamp,
 };
 
 use crate::connections::{Arrival, Standing};
@@ -14,10 +14,9 @@ use crate::msg::Msg;
 use crate::port::transport::{self, ConnectionId, Direction, KeyExchange, Message, Peer};
 use crate::snapshot::{
     CertificateThere, DiscoveryStatus, InputStatus, ListeningStatus, RemoteDesktopThere,
-    WindowNotice,
 };
 use crate::state::{Control, Phase, State};
-use crate::{airdrop, clipboard, control, keys, pairing, places, remote_desktop};
+use crate::{airdrop, clipboard, control, keys, news, pairing, places, remote_desktop};
 
 /// A connection is steady once it has stood this long. Only a steady one is dialed again when it closes: a computer that
 /// closes every connection at once would otherwise make this one dial it in a loop.
@@ -52,6 +51,7 @@ pub fn update(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Eff
     dial_again(state, now, effects);
     let expired = pairing::expire(state, now, effects);
     let settled = pairing::settle(state, effects);
+    let told = news::tell(state, now, effects);
     clipboard::tell_whose_to_take(state, effects);
     control::watch_edges(state, effects);
     control::watch_own_input(state, effects);
@@ -60,7 +60,7 @@ pub fn update(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Eff
     } else {
         Changed::Yes
     };
-    if [decided, airdrop, expired, settled, went].contains(&Changed::Yes) {
+    if [decided, airdrop, expired, settled, told, went].contains(&Changed::Yes) {
         Changed::Yes
     } else {
         Changed::No
@@ -174,7 +174,7 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
         } => round_trip_measured(state, connection, round_trip),
         Msg::Unreachable { address, reason } => unreachable(state, now, address, &reason, effects),
         Msg::ClipboardReceived { connection, copied } => {
-            clipboard::received(state, connection, copied, effects)
+            clipboard::received(state, now, connection, copied, effects)
         }
         Msg::Received {
             connection,
@@ -560,7 +560,7 @@ fn connection_closed(
     pairing::connection_lost(state, fingerprint);
     // Only a paired computer was told as connected.
     if ended.paired {
-        announce_on_desk(state, now, NoticeKind::Disconnected, fingerprint, effects);
+        news::announce_on_desk(state, now, NoticeKind::Disconnected, fingerprint, effects);
     }
     if stood < STEADY {
         tracing::info!(
@@ -869,15 +869,7 @@ fn hear(state: &mut State, now: Timestamp, nearby: Nearby, effects: &mut Vec<Eff
                 ?addresses,
                 "heard a computer nearby"
             );
-            // A computer on the desk that comes back is not news: it was found before and the user placed it. It is
-            // told as "connected" when its connection stands.
-            if !is_quiet(state.phase, now) && !state.places.desk().holds(&id) {
-                let notice = Notice {
-                    kind: NoticeKind::FoundNearby,
-                    computer,
-                };
-                announce(state, notice, effects);
-            }
+            news::found_nearby(state, now, computer, effects);
             dial(state, &id, effects);
             Changed::Yes
         }
@@ -895,63 +887,6 @@ fn hear(state: &mut State, now: Timestamp, nearby: Nearby, effects: &mut Vec<Eff
             tracing::info!(name = %computer.name, "the shelf is full, so this computer stays off it");
             Changed::No
         }
-    }
-}
-
-/// Right after starting, every computer nearby answers at once: none of that is news.
-fn is_quiet(phase: Phase, now: Timestamp) -> bool {
-    match phase {
-        Phase::Sharing { since } => is_startup_burst(since, now),
-        Phase::NotStarted | Phase::Stopped | Phase::Quit => true,
-    }
-}
-
-/// News about a computer on the desk: it connected, or it dropped off. A computer not on the desk is not news, since
-/// its connection is not trusted (`PLAN.md` §0), and neither is the burst that follows starting.
-pub(crate) fn announce_on_desk(
-    state: &mut State,
-    now: Timestamp,
-    kind: NoticeKind,
-    fingerprint: Fingerprint,
-    effects: &mut Vec<Effect>,
-) {
-    if is_quiet(state.phase, now) {
-        return;
-    }
-    let Some(computer) = state.computer_on_desk(fingerprint) else {
-        return;
-    };
-    let notice = Notice {
-        kind,
-        computer: computer.clone(),
-    };
-    announce(state, notice, effects);
-}
-
-/// News that a computer ended the pairing, on whichever desk it stood.
-pub(crate) fn announce_pairing_ended(
-    state: &mut State,
-    now: Timestamp,
-    computer: Computer,
-    effects: &mut Vec<Effect>,
-) {
-    if is_quiet(state.phase, now) {
-        return;
-    }
-    let kind = NoticeKind::PairingEnded;
-    announce(state, Notice { kind, computer }, effects);
-}
-
-pub(crate) fn announce(state: &mut State, notice: Notice, effects: &mut Vec<Effect>) {
-    match state.window.delivery() {
-        Delivery::InWindow => {
-            state.notices_shown += 1;
-            state.notice = Some(WindowNotice {
-                number: state.notices_shown,
-                notice,
-            });
-        }
-        Delivery::Os => effects.push(Effect::Notify(notice)),
     }
 }
 

@@ -11,6 +11,7 @@ use gpui::{
 
 use crate::app::root::Root;
 use crate::app::window::Page;
+use crate::entities::notice::who;
 
 /// What the core sends to the UI thread. One channel keeps the order between a snapshot and the notice beside it.
 pub(crate) enum ToUi {
@@ -111,12 +112,12 @@ pub(crate) fn bring_desk_forward(cx: &mut App) {
     }
 }
 
-/// An OS banner carries content only: the computer's name over one line.
+/// An OS banner carries content only: the computer's name, or how many there are, over one line.
 fn banner(notice: &Notice) -> SystemNotification {
     SystemNotification {
         // The same news about the same computer replaces the banner before it instead of stacking up.
         tag: format!("{}:{}", kind_tag(notice.kind), notice.computer.id.as_str()).into(),
-        title: notice.computer.name.to_string().into(),
+        title: who(notice).into(),
         body: line(notice.kind).into(),
         actions: Vec::new(),
     }
@@ -201,13 +202,20 @@ mod tests {
             NoticeKind::PairingAsked,
             NoticeKind::PairingEnded,
         ] {
-            let notice = Notice {
-                kind,
-                computer: computer("pi", "pi-zero"),
-            };
+            let notice = Notice::of(kind, computer("pi", "pi-zero"));
 
             assert_eq!(kind_of(&banner(&notice).tag), Some(kind), "{kind:?}");
         }
+    }
+
+    #[test]
+    fn a_banner_about_several_says_how_many() {
+        let several = Notice {
+            others: 2,
+            ..Notice::of(NoticeKind::FoundNearby, computer("pi", "pi-zero"))
+        };
+
+        assert_eq!(banner(&several).title, "3 computers");
     }
 
     #[test]
