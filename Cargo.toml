@@ -98,8 +98,9 @@ rustls = { version = "0.23.48", default-features = false, features = ["aws_lc_rs
 rustls-webpki = { version = "0.103.17", default-features = false, features = ["std"] }
 # The bytes of a message between computers: small, fast, and `default-features = false` keeps heapless out.
 postcard = { version = "1.2", default-features = false, features = ["use-std"] }
-# SHA-256 of that public key; rustls already builds it.
-aws-lc-rs = { version = "1.19", default-features = false, features = ["aws-lc-sys"] }
+# SHA-256 of that public key, and the hash a network is known by; rustls already builds it. `prebuilt-nasm` here too, so that
+# a crate that has it without rustls builds alone on Windows.
+aws-lc-rs = { version = "1.19", default-features = false, features = ["aws-lc-sys", "prebuilt-nasm"] }
 # Checks a pairing code without telling it: SPAKE2, a password-authenticated key exchange (`burrow-net`, #126). The
 # pre-release is the first on curve25519-dalek 5, which RUSTSEC-2026-0620 asks for. Exactly this one: two computers
 # understand each other only while what it sends stays the same.
