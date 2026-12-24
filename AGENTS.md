@@ -115,7 +115,7 @@ The rules are in `design/UI.md`. The short version:
 
 - Domain rules and `update` come first: plain `#[test]` and proptest, milliseconds, no GPUI, I/O or sleeping. Time is the `now` argument.
 - Tests that use testkit fakes or builders live in `crates/<crate>/tests/`: inline unit tests in domain or app cannot use testkit (the dev-dependency cycle builds the crate twice).
-- A crate has one test program there, with a name no other crate has: a file, or a folder with a `main.rs` and a module for each subject (`tests/app/main.rs`). Only testkit has two, the contracts and the architecture test. Every other file straight in `tests/` is one more program to link after each change.
+- A crate has one test program there, with a name no other crate has: a file, or a folder with a `main.rs` and a module for each subject (`tests/app/main.rs`). Every other file straight in `tests/` is one more program to link after each change. Only testkit has two, the contracts and the architecture test, and `burrow` has none: for a program there cargo links the whole app too, with GPUI's `test-support`, in the place of the app itself. Its tests are beside its code.
 - Several computers: the in-memory `Transport`. Each adapter: its own parsing, mapping and error translation, tested beside it. Wire protocol and settings file: insta snapshots, from slice 2. UI: `design/UI.md`.
 - Don't mock our own code when a fake is simpler, don't test GPUI itself, don't sleep. End-to-end runs on two real computers happen before a preview tag.
 - Try a build on a real Mac only with `cargo xtask dev` (this Mac) or `cargo xtask mac --install [host…]`, which keep one signed `/Applications/Burrow.app` per Mac. Never give a permission to a bare `burrow` or to another copy.

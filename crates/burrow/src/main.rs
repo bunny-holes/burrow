@@ -31,6 +31,8 @@ mod programs;
 mod remote_screens;
 mod service;
 mod this_computer;
+#[cfg(test)]
+mod two_computers;
 mod window;
 
 use anyhow::anyhow;

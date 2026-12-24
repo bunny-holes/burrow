@@ -8,5 +8,8 @@ slow-timeout = { period = "30s", terminate-after = 4 }
 this-computer = { max-threads = 1 }
 
 [[profile.default.overrides]]
-filter = "kind(test) & (package(=burrow) | package(=burrow-clipboard) | package(=burrow-discovery) | package(=burrow-input))"
+filter = """
+(kind(test) & (package(=burrow-clipboard) | package(=burrow-discovery) | package(=burrow-input)))
+| (package(=burrow) & test(/^two_computers::/))
+"""
 test-group = "this-computer"

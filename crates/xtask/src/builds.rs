@@ -29,8 +29,8 @@ pub(crate) enum Profile {
 /// presentation, and gpui-base and saseon write down every control and every text of each frame. The other reason is
 /// rustls: the server the tests of Remote Desktop connect to turns on its `logging`, which the app does without.
 ///
-/// The tests build a `burrow` too, for those that start it, and cargo puts both in the same place. The copy is
-/// therefore made when cargo says the program is there, while no other cargo can be building.
+/// Nothing else builds the program. A test in `crates/burrow/tests` would: cargo links one for it, with the features of
+/// the tests, and puts it in the same place. So the tests of `burrow` are beside its code.
 pub(crate) fn burrow(job: &Job, profile: Profile) -> anyhow::Result<PathBuf> {
     let mut words = vec!["build", "--locked", "-p", "burrow"];
     if profile == Profile::Release {

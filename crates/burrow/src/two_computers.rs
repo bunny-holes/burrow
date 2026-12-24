@@ -1,6 +1,6 @@
 //! Two computers on this computer, with the real adapters: no window, they find each other over mDNS, dial over QUIC,
-//! keep one connection and pair with the code one of them shows. Records of other Burrows nearby, or of another test process, are heard too, so only the other
-//! computer's fingerprint is looked for.
+//! keep one connection and pair with the code one of them shows. Records of other Burrows nearby, or of another test
+//! process, are heard too, so only the other computer's fingerprint is looked for.
 
 use std::thread::{self, JoinHandle};
 
