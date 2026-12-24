@@ -1,6 +1,6 @@
 [package]
 name = "burrow-remote-desktop"
-description = "The Remote Desktop port over Windows's own settings: whether this computer takes connections, and turning it on."
+description = "The Remote Desktop port over jeopseon's remote_desktop module."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,22 +11,8 @@ publish.workspace = true
 [dependencies]
 burrow-app.workspace = true
 burrow-domain.workspace = true
-
-[target.'cfg(windows)'.dependencies]
-thiserror.workspace = true
+jeopseon = { workspace = true, features = ["remote_desktop"] }
 tracing.workspace = true
-# Starting Remote Desktop's own service when it is stopped.
-windows-service.workspace = true
-# The settings and the policy over them.
-windows-registry.workspace = true
-# The firewall's own rules for Remote Desktop, through its COM interface.
-windows = { workspace = true, features = [
-  "Win32_Foundation",
-  "Win32_NetworkManagement_WindowsFirewall",
-  "Win32_System_Com",
-  "Win32_System_Ole",
-  "Win32_System_Variant",
-] }
 
 [target.'cfg(windows)'.dev-dependencies]
 burrow-testkit.workspace = true

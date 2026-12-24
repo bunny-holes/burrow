@@ -984,11 +984,8 @@ dependencies = [
  "burrow-app",
  "burrow-domain",
  "burrow-testkit",
- "thiserror 2.0.21",
+ "jeopseon",
  "tracing",
- "windows 0.62.2",
- "windows-registry",
- "windows-service",
 ]
 
 [[package]]
@@ -3521,7 +3518,6 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 [[package]]
 name = "jeopseon"
 version = "0.2.0"
-source = "git+https://github.com/bunny-holes/jeopseon?branch=main#7401f705ef5fbd7b97bfcff1ea4fc1b5ec092933"
 dependencies = [
  "astro-dnssd",
  "core-foundation",
@@ -3532,6 +3528,7 @@ dependencies = [
  "objc2-core-graphics",
  "thiserror 2.0.21",
  "tracing",
+ "windows 0.62.2",
  "windows-sys 0.61.2",
 ]
 
