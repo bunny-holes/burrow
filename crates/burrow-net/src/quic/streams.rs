@@ -7,8 +7,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use burrow_app::port::transport::{ConnectionId, Event, Message};
 use burrow_domain::Copied;
 use quinn::{Connection, ReadExactError, RecvStream, SendStream, VarInt};
-use tokio::sync::Notify;
 use tokio::sync::mpsc::UnboundedReceiver;
+use tokio::sync::{Notify, watch};
 
 use super::{CLOSE_UNSPOKEN, Shared};
 use crate::wire;
@@ -17,6 +17,8 @@ use crate::wire;
 const MESSAGES_FIRST: i32 = 1;
 /// Ends a clipboard's stream because a newer clipboard goes instead.
 const REPLACED: VarInt = VarInt::from_u32(1);
+/// Ends a clipboard's stream from the other side because the core takes none of this connection any more.
+pub(super) const NOT_TAKEN: VarInt = VarInt::from_u32(2);
 /// The room made for a clipboard before any of it came. A length is only a claim.
 const FIRST_ROOM: usize = 1 << 20;
 
@@ -115,9 +117,14 @@ struct Seen {
     next_clipboard: Mutex<u64>,
 }
 
-pub(super) async fn read_streams(connection: Connection, id: ConnectionId, shared: Arc<Shared>) {
+pub(super) async fn read_streams(
+    connection: Connection,
+    id: ConnectionId,
+    shared: Arc<Shared>,
+    taken: watch::Receiver<bool>,
+) {
     let seen = Arc::new(Seen::default());
-    // `ONE_WAY_STREAMS` bounds how many are read at once.
+    // `Standing::set_takes` bounds how many are read at once.
     while let Ok(stream) = connection.accept_uni().await {
         // Even the first byte of one stream can be delayed while the other is ready.
         tokio::spawn(read_stream(
@@ -126,6 +133,7 @@ pub(super) async fn read_streams(connection: Connection, id: ConnectionId, share
             id,
             Arc::clone(&shared),
             Arc::clone(&seen),
+            taken.clone(),
         ));
     }
 }
@@ -136,6 +144,7 @@ async fn read_stream(
     id: ConnectionId,
     shared: Arc<Shared>,
     seen: Arc<Seen>,
+    taken: watch::Receiver<bool>,
 ) {
     let mut tag = [0];
     if !read_whole(&connection, &mut stream, &mut tag, "stream tag").await {
@@ -147,7 +156,8 @@ async fn read_stream(
         }
         wire::MESSAGES => unspoken(&connection, "a second stream of messages"),
         wire::CLIPBOARDS => {
-            let Some(copied) = read_clipboard(&connection, &mut stream).await else {
+            let Some(copied) = read_clipboard_when_taken(&connection, &mut stream, taken).await
+            else {
                 return;
             };
             // Held while telling, so a newer one read at the same moment is told after this one.
@@ -185,6 +195,26 @@ async fn read_messages(
                 message,
             }),
             Err(error) => return unspoken(connection, error),
+        }
+    }
+}
+
+/// The clipboard on `stream`, read only while the core takes the clipboards of this connection (#143). Until then it is
+/// left unread, and QUIC lets no more of it come than `UNDER_WAY`. When the core stops taking them, what came is let go
+/// of and the rest is not wanted.
+async fn read_clipboard_when_taken(
+    connection: &Connection,
+    stream: &mut RecvStream,
+    mut taken: watch::Receiver<bool>,
+) -> Option<Copied> {
+    // Fails only when the connection is over.
+    taken.wait_for(|taken| *taken).await.ok()?;
+    tokio::select! {
+        copied = read_clipboard(connection, stream) => copied,
+        _ = taken.wait_for(|taken| !*taken) => {
+            // Fails only when the stream has ended by itself, and then there is nothing to end.
+            let _ = stream.stop(NOT_TAKEN);
+            None
         }
     }
 }

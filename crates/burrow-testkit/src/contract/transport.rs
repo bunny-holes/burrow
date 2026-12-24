@@ -4,7 +4,8 @@
 //! closing one it does not know does nothing. A computer that stops closes its connections at once, and says nothing
 //! more itself. Stopping what never started, or stopping
 //! twice, does nothing. A message sent on a connection reaches the computer at its other end, under that end's own
-//! connection id, in the order it was sent; one sent on a connection the adapter does not know is dropped.
+//! connection id, in the order it was sent; one sent on a connection the adapter does not know is dropped. A clipboard
+//! reaches it only while it takes them.
 //! A Wi-Fi check answers under its own number, and finds no connection on loopback over Wi-Fi. Round trips are not
 //! checked here: measuring one needs a clock, so `burrow-net`'s own tests do.
 //!
@@ -406,8 +407,21 @@ fn wait_to_close(ears: &Receiver<Event>, connection: ConnectionId) {
     });
 }
 
-/// Runs a check with the two computers and the id each gives their shared connection.
+/// Runs a check with the two computers and the id each gives their shared connection. Each takes the clipboards of the
+/// other.
 fn with_connection(
+    join: impl FnMut() -> Joined,
+    check: impl FnOnce(&mut Started, ConnectionId, &mut Started, ConnectionId),
+) {
+    with_strangers(join, |dialer, on_dialer, listener, on_listener| {
+        dialer.transport.take_clipboards(on_dialer);
+        listener.transport.take_clipboards(on_listener);
+        check(dialer, on_dialer, listener, on_listener);
+    });
+}
+
+/// As `with_connection`, but neither takes the clipboards of the other yet.
+fn with_strangers(
     mut join: impl FnMut() -> Joined,
     check: impl FnOnce(&mut Started, ConnectionId, &mut Started, ConnectionId),
 ) {
@@ -529,10 +543,79 @@ pub fn a_clipboard_to_a_closed_connection_is_dropped(join: impl FnMut() -> Joine
         from.transport.connect(loopback(to.port));
         let fresh = wait_to_connect(&from.ears).connection;
         let other = wait_to_connect(&to.ears).connection;
+        to.transport.take_clipboards(other);
         from.transport
             .send_clipboard(closed, Copied::from_text("old"));
         let expected = Copied::from_text("new");
         from.transport.send_clipboard(fresh, expected.clone());
         assert_eq!(next_clipboard(&to.ears), (other, expected));
+    });
+}
+
+/// Trades messages both ways for a while, as a clipboard sent before would have come by then. Fails when one is told.
+fn no_clipboard_comes(
+    from: &mut Started,
+    on_from: ConnectionId,
+    to: &mut Started,
+    on_to: ConnectionId,
+) {
+    for number in 0..50 {
+        from.transport.send(on_from, Message::Probe(number));
+        let heard = wait_for(
+            &to.ears,
+            "a message, and no clipboard",
+            |event| match event {
+                Event::Received { message, .. } => Some(message),
+                Event::ClipboardReceived { .. } => panic!("a clipboard was told that is not taken"),
+                _ => None,
+            },
+        );
+        assert_eq!(heard, Message::Probe(number));
+        to.transport.send(on_to, Message::Probe(number));
+        assert_eq!(wait_to_receive(&from.ears, on_from), Message::Probe(number));
+    }
+}
+
+/// Of those copied meanwhile only the newest is worth anything, as ever.
+pub fn a_clipboard_waits_until_the_other_end_takes_it(join: impl FnMut() -> Joined) {
+    with_strangers(join, |from, on_from, to, on_to| {
+        for text in ["old", "new"] {
+            from.transport
+                .send_clipboard(on_from, Copied::from_text(text));
+        }
+        no_clipboard_comes(from, on_from, to, on_to);
+
+        to.transport.take_clipboards(on_to);
+
+        assert_eq!(next_clipboard(&to.ears), (on_to, Copied::from_text("new")));
+    });
+}
+
+pub fn no_clipboard_comes_once_they_are_refused_again(join: impl FnMut() -> Joined) {
+    with_connection(join, |from, on_from, to, on_to| {
+        from.transport
+            .send_clipboard(on_from, Copied::from_text("one"));
+        assert_eq!(next_clipboard(&to.ears), (on_to, Copied::from_text("one")));
+
+        to.transport.refuse_clipboards(on_to);
+        from.transport
+            .send_clipboard(on_from, picture(3 * CLIPBOARD_LIMIT));
+
+        no_clipboard_comes(from, on_from, to, on_to);
+    });
+}
+
+pub fn taking_clipboards_of_a_connection_it_does_not_know_does_nothing(
+    join: impl FnMut() -> Joined,
+) {
+    with_connection(join, |from, on_from, to, on_to| {
+        let unknown = ConnectionId::new(u64::MAX);
+        to.transport.refuse_clipboards(unknown);
+        to.transport.take_clipboards(unknown);
+
+        from.transport
+            .send_clipboard(on_from, Copied::from_text("hi"));
+
+        assert_eq!(next_clipboard(&to.ears), (on_to, Copied::from_text("hi")));
     });
 }

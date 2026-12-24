@@ -141,3 +141,21 @@ fn a_wifi_check_answers_under_its_number_and_loopback_is_no_wifi() {
     let wire = Wire::new();
     transport::a_wifi_check_answers_under_its_number_and_loopback_is_no_wifi(|| join(&wire));
 }
+
+#[test]
+fn a_clipboard_waits_until_the_other_end_takes_it() {
+    let wire = Wire::new();
+    transport::a_clipboard_waits_until_the_other_end_takes_it(|| join(&wire));
+}
+
+#[test]
+fn no_clipboard_comes_once_they_are_refused_again() {
+    let wire = Wire::new();
+    transport::no_clipboard_comes_once_they_are_refused_again(|| join(&wire));
+}
+
+#[test]
+fn taking_clipboards_of_a_connection_it_does_not_know_does_nothing() {
+    let wire = Wire::new();
+    transport::taking_clipboards_of_a_connection_it_does_not_know_does_nothing(|| join(&wire));
+}

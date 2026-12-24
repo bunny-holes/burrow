@@ -375,6 +375,7 @@ fn trusting_the_key_of_a_computer_that_asks_answers_it_as_its_code_would() {
                     how: Trusted::Followed(cell(1, 1)),
                 }
             ),
+            Effect::TakeClipboards(ConnectionId::new(1)),
         ]
     );
     assert_eq!(state.snapshot().pairing, None);

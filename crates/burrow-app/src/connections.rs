@@ -31,6 +31,8 @@ pub(crate) struct Standing {
     pub(crate) paired: bool,
     /// Never carried across connections, even when the pairing survives.
     pub(crate) input: InputStatus,
+    /// The transport was told to take the clipboards of the other end.
+    pub(crate) takes_clipboards: bool,
 }
 
 /// A kept connection that closed: who was at the other end, and when it stood.
@@ -91,6 +93,15 @@ impl Connections {
         self.standing
             .iter()
             .any(|kept| computer.is_fingerprint(kept.peer.fingerprint))
+    }
+
+    /// Those that stand, in the order they stood.
+    pub(crate) fn iter(&self) -> impl Iterator<Item = &Standing> {
+        self.standing.iter()
+    }
+
+    pub(crate) fn iter_mut(&mut self) -> impl Iterator<Item = &mut Standing> {
+        self.standing.iter_mut()
     }
 
     pub(crate) fn peers(&self) -> impl Iterator<Item = (ConnectionId, Fingerprint)> + '_ {

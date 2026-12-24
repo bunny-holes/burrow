@@ -56,6 +56,10 @@ pub enum Effect {
         connection: ConnectionId,
         copied: Copied,
     },
+    /// The computer at the other end of this connection is paired with this one: take what is copied there.
+    TakeClipboards(ConnectionId),
+    /// It no longer is: take nothing more, and let go of a clipboard on its way.
+    RefuseClipboards(ConnectionId),
     /// Put what a trusted computer copied onto this computer's clipboard.
     WriteClipboard(Contents),
     /// Capture the pointer when it crosses one of these edges of this computer's screen. Replaces the ones before.
