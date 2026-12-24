@@ -1,164 +1,268 @@
-//! The pairing code of a connection (`PLAN.md` §1). Both ends work it out on their own from the two fingerprints and a
-//! random number each end picked for this connection, so the code never crosses the network.
+//! Checking a pairing code (`PLAN.md` §1). One computer shows six digits it made up for this connection, and the user
+//! types them on the other. SPAKE2, a password-authenticated key exchange, lets each end find out whether the other
+//! knows the same digits and tells it nothing else. An end that does not know them has one guess each time, made with
+//! what it sends, and what crosses does not help it to guess again. Six digits are enough for that and for nothing
+//! weaker: sent as they are, or as a hash, they would be known at once.
 //!
-//! The dialer promises its number, by sending its SHA-256, before it hears the other's, and shows it only after. Neither
-//! end can then pick its number, or its key, to steer the code: a computer in the middle, which has to finish one
-//! connection with each side, gets one chance in a million that the two codes the users compare are the same.
+//! Both ends put in the two fingerprints TLS proved. A computer in the middle has a connection to each, with a key of its
+//! own, so the two put in different ones, and the check fails on both even when it passes everything on (#126).
 
-use aws_lc_rs::digest;
+use aws_lc_rs::hmac;
 use aws_lc_rs::rand::{SecureRandom, SystemRandom};
+use burrow_app::port::transport::Verdict;
 use burrow_domain::{Fingerprint, PairingCode};
+use spake2::{Ed25519Group, Identity, Password, Spake2};
 
-/// How many bytes a number and a promise have.
-pub(crate) const LENGTH: usize = 32;
+/// What the end the code was typed on sends first.
+pub(crate) const OPENING: usize = SPAKE2_MESSAGE;
+/// What the end that shows the code answers.
+pub(crate) const ANSWER: usize = SPAKE2_MESSAGE;
+/// What an end shows for having known the code.
+pub(crate) const PROOF: usize = 32;
 
-/// The random number one end picked for one connection. Never logged: with the other it makes the code.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Nonce([u8; LENGTH]);
+/// Which end it is, and a point of the curve.
+const SPAKE2_MESSAGE: usize = 1 + 32;
 
-/// A dialer's promise of its number: the number's SHA-256.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) struct Promise([u8; LENGTH]);
+/// What the end the code was typed on proves.
+const TYPED: &[u8] = b"burrow pairing: the code was typed here";
+/// What the end that shows the code proves.
+const SHOWN: &[u8] = b"burrow pairing: the code is shown here";
 
-impl Nonce {
-    /// A new number for a new connection.
-    pub(crate) fn fresh() -> Result<Self, NoRandom> {
-        let mut bytes = [0; LENGTH];
-        SystemRandom::new().fill(&mut bytes).map_err(|_| NoRandom)?;
-        Ok(Self(bytes))
-    }
+/// A code for this computer to show on a new connection.
+pub(crate) fn fresh_code() -> Result<PairingCode, NoRandom> {
+    let mut bytes = [0; 4];
+    SystemRandom::new().fill(&mut bytes).map_err(|_| NoRandom)?;
+    Ok(PairingCode::from_random(bytes))
+}
 
-    pub(crate) const fn from_bytes(bytes: [u8; LENGTH]) -> Self {
-        Self(bytes)
-    }
+/// The end the code was typed on, once it opened a check.
+pub(crate) struct Opened(Spake2<Ed25519Group>);
 
-    pub(crate) const fn as_bytes(&self) -> &[u8; LENGTH] {
-        &self.0
-    }
+/// Opens a check of `code`, which was typed on `this` and is shown on `other`. What to send goes with it.
+pub(crate) fn open(
+    code: PairingCode,
+    this: Fingerprint,
+    other: Fingerprint,
+) -> (Opened, [u8; OPENING]) {
+    let (opened, opening) = Spake2::start_a(&password(code), &identity(this), &identity(other));
+    (Opened(opened), message(&opening))
+}
 
-    pub(crate) fn promise(&self) -> Promise {
-        Promise(sha256(&[&self.0]))
-    }
-
-    /// Whether this is the number `promise` was made for.
-    pub(crate) fn keeps(&self, promise: &Promise) -> bool {
-        self.promise() == *promise
+impl Opened {
+    /// The proofs of the two ends, when the one that shows the code answered with `answer`.
+    pub(crate) fn proofs(self, answer: &[u8; ANSWER]) -> Result<Proofs, NoCheck> {
+        Proofs::after(self.0, answer)
     }
 }
 
-impl Promise {
-    pub(crate) const fn from_bytes(bytes: [u8; LENGTH]) -> Self {
-        Self(bytes)
+/// Answers `opening` as the end that shows `code`, `this`. It was typed on `other`. What to send, and the proofs of the
+/// two ends.
+pub(crate) fn answer(
+    code: PairingCode,
+    this: Fingerprint,
+    other: Fingerprint,
+    opening: &[u8; OPENING],
+) -> Result<([u8; ANSWER], Proofs), NoCheck> {
+    let (answered, answer) = Spake2::start_b(&password(code), &identity(other), &identity(this));
+    Ok((message(&answer), Proofs::after(answered, opening)?))
+}
+
+/// What each end shows for having known the code. Both work out the same two only when they put in the same code and the
+/// same fingerprints; to any other end they are random bytes.
+pub(crate) struct Proofs(hmac::Key);
+
+impl Proofs {
+    fn after(
+        exchange: Spake2<Ed25519Group>,
+        from_the_other: &[u8; SPAKE2_MESSAGE],
+    ) -> Result<Self, NoCheck> {
+        let key = exchange.finish(from_the_other).map_err(|_| NoCheck)?;
+        Ok(Self(hmac::Key::new(hmac::HMAC_SHA256, &key)))
     }
 
-    pub(crate) const fn as_bytes(&self) -> &[u8; LENGTH] {
-        &self.0
+    /// What the end the code was typed on shows.
+    pub(crate) fn typed(&self) -> hmac::Tag {
+        hmac::sign(&self.0, TYPED)
+    }
+
+    /// What the end that shows the code shows in turn, and only once the other's was right.
+    pub(crate) fn shown(&self) -> hmac::Tag {
+        hmac::sign(&self.0, SHOWN)
+    }
+
+    /// Whether the end the code was typed on knew the code.
+    pub(crate) fn of_typed(&self, proof: &[u8]) -> Verdict {
+        self.verdict(TYPED, proof)
+    }
+
+    /// Whether the end that shows the code knew the one that was typed.
+    pub(crate) fn of_shown(&self, proof: &[u8]) -> Verdict {
+        self.verdict(SHOWN, proof)
+    }
+
+    fn verdict(&self, what: &[u8], proof: &[u8]) -> Verdict {
+        match hmac::verify(&self.0, what, proof) {
+            Ok(()) => Verdict::Right,
+            Err(_) => Verdict::Wrong,
+        }
     }
 }
 
-/// The code both ends of one connection read: the SHA-256 of the two fingerprints, smaller first so both ends hash
-/// them in the same order, then the dialer's number, then the other end's.
-pub(crate) fn code(
-    fingerprints: [Fingerprint; 2],
-    dialer: &Nonce,
-    acceptor: &Nonce,
-) -> PairingCode {
-    let [smaller, larger] = if fingerprints[0] <= fingerprints[1] {
-        fingerprints
-    } else {
-        [fingerprints[1], fingerprints[0]]
-    };
-    PairingCode::from_digest(&sha256(&[
-        smaller.as_bytes(),
-        larger.as_bytes(),
-        &dialer.0,
-        &acceptor.0,
-    ]))
+fn password(code: PairingCode) -> Password {
+    Password::new(code.digits().map(|digit| b'0' + digit))
 }
 
-fn sha256(parts: &[&[u8; LENGTH]]) -> [u8; LENGTH] {
-    let mut context = digest::Context::new(&digest::SHA256);
-    for part in parts {
-        context.update(part.as_slice());
-    }
-    context
-        .finish()
-        .as_ref()
+fn identity(computer: Fingerprint) -> Identity {
+    Identity::new(computer.as_bytes())
+}
+
+fn message(bytes: &[u8]) -> [u8; SPAKE2_MESSAGE] {
+    bytes
         .try_into()
-        .expect("SHA-256 is 32 bytes long")
+        .expect("SPAKE2 on this curve sends 33 bytes")
 }
 
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
 #[error("the system gave no random number")]
 pub(crate) struct NoRandom;
+
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+#[error("what it sent is no part of a check")]
+pub(crate) struct NoCheck;
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn fingerprint(byte: u8) -> Fingerprint {
-        Fingerprint::from_sha256([byte; LENGTH])
+    const DESK_PC: Fingerprint = Fingerprint::from_sha256([1; 32]);
+    const STUDIO: Fingerprint = Fingerprint::from_sha256([2; 32]);
+    const IN_THE_MIDDLE: Fingerprint = Fingerprint::from_sha256([3; 32]);
+
+    fn code(number: u32) -> PairingCode {
+        PairingCode::from_random(number.to_be_bytes())
     }
 
-    fn nonce(byte: u8) -> Nonce {
-        Nonce::from_bytes([byte; LENGTH])
+    /// The verdicts of both ends, the one the code was typed on first, when everything one sends reaches the other. Each
+    /// end names the computer it has a connection to.
+    fn checked(
+        typed: PairingCode,
+        on: Fingerprint,
+        connected_to: Fingerprint,
+        shown: PairingCode,
+        by: Fingerprint,
+        connected_from: Fingerprint,
+    ) -> [Verdict; 2] {
+        let (opened, opening) = open(typed, on, connected_to);
+        let (answer, at_the_shown) = answer(shown, by, connected_from, &opening).expect("answered");
+        let at_the_typed = opened.proofs(&answer).expect("proofs");
+        [
+            at_the_typed.of_shown(at_the_shown.shown().as_ref()),
+            at_the_shown.of_typed(at_the_typed.typed().as_ref()),
+        ]
     }
 
     #[test]
-    fn both_ends_read_the_same_code_whichever_fingerprint_they_hold_first() {
-        let (this, that) = (fingerprint(1), fingerprint(2));
-
-        assert_eq!(
-            code([this, that], &nonce(3), &nonce(4)),
-            code([that, this], &nonce(3), &nonce(4))
+    fn the_code_shown_is_right_on_both_ends() {
+        let verdicts = checked(
+            code(482_913),
+            DESK_PC,
+            STUDIO,
+            code(482_913),
+            STUDIO,
+            DESK_PC,
         );
+
+        assert_eq!(verdicts, [Verdict::Right; 2]);
     }
 
     #[test]
-    fn the_code_is_the_sha256_of_the_fingerprints_and_the_numbers() {
-        let mut bytes = Vec::new();
-        for part in [[1; LENGTH], [2; LENGTH], [3; LENGTH], [4; LENGTH]] {
-            bytes.extend_from_slice(&part);
+    fn another_code_is_wrong_on_both_ends() {
+        let verdicts = checked(
+            code(482_914),
+            DESK_PC,
+            STUDIO,
+            code(482_913),
+            STUDIO,
+            DESK_PC,
+        );
+
+        assert_eq!(verdicts, [Verdict::Wrong; 2]);
+    }
+
+    /// The user reads the code of one computer and types it on the other, but each has a connection to a third, which
+    /// passes everything on.
+    #[test]
+    fn the_right_code_is_wrong_through_a_computer_in_the_middle() {
+        let verdicts = checked(
+            code(482_913),
+            DESK_PC,
+            IN_THE_MIDDLE,
+            code(482_913),
+            STUDIO,
+            IN_THE_MIDDLE,
+        );
+
+        assert_eq!(verdicts, [Verdict::Wrong; 2]);
+    }
+
+    /// The end that shows a code gets the other's proof first. One that made its code up has nothing else to send back.
+    #[test]
+    fn a_proof_sent_back_proves_nothing_about_the_other_end() {
+        let (opened, opening) = open(code(7), DESK_PC, STUDIO);
+        let (answered, at_the_shown) =
+            answer(code(7), STUDIO, DESK_PC, &opening).expect("answered");
+        let at_the_typed = opened.proofs(&answered).expect("proofs");
+
+        let sent_back = at_the_typed.of_shown(at_the_typed.typed().as_ref());
+        assert_eq!(sent_back, Verdict::Wrong);
+        let sent_back = at_the_shown.of_typed(at_the_shown.shown().as_ref());
+        assert_eq!(sent_back, Verdict::Wrong);
+    }
+
+    /// What crosses is new each time, so one check says nothing about another.
+    #[test]
+    fn nothing_of_one_check_comes_back_in_the_next() {
+        let (first, opening) = open(code(7), DESK_PC, STUDIO);
+        let (_, again) = open(code(7), DESK_PC, STUDIO);
+        assert_ne!(opening, again);
+
+        let (answered, proofs) = answer(code(7), STUDIO, DESK_PC, &opening).expect("answered");
+        let (_, others) = answer(code(7), STUDIO, DESK_PC, &again).expect("answered");
+        let first = first.proofs(&answered).expect("proofs");
+        assert_eq!(proofs.of_typed(first.typed().as_ref()), Verdict::Right);
+        assert_eq!(others.of_typed(first.typed().as_ref()), Verdict::Wrong);
+    }
+
+    #[test]
+    fn bytes_that_are_no_part_of_a_check_are_refused() {
+        let (opened, opening) = open(code(7), DESK_PC, STUDIO);
+        let (answered, _) = answer(code(7), STUDIO, DESK_PC, &opening).expect("answered");
+        // What each end sends itself, sent back to it, and a point that is not on the curve.
+        let off_the_curve = |mut message: [u8; SPAKE2_MESSAGE]| {
+            message[1..].copy_from_slice(&[2; 32]);
+            message
+        };
+
+        assert_eq!(opened.proofs(&opening).err(), Some(NoCheck));
+        for no_answer in [[0; ANSWER], [0xff; ANSWER], off_the_curve(answered)] {
+            let (opened, _) = open(code(7), DESK_PC, STUDIO);
+            assert_eq!(opened.proofs(&no_answer).err(), Some(NoCheck));
         }
-        let digest = digest::digest(&digest::SHA256, &bytes);
-
-        assert_eq!(
-            code([fingerprint(2), fingerprint(1)], &nonce(3), &nonce(4)),
-            PairingCode::from_digest(digest.as_ref().try_into().expect("32 bytes"))
-        );
+        for no_opening in [
+            [0; OPENING],
+            [0xff; OPENING],
+            answered,
+            off_the_curve(opening),
+        ] {
+            let refused = answer(code(7), STUDIO, DESK_PC, &no_opening);
+            assert_eq!(refused.err(), Some(NoCheck));
+        }
     }
 
     #[test]
-    fn the_same_computers_read_another_code_on_another_connection() {
-        let fingerprints = [fingerprint(1), fingerprint(2)];
+    fn two_fresh_codes_are_hardly_ever_the_same() {
+        let codes: Vec<_> = (0..4).map(|_| fresh_code().expect("random")).collect();
 
-        assert_ne!(
-            code(fingerprints, &nonce(3), &nonce(4)),
-            code(fingerprints, &nonce(3), &nonce(5))
-        );
-        assert_ne!(
-            code(fingerprints, &nonce(3), &nonce(4)),
-            code(fingerprints, &nonce(4), &nonce(3))
-        );
-    }
-
-    #[test]
-    fn a_number_keeps_only_its_own_promise() {
-        let number = nonce(7);
-
-        assert!(number.keeps(&number.promise()));
-        assert!(!nonce(8).keeps(&number.promise()));
-        assert_eq!(
-            number.promise().as_bytes().as_slice(),
-            digest::digest(&digest::SHA256, &[7; LENGTH]).as_ref()
-        );
-    }
-
-    #[test]
-    fn every_connection_picks_a_new_number() {
-        let first = Nonce::fresh().expect("random");
-        let second = Nonce::fresh().expect("random");
-
-        assert!(first != second);
+        assert!(codes.iter().any(|code| *code != codes[0]), "{codes:?}");
     }
 }

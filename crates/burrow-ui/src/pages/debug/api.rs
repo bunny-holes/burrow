@@ -66,6 +66,7 @@ fn facts(snapshot: &Snapshot) -> DebugFacts {
 fn clipboard_text(last: &LastClipboard) -> SharedString {
     let (bytes, suffix) = match last.size {
         ClipboardSize::Text { bytes } => (bytes, ""),
+        ClipboardSize::Image { bytes } => (bytes, " image"),
         ClipboardSize::TooBig { bytes } => (bytes, " too big"),
     };
     format!("{} · {}{suffix}", last.from.name, size_text(bytes)).into()
@@ -244,6 +245,19 @@ mod tests {
         assert_eq!(
             text(debug_state(&snapshot).facts.last_clipboard.as_ref()),
             Some("studio-mac · 12 KB")
+        );
+    }
+
+    #[test]
+    fn a_picture_says_so() {
+        let mut snapshot = snapshot(on(24801), None);
+        snapshot.last_clipboard = Some(LastClipboard {
+            from: computer("studio", "studio-mac"),
+            size: ClipboardSize::Image { bytes: 3_500_000 },
+        });
+        assert_eq!(
+            text(debug_state(&snapshot).facts.last_clipboard.as_ref()),
+            Some("studio-mac · 3.3 MB image")
         );
     }
 

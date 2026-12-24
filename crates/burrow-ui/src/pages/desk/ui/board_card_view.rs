@@ -346,11 +346,9 @@ mod tests {
 
     #[test]
     fn a_card_tells_its_code_while_it_waits_and_where_it_is_arranged() {
-        let mut digest = [0; 32];
-        digest[..4].copy_from_slice(&482_913_u32.to_be_bytes());
         let waiting = BoardCardState {
             name: "air-13".into(),
-            look: CardLook::Waiting(PairingCode::from_digest(&digest)),
+            look: CardLook::Waiting(PairingCode::from_random(482_913_u32.to_be_bytes())),
             cell: Cell::new(3, 1).expect("on the board"),
             selected: false,
             movable: true,

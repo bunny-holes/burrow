@@ -1,0 +1,5 @@
+---
+source: crates/burrow-net/src/wire.rs
+expression: hex(&clipboard_stream(&copied))
+---
+010000001889504e470d0a1a0a0000000d494844520000000400000003

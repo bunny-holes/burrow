@@ -1,28 +1,53 @@
 # Install Burrow
 
-## Try 2.0 from source
+The first preview is for Macs with Apple silicon. On Windows, [build from source](build.md).
+Linux is not supported yet.
 
-To keep pairings from an older debug build, follow the [migration steps](../CHANGELOG.md) before the first run.
+Use the same preview on both computers and connect them to the same network. To keep pairings
+from an older debug build, follow the [migration steps](../CHANGELOG.md) before the first run.
+Sharing starts automatically. Before [pairing](pairing.md), check which computers should
+receive [what you copy](clipboard.md).
 
-Until the first preview is available for your platform, [build the same revision](build.md)
-of `main` on both computers. Connect them to the same network. With rustup and the platform
-prerequisites installed, run this from the repository root.
+## Verify your download
+
+Get the ZIP and `sums.txt` from the same [preview](https://burrow.xiyo.dev/download/).
+Run this in the download folder. The example uses 2.0.0-next.1.
 
 ```sh
-cargo run --locked -p burrow
+shasum -a 256 burrow-2.0.0-next.1-macos-arm64.zip
 ```
 
-- **macOS** — Install and open the build with [`cargo xtask try`](build.md) instead. It
-  keeps one signed `/Applications/Burrow.app` and says which permissions are on. Allow Accessibility and Input
-  Monitoring for **Burrow** when asked. Debug and release builds share these permissions.
-- **Windows** — Install Burrow's service first, as in "Windows service" below, then open the desk with
-  `burrow`. The input and text clipboard adapters are implemented. Testing on two real computers is still part of
-  preview preparation.
-- **Linux** — The GPUI window targets Wayland and X11. Input capture, input emulation and
-  system clipboard sharing are unavailable in this build.
+Compare the result with the SHA-256 value beside that exact filename in `sums.txt`.
+Stop if they differ. If no preview is listed, [build from source](build.md).
 
-Sharing starts automatically. Before [pairing](pairing.md), check which computers should
-receive [copied text](clipboard.md).
+## macOS on Apple silicon
+
+Unzip the verified ZIP, move Burrow.app to Applications and open it. This preview is signed
+ad hoc, without Developer ID signing or Apple notarization. If macOS cannot verify the developer,
+follow [Apple's first-launch guidance](https://support.apple.com/en-us/102445).
+Only if you trust the source and verified the file, go to **System Settings → Privacy & Security**
+after the first attempt, choose **Open Anyway** and confirm.
+
+Allow **Accessibility** and **Input Monitoring** for **Burrow** when prompted to share the keyboard
+and mouse.
+
+## After you replace a preview
+
+**Each time you replace Burrow with a new preview, macOS may ask you to turn on Accessibility and
+Input Monitoring again.** macOS ties both permissions to the signature, and an ad hoc signature changes
+with every build. Until both are on, the computers connect and the clipboard works, but the pointer
+does not cross.
+
+The switches can look on and still belong to the old build. If the pointer does not cross, open
+**System Settings → Privacy & Security → Accessibility**, select **Burrow** and remove it with **−**.
+Then add Burrow.app from Applications with **+** and turn it on. Do the same under **Input Monitoring**.
+If macOS asks for it, quit and reopen Burrow.
+
+## Try 2.0 from source
+
+[Build the same revision](build.md) of `main` on both computers. On macOS, use [`cargo dev`](build.md)
+to keep one signed `/Applications/Burrow.app`. On Windows, install the service first as described below.
+Linux is not supported yet. The source builds there, but nobody has used it on a real Linux computer.
 
 ## Windows service
 
@@ -30,35 +55,27 @@ On Windows, `burrow` opens only the window. Burrow's core runs in the service **
 shown on the computer's own screen. Input from the other computers therefore reaches that screen even while you are
 signed in over Remote Desktop, and it reaches the lock screen, the sign-in screen and elevation prompts too.
 
-Build, then run this in a terminal opened with **Run as administrator**:
+In a terminal opened with **Run as administrator**, build Burrow and install it with its service:
 
 ```powershell
-cargo build --locked -p burrow
-target\debug\burrow.exe service install
+cargo desktop --install
 ```
 
-`service install` removes Burrow 1.x and any other service named Burrow, copies the program to
-`C:\Program Files\Burrow\burrow.exe`, adds the inbound firewall rule **Burrow** for it on every network profile,
-registers the service (automatic start, LocalSystem, restarted when it fails) and starts it. Run it again after each
-build to put the new program in place.
+It runs `burrow service install` from the new build. That removes Burrow 1.x and any other service named Burrow, copies
+the program to `C:\Program Files\Burrow\burrow.exe`, adds the inbound firewall rule **Burrow** for it on every network
+profile, registers the service (automatic start, LocalSystem, restarted when it fails) and starts it. Run the command
+again to put a newer build in place.
 
-Open the desk with `"C:\Program Files\Burrow\burrow.exe"`, so the window and the service run the same build. The
-window opens only in the session on the computer's screen, for the person signed in there. In a Remote Desktop session,
-or when the service is not running, `burrow` says why and exits. With nobody signed in there is no window, but input
-from the other computers still reaches the sign-in screen.
+Open the desk with `"C:\Program Files\Burrow\burrow.exe"`, so the window and the service run the same build. Whoever is
+signed in to the computer can open it, at its screen or over Remote Desktop, one window at a time. A window that is open
+when a Remote Desktop connection starts or ends stays: for some seconds it shows every computer offline, while the
+service starts the core for the session now on the screen. When there is no desk to show, as when the service is not
+running, a window says why.
+
+Over Remote Desktop you set Burrow up, but the pointer and keys from the other computers still go to the computer's own
+screen, not into the Remote Desktop window. With nobody signed in there is no window, but input from the other computers
+still reaches the sign-in screen.
 
 - `burrow service status` says whether the service runs, which program it runs, and which session is on the screen.
 - `burrow service uninstall` stops and removes the service, its firewall rule and its program. This computer's
   identity and desk stay in `%ProgramData%\io.github.bunny-holes.burrow` (see [Settings](settings.md)).
-
-## Apple silicon preview
-
-When a [preview](release.md) is published, the [download page](https://burrow.xiyo.dev/download/)
-lists its ZIP and `sums.txt`. Use the same preview on both computers.
-
-Run `shasum -a 256 FILE` with the ZIP filename in place of `FILE`. Compare the result with
-the digest beside that filename in `sums.txt`. Stop if they differ. Otherwise, unzip the file
-and open Burrow.app.
-
-The app has an ad hoc signature only, without Developer ID signing or Apple notarization.
-See [Apple's first-launch guidance](https://support.apple.com/en-us/102445) if macOS cannot verify the app.

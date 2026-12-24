@@ -5,14 +5,17 @@
 use std::io;
 
 use burrow_app::{Msg, Snapshot};
-use burrow_domain::{Cell, ComputerId, Edge, InputPermission, Notice, PairingCode, WindowFocus};
+use burrow_domain::{
+    Cell, ComputerId, ComputerKey, Edge, InputPermission, Notice, PairingCode, WindowFocus,
+};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 /// Changes whenever what crosses the pipe changes its shape. 2: the snapshot says whether `AirDrop` slows a connection
-/// (#100).
-const PROTOCOL: u32 = 2;
+/// (#100). 3: whoever is signed in may open the window, so only another build is refused (#131). 4: the window says what
+/// the user does with keys, and asks for the pointer back (#146).
+const PROTOCOL: u32 = 4;
 
 /// The longest frame. A snapshot with a full shelf and a full desk is far below it.
 const LONGEST: u32 = 4 * 1024 * 1024;
@@ -36,27 +39,13 @@ impl Hello {
 /// What the core's end says to a window.
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 pub(crate) enum ToWindow {
-    /// First, when the window may stay.
+    /// First, when the window is of the same build.
     Welcome(Hello),
-    /// First, when it may not; then the core's end hangs up.
-    Refused(Refusal),
+    /// First, when it is not; then the core's end hangs up.
+    OtherBuild,
     Snapshot(Box<Snapshot>),
     /// For the OS to show, as `Notifier::notify` asks.
     Notice(Notice),
-}
-
-/// Why the core's end hung up on a window.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize, thiserror::Error)]
-pub enum Refusal {
-    /// Burrow serves the session on the computer's own screen; a window in another session, such as a remote one,
-    /// would send the pointer where nobody sees it.
-    #[error("this session is not the one on this computer's own screen")]
-    NotOnTheScreen,
-    /// Only the person signed in on that screen may arrange its desk.
-    #[error("only the person signed in on this computer's own screen can open its desk")]
-    NotSignedInThere,
-    #[error("this window is another build of Burrow than the one that runs for the screen")]
-    OtherBuild,
 }
 
 /// What a window says: first its hello, then what the user did. Nothing a port would say crosses here, so a program
@@ -87,13 +76,18 @@ pub(crate) enum FromWindow {
         replacing: Option<ComputerId>,
     },
     DeclinePairing(ComputerId),
+    CopyKey,
+    KeyPasted(Option<ComputerKey>),
+    TrustPastedKey,
+    ForgetPastedKey,
     StartSharing,
     StopSharing,
+    BringPointerBack,
 }
 
 impl FromWindow {
-    /// What the window says for `msg`. `None` for what stays in the window's process: `Quit` closes the window and
-    /// leaves the core running for the computer's screen. `None` too for what only a port says.
+    /// What the window says for `msg`, or `None` for what does not cross. Every message is named, so a new one does not
+    /// compile until someone decides whether it crosses: one left out would be a control that does nothing (#146).
     pub(crate) fn from_msg(msg: Msg) -> Option<Self> {
         Some(match msg {
             Msg::WindowFocus(focus) => Self::Focus(focus),
@@ -114,9 +108,52 @@ impl FromWindow {
                 replacing,
             },
             Msg::DeclinePairing(computer) => Self::DeclinePairing(computer),
+            Msg::CopyKey => Self::CopyKey,
+            Msg::KeyPasted(key) => Self::KeyPasted(key),
+            Msg::TrustPastedKey => Self::TrustPastedKey,
+            Msg::ForgetPastedKey => Self::ForgetPastedKey,
             Msg::StartSharing => Self::StartSharing,
             Msg::StopSharing => Self::StopSharing,
-            _ => return None,
+            Msg::BringPointerBack => Self::BringPointerBack,
+            // It closes the window and leaves the core running for the computer's screen.
+            Msg::Quit
+            // The core would run `ssh` as SYSTEM, with SYSTEM's keys and hosts and not the user's (#83).
+            | Msg::PairOverSsh { .. }
+            // Only a Mac has AirDrop, and there the window and the core are one process.
+            | Msg::OpenAirDropSettings
+            // What only a port, a terminal or the core's own loop says.
+            | Msg::Started
+            | Msg::NearbyHeard(_)
+            | Msg::NearbyGone(_)
+            | Msg::DiscoveryFailed(_)
+            | Msg::Listening(_)
+            | Msg::ListeningFailed(_)
+            | Msg::Connected { .. }
+            | Msg::Unreachable { .. }
+            | Msg::ConnectionClosed(_)
+            | Msg::RoundTrip { .. }
+            | Msg::CodeChecked { .. }
+            | Msg::ClipboardReceived { .. }
+            | Msg::Received { .. }
+            | Msg::Crossed { .. }
+            | Msg::Reached { .. }
+            | Msg::Captured(_)
+            | Msg::CaptureReleased
+            | Msg::OwnInput
+            | Msg::InputChecked(_)
+            | Msg::AirDropChecked(_)
+            | Msg::WifiChecked { .. }
+            | Msg::ProgressRead { .. }
+            | Msg::Copied(_)
+            | Msg::ClipboardFailed(_)
+            | Msg::SshHosts(_)
+            | Msg::RemoteKeyHeard { .. }
+            | Msg::Introduced { .. }
+            | Msg::Command { .. }
+            | Msg::CommandsFailed(_)
+            | Msg::DeskRecalled(_)
+            | Msg::DeskNotKept(_)
+            | Msg::Woke => return None,
         })
     }
 
@@ -142,8 +179,13 @@ impl FromWindow {
                 replacing,
             },
             Self::DeclinePairing(computer) => Msg::DeclinePairing(computer),
+            Self::CopyKey => Msg::CopyKey,
+            Self::KeyPasted(key) => Msg::KeyPasted(key),
+            Self::TrustPastedKey => Msg::TrustPastedKey,
+            Self::ForgetPastedKey => Msg::ForgetPastedKey,
             Self::StartSharing => Msg::StartSharing,
             Self::StopSharing => Msg::StopSharing,
+            Self::BringPointerBack => Msg::BringPointerBack,
         })
     }
 }
@@ -235,8 +277,17 @@ mod tests {
                 replacing: Some(id("b")),
             },
             Msg::DeclinePairing(id("a")),
+            Msg::CopyKey,
+            Msg::KeyPasted(Some(ComputerKey::of(
+                &snapshot().this_computer,
+                Fingerprint::from_sha256([7; 32]),
+            ))),
+            Msg::KeyPasted(None),
+            Msg::TrustPastedKey,
+            Msg::ForgetPastedKey,
             Msg::StartSharing,
             Msg::StopSharing,
+            Msg::BringPointerBack,
         ]
     }
 
@@ -309,10 +360,6 @@ mod tests {
             }
         }
 
-        fn admit(&self, _window: &DuplexStream) -> Result<(), Refusal> {
-            Ok(())
-        }
-
         fn hang_up(&mut self, _window: DuplexStream) {}
     }
 
@@ -331,12 +378,12 @@ mod tests {
             .expect("the hello is written");
         let answer: ToWindow = super::read(&mut window).await.expect("the core answers");
 
-        assert_eq!(answer, ToWindow::Refused(Refusal::OtherBuild));
+        assert_eq!(answer, ToWindow::OtherBuild);
     }
 
     #[tokio::test]
     async fn a_window_refuses_a_core_of_another_protocol() {
-        let (window, mut core) = duplex(64 * 1024);
+        let (mut window, mut core) = duplex(64 * 1024);
         let core_answers = async {
             let _hello: FromWindow = super::read(&mut core).await.expect("the window says hello");
             write(&mut core, &ToWindow::Welcome(the_build_before()))
@@ -344,12 +391,9 @@ mod tests {
                 .expect("the welcome is written");
         };
 
-        let (greeted, ()) = tokio::join!(crate::greet(window), core_answers);
+        let (greeted, ()) = tokio::join!(crate::window_end::greet(&mut window), core_answers);
 
-        assert!(matches!(
-            greeted,
-            Err(crate::Error::Refused(Refusal::OtherBuild))
-        ));
+        assert_eq!(greeted, Err(crate::Error::OtherBuild));
     }
 
     #[tokio::test]

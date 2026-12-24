@@ -39,11 +39,15 @@ async-channel = "2"
 accesskit = "0.24"
 # The AppKit call neither GPUI nor saseon makes yet: reading the reduced-motion setting (`app::motion`).
 objc2 = "=0.6.5"
+# The icon in the Mac's menu bar, which GPUI does not make (`app::tray`). No default features: they are Linux's.
+tray-icon = { version = "0.29", default-features = false }
 # The macOS pasteboard for burrow-clipboard: its change count, types, access behaviour and text. The versions in the lock.
 objc2-app-kit = { version = "=0.3.2", default-features = false }
 objc2-foundation = { version = "=0.3.2", default-features = false }
 # Windows clipboard text, change counter and privacy formats through one binding.
 clipboard-win = { version = "=5.5.0", default-features = false }
+# Pictures on the Windows clipboard are bitmaps, and travel as PNG. tray-icon already builds it.
+png = "0.18.1"
 # GPUI does not read the Windows animation setting; the app layer does (`app::motion`). The version GPUI already builds.
 windows = { version = "0.62", default-features = false }
 # The Windows service's end of the Service Control Manager, and installing the service (`burrow-service`).
@@ -75,6 +79,8 @@ quinn = { version = "0.11.12", default-features = false, features = ["runtime-to
 quinn-proto = { version = "0.11.19", default-features = false, features = ["__rustls-post-quantum-test"] }
 # quinn's runtime; the bin makes the one runtime and hands its `Handle` to the adapters that need it.
 tokio = { version = "1.54", default-features = false }
+# What quinn sends without copying it: a clipboard goes out from the memory it is kept in. quinn already builds it.
+bytes = "1.12"
 # std cannot turn `IPV6_V6ONLY` off, which one socket for IPv6 and IPv4 needs.
 socket2 = "0.6"
 
@@ -87,6 +93,10 @@ rustls-webpki = { version = "0.103.17", default-features = false, features = ["s
 postcard = { version = "1.2", default-features = false, features = ["use-std"] }
 # SHA-256 of that public key; rustls already builds it.
 aws-lc-rs = { version = "1.19", default-features = false, features = ["aws-lc-sys"] }
+# Checks a pairing code without telling it: SPAKE2, a password-authenticated key exchange (`burrow-net`, #126). The
+# pre-release is the first on curve25519-dalek 5, which RUSTSEC-2026-0620 asks for. Exactly this one: two computers
+# understand each other only while what it sends stays the same.
+spake2 = { version = "=0.5.0-pre.0", features = ["getrandom"] }
 # This computer's self-signed certificate; `aws_lc_rs` so `ring` stays out.
 rcgen = { version = "0.14.12", default-features = false, features = ["crypto", "aws_lc_rs"] }
 
@@ -95,6 +105,10 @@ etcetera = "0.11"
 # Writes a file whole or not at all (a temporary file, then a rename), so a crash never leaves half a key. Already in the
 # lock through proptest.
 tempfile = "3.27"
+# How the developer commands hear of Ctrl-C and `kill`, and end what they started (`crates/xtask`, #154). Both are in the
+# lock already through tokio and tempfile.
+signal-hook = "0.4.6"
+rustix = { version = "1.1", features = ["process"] }
 anyhow = "1"
 # The shape of the file that keeps the desk; only `burrow-store` derives it, so the domain stays free of serde.
 serde = { version = "1", features = ["derive"] }
@@ -140,6 +154,37 @@ allow_attributes_without_reason = "warn"
 unwrap_used = "warn"
 undocumented_unsafe_blocks = "warn"
 redundant_clone = "warn"
+
+# Builds to try on real computers are debug ones. What handles every byte of a picture is optimised in them too:
+# opening a 5K screenshot on Windows takes 0.05 s instead of 2.5 s, and a picture travels twice as fast.
+[profile.dev.package.burrow-clipboard]
+opt-level = 3
+[profile.dev.package.png]
+opt-level = 3
+[profile.dev.package.fdeflate]
+opt-level = 3
+[profile.dev.package.flate2]
+opt-level = 3
+[profile.dev.package.miniz_oxide]
+opt-level = 3
+[profile.dev.package.simd-adler32]
+opt-level = 3
+[profile.dev.package.crc32fast]
+opt-level = 3
+[profile.dev.package.quinn]
+opt-level = 3
+[profile.dev.package.quinn-proto]
+opt-level = 3
+[profile.dev.package.quinn-udp]
+opt-level = 3
+[profile.dev.package.rustls]
+opt-level = 3
+
+# The developer commands, apart from what they build: that goes when they end, and they stay (`crates/xtask`).
+[profile.xtask]
+inherits = "dev"
+debug = false
+incremental = false
 
 [profile.release]
 # A panic on any thread ends the process; the panic hook logs it first.

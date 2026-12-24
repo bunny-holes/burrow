@@ -17,8 +17,8 @@ use burrow_app::{
     Sharing, Snapshot, State, Toast, mailbox, run,
 };
 use burrow_domain::{
-    Along, Arranger, Button, Cell, ComputerId, Edge, Gesture, GesturePhase, Input, KeyCode, Nearby,
-    Notice, NoticeKind, Placed, PortNumber, PortRange, Press, Timestamp,
+    Along, Arranger, Button, Cell, ComputerId, Copied, Edge, Gesture, GesturePhase, Input, KeyCode,
+    Nearby, Notice, NoticeKind, Placed, PortNumber, PortRange, Press, Timestamp,
 };
 use burrow_testkit::build::{
     at, computer, computer_with_fingerprint, fingerprint, id, nearby, port, waiting,
@@ -370,6 +370,7 @@ fn a_computer_that_dials_twice_is_kept_on_one_connection() {
             Event::Unreachable { .. } => panic!("the studio listens"),
             Event::RoundTrip { .. }
             | Event::Received { .. }
+            | Event::CodeChecked { .. }
             | Event::ClipboardReceived { .. }
             | Event::WifiChecked { .. } => {}
         }
@@ -1003,8 +1004,10 @@ fn a_copy_on_one_computer_is_written_on_the_other() {
     studio.fakes.clipboard.copy("from studio");
     air.fakes.clipboard.wait_for_write();
     let written = air.fakes.clipboard.written();
-    assert_eq!(written.len(), 1);
-    assert_eq!(written[0].as_str(), "from studio");
+    let Copied::Whole(expected) = Copied::from_text("from studio") else {
+        panic!("short text is whole");
+    };
+    assert_eq!(written, [expected]);
     studio.quit();
     air.quit();
 }
@@ -1436,6 +1439,19 @@ fn burrow_pair_ssh_in_a_terminal_places_the_other_computer_beside_and_both_desks
 }
 
 #[test]
+fn a_burrow_opened_again_brings_the_window_of_the_one_that_runs_forward() {
+    let wire = Wire::new();
+    let network = NearbyNetwork::new();
+    let studio = run_on_network(&wire, &network, "studio", 5);
+
+    let answer = studio.fakes.commands.run(Command::Show);
+
+    assert_eq!(answer, Answer::Shown);
+    assert_eq!(studio.fakes.presenter.brought_forward(), 1);
+    studio.quit();
+}
+
+#[test]
 fn keys_pasted_on_both_computers_pair_them_and_the_smaller_fingerprint_arranges() {
     let wire = Wire::new();
     let network = NearbyNetwork::new();
@@ -1445,7 +1461,7 @@ fn keys_pasted_on_both_computers_pair_them_and_the_smaller_fingerprint_arranges(
     let air_key = answer_key(&air);
 
     for (running, other_key) in [(&studio, air_key), (&air, studio_key)] {
-        running.outbox.send(Msg::KeyPasted(other_key.to_string()));
+        running.outbox.send(Msg::KeyPasted(Some(other_key)));
         let _ = running
             .fakes
             .presenter

@@ -6,7 +6,7 @@ use gpui::{
 };
 use saseon::Disableable as _;
 use saseon::IconName;
-use saseon::button::Button;
+use saseon::button::{Button, ButtonVariants as _};
 use saseon::draw::{Corner, Cut, marks_inside_plate, plate};
 use saseon::text::NO_VALUE;
 use saseon::theme::{DISPLAY, MONO, Theme};
@@ -337,8 +337,8 @@ fn remove_name(ends_pairing: bool) -> &'static str {
 }
 
 /// Taking the computer off the desk, or for one arranged on the other computer, ending the pairing: saseon's square
-/// button with the trash glyph, its name in its tip. Dimmed for this computer, which never comes off its desk, and
-/// drawn only without an action.
+/// button with the trash glyph in the danger look, its name in its tip. Dimmed for this computer, which never comes
+/// off its desk, and drawn only without an action.
 fn remove_button(
     removable: bool,
     ends_pairing: bool,
@@ -349,6 +349,8 @@ fn remove_button(
         IconName::Trash,
         remove_name(ends_pairing),
     )
+    .danger()
+    .outline()
     .disabled(!removable);
     match on_remove {
         Some(on_remove) => button.on_click(move |event, window, cx| on_remove(event, window, cx)),

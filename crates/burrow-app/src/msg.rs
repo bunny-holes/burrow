@@ -9,7 +9,9 @@ use burrow_domain::{
 use crate::port::airdrop::{self, Visibility};
 use crate::port::commands::{self, Command, CommandId};
 use crate::port::remote::{self, Host};
-use crate::port::transport::{self, ConnectionId, Direction, Message, Peer, WifiCheck};
+use crate::port::transport::{
+    self, ConnectionId, Direction, Message, Peer, Typed, Verdict, WifiCheck,
+};
 use crate::port::{clipboard, discovery, input_capture, store};
 
 /// Everything that happens to the app.
@@ -42,6 +44,12 @@ pub enum Msg {
     RoundTrip {
         connection: ConnectionId,
         round_trip: Duration,
+    },
+    /// A code typed on one end of this connection was held against the one the other shows.
+    CodeChecked {
+        connection: ConnectionId,
+        typed: Typed,
+        verdict: Verdict,
     },
     /// What was copied on the other computer, received on its clipboard stream.
     ClipboardReceived {
@@ -124,8 +132,9 @@ pub enum Msg {
     DeclinePairing(ComputerId),
     /// The user asked for this computer's key on the clipboard, to paste on another computer.
     CopyKey,
-    /// The user pasted text to trust the computer whose key it holds; the window asks before it is trusted.
-    KeyPasted(String),
+    /// The user pasted text to trust the computer whose key it holds; the window asks before it is trusted. None when it
+    /// holds no key: a clipboard can hold anything, so the text itself goes no further than the window.
+    KeyPasted(Option<ComputerKey>),
     /// The user said yes to trusting the key they pasted.
     TrustPastedKey,
     /// The user said no to trusting the key they pasted.
@@ -199,6 +208,15 @@ impl From<transport::Event> for Msg {
             transport::Event::WifiChecked { check, over_wifi } => {
                 Self::WifiChecked { check, over_wifi }
             }
+            transport::Event::CodeChecked {
+                connection,
+                typed,
+                verdict,
+            } => Self::CodeChecked {
+                connection,
+                typed,
+                verdict,
+            },
             transport::Event::ClipboardReceived { connection, copied } => {
                 Self::ClipboardReceived { connection, copied }
             }

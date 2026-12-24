@@ -17,7 +17,7 @@ thiserror.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "sync", "time"] }
 tracing.workspace = true
 
-# The named pipe's security: who may open it, who opened it, and who serves it.
+# The named pipe's security: who may open it, and who serves it.
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true, features = [
   # windows-core's errors become io::Error.
@@ -26,9 +26,6 @@ windows = { workspace = true, features = [
   "Win32_Security",
   "Win32_Security_Authorization",
   "Win32_Storage_FileSystem",
-  "Win32_System_Pipes",
-  "Win32_System_RemoteDesktop",
-  "Win32_System_Threading",
 ] }
 
 [dev-dependencies]

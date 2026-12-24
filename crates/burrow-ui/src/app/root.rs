@@ -8,6 +8,7 @@ use gpui::{
     IntoElement, Pixels, Point, Render, Subscription, Task, Window,
 };
 
+use crate::app::closing::close_desk;
 use crate::app::window::{
     DebugWindow, HINT_FOR, HOLD, Held, HeldFrom, LettingGo, Page, RunActions, RunLook, Running,
     SharingState, ToolbarState, WindowActions, WindowView, held_share, open_debug, sharing_state,
@@ -345,7 +346,6 @@ impl Render for Root {
         window.defer(cx, move |window, cx| {
             desk.update(cx, |desk, cx| desk.put_question(window, cx));
         });
-        // Until the tray exists, a window with no way back is the end of the app; once it does, Close hides to the tray.
         let to_core = self.to_core.clone();
         let toolbar = ToolbarState {
             page: self.page,
@@ -354,7 +354,7 @@ impl Render for Root {
             run_focus: Some(self.run_focus.clone()),
         };
         let actions = WindowActions {
-            on_close: Box::new(move |_, _, _| to_core.send(Msg::Quit)),
+            on_close: Box::new(move |_, _, cx| close_desk(&to_core, cx)),
             on_select_page: Box::new(cx.listener(|root, page: &Page, _, cx| root.open(*page, cx))),
             on_toggle_debug: Box::new(cx.listener(|root, _: &ClickEvent, window, cx| {
                 root.toggle_debug(window, cx);

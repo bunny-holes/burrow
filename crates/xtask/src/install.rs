@@ -1,4 +1,4 @@
-//! One Mac in `cargo xtask try`: what is there ([`Facts`]), what to do about it ([`plan`], a list of [`Step`]s), and
+//! One Mac in `cargo mac --install`: what is there ([`Facts`]), what to do about it ([`plan`], a list of [`Step`]s), and
 //! doing it ([`run`]).
 
 use std::path::Path;
@@ -30,7 +30,7 @@ pub(crate) struct Facts {
     /// The computer's name in System Settings › General › Sharing.
     pub(crate) name: String,
     pub(crate) home: String,
-    /// The user's temporary folder, where this try keeps its files.
+    /// The user's temporary folder, where this installation keeps its files.
     pub(crate) temp: String,
     pub(crate) running: bool,
     pub(crate) installed: Installed,
@@ -125,7 +125,7 @@ fn count_running() -> Cmd {
 /// Where the signed bundle comes from.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(crate) enum Source {
-    /// Built on this Mac, at this path.
+    /// Built on this Mac, at this path in the job's folder.
     Built(String),
     /// Zipped on this Mac, at this path, for a host to copy.
     Zip(String),
@@ -137,13 +137,13 @@ pub(crate) struct Choices {
     pub(crate) reset_permissions: bool,
     /// `BURROW_LOG` for the Burrow that is opened, when it was set here.
     pub(crate) log_level: Option<String>,
-    /// When this try began, in the names of the files it makes.
+    /// When this installation began, in the names of the files it makes.
     pub(crate) stamp: String,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(crate) enum Step {
-    /// Makes the folder this try keeps its files in.
+    /// Makes the folder this installation keeps its files in.
     Stage {
         folder: String,
     },
@@ -167,7 +167,7 @@ pub(crate) enum Step {
     Forget {
         copy: String,
     },
-    /// Removes the build installed by an earlier try.
+    /// Removes the build this command installed before.
     Remove {
         copy: String,
     },
@@ -193,7 +193,7 @@ pub(crate) enum Step {
 /// What to do on a Mac with `facts` so that only `source`, signed and installed, remains there, and is opened.
 pub(crate) fn plan(facts: &Facts, source: &Source, choices: &Choices) -> Vec<Step> {
     let folder = format!(
-        "{}/burrow-try-{}",
+        "{}/burrow-install-{}",
         facts.temp.trim_end_matches('/'),
         choices.stamp
     );
@@ -291,7 +291,7 @@ impl Step {
     /// What the step does, in a line.
     pub(crate) fn describe(&self) -> String {
         match self {
-            Self::Stage { folder } => format!("make {folder} for this try"),
+            Self::Stage { folder } => format!("make {folder} for this installation"),
             Self::Upload { .. } => "copy the signed bundle from this Mac and unpack it".to_owned(),
             Self::Verify { bundle } => {
                 format!("check {bundle} is signed with the team's Developer ID")
@@ -301,7 +301,7 @@ impl Step {
             Self::Forget { copy } => {
                 format!("make Launch Services forget {copy}, a build that stays where it is")
             }
-            Self::Remove { copy } => format!("remove {copy}, installed by an earlier try"),
+            Self::Remove { copy } => format!("remove {copy}, which this command installed before"),
             Self::Install { bundle } => format!("install {bundle} as {INSTALLED}"),
             Self::Register => format!("register {INSTALLED} with Launch Services"),
             Self::ResetPermissions => {
@@ -436,8 +436,8 @@ pub(crate) fn run(machine: &Machine, steps: &[Step]) -> anyhow::Result<Vec<Strin
                 on(machine, last).run(&last.cmd)?;
                 wait_until_quit(machine)?;
             }
-            // Spotlight still finds a build an earlier try made Launch Services forget, and `lsregister -u` fails on
-            // one it does not know: forgotten already, so the try goes on.
+            // Spotlight still finds a build Launch Services was made to forget before, and `lsregister -u` fails on one
+            // it does not know: forgotten already, so the installation goes on.
             Step::Forget { copy } => {
                 if on(machine, last).run(&last.cmd).is_err() {
                     eprintln!("{machine}: Launch Services did not know {copy}: forgotten already");
@@ -450,7 +450,11 @@ pub(crate) fn run(machine: &Machine, steps: &[Step]) -> anyhow::Result<Vec<Strin
 }
 
 fn on<'a>(machine: &'a Machine, run: &Run) -> &'a Machine {
-    if run.here { &Machine::ThisMac } else { machine }
+    if run.here {
+        &Machine::ThisComputer
+    } else {
+        machine
+    }
 }
 
 fn wait_until_quit(machine: &Machine) -> anyhow::Result<()> {
@@ -493,7 +497,7 @@ mod tests {
         }
     }
 
-    const FOLDER: &str = "/var/folders/x/T/burrow-try-20261213T120000Z";
+    const FOLDER: &str = "/var/folders/x/T/burrow-install-20261213T120000Z";
 
     /// The steps every plan ends with, after the installed copy is taken care of.
     fn install_and_open(bundle: &str) -> Vec<Step> {
@@ -527,13 +531,13 @@ mod tests {
                 "/Users/b/src/burrow/target/release/Burrow.app",
             ],
         );
-        let source = Source::Zip("/src/burrow/target/debug/Burrow.zip".to_owned());
+        let source = Source::Zip("/src/burrow/target/jobs/1/Burrow.zip".to_owned());
         let mut expected = vec![
             Step::Stage {
                 folder: FOLDER.to_owned(),
             },
             Step::Upload {
-                zip: "/src/burrow/target/debug/Burrow.zip".to_owned(),
+                zip: "/src/burrow/target/jobs/1/Burrow.zip".to_owned(),
                 folder: FOLDER.to_owned(),
             },
             Step::Verify {
@@ -563,8 +567,8 @@ mod tests {
     }
 
     #[test]
-    fn this_mac_replaces_an_earlier_try_and_leaves_its_own_build_alone() {
-        let built = "/src/burrow/target/debug/Burrow.app";
+    fn this_mac_replaces_the_build_installed_before_and_leaves_the_new_one_alone() {
+        let built = "/src/burrow/target/jobs/1/Burrow.app";
         let found = facts(false, Installed::Signed, &[INSTALLED, built]);
         let mut expected = vec![
             Step::Stage {
@@ -586,7 +590,7 @@ mod tests {
 
     #[test]
     fn resetting_the_permissions_comes_before_asking_for_them() {
-        let built = "/src/burrow/target/debug/Burrow.app";
+        let built = "/src/burrow/target/jobs/1/Burrow.app";
         let steps = plan(
             &facts(false, Installed::Nothing, &[]),
             &Source::Built(built.to_owned()),
@@ -626,14 +630,14 @@ mod tests {
     fn a_host_copies_the_zip_from_here() {
         let host = Machine::Host("studio".to_owned());
         let upload = Step::Upload {
-            zip: "/src/burrow/target/debug/Burrow.zip".to_owned(),
+            zip: "/src/burrow/target/jobs/1/Burrow.zip".to_owned(),
             folder: FOLDER.to_owned(),
         };
         assert_eq!(
             lines(&upload, &host),
             [
                 format!(
-                    "here: scp -q -o BatchMode=yes /src/burrow/target/debug/Burrow.zip studio:{FOLDER}/Burrow.zip"
+                    "here: scp -q -o BatchMode=yes /src/burrow/target/jobs/1/Burrow.zip studio:{FOLDER}/Burrow.zip"
                 ),
                 format!("ditto -x -k {FOLDER}/Burrow.zip {FOLDER}"),
             ]
@@ -647,7 +651,7 @@ mod tests {
             zip: "/Users/b/BurrowBackup/a.zip".to_owned(),
         };
         assert_eq!(
-            lines(&step, &Machine::ThisMac),
+            lines(&step, &Machine::ThisComputer),
             [
                 "mkdir -p /Users/b/BurrowBackup".to_owned(),
                 "ditto -c -k --sequesterRsrc --keepParent /Users/b/Applications/Burrow.app /Users/b/BurrowBackup/a.zip"
@@ -665,7 +669,7 @@ mod tests {
             report: report.clone(),
         };
         assert_eq!(
-            lines(&check, &Machine::ThisMac),
+            lines(&check, &Machine::ThisComputer),
             [
                 format!(
                     "open -n -W --stdout {report} --stderr /dev/null {INSTALLED} --args --check-permissions"
@@ -677,7 +681,7 @@ mod tests {
             log_level: Some("burrow_net=debug,info".to_owned()),
         };
         assert_eq!(
-            lines(&open, &Machine::ThisMac),
+            lines(&open, &Machine::ThisComputer),
             [format!(
                 "open --env BURROW_LOG=burrow_net=debug,info {INSTALLED}"
             )]
@@ -687,7 +691,7 @@ mod tests {
     #[test]
     fn burrow_is_asked_to_quit_by_its_bundle_id() {
         assert_eq!(
-            lines(&Step::Quit, &Machine::ThisMac),
+            lines(&Step::Quit, &Machine::ThisComputer),
             [
                 r"osascript -l JavaScript -e 'ObjC.import('\''AppKit'\''); const apps = $.NSRunningApplication.runningApplicationsWithBundleIdentifier('\''io.github.bunny-holes.burrow'\''); for (let i = 0; i < apps.count; i++) apps.objectAtIndex(i).terminate; apps.count'"
             ]
@@ -697,7 +701,7 @@ mod tests {
     #[test]
     fn the_permissions_are_reset_for_burrow_only() {
         assert_eq!(
-            lines(&Step::ResetPermissions, &Machine::ThisMac),
+            lines(&Step::ResetPermissions, &Machine::ThisComputer),
             [
                 "tccutil reset Accessibility io.github.bunny-holes.burrow",
                 "tccutil reset ListenEvent io.github.bunny-holes.burrow",

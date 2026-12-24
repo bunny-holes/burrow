@@ -20,6 +20,8 @@ impl CommandId {
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Command {
+    /// Bring the desk window to the user: Burrow was opened again while it runs (#72).
+    Show,
     /// This computer's key, to pass on.
     Key,
     /// Trust the computer whose key this is. `at` is where that computer has this one, when it arranges the two and
@@ -36,6 +38,8 @@ pub enum Command {
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Answer {
+    /// The desk window was told to come forward.
+    Shown,
     Key(ComputerKey),
     Trusted {
         computer: Computer,

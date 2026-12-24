@@ -38,14 +38,11 @@ function previewFiles(release: Release) {
     ) {
       throw new Error("Invalid release asset " + name);
     }
+    known.delete(name);
     return { ...entry, name, url, bytes: size.toLocaleString("en-US") };
   });
-  return {
-    tagName,
-    date: publishedAt.slice(0, 10),
-    files,
-    sums: files.some((file) => file.name === "sums.txt"),
-  };
+  if (known.size) throw new Error("Missing release assets " + [...known.keys()].join(", "));
+  return { tagName, date: publishedAt.slice(0, 10), files };
 }
 
 export const load: PageServerLoad = () => {

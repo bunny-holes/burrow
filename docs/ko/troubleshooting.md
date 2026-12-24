@@ -8,7 +8,7 @@
 
 ## 컴퓨터가 보이지만 연결되지 않을 때 <!-- The computers appear but cannot connect -->
 
-양쪽에서 같은 빌드를 실행하세요. 개발 빌드의 통신 규약은 `burrow/9`입니다.
+양쪽에서 같은 빌드를 실행하세요. 개발 빌드의 통신 규약은 `burrow/11`입니다.
 통신 규약 버전이 다르면 연결되지 않습니다. 거절 메시지와 함께 카드가 선반으로 돌아오면 [다시 놓고](pairing.md) 2분 안에 새 코드를 입력하세요.
 
 ## 포인터가 이 화면에 머물 때 <!-- The pointer stays on this screen -->
@@ -18,9 +18,19 @@
 손쉬운 사용과 입력 모니터링에서 **Burrow**를 켜세요. 상세 패널 아래의 단추와 **Burrow** 메뉴가 그 화면을 엽니다.
 Burrow는 2초마다 다시 시도합니다.
 macOS가 재시작을 요구하면 Burrow를 종료하고 다시 여세요.
-다시 빌드한 뒤 macOS가 권한을 또 묻거나 시스템 설정에 Burrow가 여럿 보이면 [`cargo xtask try`](build.md)로 설치하세요.
+다시 빌드한 뒤 macOS가 권한을 또 묻거나 시스템 설정에 Burrow가 여럿 보이면 [`cargo dev`](build.md)로 설치하세요.
 서명한 사본 하나만 남기고 켜진 권한을 알려 줍니다. 처음부터 다시 하려면 `--reset-permissions`를 붙이세요.
-Mac끼리 시험할 때는 유니버설 컨트롤도 포인터를 움직이고 있는지 확인하세요. Linux는 입력 공유를 지원하지 않습니다.
+Mac끼리 시험할 때는 유니버설 컨트롤도 포인터를 움직이고 있는지 확인하세요. Linux는 아직 지원하지 않습니다.
+
+## 클립보드는 되는데 포인터가 넘어가지 않을 때 <!-- The clipboard works but the pointer does not cross -->
+
+Mac에서 Burrow를 새 미리 보기로 바꾼 뒤에 생깁니다. 컴퓨터는 연결되고 복사한 텍스트도 넘어오지만 포인터가 가장자리에서
+멈춥니다. [기록](diagnostics.md)에는 `input access changed status=MissingBoth`가 남습니다. 두 스위치가 켜져 있는 것처럼
+보여도 macOS는 손쉬운 사용과 입력 모니터링을 예전 빌드에 준 채로 두고 있습니다.
+
+**시스템 설정 → 개인정보 보호 및 보안 → 손쉬운 사용**을 열고 목록에서 **Burrow**를 선택해 **−**로 빼세요.
+**+**로 응용 프로그램 폴더의 Burrow.app을 다시 넣고 켜세요. **입력 모니터링**에서도 똑같이 하세요.
+macOS가 요구하면 Burrow를 종료하고 다시 여세요. 미리 보기를 바꿀 때마다 생기는 까닭은 [Burrow 설치](install.md)에 있습니다.
 
 ## Wi-Fi에 연결된 Mac에서 포인터가 멈칫하거나 튈 때 <!-- The pointer stutters or jumps from a Mac on Wi-Fi -->
 

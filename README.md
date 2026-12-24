@@ -9,7 +9,7 @@ computer can take control with its own keyboard or mouse.
 [한국어](README.ko.md) · [Visit burrow.xiyo.dev](https://burrow.xiyo.dev) for the desk, the [interface concept](design/CONCEPT.md)
 and [downloads](https://burrow.xiyo.dev/download/).
 
-**See it locally** with [`scripts/site.sh`](scripts/site.sh). Serve `target/site` with a static HTTP server
+**See it locally** with [`cargo site`](docs/build.md). Serve `target/site` with a static HTTP server
 to read the [guides](docs/README.md), browse the [changelog](CHANGELOG.md) and try the Korean interface
 draft at `/draft/`. The draft uses sample computers.
 
@@ -22,24 +22,24 @@ Burrow 2.0 is a new app built from scratch with Rust and GPUI on `main`.
 | [Desk](docs/desk.md) | Find nearby computers on the shelf and arrange them around this computer. |
 | [Pairing](docs/pairing.md) | Put a computer on the desk and type the six-digit code on that computer. Burrow remembers the pair. |
 | [Input](docs/desk.md) | Cross a shared edge to type, click and scroll. From a Mac, swipe, pinch or rotate on the trackpad. |
-| [Clipboard](docs/clipboard.md) | Copy text to all paired, connected computers. |
+| [Clipboard](docs/clipboard.md) | Copy text and pictures to all paired, connected computers. |
 | [Debug](docs/diagnostics.md) | Check latency, the listening port and the last clipboard size. |
 
-Input and clipboard sharing are implemented for macOS and Windows. Linux builds include the window
-but lack those two features. Some controls are still disabled. See [Settings](docs/settings.md).
+Input and clipboard sharing are implemented for macOS and Windows. Linux is not supported yet.
+Some controls are still disabled. See [Settings](docs/settings.md).
 
 ## Install
 
-[Build from source](#build-from-source) until the first 2.0 preview is available for your platform.
+The first 2.0 preview is for Macs with Apple silicon. On Windows, [build from source](#build-from-source).
 The [download page](https://burrow.xiyo.dev/download/) lists published preview files.
-Update both computers together. This build uses `burrow/6` and cannot connect to older builds. See [Install Burrow](docs/install.md) for platform details.
+Update both computers together. This build uses `burrow/11` and cannot connect to older builds. See [Install Burrow](docs/install.md) for platform details.
 
 ## Use the development build
 
 1. Run the same build on both computers. Sharing starts when Burrow opens.
 2. On the shelf, choose **Place** and pick an empty cell next to this computer. Enter the code on the other computer.
-3. Move across the shared edge. To bring the pointer back, press **Bring the pointer back** in the small window
-   over the screen, or hold left Control, Shift, Alt and Meta together.
+3. Move across the shared edge. To bring the pointer back, choose **Bring the Pointer Back**
+   from the Burrow menu or the Mac Dock menu, or hold left Control, Shift, Alt and Meta together.
 4. Hold the power button for 0.8 seconds to stop sharing. This also stops [clipboard sharing](docs/clipboard.md).
 
 ## Build from source
@@ -50,12 +50,12 @@ older debug build, follow the [migration steps](CHANGELOG.md) before the first r
 From a checkout of `main` with rustup and the [platform prerequisites](docs/build.md), run
 
 ```sh
-cargo run --locked -p burrow
+cargo dev
 ```
 
-On macOS, run it this way only to look at it. To use the mouse and keyboard, install it with
-`cargo xtask try` ([try a build on a Mac](docs/build.md)): it keeps one signed
-`/Applications/Burrow.app`, whose permissions survive the next build.
+On a Mac with the team's Developer ID this keeps one signed `/Applications/Burrow.app`, whose permissions survive
+the next build ([try a build on a Mac](docs/build.md)). Without it, Burrow opens only to look at.
+Every developer task is a [cargo command](docs/build.md) like this one.
 
 ## Documentation
 

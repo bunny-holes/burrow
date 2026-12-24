@@ -16,6 +16,7 @@ pub(crate) const NOT_RUNNING: &str = "Burrow is not running for this user. Open 
 /// The sentence for an answer that did what was asked.
 pub(crate) fn done(answer: &Answer) -> String {
     match answer {
+        Answer::Shown => "Burrow is open, and its window comes forward.".to_owned(),
         Answer::Key(key) => key.to_string(),
         Answer::Trusted { computer, how } => {
             let name = computer.name.as_str();

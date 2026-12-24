@@ -17,6 +17,8 @@ mod core;
 #[cfg(not(windows))]
 mod desk;
 mod logging;
+#[cfg(not(windows))]
+mod only_one;
 #[cfg(target_os = "macos")]
 mod permissions;
 mod service;
@@ -30,7 +32,7 @@ use tokio::runtime::{Builder, Runtime};
 
 use crate::command::Command;
 
-/// The Windows AUMID and Linux application id. On macOS, `cargo xtask bundle` sets the same bundle id.
+/// The Windows AUMID and Linux application id. On macOS, `cargo mac` sets the same bundle id.
 /// Debug and release builds are the same app and share permissions and notification settings.
 pub(crate) const APP_ID: &str = "io.github.bunny-holes.burrow";
 pub(crate) const APP_NAME: &str = "Burrow";
@@ -51,9 +53,10 @@ fn main() -> anyhow::Result<()> {
         .collect();
     // A command from a terminal asks the running app and ends; it opens no window and writes no log.
     if let Some(cli) = cli::parse(&arguments) {
-        let store = FileStore::in_data_folder(DATA_FOLDER)
-            .map_err(|error| anyhow!("no data folder for this computer: {error}"))?;
-        std::process::exit(cli::run(cli, &Endpoint::of_data_folder(store.folder())));
+        std::process::exit(cli::run(
+            cli,
+            &Endpoint::of_data_folder(data_folder()?.folder()),
+        ));
     }
     let command = command::parse(&arguments).ok_or_else(|| {
         anyhow!(
@@ -88,9 +91,25 @@ fn network_runtime() -> anyhow::Result<Runtime> {
         .map_err(|error| anyhow!("no runtime for the network: {error}"))
 }
 
+fn data_folder() -> anyhow::Result<FileStore> {
+    FileStore::in_data_folder(DATA_FOLDER)
+        .map_err(|error| anyhow!("no data folder for this computer: {error}"))
+}
+
 /// The desk window. A GUI program on Windows has no console to print an error that stops it to, so the log keeps it
 /// too.
 fn open_desk() -> anyhow::Result<()> {
+    // Before the log starts: starting it would set aside the log of the Burrow that runs. On Windows the one core is the
+    // service's, and it takes one window at a time.
+    #[cfg(not(windows))]
+    let _claim = match only_one::start(&data_folder()?) {
+        only_one::Start::Run(claim) => claim,
+        only_one::Start::End => return Ok(()),
+        only_one::Start::SayWhy(why) => {
+            application().run(move |cx| window::open_saying(cx, why));
+            return Err(anyhow!(why));
+        }
+    };
     logging::start();
     run_desk().inspect_err(|error| tracing::error!("Burrow could not start: {error:#}"))
 }
@@ -103,24 +122,25 @@ fn run_desk() -> anyhow::Result<()> {
 
     let app = application();
     let runtime = network_runtime()?;
-    let store = FileStore::in_data_folder(DATA_FOLDER)
-        .map_err(|error| anyhow!("no data folder for this computer: {error}"))?;
-    let core = core::Core::new(store, runtime.handle().clone())?;
+    let core = core::Core::new(data_folder()?, runtime.handle().clone())?;
     app.run(move |cx| desk::open(cx, core));
     Ok(())
 }
 
-/// The window alone: its core runs in Burrow's service.
+/// The window alone: its core runs in Burrow's service. Without a core, a window says why.
 #[cfg(windows)]
 fn run_desk() -> anyhow::Result<()> {
     let runtime = network_runtime()?;
-    let core = burrow_pipe::connect(runtime.handle()).map_err(|error| match error {
-        burrow_pipe::Error::NoCore => anyhow!(
-            "{error}: install it with `burrow service install` in a terminal opened with \"Run as administrator\""
-        ),
-        error => anyhow!(error),
-    })?;
-    let pipe_runtime = runtime.handle().clone();
-    application().run(move |cx| window::open(cx, &pipe_runtime, core));
-    Ok(())
+    match burrow_pipe::reach(runtime.handle(), burrow_pipe::CoreOfThisComputer) {
+        Ok(core) => {
+            application().run(move |cx| window::open(cx, core));
+            Ok(())
+        }
+        Err(error) => {
+            let why = window::why(&error);
+            tracing::error!("Burrow has no desk to show: {why}");
+            application().run(move |cx| window::open_without_core(cx, &error));
+            Err(anyhow!(why))
+        }
+    }
 }

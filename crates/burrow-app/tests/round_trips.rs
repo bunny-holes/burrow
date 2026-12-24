@@ -4,10 +4,11 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Message, Peer};
-use burrow_app::{Changed, Effect, Msg, State, update};
+use burrow_app::{Changed, ComputerStatus, Effect, ListeningStatus, Msg, Sharing, State, update};
 use burrow_domain::{Cell, ComputerId, Nearby};
 use burrow_testkit::build::{
-    accepted_on, at, computer, computer_with_fingerprint, fingerprint, pairing_code, port,
+    accepted_on, at, code_typed_there, computer, computer_with_fingerprint, fingerprint,
+    pairing_code, port,
 };
 
 /// Started and listening at 1 s.
@@ -226,6 +227,7 @@ fn a_live_join_shows_the_round_trip_to_the_end_that_is_not_this_computer() {
     let mut state = with_air_and_pi_in_a_row();
     for (connection, other, host) in [(0, 8, 40), (1, 9, 41)] {
         let _ = apply(&mut state, stood(connection, other, host));
+        let _ = apply(&mut state, code_typed_there(ConnectionId::new(connection)));
         let _ = apply(&mut state, accepted(connection));
         let _ = apply(&mut state, ready(connection));
     }
@@ -246,6 +248,7 @@ fn a_live_join_shows_the_round_trip_to_the_end_that_is_not_this_computer() {
 fn a_join_that_is_down_has_no_round_trip() {
     let mut state = with_air_and_pi_in_a_row();
     let _ = apply(&mut state, stood(0, 8, 40));
+    let _ = apply(&mut state, code_typed_there(ConnectionId::new(0)));
     let _ = apply(&mut state, accepted(0));
     let _ = apply(&mut state, ready(0));
     let _ = apply(&mut state, measured(0, 3));
@@ -285,4 +288,28 @@ fn ready(connection: u64) -> Msg {
         connection: ConnectionId::new(connection),
         message: Message::Access(burrow_app::InputStatus::Allowed),
     }
+}
+
+/// A window whose core went shows the desk as it was arranged, and nothing the core alone could still know.
+#[test]
+fn without_its_core_a_snapshot_keeps_the_desk_and_connects_nobody() {
+    let mut state = with_air_connected();
+    let _ = apply(&mut state, code_typed_there(ConnectionId::new(0)));
+    let _ = apply(&mut state, accepted(0));
+    let _ = apply(&mut state, measured(0, 3));
+    let before = state.snapshot();
+    assert_eq!(before.desk[1].status, ComputerStatus::Connected);
+
+    let left = before.clone().without_core();
+
+    assert_eq!(left.this_computer, before.this_computer);
+    assert_eq!(left.desk.len(), 2);
+    assert_eq!(left.desk[0].status, ComputerStatus::ThisComputer);
+    assert_eq!(left.desk[1].cell, before.desk[1].cell);
+    assert_eq!(left.desk[1].status, ComputerStatus::Offline);
+    assert_eq!(left.desk[1].round_trips, []);
+    assert!(left.joins.iter().all(|joined| !joined.live));
+    assert_eq!(left.connections, []);
+    assert_eq!(left.sharing, Sharing::Stopped);
+    assert_eq!(left.listening, ListeningStatus::Off);
 }

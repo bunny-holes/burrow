@@ -14,7 +14,7 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::runtime::Handle;
 use tokio::sync::{broadcast, watch};
 
-use crate::wire::{self, FromWindow, Hello, Refusal, ToWindow};
+use crate::wire::{self, FromWindow, Hello, ToWindow};
 
 /// How long a window that opened the pipe has to say its hello.
 const HELLO_PATIENCE: Duration = Duration::from_secs(5);
@@ -32,9 +32,6 @@ pub trait Listen: Send + Sync + 'static {
     /// Waits for the next window to open the pipe.
     fn accept(&mut self) -> impl Future<Output = io::Result<Self::Window>> + Send;
 
-    /// Whether the window may stay: who opened the pipe. Asked once the window said its hello.
-    fn admit(&self, window: &Self::Window) -> Result<(), Refusal>;
-
     /// Hangs up on a window, so the next can open the pipe.
     fn hang_up(&mut self, window: Self::Window);
 }
@@ -48,6 +45,12 @@ pub struct PipePresenter {
 impl Presenter for PipePresenter {
     fn present(&mut self, snapshot: Snapshot) {
         self.newest.send_replace(Some(Arc::new(snapshot)));
+    }
+
+    /// Nobody asks for it here yet: a second window hears that one is open (`Error::Busy`) and says so itself, and a
+    /// terminal does not reach the core in the service (#83).
+    fn bring_forward(&mut self) {
+        tracing::debug!("a window in another process is not brought forward");
     }
 }
 
@@ -102,14 +105,8 @@ async fn serve_windows<L: Listen>(
                 continue;
             }
         };
-        let served = serve_window(
-            &listen,
-            &mut window,
-            newest.clone(),
-            notices.resubscribe(),
-            &to_core,
-        )
-        .await;
+        let served =
+            serve_window(&mut window, newest.clone(), notices.resubscribe(), &to_core).await;
         if let Err(error) = served {
             tracing::info!(%error, "the window's pipe ended");
         }
@@ -124,11 +121,10 @@ async fn core_ended(newest: &mut watch::Receiver<Option<Arc<Snapshot>>>) {
     while newest.changed().await.is_ok() {}
 }
 
-/// Hears the window's hello and asks whether it may stay; then carries what the core shows to it, and what it says to
-/// the core, until either end is over.
-async fn serve_window<L: Listen>(
-    listen: &L,
-    window: &mut L::Window,
+/// Hears the window's hello, which must be of this build; then carries what the core shows to it, and what it says to the
+/// core, until either end is over.
+async fn serve_window(
+    window: &mut (impl AsyncRead + AsyncWrite + Unpin),
     mut newest: watch::Receiver<Option<Arc<Snapshot>>>,
     mut notices: broadcast::Receiver<Notice>,
     to_core: &Outbox,
@@ -136,14 +132,13 @@ async fn serve_window<L: Listen>(
     let hello = tokio::time::timeout(HELLO_PATIENCE, wire::read::<FromWindow>(window))
         .await
         .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "the window said no hello"))??;
-    let admitted = match hello {
-        FromWindow::Hello(hello) if hello == Hello::this_build() => listen.admit(window),
-        FromWindow::Hello(_) => Err(Refusal::OtherBuild),
+    match hello {
+        FromWindow::Hello(hello) if hello == Hello::this_build() => {}
+        FromWindow::Hello(_) => {
+            tracing::info!("a window of another build was refused");
+            return wire::write(window, &ToWindow::OtherBuild).await;
+        }
         _ => return Err(out_of_turn("something before its hello")),
-    };
-    if let Err(refusal) = admitted {
-        tracing::info!(%refusal, "a window was refused");
-        return wire::write(window, &ToWindow::Refused(refusal)).await;
     }
     wire::write(window, &ToWindow::Welcome(Hello::this_build())).await?;
     tracing::info!("a window opened the desk");

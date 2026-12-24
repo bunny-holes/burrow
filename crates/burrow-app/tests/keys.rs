@@ -6,7 +6,7 @@ use std::net::SocketAddr;
 
 use burrow_app::port::commands::{Answer, Command, CommandId, Refusal, Trusted};
 use burrow_app::port::remote::{self, Host};
-use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Message, Peer};
+use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Message, Peer, Trust};
 use burrow_app::{
     Changed, ComputerStatus, Disagreement, Effect, Msg, State, Toast, TrustAsk, update,
 };
@@ -141,18 +141,24 @@ fn told_where(number: u64, cell: Cell) -> Effect {
             name: studio().name,
             os: studio().os,
             cell,
+            trust: Trust::Given,
         },
     )
 }
 
-/// `from` placed studio at `cell` of its desk, and arranges the two.
+/// `from`, which trusts studio by its key, has it at `cell` of its desk and arranges the two.
 fn pair(number: u64, from: &Computer, cell: Cell) -> Msg {
+    pair_as(number, from, cell, Trust::Given)
+}
+
+fn pair_as(number: u64, from: &Computer, cell: Cell, trust: Trust) -> Msg {
     received(
         number,
         Message::Pair {
             name: from.name.clone(),
             os: from.os,
             cell,
+            trust,
         },
     )
 }
@@ -198,6 +204,16 @@ fn desk(state: &State) -> Vec<Placed> {
 }
 
 #[test]
+fn opened_again_the_desk_window_comes_forward() {
+    let mut state = started();
+
+    let (changed, effects) = apply(&mut state, command(1, Command::Show));
+
+    assert_eq!(changed, Changed::No);
+    assert_eq!(effects, [Effect::BringForward, answer(1, Answer::Shown)]);
+}
+
+#[test]
 fn a_terminal_gets_this_computers_key() {
     let mut state = started();
 
@@ -211,7 +227,7 @@ fn a_terminal_gets_this_computers_key() {
 fn a_pasted_key_is_asked_about_before_it_is_trusted() {
     let mut state = started();
 
-    let (changed, effects) = apply(&mut state, Msg::KeyPasted(key_of(&air(), AIR).to_string()));
+    let (changed, effects) = apply(&mut state, Msg::KeyPasted(Some(key_of(&air(), AIR))));
 
     assert_eq!(changed, Changed::Yes);
     assert_eq!(effects, [], "nothing is trusted yet");
@@ -228,7 +244,7 @@ fn a_pasted_key_is_asked_about_before_it_is_trusted() {
 #[test]
 fn yes_to_a_pasted_key_places_its_computer_beside_this_one_which_arranges_the_two() {
     let mut state = started();
-    let _ = apply(&mut state, Msg::KeyPasted(key_of(&air(), AIR).to_string()));
+    let _ = apply(&mut state, Msg::KeyPasted(Some(key_of(&air(), AIR))));
 
     let (changed, effects) = apply(&mut state, Msg::TrustPastedKey);
 
@@ -253,7 +269,7 @@ fn yes_to_a_pasted_key_places_its_computer_beside_this_one_which_arranges_the_tw
 #[test]
 fn no_to_a_pasted_key_forgets_it() {
     let mut state = started();
-    let _ = apply(&mut state, Msg::KeyPasted(key_of(&air(), AIR).to_string()));
+    let _ = apply(&mut state, Msg::KeyPasted(Some(key_of(&air(), AIR))));
 
     let (changed, effects) = apply(&mut state, Msg::ForgetPastedKey);
 
@@ -267,13 +283,10 @@ fn no_to_a_pasted_key_forgets_it() {
 fn pasted_text_that_is_no_key_or_this_computers_own_says_so_and_asks_nothing() {
     let mut state = started();
 
-    let _ = apply(&mut state, Msg::KeyPasted("482 913".into()));
+    let _ = apply(&mut state, Msg::KeyPasted(None));
     assert_eq!(toast(&state), Some(Toast::NotAKey));
 
-    let _ = apply(
-        &mut state,
-        Msg::KeyPasted(key_of(&studio(), STUDIO).to_string()),
-    );
+    let _ = apply(&mut state, Msg::KeyPasted(Some(key_of(&studio(), STUDIO))));
     assert_eq!(toast(&state), Some(Toast::Refused(Refusal::OwnKey)));
 
     assert_eq!(state.snapshot().trusting, None);
@@ -285,7 +298,8 @@ fn a_pasted_fingerprint_alone_takes_the_name_its_computer_is_heard_with() {
     let mut state = started();
     let _ = apply(&mut state, heard(air()));
 
-    let _ = apply(&mut state, Msg::KeyPasted(fingerprint(AIR).to_string()));
+    let alone = ComputerKey::parse(&fingerprint(AIR).to_string()).expect("a fingerprint is a key");
+    let _ = apply(&mut state, Msg::KeyPasted(Some(alone)));
 
     assert_eq!(
         state.snapshot().trusting.map(|asked| asked.key),
@@ -312,6 +326,7 @@ fn a_key_trusted_while_its_computer_is_connected_tells_it_where_it_stands() {
                 studio_placed(),
                 placed(air(), cell(3, 1), Arranger::ThisComputer)
             ]),
+            Effect::ExpectCode(ConnectionId::new(1)),
             told_where(1, cell(3, 1)),
             answer(
                 7,
@@ -350,7 +365,7 @@ fn a_heard_computer_whose_key_is_trusted_is_dialed() {
 }
 
 #[test]
-fn trusting_the_key_of_a_computer_that_asks_answers_it_as_its_code_would() {
+fn trusting_the_key_of_a_computer_that_trusts_this_one_answers_it_as_its_code_would() {
     let mut state = started();
     let _ = apply(&mut state, stood(1, AIR));
     let _ = apply(&mut state, pair(1, &air(), cell(3, 1)));
@@ -377,9 +392,76 @@ fn trusting_the_key_of_a_computer_that_asks_answers_it_as_its_code_would() {
                     how: Trusted::Followed(cell(1, 1)),
                 }
             ),
+            Effect::TakeClipboards(ConnectionId::new(1)),
         ]
     );
     assert_eq!(state.snapshot().pairing, None);
+    assert_eq!(status_of(&state, &air()), Some(ComputerStatus::Connected));
+}
+
+/// Air's user placed studio and waits for the code. Studio's user gives air's key instead, which proves air to studio,
+/// but nothing proves studio to air.
+#[test]
+fn a_key_given_for_a_computer_that_waits_for_its_code_leaves_its_question_standing() {
+    let mut state = started();
+    let _ = apply(&mut state, stood(1, AIR));
+    let waits = Trust::WaitsForCode;
+    let _ = apply(&mut state, pair_as(1, &air(), cell(3, 1), waits));
+
+    let (_, effects) = apply(
+        &mut state,
+        command(2, trust(key_of(&air(), AIR), None, false)),
+    );
+
+    let kept = Effect::KeepDesk(vec![
+        studio_placed(),
+        placed(air(), cell(1, 1), Arranger::Other),
+    ]);
+    let answered = Answer::Trusted {
+        computer: air(),
+        how: Trusted::Followed(cell(1, 1)),
+    };
+    assert_eq!(effects, [kept, answer(2, answered)]);
+    assert!(
+        state.snapshot().pairing.is_some(),
+        "the code can still be typed"
+    );
+    assert_eq!(status_of(&state, &air()), Some(ComputerStatus::Offline));
+
+    // Once air's user gives studio's key there, air says so, and no code is needed any more.
+    let (changed, effects) = apply(&mut state, pair(1, &air(), cell(3, 1)));
+
+    assert_eq!(changed, Changed::Yes);
+    assert!(effects.contains(&send(1, Message::Accepted)), "{effects:?}");
+    assert_eq!(state.snapshot().pairing, None);
+    assert_eq!(status_of(&state, &air()), Some(ComputerStatus::Connected));
+}
+
+#[test]
+fn the_key_of_a_computer_that_waits_for_its_code_stands_for_the_code() {
+    let mut state = waiting_for_air();
+
+    let _ = apply(&mut state, Msg::KeyPasted(Some(key_of(&air(), AIR))));
+    assert!(
+        state.snapshot().trusting.is_some(),
+        "it is asked about first"
+    );
+    let (_, effects) = apply(&mut state, Msg::TrustPastedKey);
+
+    let kept = Effect::KeepDesk(vec![
+        studio_placed(),
+        placed(air(), cell(3, 1), Arranger::ThisComputer),
+    ]);
+    let expected = Effect::ExpectCode(ConnectionId::new(1));
+    assert_eq!(effects, [kept, expected, told_where(1, cell(3, 1))]);
+    assert_eq!(
+        toast(&state),
+        Some(Toast::Trusted {
+            computer: air(),
+            how: Trusted::Placed(cell(3, 1)),
+        })
+    );
+    let _ = apply(&mut state, received(1, Message::Accepted));
     assert_eq!(status_of(&state, &air()), Some(ComputerStatus::Connected));
 }
 
@@ -503,7 +585,7 @@ fn a_pasted_key_with_a_namesake_on_the_desk_says_so_and_yes_replaces_it() {
         ],
         &[],
     );
-    let _ = apply(&mut state, Msg::KeyPasted(key_of(&air(), AIR).to_string()));
+    let _ = apply(&mut state, Msg::KeyPasted(Some(key_of(&air(), AIR))));
     assert_eq!(
         state.snapshot().trusting.and_then(|asked| asked.namesake),
         Some(old_air())
@@ -637,13 +719,21 @@ fn pairing_over_ssh_fetches_the_cards_key_then_asks_the_other_burrow_to_trust_th
     );
     assert_eq!(
         effects,
-        [Effect::Introduce {
-            host: host("Air"),
-            key: key_of(&studio(), STUDIO),
-            at: Some(cell(3, 1)),
-            replace: false,
-        }],
-        "air is on the desk already, arranged here, so it is told where"
+        [
+            Effect::KeepDesk(vec![
+                studio_placed(),
+                placed(air(), cell(3, 1), Arranger::ThisComputer)
+            ]),
+            Effect::ExpectCode(ConnectionId::new(1)),
+            told_where(1, cell(3, 1)),
+            Effect::Introduce {
+                host: host("Air"),
+                key: key_of(&studio(), STUDIO),
+                at: Some(cell(3, 1)),
+                replace: false,
+            }
+        ],
+        "its key stands for the code, and it is told so, where it stands already"
     );
 
     let (_, effects) = apply(
