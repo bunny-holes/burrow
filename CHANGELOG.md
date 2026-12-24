@@ -20,6 +20,13 @@ to move.
   nothing was pasted. Now a clipboard is left unread until the two are paired, one on its way is let go of when the
   pairing ends, and at most 64 computers that are not on the desk are connected at once. (#143)
 
+### Added
+
+- The interactive draft opens a place panel from the Windows tray or Mac menu bar. Try sharing, Remote
+  Desktop and returning the pointer without opening the desk. (#140)
+- In the interactive draft, each place has its own mark. Several networks can open the same desk.
+  Forgetting a network stops sharing there. Deleting a place keeps its computers paired. (#135)
+
 ### Changed
 
 - **Building from source has one set of commands, and the old names are gone.** `cargo xtask check` is `cargo verify`,

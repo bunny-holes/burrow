@@ -32,6 +32,18 @@ async function stillButTheCards(action: () => Promise<unknown>) {
   expect(document.documentElement.scrollHeight).toBe(height);
 }
 
+/** Like `still`, but the computers may move: at another place they stand elsewhere, and every box around them stays. */
+async function stillButTheComputers(action: () => Promise<unknown>) {
+  await frames();
+  const before = snapshot();
+  const height = document.documentElement.scrollHeight;
+  await action();
+  await frames(3);
+  const computers = /^(card|far|reach|silent)-/;
+  expect(moved(before, snapshot()).filter((shift) => !computers.test(shift))).toEqual([]);
+  expect(document.documentElement.scrollHeight).toBe(height);
+}
+
 const button = (name: string | RegExp) =>
   page.getByRole("button", { name, exact: typeof name === "string" });
 
@@ -562,6 +574,303 @@ for (const width of [1440, 900]) {
       expect(seen(noticeEl())).toBe(false);
       expect(seen(toastEl())).toBe(false);
       expect(document.querySelector("[data-notice] [role=status]")!.textContent).toBe("");
+    });
+
+    const status = (text: string | RegExp) => page.getByRole("status").filter({ hasText: text });
+
+    it("every state of places keeps the boxes of the window where they are", async () => {
+      const boxes = [
+        "window",
+        "toolbar",
+        "place",
+        "board",
+        "tray",
+        "inspector",
+        "inspector-remote",
+        "side",
+        "tailscale",
+      ];
+      for (const [name, says] of [
+        ["2 집", "At Home. Sharing with 1 of 3"],
+        ["3 밖", "Outside. Nothing is shared on this network"],
+        ["4 Tailscale 꺼짐", "At Office. Sharing with 1 of 2"],
+        ["4 Tailscale 없음", "At Office. Sharing with 1 of 2"],
+        ["7 원격 데스크톱 꺼짐", "Outside. Nothing is shared on this network"],
+        ["1 사무실", "At Office. Sharing with 1 of 2"],
+      ]) {
+        await stillButTheComputers(() => button(name).click());
+        await expect.element(status(says)).toBeInTheDocument();
+        const layout = snapshot();
+        expect([...layout.keys()]).toEqual(expect.arrayContaining(boxes));
+        if (width >= 1280) {
+          const side = layout.get("side")!;
+          const shelf = layout.get("tray")!;
+          expect(side.y + side.h).toBeCloseTo(shelf.y + shelf.h, 0);
+        }
+      }
+    });
+
+    it("a new network changes the desk by itself: this computer stays, and the focus goes with its computer", async () => {
+      const card = document.querySelector<HTMLElement>("[data-anchor=card-desk]")!;
+      const me = snapshot().get("card-studio");
+      await stillButTheComputers(async () => {
+        button("5 네트워크 바뀜")
+          .element()
+          .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        card.focus();
+        await expect.element(status("The network changed")).toBeInTheDocument();
+        await expect.element(button("Place: New network")).toBeInTheDocument();
+        await expect.element(status("At Home. Sharing with 1 of 3")).toBeInTheDocument();
+        await expect
+          .poll(() => document.activeElement?.getAttribute("data-anchor"))
+          .toBe("far-desk");
+      });
+      expect(snapshot().get("card-studio")).toEqual(me);
+      await expect
+        .element(page.getByRole("button", { name: "surface-7, column B, row 2, connected" }))
+        .toBeInTheDocument();
+      await expect
+        .element(page.getByRole("button", { name: /^desk-pc, column/ }))
+        .not.toBeInTheDocument();
+      await expect.element(button(/^desk-pc, at Office, Tailscale · \d+ ms$/)).toBeInTheDocument();
+    });
+
+    it("outside there is no desk: what is left is the screens that can be opened", async () => {
+      await button("3 밖").click();
+      const far = page.getByRole("region", { name: "Elsewhere" });
+      await expect
+        .element(far.getByRole("button", { name: "Open Remote Desktop to desk-pc" }))
+        .toBeVisible();
+      await expect
+        .element(far.getByRole("button", { name: "Open Remote Desktop to surface-7" }))
+        .toBeVisible();
+      // One that does not answer can only be chosen: there is nothing to press for it.
+      const silent = page.getByRole("region", { name: "Not answering" });
+      expect(silent.getByRole("button").all().length).toBe(2);
+      await expect
+        .element(silent.getByRole("button", { name: "thinkpad, at Office, Not answering" }))
+        .toBeVisible();
+      await expect
+        .element(page.getByRole("button", { name: /, column [A-E], row/ }))
+        .not.toBeInTheDocument();
+      await still(() => far.getByRole("button", { name: /^surface-7, at Home/ }).click());
+    });
+
+    it("saying that this is a place too gives it a name and an empty desk", async () => {
+      await button("3 밖").click();
+      await still(() => button("Make this a place").click());
+      const dlg = page.getByRole("dialog", { name: "Make this a place?" });
+      const name = dlg.getByRole("textbox", { name: "Name" });
+      await expect.element(name).toHaveFocus();
+      await still(() => name.fill("office"));
+      await expect
+        .element(dlg.getByRole("status"))
+        .toHaveTextContent("There is already a place named Office.");
+      await expect.element(dlg.getByRole("button", { name: "Make place" })).toBeDisabled();
+      await name.fill("Studio");
+      await stillButTheComputers(async () => {
+        await dlg.getByRole("button", { name: "Make place" }).click();
+        await expect.element(button("Place: Studio")).toHaveFocus();
+      });
+      await expect.element(status("At Studio. Sharing with 0 of 0")).toBeInTheDocument();
+      await expect
+        .element(page.getByRole("button", { name: /^studio-mac, column C, row 2, this computer/ }))
+        .toBeInTheDocument();
+    });
+
+    it("uses the same silhouette on every tab, in the list and on remote cards", async () => {
+      const mark = (root: string) =>
+        document.querySelector(`${root} [data-mark]`)?.getAttribute("data-mark");
+      for (const tab of ["Settings", "Log", "Desk"]) {
+        await page.getByRole("tab", { name: tab }).click();
+        expect(mark("#place")).toBe("Steps");
+      }
+      expect(mark("#side-title + div")).toBe("Ears");
+      await button("Place: Office").click();
+      expect(mark("#places [aria-current=location]")).toBe("Steps");
+      document.querySelector<HTMLElement>("#places")!.hidePopover();
+      await button("3 밖").click();
+      expect(mark("#place")).toBe("Outside");
+      expect(mark("[data-anchor=reach-desk]")).toBe("Steps");
+      expect(mark("[data-anchor=silent-kiosk]")).toBe("Ears");
+    });
+
+    it("can correct a match by attaching this network to an existing place", async () => {
+      await button("Place: Office").click();
+      await button("Forget this network").click();
+      await expect.element(button("Place: Outside")).toBeInTheDocument();
+      await button("Make this a place").click();
+      await button("Existing place").click();
+      const dlg = page.getByRole("dialog", { name: "Make this a place?" });
+      await expect.element(button("Add network")).toBeDisabled();
+      await dlg.getByText("Home", { exact: true }).click();
+      await button("Add network").click();
+      await expect.element(button("Place: Home")).toHaveFocus();
+      await button("Place: Home").click();
+      await expect.element(page.getByText("Here · 2 networks")).toBeVisible();
+    });
+
+    it("asks before deleting and leaves the place intact on Cancel", async () => {
+      await button("Place: Office").click();
+      await button("Delete Office").click();
+      await expect.element(button("Cancel")).toHaveFocus();
+      await button("Cancel").click();
+      await button("Place: Office").click();
+      await button("Delete Office").click();
+      await button("Delete place").click();
+      await expect.element(button("Place: Outside")).toBeInTheDocument();
+      await expect.element(button(/^desk-pc, Tailscale/)).toBeVisible();
+    });
+
+    it("edits the mark with the name and reserves every other place's mark", async () => {
+      await button("Place: Office").click();
+      await button("Rename Office").click();
+      await button("Change mark, Steps").click();
+      const picker = page.getByRole("dialog", { name: "Choose mark" });
+      await expect.element(picker.getByRole("radio", { name: "Ears" })).not.toBeInTheDocument();
+      (picker.getByRole("radio", { name: "Kite" }).element() as HTMLElement).click();
+      document.getElementById("edit-mark")!.hidePopover();
+      await button("Save name and mark").click();
+      expect(document.querySelector("#place [data-mark]")?.getAttribute("data-mark")).toBe("Kite");
+    });
+
+    it("the places are listed from the toolbar and renamed there, and nothing moves", async () => {
+      await still(() => button("Place: Office").click());
+      const list = page.getByRole("dialog", { name: "Places" });
+      await expect.element(list.getByText("surface-7, kiosk-02, thinkpad")).toBeVisible();
+      await still(() => list.getByRole("button", { name: "Rename Office" }).click());
+      const field = list.getByRole("textbox", { name: "Name of this place" });
+      await field.fill("Home");
+      field.element().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      await expect
+        .element(list.getByRole("status"))
+        .toHaveTextContent("This name is already in use.");
+      await expect.element(field).toHaveFocus();
+      await field.fill("Studio");
+      field.element().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      await expect.element(list.getByRole("button", { name: "Rename Studio" })).toBeInTheDocument();
+      await expect.element(page.getByRole("button", { name: "Place: Studio" })).toBeInTheDocument();
+      document.querySelector<HTMLElement>("#places")!.hidePopover();
+    });
+
+    it("a laptop taken along keeps its cell, and is listed elsewhere while it is linked", async () => {
+      await still(() => button("8 thinkpad를 들고 나감").click());
+      await expect
+        .element(page.getByRole("button", { name: /^thinkpad, column B, row 2, offline/ }))
+        .toBeInTheDocument();
+      await expect.element(button(/^thinkpad, at Home, Tailscale · \d+ ms$/)).toBeVisible();
+      await expect.element(page.getByText("On 2 desks: Office, Home")).toBeVisible();
+    });
+
+    it("without Tailscale the computers elsewhere can't be reached, and sharing here goes on", async () => {
+      for (const [demo, says] of [
+        [
+          "4 Tailscale 꺼짐",
+          /Until it is on, other places can't be reached\. Sharing here goes on\./,
+        ],
+        ["4 Tailscale 없음", /Without it, other places can't be reached\. Sharing here goes on\./],
+      ] as const) {
+        await button(demo).click();
+        await expect.element(page.getByText(says)).toBeVisible();
+        await still(() => button("surface-7, at Home, Not reachable").click());
+        await expect.element(button("kiosk-02, at Home, Not reachable")).toBeInTheDocument();
+        await expect
+          .element(page.getByRole("button", { name: /Remote Desktop to/ }))
+          .not.toBeInTheDocument();
+        await page.getByRole("button", { name: /^desk-pc, column D/ }).click();
+        await expect.element(button("Open Remote Desktop to desk-pc")).toBeVisible();
+      }
+    });
+
+    // The outside card and the inspector both have the button, and at a place the row in the panel has it.
+    const actions = (what: string) =>
+      page.getByRole("button", { name: `${what} Remote Desktop to surface-7` });
+
+    it("Remote Desktop that is off is turned on after asking, in the same place, and then opens", async () => {
+      await button("7 원격 데스크톱 꺼짐").click();
+      expect(actions("Turn on").all().length).toBe(2);
+      const card = page.getByRole("region", { name: "Elsewhere" });
+      const ask = page.getByRole("dialog", { name: "Turn on Remote Desktop to surface-7?" });
+      await still(() => card.getByRole("button", { name: /^Turn on Remote/ }).click());
+      await expect.element(ask.getByRole("button", { name: "Cancel" })).toHaveFocus();
+      await still(() => ask.getByRole("button", { name: "Cancel" }).click());
+      expect(actions("Turn on").all().length).toBe(2);
+
+      await card.getByRole("button", { name: /^Turn on Remote/ }).click();
+      await still(() => ask.getByRole("button", { name: "Turn on" }).click());
+      expect(actions("Turning on…").all().length).toBe(2);
+      await expect.element(card.getByText("Turning on…")).toBeVisible();
+      await still(async () => {
+        await expect
+          .element(status("Remote Desktop to surface-7 is on."), { timeout: 4000 })
+          .toBeInTheDocument();
+      });
+      expect(actions("Open").all().length).toBe(2);
+      // The focus stayed on the button through all of it.
+      await expect.element(card.getByRole("button", { name: /^Open .* surface-7$/ })).toHaveFocus();
+    });
+
+    it("the row beside the board offers the same, and a policy or Windows Home only the words", async () => {
+      await button(/^surface-7, at Home/).click();
+      await still(() => button("꺼짐").click());
+      expect(actions("Turn on").all().length).toBe(2);
+      for (const [demo, says] of [
+        [
+          "정책으로 막힘",
+          /policy on surface-7 holds Remote Desktop off, so Burrow can't turn it on/,
+        ],
+        ["Windows Home", /surface-7 has Windows Home, which takes no Remote Desktop connections/],
+      ] as const) {
+        await still(() => button(demo).click());
+        await expect.element(page.getByText(says)).toBeVisible();
+        await expect
+          .element(page.getByRole("button", { name: /Remote Desktop to surface-7/ }))
+          .not.toBeInTheDocument();
+      }
+    });
+
+    it("the Remote Desktop window opens over the desk, takes the focus and gives it back", async () => {
+      const open = button("Open Remote Desktop to surface-7");
+      await still(() => open.click());
+      const win = page.getByRole("dialog", { name: "Remote Desktop to surface-7" });
+      await expect.element(win.getByRole("group", { name: "Screen of surface-7" })).toHaveFocus();
+      await expect.element(win.getByText(/^Home · Tailscale · \d+ ms$/)).toBeVisible();
+      const screen = document.querySelector<HTMLElement>("[data-anchor=remote-screen]")!;
+      expect(screen.scrollWidth).toBe(screen.clientWidth);
+      await still(() => win.getByRole("radio", { name: "Actual size" }).click());
+      expect(screen.scrollWidth).toBe(1920);
+      await still(() => win.getByRole("radio", { name: "Fit the window" }).click());
+      await still(() => win.getByRole("button", { name: "Send Ctrl+Alt+Del" }).click());
+      await expect
+        .element(win.getByRole("status"))
+        .toHaveTextContent("Sent Ctrl+Alt+Del to surface-7.");
+      await win.getByRole("button", { name: "Close Remote Desktop" }).click();
+      await expect.element(win).not.toBeInTheDocument();
+      await expect.element(open).toHaveFocus();
+    });
+
+    it("the first Remote Desktop window says once how to get the keyboard back, and those keys do it", async () => {
+      const open = button("Open Remote Desktop to surface-7");
+      const win = page.getByRole("dialog", { name: "Remote Desktop to surface-7" });
+      const screen = win.getByRole("group", { name: "Screen of surface-7" });
+      const says = win.getByText("Your keyboard now types on surface-7.");
+      const close = win.getByRole("button", { name: "Close Remote Desktop" });
+      await open.click();
+      await expect.element(says).toBeVisible();
+      await expect.element(screen).toHaveFocus();
+      await expect.element(screen).toHaveAccessibleDescription(/left Control \+? ?Shift/);
+      const press = (code: string) =>
+        screen.element().dispatchEvent(new KeyboardEvent("keydown", { code, bubbles: true }));
+      for (const code of ["ControlLeft", "ShiftLeft", "AltLeft"]) press(code);
+      await expect.element(screen).toHaveFocus();
+      await still(async () => press("MetaLeft"));
+      await expect.element(close).toHaveFocus();
+      await expect.element(says).not.toBeInTheDocument();
+      await close.click();
+      await open.click();
+      await expect.element(screen).toHaveFocus();
+      await expect.element(says).not.toBeInTheDocument();
+      await close.click();
     });
   });
 }
