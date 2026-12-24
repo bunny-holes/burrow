@@ -1196,13 +1196,11 @@ dependencies = [
  "burrow-domain",
  "burrow-testkit",
  "insta",
- "objc2 0.6.5",
  "saseon",
  "saseon-gpui",
  "serde_json",
  "thiserror 2.0.21",
  "tray-icon",
- "windows 0.62.2",
 ]
 
 [[package]]

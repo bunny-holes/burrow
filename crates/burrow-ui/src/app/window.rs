@@ -85,6 +85,7 @@ fn desk_window_options(cx: &App) -> WindowOptions {
 /// behind each window with the screen of another computer.
 pub fn open_desk(cx: &mut App, to_core: Outbox, remote_screens: StartRemoteScreen) -> UiAdapters {
     saseon::init(cx);
+    motion::follow_the_system(cx);
     let keys_outbox = to_core.clone();
     keymap::bind(cx, move |msg| keys_outbox.send(msg));
     let (adapters, from_core) = notifier::channel();
@@ -103,7 +104,7 @@ pub fn open_desk(cx: &mut App, to_core: Outbox, remote_screens: StartRemoteScree
             cx.new(|cx| PairingScreen::new(move |msg| pairing_outbox.send(msg), window, cx));
         let root = cx.new(|cx| {
             report_focus(window, &to_core, cx);
-            motion::follow_reduced_motion(window, cx);
+            motion::read_again_on_return(window, cx);
             let places_outbox = to_core.clone();
             let places = cx.new(|cx| PlacesScreen::new(move |msg| places_outbox.send(msg), cx));
             let parts = Parts {

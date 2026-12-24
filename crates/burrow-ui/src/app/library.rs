@@ -925,6 +925,7 @@ const LIBRARY_SIZE: Size<Pixels> = size(px(1400.), px(900.));
 /// the system.
 pub fn open_library(cx: &mut App) {
     saseon::init(cx);
+    motion::follow_the_system(cx);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
             None,
@@ -936,7 +937,7 @@ pub fn open_library(cx: &mut App) {
     cx.open_window(options, |window, cx| {
         Theme::sync_system_appearance(theme::SCHEME, None, window, cx);
         cx.new(|cx| {
-            motion::follow_reduced_motion(window, cx);
+            motion::read_again_on_return(window, cx);
             Library
         })
     })
