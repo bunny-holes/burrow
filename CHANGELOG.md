@@ -25,6 +25,9 @@ to move.
   Windows takes for public; `burrow service install` and `burrow service status` say so when this computer is on one.
   `--networks all` or `private`, and `--allow-from <addresses>`, choose whom to let in, and what you leave out stays as the
   rule there has it, one you narrowed by hand included. (#127)
+- On Windows, `burrow service install --secure-desktop off` leaves the lock screen, the sign-in screen and elevation
+  prompts to whoever is at the computer. Otherwise a paired computer can use them too, as before. A newer build keeps the
+  choice, and `burrow service status` and the window say how it is. (#128)
 
 ### Added
 

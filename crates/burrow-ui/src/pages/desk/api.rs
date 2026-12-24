@@ -5,8 +5,8 @@ use burrow_app::port::remote;
 use burrow_app::port::transport::KeyExchange;
 use burrow_app::remote_screen::There;
 use burrow_app::{
-    ComputerStatus, DeskJoin, Disagreement, Far, OnDesk, Reach, RemoteDesktopThere, Sharing,
-    Snapshot, Toast,
+    ComputerStatus, DeskJoin, Disagreement, Far, OnDesk, Reach, RemoteDesktopThere, SecureDesktop,
+    Sharing, Snapshot, Toast,
 };
 use burrow_domain::{
     Arranger, ComputerId, ComputerName, OnShelf, Os, PAIRING_TRIES, RemoteDesktopStatus, Standing,
@@ -20,7 +20,7 @@ use crate::shared::text::whole_milliseconds;
 
 use super::ui::{
     AccessState, BoardCardState, BoardState, CardLook, ElsewhereState, FarGroup, FarState,
-    InspectorState, JoinLook, JoinState, Namesake, NoticeCardState, OpenRemoteDesktop,
+    InspectorState, JoinLook, JoinState, LockScreen, Namesake, NoticeCardState, OpenRemoteDesktop,
     OutsideState, PairingAskState, PairingHintState, PermissionsState, RemoteDesktopAsk,
     RemoteDesktopOffer, RemoteDesktopState, RemoteDesktopSwitch, RemoveAsk, ShelfCardLook,
     ShelfCardState, ShelfState, SshAsk, SshOffer, ToastNews, ToastState, TrustAsk,
@@ -577,6 +577,7 @@ pub(super) fn inspector_state(snapshot: &Snapshot, chosen: Option<&ComputerId>) 
             address: None,
             encryption: None,
             note: Some(desks_text(snapshot, &far.computer.id)),
+            lock_screen: None,
             removable: true,
             key: key_lines(&far.computer.id),
             ssh: None,
@@ -590,6 +591,7 @@ pub(super) fn inspector_state(snapshot: &Snapshot, chosen: Option<&ComputerId>) 
             address: None,
             encryption: None,
             note: None,
+            lock_screen: lock_screen(snapshot),
             removable: false,
             key: key_lines(&computer.id),
             ssh: None,
@@ -615,10 +617,30 @@ pub(super) fn inspector_state(snapshot: &Snapshot, chosen: Option<&ComputerId>) 
         }),
         note: (on_desk.arranger == Arranger::Other)
             .then(|| SharedString::from(format!("Arranged on {}", computer.name))),
+        lock_screen: lock_screen(snapshot)
+            .filter(|_| on_desk.status == ComputerStatus::ThisComputer),
         removable: on_desk.status != ComputerStatus::ThisComputer,
         key: key_lines(&computer.id),
         ssh: ssh_offer(snapshot, on_desk),
     }
+}
+
+/// Who can use the lock screen of this computer, where whoever installed Burrow chose.
+fn lock_screen(snapshot: &Snapshot) -> Option<LockScreen> {
+    let (short, whole) = match snapshot.secure_desktop? {
+        SecureDesktop::Open => (
+            "Lock screen open to others",
+            "Other computers can use the lock screen, the sign-in screen and elevation prompts here.",
+        ),
+        SecureDesktop::Shut => (
+            "Lock screen shut to others",
+            "Only whoever is at this computer can use the lock screen, the sign-in screen and elevation prompts.",
+        ),
+    };
+    Some(LockScreen {
+        short: short.into(),
+        whole: whole.into(),
+    })
 }
 
 /// Remote Desktop to the chosen computer, when that is another one with Windows: only Windows takes it. None too in the
@@ -900,6 +922,7 @@ mod tests {
             connections: Vec::new(),
             key_exchange: None,
             input: burrow_app::InputStatus::Allowed,
+            secure_desktop: None,
             airdrop_notice: false,
             in_control: burrow_app::InControl::Here,
         }
@@ -1236,11 +1259,33 @@ mod tests {
                 address: None,
                 encryption: None,
                 note: None,
+                lock_screen: None,
                 removable: false,
                 key: key_lines(&computer("this", "this-mac").id),
                 ssh: None,
             }
         );
+    }
+
+    #[test]
+    fn the_inspector_says_of_this_computer_alone_who_can_use_its_lock_screen() {
+        let mut snapshot = butterbook();
+        let other = snapshot.desk[2].computer.id.clone();
+        let lock_screen = |snapshot: &Snapshot, chosen: Option<&ComputerId>| {
+            inspector_state(snapshot, chosen)
+                .lock_screen
+                .map(|said| said.short.to_string())
+        };
+        assert_eq!(lock_screen(&snapshot, None), None);
+
+        for (choice, short) in [
+            (SecureDesktop::Open, "Lock screen open to others"),
+            (SecureDesktop::Shut, "Lock screen shut to others"),
+        ] {
+            snapshot.secure_desktop = Some(choice);
+            assert_eq!(lock_screen(&snapshot, None).as_deref(), Some(short));
+            assert_eq!(lock_screen(&snapshot, Some(&other)), None);
+        }
     }
 
     #[test]
@@ -1485,6 +1530,7 @@ mod tests {
                 address: Some("192.168.0.33".into()),
                 encryption: Some("TLS 1.3 \u{b7} ML-KEM".into()),
                 note: Some("Arranged on macpro-xiyo".into()),
+                lock_screen: None,
                 removable: true,
                 key: inspector.key.clone(),
                 ssh: None,

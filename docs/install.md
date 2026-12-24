@@ -83,6 +83,18 @@ burrow service install --networks all
 What you leave out stays as it is, also when you narrowed the rule in Windows' own firewall settings. A rule made by an
 earlier build is open on every network and stays so until you say `--networks private`.
 
+A paired computer can also approve an elevation prompt here, or sign in, while nobody is at this one. To leave the lock
+screen, the sign-in screen and elevation prompts to whoever is at this computer:
+
+```powershell
+burrow service install --secure-desktop off
+```
+
+`--secure-desktop on` opens them again, and installing a newer build keeps what you chose. The rest of the screen works as
+before, elevated windows included. It covers elevation prompts only while Windows dims the desktop for them, as it does
+unless you turned that off in **Change User Account Control settings**. With this computer chosen on the desk, the window
+says how it is.
+
 Open the desk with `burrow` in a new terminal, or with `C:\Program Files\Burrow\burrow.exe` from Explorer. Both are the
 build the service runs. Whoever is signed in to the computer can open it, at its screen or over Remote Desktop, one
 window at a time. Opening it again brings your window forward. A window that is open
@@ -92,10 +104,10 @@ running, a window says why.
 
 Over Remote Desktop you set Burrow up, but the pointer and keys from the other computers still go to the computer's own
 screen, not into the Remote Desktop window. With nobody signed in there is no window, but input from the other computers
-still reaches the sign-in screen.
+still reaches the sign-in screen, unless you turned that off.
 
-- `burrow service status` says whether the service runs, which program it runs, which session is on the screen, and whom
-  the firewall lets in.
+- `burrow service status` says whether the service runs, which program it runs, which session is on the screen, who can
+  use the lock screen, and whom the firewall lets in.
 - `burrow service uninstall` stops and removes the service, its firewall rule, its programs and their place on the
   `Path`. This computer's
   identity and desk stay in `%ProgramData%\io.github.bunny-holes.burrow` (see [Settings](settings.md)).

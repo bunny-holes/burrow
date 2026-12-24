@@ -15,8 +15,8 @@ pub(crate) use ui::{
 pub(crate) use ui::{
     AccessState, AccessView, AirDropNoticeView, BoardCardState, BoardPicking, BoardState,
     BoardView, CardLook, ElsewhereActions, ElsewhereState, ElsewhereView, FarGroup, FarState,
-    InspectorState, InspectorView, JoinLook, JoinState, NoticeCardActions, NoticeCardState,
-    NoticeCardView, NoticeMotion, OutsideState, OutsideView, PairingDialogActions,
+    InspectorState, InspectorView, JoinLook, JoinState, LockScreen, NoticeCardActions,
+    NoticeCardState, NoticeCardView, NoticeMotion, OutsideState, OutsideView, PairingDialogActions,
     PairingDialogState, PairingDialogView, PairingHintState, PairingHintView, PermissionsState,
     PermissionsView, RemoteDesktopOffer, RemoteDesktopOffersView, RemoteDesktopState,
     RemoteDesktopSwitch, RemoteDesktopView, ShelfActions, ShelfCardLook, ShelfCardState,

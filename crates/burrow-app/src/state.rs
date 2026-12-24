@@ -17,8 +17,8 @@ use crate::port::remote::Host;
 use crate::remote_desktop::RemoteDesktopWatch;
 use crate::snapshot::{
     ComputerStatus, DeskJoin, DiscoveryStatus, Far, InputStatus, LastClipboard, ListeningStatus,
-    NamedPlace, OnDesk, PairingAsk, Reach, Sharing, Snapshot, Toast, TrustAsk, WindowNotice,
-    WindowToast,
+    NamedPlace, OnDesk, PairingAsk, Reach, SecureDesktop, Sharing, Snapshot, Toast, TrustAsk,
+    WindowNotice, WindowToast,
 };
 
 /// Everything the core knows. Only `update` changes it.
@@ -73,6 +73,8 @@ pub struct State {
     pub(crate) watching_own_input: bool,
     /// Whether the OS lets Burrow use the mouse and keyboard.
     pub(crate) input: InputStatus,
+    /// Whether other computers can use the lock screen here; none where nobody chose.
+    secure_desktop: Option<SecureDesktop>,
     /// When to start the mouse and keyboard again, while the OS has not allowed them yet.
     pub(crate) input_retry_at: Option<Timestamp>,
     /// `AirDrop`, and which connections go over Wi-Fi, for the notice that `AirDrop` slows them.
@@ -158,6 +160,7 @@ impl State {
             arrived: None,
             watching_own_input: false,
             input: InputStatus::Checking,
+            secure_desktop: None,
             input_retry_at: None,
             airdrop: AirDropWatch::new(),
             remote_desktop: RemoteDesktopWatch::new(),
@@ -174,6 +177,12 @@ impl State {
     /// turns it on when one asks.
     pub fn watch_remote_desktop(&mut self) {
         self.remote_desktop.exists();
+    }
+
+    /// Whether other computers can use the lock screen here, as whoever installed Burrow chose. The adapter that puts
+    /// their input in keeps to it; the window says it.
+    pub fn secure_desktop_is(&mut self, choice: SecureDesktop) {
+        self.secure_desktop = Some(choice);
     }
 
     /// When the core wants to be woken if nothing else comes first (`Msg::Woke`); `None` when it waits for news only.
@@ -250,6 +259,7 @@ impl State {
             connections: self.connections.snapshot(),
             key_exchange: self.connections.weakest_key_exchange(),
             input: self.input,
+            secure_desktop: self.secure_desktop,
             airdrop_notice: airdrop::notice(self),
             in_control: control::in_control(self),
         }

@@ -18,6 +18,7 @@ pub struct SystemInputEmulation {
     emulator: Option<(Emulator, Progress)>,
     first: bool,
     current: Current,
+    leaves_secure_desktop: bool,
 }
 
 impl SystemInputEmulation {
@@ -26,7 +27,16 @@ impl SystemInputEmulation {
             emulator: None,
             first: true,
             current: Arc::default(),
+            leaves_secure_desktop: false,
         }
+    }
+
+    /// One that leaves the lock screen, the sign-in screen and elevation prompts of Windows to whoever is at the
+    /// computer, also where this process gets there.
+    pub fn without_secure_desktop() -> Self {
+        let mut emulation = Self::new();
+        emulation.leaves_secure_desktop = true;
+        emulation
     }
 
     /// A way to let go of what is put in from outside the core, as a panic hook does before the process ends.
@@ -67,7 +77,12 @@ impl port::InputEmulation for SystemInputEmulation {
 
     fn start(&mut self) -> Result<(), port::Error> {
         self.stop();
-        let emulator = Emulator::start().map_err(|error| convert::emulation_error(&error))?;
+        let emulator = if self.leaves_secure_desktop {
+            Emulator::start_without_secure_desktop()
+        } else {
+            Emulator::start()
+        }
+        .map_err(|error| convert::emulation_error(&error))?;
         let progress = Progress::start()?;
         *lock(&self.current) = Some(emulator.releaser());
         self.emulator = Some((emulator, progress));

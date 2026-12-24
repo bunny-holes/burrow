@@ -4554,7 +4554,7 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 [[package]]
 name = "jeopseon"
 version = "0.2.0"
-source = "git+https://github.com/bunny-holes/jeopseon?branch=main#2e7722b0b4e3e267d48705eeeba1d8f792ff4d2e"
+source = "git+https://github.com/bunny-holes/jeopseon?branch=XIYO%2Fissue-60-off-the-secure-desktop#3479b1762c411da2acb65496c2ece163a052b309"
 dependencies = [
  "astro-dnssd",
  "core-foundation",

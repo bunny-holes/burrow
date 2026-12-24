@@ -37,7 +37,7 @@ pub(crate) use elsewhere_view::{ElsewhereActions, ElsewhereView};
 pub(crate) use elsewhere_view::{ElsewhereState, FarGroup, FarState};
 #[cfg(debug_assertions)]
 pub(crate) use inspector_view::InspectorView;
-pub(crate) use inspector_view::{InspectorState, SshOffer};
+pub(crate) use inspector_view::{InspectorState, LockScreen, SshOffer};
 #[cfg(test)]
 pub(crate) use notice_card_view::NOTICE_FADE;
 pub(crate) use notice_card_view::NoticeCardState;

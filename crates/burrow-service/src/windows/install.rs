@@ -23,8 +23,19 @@ use super::firewall::Rules;
 use super::{Error, NAME, programs, search_path};
 use crate::firewall::{Choice, Firewall};
 use crate::supervisor::SessionId;
+use crate::{Asked, SecureDesktop};
 
-const DESCRIPTION: &str = "Keeps Burrow's core on this computer's own screen, the lock screen, the sign-in screen and elevation prompts included.";
+/// What the Services window says of it.
+fn description(secure_desktop: SecureDesktop) -> &'static str {
+    match secure_desktop {
+        SecureDesktop::Open => {
+            "Keeps Burrow's core on this computer's own screen, the lock screen, the sign-in screen and elevation prompts included."
+        }
+        SecureDesktop::Shut => {
+            "Keeps Burrow's core on this computer's own screen, but for the lock screen, the sign-in screen and elevation prompts."
+        }
+    }
+}
 
 /// The name of its rule in the firewall.
 const FIREWALL_RULE: &str = "Burrow";
@@ -44,21 +55,53 @@ const MSI_REMOVED: [i32; 3] = [0, 3010, 1605];
 pub struct Installed {
     pub program: PathBuf,
     pub firewall: Firewall,
+    pub secure_desktop: SecureDesktop,
 }
 
 /// Installs the service from `from`, this program, run with `arguments`, and starts it. Burrow 1.x and any service
-/// named Burrow go first. The firewall lets in whom `allowed` says, on the ports of `listens`.
+/// named Burrow go first. The firewall lets in whom `asked` says, on the ports of `listens`.
 pub fn install(
     from: &Path,
     arguments: &[&str],
     listens: &RangeInclusive<u16>,
-    allowed: Choice,
+    asked: Asked,
 ) -> Result<Installed, Error> {
     let manager = manager(ServiceManagerAccess::CONNECT | ServiceManagerAccess::CREATE_SERVICE)?;
+    let secure_desktop = match asked.secure_desktop {
+        Some(said) => said,
+        None => secure_desktop_there(&manager)?,
+    };
     remove_burrow_1()?;
     if remove_service(&manager)? {
         tracing::info!("the service that was there is removed");
     }
+    put_in_place(
+        &manager,
+        from,
+        arguments,
+        listens,
+        asked.allowed,
+        secure_desktop,
+    )
+    .map_err(|error| match (asked.secure_desktop, secure_desktop) {
+        // It went with the service that is removed, so the next installation does not find it.
+        (None, SecureDesktop::Shut) => Error::Failed(format!(
+            "{error}\nInstall again with `{}`, as the service that was there had it.",
+            SecureDesktop::Shut.arguments().join(" ")
+        )),
+        _ => error,
+    })
+}
+
+/// Puts the program in its folder and makes and starts the service, where there is none.
+fn put_in_place(
+    manager: &ServiceManager,
+    from: &Path,
+    arguments: &[&str],
+    listens: &RangeInclusive<u16>,
+    allowed: Choice,
+    secure_desktop: SecureDesktop,
+) -> Result<Installed, Error> {
     let program = programs::place(from)?;
     let found = programs::folder().and_then(|folder| {
         search_path::add(&folder.to_string_lossy())
@@ -77,7 +120,11 @@ pub fn install(
                 start_type: ServiceStartType::AutoStart,
                 error_control: ServiceErrorControl::Normal,
                 executable_path: program.clone(),
-                launch_arguments: arguments.iter().map(OsString::from).collect(),
+                launch_arguments: [arguments, secure_desktop.arguments()]
+                    .concat()
+                    .iter()
+                    .map(OsString::from)
+                    .collect(),
                 dependencies: Vec::new(),
                 // LocalSystem.
                 account_name: None,
@@ -87,13 +134,38 @@ pub fn install(
         )
         .map_err(|error| Error::failed("the service could not be made", error))?;
     service
-        .set_description(DESCRIPTION)
+        .set_description(description(secure_desktop))
         .map_err(|error| Error::failed("the service's description could not be set", error))?;
     restart_on_failure(&service)?;
     service
         .start::<&OsStr>(&[])
         .map_err(|error| Error::failed("the service could not start", error))?;
-    Ok(Installed { program, firewall })
+    Ok(Installed {
+        program,
+        firewall,
+        secure_desktop,
+    })
+}
+
+/// What the service there was installed with, or a new one has. One that cannot be read stops the installation: it may
+/// have shut other computers out.
+fn secure_desktop_there(manager: &ServiceManager) -> Result<SecureDesktop, Error> {
+    let there = match manager.open_service(NAME, ServiceAccess::QUERY_CONFIG) {
+        Ok(service) => service,
+        Err(error) if os_error(&error) == Some(SERVICE_DOES_NOT_EXIST) => {
+            return Ok(SecureDesktop::default());
+        }
+        Err(error) => return Err(Error::failed("the service there could not be read", error)),
+    };
+    let config = there
+        .query_config()
+        .map_err(|error| Error::failed("the service there could not be read", error))?;
+    Ok(secure_desktop_of(&config.executable_path))
+}
+
+/// Windows gives the program of a service with its arguments, as one command line.
+fn secure_desktop_of(command: &Path) -> SecureDesktop {
+    SecureDesktop::of_command_line(&command.to_string_lossy())
 }
 
 /// Stops and removes the service, its firewall rule and its programs. This computer's identity and desk stay.
@@ -122,6 +194,8 @@ pub struct Status {
     pub screen: Option<SessionId>,
     /// Whom the firewall lets in to that program; none when there is no program, or the firewall does not say.
     pub firewall: Option<Firewall>,
+    /// Whether other computers can use the lock screen; none when it is not installed.
+    pub secure_desktop: Option<SecureDesktop>,
 }
 
 pub fn status() -> Result<Status, Error> {
@@ -140,6 +214,7 @@ pub fn status() -> Result<Status, Error> {
                 process: None,
                 screen,
                 firewall: None,
+                secure_desktop: None,
             });
         }
         Err(error) => return Err(Error::failed("the service could not be read", error)),
@@ -156,6 +231,7 @@ pub fn status() -> Result<Status, Error> {
         .ok();
     Ok(Status {
         state: Some(running.current_state),
+        secure_desktop: Some(secure_desktop_of(&config.executable_path)),
         command: Some(config.executable_path),
         process: running.process_id,
         screen,
@@ -187,6 +263,9 @@ impl fmt::Display for Status {
         match self.screen {
             Some(session) => writeln!(f, "screen: session {}", session.get())?,
             None => writeln!(f, "screen: no session (Windows is moving it)")?,
+        }
+        if let Some(secure_desktop) = self.secure_desktop {
+            write!(f, "{secure_desktop}")?;
         }
         if let Some(firewall) = &self.firewall {
             write!(f, "{firewall}")?;

@@ -71,7 +71,8 @@ tracing = { version = "0.1", default-features = false, features = ["std"] }
 # another's in, on macOS and Windows) for `burrow-input`, `remote_desktop` (says whether Windows takes Remote Desktop
 # connections, and turns that on) for `burrow-remote-desktop`. It follows jeopseon's main branch; Cargo.lock holds the
 # commit. mdns-sd writes `log` lines, which the bin routes into tracing.
-jeopseon = { git = "https://github.com/bunny-holes/jeopseon", branch = "main" }
+# Until bunny-holes/jeopseon#61 is merged it follows that branch, for the emulator that leaves the lock screen alone (#128).
+jeopseon = { git = "https://github.com/bunny-holes/jeopseon", branch = "XIYO/issue-60-off-the-secure-desktop" }
 # Which network this computer is on, by its router, on macOS and Windows: `burrow-network`. A crate of its own beside the
 # one above.
 jeopseon-network = { git = "https://github.com/bunny-holes/jeopseon", branch = "main" }
