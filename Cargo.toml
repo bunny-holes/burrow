@@ -236,6 +236,11 @@ bytes.opt-level = 3
 tokio.opt-level = 3
 tokio-rustls.opt-level = 3
 tokio-util.opt-level = 3
+# What makes up the cases of the property tests. Of the longest one, three quarters of the time went into making a random
+# number generator for each step of each case.
+proptest.opt-level = 3
+"rand@0.10".opt-level = 3
+chacha20.opt-level = 3
 # The window that shows it, and every other: that one is drawn in 3 ms instead of 6.
 gpui.opt-level = 3
 gpui-base.opt-level = 3

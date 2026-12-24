@@ -1,5 +1,5 @@
 [profile.default]
-# A test that hangs fails after two minutes instead of never ending. The slowest that does not takes 15 seconds.
+# A test that hangs fails after two minutes instead of never ending. The slowest that does not takes a few seconds.
 slow-timeout = { period = "30s", terminate-after = 4 }
 
 # What shares something of the computer runs one at a time: its clipboard, its pointer and keys, and who is heard on its

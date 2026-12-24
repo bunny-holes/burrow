@@ -185,7 +185,7 @@ pub(crate) mod tests {
     use crate::app::root::Root;
     use crate::pages::desk::NOTICE_FADE;
 
-    /// The core on its own thread with a fake discovery, as in `burrow-app/tests/run.rs`, past its quiet start.
+    /// The core on its own thread with a fake discovery, as in `burrow-app/tests/app/run.rs`, past its quiet start.
     struct CoreThread {
         network: NearbyNetwork,
         time: CoreTime,

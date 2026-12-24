@@ -6,6 +6,7 @@
 
 use std::collections::BTreeSet;
 use std::net::SocketAddr;
+use std::sync::LazyLock;
 
 use burrow_app::port::transport::{
     ConnectionId, Direction, KeyExchange, Message, Peer, Trust, Typed, Verdict,
@@ -67,8 +68,17 @@ enum Step {
     StartSharing,
 }
 
-fn other() -> impl Strategy<Value = u8> {
-    prop::sample::select(&OTHERS[..])
+/// What a case is made of. Three of four begin at a place, for nothing is shared anywhere else, and most of what happens
+/// happens to one computer: what makes one trusted takes several steps with the same.
+fn steps() -> impl Strategy<Value = Vec<Step>> {
+    let home = proptest::option::weighted(0.75, Just(Step::NetworkSettled(Some(1))));
+    let then = prop::sample::select(&OTHERS[..])
+        .prop_flat_map(|one| proptest::collection::vec(step(one), 1..90));
+    (home, then).prop_map(|(home, then)| home.into_iter().chain(then).collect())
+}
+
+fn mostly(one: u8) -> impl Strategy<Value = u8> {
+    prop_oneof![3 => Just(one), 1 => prop::sample::select(&OTHERS[..])]
 }
 
 fn cell() -> impl Strategy<Value = Cell> {
@@ -91,20 +101,21 @@ fn says() -> impl Strategy<Value = Says> {
     ]
 }
 
-fn step() -> impl Strategy<Value = Step> {
+fn step(one: u8) -> impl Strategy<Value = Step> {
+    let other = || mostly(one);
     prop_oneof![
         1 => Just(Step::NetworkLeft),
-        3 => proptest::option::weighted(0.9, 1u8..4).prop_map(Step::NetworkSettled),
+        2 => proptest::option::weighted(0.9, 1u8..4).prop_map(Step::NetworkSettled),
         4 => other().prop_map(Step::Hear),
         1 => other().prop_map(Step::Lose),
-        4 => other().prop_map(Step::Stand),
+        6 => other().prop_map(Step::Stand),
         1 => other().prop_map(Step::Close),
         8 => (other(), says()).prop_map(|(other, says)| Step::Say(other, says)),
         1 => other().prop_map(Step::Clipboard),
-        2 => (other(), verdict()).prop_map(|(other, verdict)| Step::CodeTypedThere(other, verdict)),
-        2 => (other(), verdict()).prop_map(|(other, verdict)| Step::TypeCode(other, verdict)),
+        5 => (other(), verdict()).prop_map(|(other, verdict)| Step::CodeTypedThere(other, verdict)),
+        5 => (other(), verdict()).prop_map(|(other, verdict)| Step::TypeCode(other, verdict)),
         1 => other().prop_map(Step::DeclineToPair),
-        4 => (other(), cell()).prop_map(|(other, cell)| Step::Place(other, cell)),
+        6 => (other(), cell()).prop_map(|(other, cell)| Step::Place(other, cell)),
         1 => other().prop_map(Step::UndoPlace),
         1 => other().prop_map(Step::EndPairing),
         1 => other().prop_map(Step::Ignore),
@@ -121,8 +132,14 @@ fn step() -> impl Strategy<Value = Step> {
     ]
 }
 
+/// Made once: writing a fingerprint out as an id takes longer than most of what the core does with it.
+static COMPUTERS: LazyLock<[Computer; 10]> = LazyLock::new(|| {
+    let numbers = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+    numbers.map(|number| computer_with_fingerprint(number, &format!("c{number}")))
+});
+
 fn computer(number: u8) -> Computer {
-    computer_with_fingerprint(number, &format!("c{number}"))
+    COMPUTERS[usize::from(number)].clone()
 }
 
 fn id(number: u8) -> ComputerId {
@@ -346,55 +363,108 @@ impl Studio {
     }
 }
 
+/// Takes the steps, and after each looks at what is shown, kept and shared.
+fn holds(steps: Vec<Step>) -> Result<(), TestCaseError> {
+    let mut studio = Studio::new();
+    for step in steps {
+        let effects = studio.take(step);
+        let snapshot = studio.state.snapshot();
+
+        let shown = snapshot
+            .elsewhere
+            .iter()
+            .map(|far| &far.computer)
+            .chain(snapshot.places.iter().flat_map(|place| &place.computers));
+        for computer in shown {
+            prop_assert!(
+                studio.is_vouched(computer),
+                "{step:?}: {computer:?} is listed"
+            );
+        }
+        for card in &snapshot.desk {
+            prop_assert!(
+                card.status != ComputerStatus::Connected || studio.is_vouched(&card.computer),
+                "{step:?}: {:?} is paired",
+                card.computer
+            );
+        }
+        let at_a_place = matches!(snapshot.whereabouts, Whereabouts::At { .. });
+        prop_assert!(at_a_place || snapshot.connections.is_empty() && snapshot.shelf.is_empty());
+        for effect in &effects {
+            match effect {
+                Effect::KeepPlaces(kept) => {
+                    let on_desks = kept.places.iter().flat_map(|place| &place.computers);
+                    let trusted = on_desks
+                        .map(|placed| &placed.computer)
+                        .chain(&kept.unplaced);
+                    for computer in trusted {
+                        prop_assert!(
+                            studio.is_vouched(computer),
+                            "{step:?}: {computer:?} is kept"
+                        );
+                    }
+                }
+                Effect::TakeClipboards(on) => {
+                    prop_assert!(studio.shares_on(&snapshot, *on), "{step:?}: {on:?}");
+                }
+                Effect::Enter { .. } | Effect::Emulate(_) | Effect::WriteClipboard(_) => {
+                    prop_assert!(
+                        snapshot
+                            .desk
+                            .iter()
+                            .any(|card| card.status == ComputerStatus::Connected),
+                        "{step:?}: {effect:?}"
+                    );
+                }
+                Effect::Listen(_)
+                | Effect::StartDiscovery { .. }
+                | Effect::Connect(_)
+                | Effect::StartClipboard => {
+                    prop_assert!(at_a_place, "{step:?}: {effect:?}");
+                }
+                _ => {}
+            }
+        }
+    }
+    Ok(())
+}
+
+/// What the cases below found once.
+#[test]
+fn what_got_a_computer_trusted_before_does_not_now() -> Result<(), TestCaseError> {
+    let corner = |column| Cell::new(column, 0).expect("on the board");
+    let home = Step::NetworkSettled(Some(1));
+    let pair = Says::Pair {
+        cell: corner(0),
+        trusts: true,
+    };
+    for steps in [
+        vec![home, Step::Hear(4), Step::Place(4, corner(4))],
+        vec![home, Step::Stand(4), Step::Say(4, pair)],
+        vec![
+            home,
+            home,
+            Step::PasteKey(4),
+            Step::NetworkLeft,
+            Step::PasteKey(8),
+            home,
+            Step::TrustPastedKey,
+        ],
+    ] {
+        holds(steps)?;
+    }
+    Ok(())
+}
+
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(4000))]
+    // Twelve rules of the core were broken on purpose, one at a time. The rarest to be noticed, that a wrong code typed
+    // here is refused, takes 100 cases. So 2000 miss none of them, and one ten times as rare in one run of seven.
+    #![proptest_config(ProptestConfig::with_cases(2000))]
 
     #[test]
     fn nobody_is_trusted_without_a_code_or_a_key_and_nothing_is_shared_outside(
-        steps in proptest::collection::vec(step(), 1..90)
+        steps in steps()
     ) {
-        let mut studio = Studio::new();
-        for step in steps {
-            let effects = studio.take(step);
-            let snapshot = studio.state.snapshot();
-
-            let shown = snapshot.elsewhere.iter().map(|far| &far.computer)
-                .chain(snapshot.places.iter().flat_map(|place| &place.computers));
-            for computer in shown {
-                prop_assert!(studio.is_vouched(computer), "{step:?}: {computer:?} is listed");
-            }
-            for card in &snapshot.desk {
-                prop_assert!(
-                    card.status != ComputerStatus::Connected || studio.is_vouched(&card.computer),
-                    "{step:?}: {:?} is paired", card.computer
-                );
-            }
-            let at_a_place = matches!(snapshot.whereabouts, Whereabouts::At { .. });
-            prop_assert!(at_a_place || snapshot.connections.is_empty() && snapshot.shelf.is_empty());
-            for effect in &effects {
-                match effect {
-                    Effect::KeepPlaces(kept) => {
-                        let on_desks = kept.places.iter().flat_map(|place| &place.computers);
-                        let trusted = on_desks.map(|placed| &placed.computer).chain(&kept.unplaced);
-                        for computer in trusted {
-                            prop_assert!(studio.is_vouched(computer), "{step:?}: {computer:?} is kept");
-                        }
-                    }
-                    Effect::TakeClipboards(on) => {
-                        prop_assert!(studio.shares_on(&snapshot, *on), "{step:?}: {on:?}");
-                    }
-                    Effect::Enter { .. } | Effect::Emulate(_) | Effect::WriteClipboard(_) => {
-                        prop_assert!(
-                            snapshot.desk.iter().any(|card| card.status == ComputerStatus::Connected),
-                            "{step:?}: {effect:?}"
-                        );
-                    }
-                    Effect::Listen(_) | Effect::StartDiscovery { .. } | Effect::Connect(_) | Effect::StartClipboard => {
-                        prop_assert!(at_a_place, "{step:?}: {effect:?}");
-                    }
-                    _ => {}
-                }
-            }
-        }
+        holds(steps)?;
     }
 }

@@ -1,5 +1,5 @@
 ---
-source: crates/burrow-commands/tests/wire.rs
+source: crates/burrow-commands/tests/commands/wire.rs
 expression: lines
 ---
 {"burrow":1,"ask":"key"}

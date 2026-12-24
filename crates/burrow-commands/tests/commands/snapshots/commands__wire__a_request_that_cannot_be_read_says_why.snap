@@ -1,5 +1,5 @@
 ---
-source: crates/burrow-commands/tests/wire.rs
+source: crates/burrow-commands/tests/commands/wire.rs
 expression: said
 ---
 "" → Refused("Burrow did not understand that request. Use the same version of Burrow on both computers.")

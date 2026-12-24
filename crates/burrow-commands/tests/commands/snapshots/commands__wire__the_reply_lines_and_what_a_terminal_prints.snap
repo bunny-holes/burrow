@@ -1,5 +1,5 @@
 ---
-source: crates/burrow-commands/tests/wire.rs
+source: crates/burrow-commands/tests/commands/wire.rs
 expression: lines
 ---
 {"key":"burrow-key 0808080808080808080808080808080808080808080808080808080808080808 mac air"}
