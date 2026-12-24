@@ -20,6 +20,12 @@ to move.
   nothing was pasted. Now a clipboard is left unread until the two are paired, one on its way is let go of when the
   pairing ends, and at most 64 computers that are not on the desk are connected at once. (#143)
 
+- On Windows the firewall lets in only what Burrow listens to: UDP 24800–24809, and 5353 for the computers nearby. Before,
+  the rule opened every port to the program. A new installation is open on private and domain networks and not on those
+  Windows takes for public; `burrow service install` and `burrow service status` say so when this computer is on one.
+  `--networks all` or `private`, and `--allow-from <addresses>`, choose whom to let in, and what you leave out stays as the
+  rule there has it, one you narrowed by hand included. (#127)
+
 ### Added
 
 - **Every place has a desk of its own.** Burrow knows by the network whether you are at home or at work, and opens the desk

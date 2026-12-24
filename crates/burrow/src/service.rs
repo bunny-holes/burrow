@@ -52,8 +52,10 @@ mod on_windows {
     use std::io::{self, Write};
 
     use anyhow::{Context, anyhow};
+    use burrow_domain::PortRange;
     use burrow_pipe::NamedPipe;
     use burrow_service::Config;
+    use burrow_service::firewall::Choice;
     use burrow_store::FileStore;
 
     use super::serve_core;
@@ -66,7 +68,7 @@ mod on_windows {
 
     pub(crate) fn run_command(command: Service) -> anyhow::Result<()> {
         match command {
-            Service::Install => install(),
+            Service::Install(allowed) => install(allowed),
             Service::Uninstall => uninstall(),
             Service::Status => status(),
             Service::Run => run_service(),
@@ -74,17 +76,19 @@ mod on_windows {
         }
     }
 
-    fn install() -> anyhow::Result<()> {
+    fn install(allowed: Choice) -> anyhow::Result<()> {
         logging::start();
         let this_program = env::current_exe().context("this program's path could not be read")?;
-        let installed = burrow_service::install(&this_program, command::RUN)?;
+        let listens = PortRange::AUTO.first().get()..=PortRange::AUTO.last().get();
+        let installed = burrow_service::install(&this_program, command::RUN, &listens, allowed)?;
         let computer = this_computer()?;
         let mut out = io::stdout().lock();
         writeln!(
             out,
             "Burrow's service runs {} and is started.",
-            installed.display()
+            installed.program.display()
         )?;
+        write!(out, "{}", installed.firewall)?;
         writeln!(
             out,
             "This computer's identity and desk: {}",

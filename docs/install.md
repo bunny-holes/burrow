@@ -62,9 +62,25 @@ cargo desktop --install
 ```
 
 It runs `burrow service install` from the new build. That removes Burrow 1.x and any other service named Burrow, copies
-the program to `C:\Program Files\Burrow\burrow.exe`, adds the inbound firewall rule **Burrow** for it on every network
-profile, registers the service (automatic start, LocalSystem, restarted when it fails) and starts it. Run the command
-again to put a newer build in place.
+the program to `C:\Program Files\Burrow\burrow.exe`, adds the inbound firewall rule **Burrow** for it, registers the
+service (automatic start, LocalSystem, restarted when it fails) and starts it. Run the command again to put a newer
+build in place.
+
+The firewall rule lets the other computers in on UDP 24800–24809, and on 5353, where Burrow hears who is nearby. A new
+rule is for private and domain networks. Windows takes a network for public until you say otherwise, often the one at
+home too, and on such a network the others cannot reach this computer. The command says so when that is the case. Mark
+the network as private in **Settings › Network & internet**, or let public ones in:
+
+```powershell
+burrow service install --networks all
+```
+
+- `--networks private` leaves public networks out again.
+- `--allow-from 192.168.0.0/24,100.64.0.7` lets in only these addresses and subnets, and `--allow-from anyone` all again.
+  `LocalSubnet` stands for the networks this computer is on. Computers you reach over Tailscale are not on those.
+
+What you leave out stays as it is, also when you narrowed the rule in Windows' own firewall settings. A rule made by an
+earlier build is open on every network and stays so until you say `--networks private`.
 
 Open the desk with `"C:\Program Files\Burrow\burrow.exe"`, so the window and the service run the same build. Whoever is
 signed in to the computer can open it, at its screen or over Remote Desktop, one window at a time. A window that is open
@@ -76,6 +92,7 @@ Over Remote Desktop you set Burrow up, but the pointer and keys from the other c
 screen, not into the Remote Desktop window. With nobody signed in there is no window, but input from the other computers
 still reaches the sign-in screen.
 
-- `burrow service status` says whether the service runs, which program it runs, and which session is on the screen.
+- `burrow service status` says whether the service runs, which program it runs, which session is on the screen, and whom
+  the firewall lets in.
 - `burrow service uninstall` stops and removes the service, its firewall rule and its program. This computer's
   identity and desk stay in `%ProgramData%\io.github.bunny-holes.burrow` (see [Settings](settings.md)).
