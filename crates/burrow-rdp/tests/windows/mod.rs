@@ -319,6 +319,16 @@ impl Windows {
         });
     }
 
+    /// Whether the one who connected said that it can decode H.264, once it has a picture.
+    pub(crate) fn may_draw_in_h264(&self) -> bool {
+        let record = self
+            .stage
+            .wait_until("the graphics pipeline", |record| record.pipeline.is_some());
+        let pipeline = record.pipeline.as_ref().expect("waited for");
+        let server = pipeline.server.lock().expect("no panic with it held");
+        server.supports_avc420()
+    }
+
     /// Draws the left upper corner in H.264, whose stream `picture` is, as large as `area` says.
     pub(crate) fn draw_in_h264(&self, picture: &[u8], area: Area) {
         let area = Avc420Region::full_frame(area.width, area.height, 10);

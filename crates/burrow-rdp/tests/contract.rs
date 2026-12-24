@@ -109,11 +109,10 @@ fn what_comes_in_remotefx_is_where_it_belongs() {
     }
 }
 
-/// Windows sends what moves in this one to whoever can decode it.
-#[cfg(any(target_os = "macos", windows))]
+/// Windows sends what moves in this one to whoever can decode it, and so not to Linux, which may have no decoder.
 #[test]
 #[ignore = "needs TCP sockets on loopback"]
-fn what_comes_in_h264_is_shown() {
+fn what_comes_in_h264_is_shown_and_nobody_is_sent_it_who_cannot() {
     // Orange on the left and blue on the right, as `h264` has it.
     let picture_in_h264 = [
         "000000016764000aac4c2223d370202014000003000400000300f23c4898460000000168e843010cb22c0000016588821d7f",
@@ -137,6 +136,11 @@ fn what_comes_in_h264_is_shown() {
         width: 64,
         height: 48,
     };
+    let has_decoder = cfg!(any(target_os = "macos", windows));
+    assert_eq!(there.may_draw_in_h264(), has_decoder);
+    if !has_decoder {
+        return;
+    }
 
     there.draw_in_h264(&stream, area);
 
