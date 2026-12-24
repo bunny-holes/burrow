@@ -29,6 +29,15 @@ tokio-rustls.workspace = true
 tracing.workspace = true
 x509-cert.workspace = true
 
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-core-foundation = { workspace = true, features = ["std", "CFDictionary", "CFNumber", "CFString"] }
+objc2-core-media = { workspace = true, features = ["std", "CMBlockBuffer", "CMFormatDescription", "CMSampleBuffer", "CMTime", "objc2-core-video"] }
+objc2-core-video = { workspace = true, features = ["std", "bitflags", "CVBase", "CVBuffer", "CVImageBuffer", "CVPixelBuffer", "CVReturn"] }
+objc2-video-toolbox = { workspace = true, features = ["std", "VTDecompressionSession", "VTErrors", "VTSession", "objc2-core-media", "objc2-core-video"] }
+
+[target.'cfg(windows)'.dependencies]
+ironrdp-egfx-native.workspace = true
+
 [dev-dependencies]
 async-trait.workspace = true
 burrow-testkit.workspace = true

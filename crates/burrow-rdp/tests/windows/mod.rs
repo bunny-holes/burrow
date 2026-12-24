@@ -11,7 +11,7 @@ use burrow_app::port::remote_screen::{Host, Password, ScreenInput, SignIn};
 use burrow_domain::{Button, CertificateDigest, KeyCode, Press};
 use burrow_testkit::contract::remote_screen::{Area, OtherComputer};
 use ironrdp_displaycontrol::pdu::DisplayControlMonitorLayout;
-use ironrdp_egfx::pdu::{CapabilitiesAdvertisePdu, CapabilitySet};
+use ironrdp_egfx::pdu::{Avc420Region, CapabilitiesAdvertisePdu, CapabilitySet};
 use ironrdp_egfx::server::{GraphicsPipelineHandler, GraphicsPipelineServer};
 use ironrdp_pdu::geometry::ExclusiveRectangle;
 use ironrdp_pdu::rdp::capability_sets::BitmapCodecs;
@@ -305,6 +305,37 @@ impl OtherComputer for Windows {
 
 impl Windows {
     fn paint_through_the_pipeline(&self, area: Area, colour: [u8; 3]) {
+        self.through_the_pipeline(|pipeline, events| pipeline.paint(area, colour, events));
+    }
+
+    /// Draws the whole screen in `RemoteFX` Progressive, whose stream `frame` is.
+    pub(crate) fn draw_in_remotefx(&self, frame: &[u8]) {
+        self.through_the_pipeline(|pipeline, events| {
+            pipeline.draw(events, |server, surface| {
+                server
+                    .send_remotefx_progressive_frame(surface, 0, frame.to_vec(), 0)
+                    .is_some()
+            })
+        });
+    }
+
+    /// Draws the left upper corner in H.264, whose stream `picture` is, as large as `area` says.
+    pub(crate) fn draw_in_h264(&self, picture: &[u8], area: Area) {
+        let area = Avc420Region::full_frame(area.width, area.height, 10);
+        self.through_the_pipeline(|pipeline, events| {
+            pipeline.draw(events, |server, surface| {
+                server
+                    .send_avc420_frame(surface, picture, std::slice::from_ref(&area), 0)
+                    .is_some()
+            })
+        });
+    }
+
+    /// Does `draw` once it can be done.
+    fn through_the_pipeline(
+        &self,
+        draw: impl Fn(&mut Pipeline, &mpsc::UnboundedSender<ServerEvent>) -> bool,
+    ) {
         let deadline = Instant::now() + PATIENCE;
         loop {
             let mut record = self
@@ -312,46 +343,65 @@ impl Windows {
                 .wait_until("the graphics pipeline", |record| record.pipeline.is_some());
             let events = record.events.clone().expect("given with the pipeline");
             let pipeline = record.pipeline.as_mut().expect("waited for");
-            if pipeline.paint(area, colour, &events) {
+            if draw(pipeline, &events) {
                 return;
             }
             drop(record);
             assert!(Instant::now() < deadline, "the pipeline never got ready");
-            thread::sleep(Duration::from_millis(5));
+            thread::sleep(Duration::from_millis(1));
         }
     }
 }
 
 impl Pipeline {
-    /// Whether it could: the other end has to have agreed on the pipeline first.
+    /// The surface that is the whole screen, once the other end has agreed on the pipeline.
+    fn surface(&mut self, server: &mut GraphicsPipelineServer) -> Option<u16> {
+        if !server.is_ready() {
+            return None;
+        }
+        Some(*self.surface.get_or_insert_with(|| {
+            let (width, height) = server.output_dimensions();
+            let surface = server.create_surface(width, height).expect("a surface");
+            assert!(server.map_surface_to_output(surface, 0, 0));
+            surface
+        }))
+    }
+
+    /// Draws with `send`. Whether it could: the other end has to have agreed on the pipeline first, and to have taken
+    /// what was drawn before.
+    fn draw(
+        &mut self,
+        events: &mpsc::UnboundedSender<ServerEvent>,
+        send: impl FnOnce(&mut GraphicsPipelineServer, u16) -> bool,
+    ) -> bool {
+        let server = Arc::clone(&self.server);
+        let mut server = server.lock().expect("no panic with it held");
+        let is_sent = self
+            .surface(&mut server)
+            .is_some_and(|surface| send(&mut server, surface));
+        if is_sent {
+            Self::send(&mut server, events);
+        }
+        is_sent
+    }
+
     fn paint(
         &mut self,
         area: Area,
         colour: [u8; 3],
         events: &mpsc::UnboundedSender<ServerEvent>,
     ) -> bool {
-        let mut server = self.server.lock().expect("no panic with it held");
-        if !server.is_ready() {
-            return false;
-        }
-        let surface = *self.surface.get_or_insert_with(|| {
-            let (width, height) = server.output_dimensions();
-            let surface = server.create_surface(width, height).expect("a surface");
-            assert!(server.map_surface_to_output(surface, 0, 0));
-            surface
-        });
         let region = ExclusiveRectangle {
             left: area.left,
             top: area.top,
             right: area.left + area.width,
             bottom: area.top + area.height,
         };
-        let sent = server.try_send_uncompressed_region(surface, &pixels(area, colour), region, 0);
-        if sent.is_err() {
-            return false;
-        }
-        Self::send(&mut server, events);
-        true
+        self.draw(events, |server, surface| {
+            server
+                .try_send_uncompressed_region(surface, &pixels(area, colour), region, 0)
+                .is_ok()
+        })
     }
 
     fn send(server: &mut GraphicsPipelineServer, events: &mpsc::UnboundedSender<ServerEvent>) {

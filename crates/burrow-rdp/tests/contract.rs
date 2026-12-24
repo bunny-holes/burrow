@@ -1,5 +1,6 @@
 //! The `RemoteScreen` contract on the real adapter, and what only Remote Desktop has.
 
+mod remotefx;
 mod windows;
 
 use std::sync::OnceLock;
@@ -8,7 +9,7 @@ use std::time::Duration;
 
 use burrow_app::port::Sink;
 use burrow_app::port::remote_screen::{
-    End, Event, Host, Password, Pointer, RemoteScreen as _, ScreenInput, SignIn,
+    End, Event, Host, Password, Picture, Pointer, RemoteScreen as _, ScreenInput, SignIn,
 };
 use burrow_app::port::shown_certificate::{self, ShownCertificate as _};
 use burrow_domain::{KeyCode, Press, ScreenSize};
@@ -80,6 +81,103 @@ fn closing_what_never_opened_does_nothing() {
 fn nobody_at_the_address_ends_it() {
     let there = Windows::start(Drawing::Bitmaps);
     remote_screen::nobody_at_the_address_ends_it(&mut screen(), &there, nowhere());
+}
+
+/// Windows sends most of what is no text in this one, a tile for every 64 by 64 pixels, and here several cores share them.
+#[test]
+#[ignore = "needs TCP sockets on loopback"]
+fn what_comes_in_remotefx_is_where_it_belongs() {
+    let there = Windows::start(Drawing::Pipeline);
+    let mut screen = screen();
+    let ears = signed_in(&mut screen, &there);
+    let colour = |column: u16, row: u16| [40 + column as u8 * 20, 40 + row as u8 * 20, 0x80];
+
+    there.draw_in_remotefx(&remotefx::frame(size(640, 480), colour));
+
+    let picture = picture(&ears, |picture| {
+        is_about(pixel(picture, 0, 479), colour(0, 7))
+    });
+    for (column, row) in (0..10).flat_map(|column| (0..8).map(move |row| (column, row))) {
+        // The corners of the tile, the lowest of which are past the end of the screen.
+        for (x, y) in [(0, 0), (63, 0), (0, 31), (63, 31)] {
+            let found = pixel(&picture, column * 64 + x, row * 64 + y);
+            assert!(
+                is_about(found, colour(column, row)),
+                "{found:?} in tile {column}, {row}"
+            );
+        }
+    }
+}
+
+/// Windows sends what moves in this one to whoever can decode it.
+#[cfg(any(target_os = "macos", windows))]
+#[test]
+#[ignore = "needs TCP sockets on loopback"]
+fn what_comes_in_h264_is_shown() {
+    // Orange on the left and blue on the right, as `h264` has it.
+    let picture_in_h264 = [
+        "000000016764000aac4c2223d370202014000003000400000300f23c4898460000000168e843010cb22c0000016588821d7f",
+        "fee6c0f9963f0998041e0d3cb6f4348a6fd8934034fea83fe1d825720b7abb8a9efa74bc0bf2669581",
+    ];
+    let digits: Vec<u8> = picture_in_h264
+        .concat()
+        .bytes()
+        .map(|digit| char::from(digit).to_digit(16).expect("a digit") as u8)
+        .collect();
+    let stream: Vec<u8> = digits
+        .chunks(2)
+        .map(|pair| pair[0] << 4 | pair[1])
+        .collect();
+    let there = Windows::start(Drawing::Pipeline);
+    let mut screen = screen();
+    let ears = signed_in(&mut screen, &there);
+    let area = Area {
+        left: 0,
+        top: 0,
+        width: 64,
+        height: 48,
+    };
+
+    there.draw_in_h264(&stream, area);
+
+    let (orange, blue) = ([0x00, 0x80, 0xff], [0xff, 0x40, 0x00]);
+    let picture = picture(&ears, |picture| is_about(pixel(picture, 60, 40), blue));
+    assert!(is_about(pixel(&picture, 3, 3), orange));
+    assert!(is_about(pixel(&picture, 28, 44), orange));
+    assert_eq!(pixel(&picture, 64, 48), [0, 0, 0, 0xff], "the rest stays");
+}
+
+fn picture(ears: &Receiver<Event>, is_it: impl Fn(&Picture) -> bool) -> Picture {
+    loop {
+        if let Event::Shows(picture) = ears.recv_timeout(PATIENCE).expect("a picture")
+            && is_it(&picture)
+        {
+            return picture;
+        }
+    }
+}
+
+fn pixel(picture: &Picture, x: u16, y: u16) -> [u8; 4] {
+    let tile = picture
+        .tiles
+        .iter()
+        .find(|tile| {
+            (tile.left..tile.left + tile.width).contains(&x)
+                && (tile.top..tile.top + tile.height).contains(&y)
+        })
+        .expect("tiles cover the picture");
+    let row = usize::from(y - tile.top) * usize::from(tile.width);
+    let at = (row + usize::from(x - tile.left)) * 4;
+    tile.pixels[at..at + 4].try_into().expect("a pixel")
+}
+
+/// Whether it is this colour but for what a codec loses.
+fn is_about(found: [u8; 4], colour: [u8; 3]) -> bool {
+    found
+        .iter()
+        .zip(colour)
+        .all(|(found, wanted)| found.abs_diff(wanted) <= 6)
+        && found[3] == 0xff
 }
 
 /// Older ones have nothing newer.

@@ -27,6 +27,7 @@ use tokio::time::{Instant, sleep_until};
 use tokio_rustls::client::TlsStream;
 
 use crate::connect::Connected;
+use crate::pace::Pace;
 use crate::tiles::{FORMAT, Tiles};
 use crate::{Command, failed, keys};
 
@@ -69,9 +70,11 @@ pub(crate) async fn show(
             read = screen.reader.read_pdu() => {
                 let (action, frame) = read.map_err(|error| failed("the connection broke", error))?;
                 let received_at = screen.reader.last_read_at();
+                let started = Instant::now();
                 let done = screen
                     .stage
                     .process(&mut screen.image, action, &frame, received_at);
+                screen.pace.decoded(started.elapsed());
                 screen.take(done).await?;
             }
         }
@@ -100,6 +103,7 @@ struct Screen<'a> {
     held: Database,
     activations: ConnectionActivationFactory,
     sink: &'a Sink<Event>,
+    pace: Pace,
 }
 
 impl<'a> Screen<'a> {
@@ -141,6 +145,7 @@ impl<'a> Screen<'a> {
             held: Database::new(),
             activations: activation_factory,
             sink,
+            pace: Pace::default(),
         }
     }
 
@@ -164,6 +169,9 @@ impl<'a> Screen<'a> {
                         (inputs.last(), input)
                     {
                         inputs.pop();
+                    }
+                    if !matches!(input, ScreenInput::Point { .. }) {
+                        self.pace.asked(Instant::now());
                     }
                     inputs.push(input);
                 }
@@ -217,9 +225,11 @@ impl<'a> Screen<'a> {
     }
 
     fn show(&mut self) {
-        self.shown_at = Instant::now();
-        self.sink
-            .send(Event::Shows(self.tiles.picture(&self.image)));
+        let before = std::mem::replace(&mut self.shown_at, Instant::now());
+        let picture = self.tiles.picture(&self.image);
+        self.pace
+            .shown(before, self.shown_at, self.shown_at.elapsed());
+        self.sink.send(Event::Shows(picture));
     }
 
     /// Does what follows from something the engine did.

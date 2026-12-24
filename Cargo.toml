@@ -47,6 +47,11 @@ tray-icon = { version = "0.29", default-features = false }
 # The macOS pasteboard for burrow-clipboard: its change count, types, access behaviour and text. The versions in the lock.
 objc2-app-kit = { version = "=0.3.2", default-features = false }
 objc2-foundation = { version = "=0.3.2", default-features = false }
+# The decoder in every Mac's chip, for the H.264 a remote screen comes in (`burrow-rdp`). The versions in the lock.
+objc2-core-foundation = { version = "=0.3.2", default-features = false }
+objc2-core-media = { version = "=0.3.2", default-features = false }
+objc2-core-video = { version = "=0.3.2", default-features = false }
+objc2-video-toolbox = { version = "=0.3.2", default-features = false }
 # Windows clipboard text, change counter and privacy formats through one binding.
 clipboard-win = { version = "=5.5.0", default-features = false }
 # Pictures on the Windows clipboard are bitmaps, and travel as PNG. tray-icon already builds it.
@@ -112,6 +117,7 @@ ironrdp-core = "0.3"
 ironrdp-displaycontrol = "0.12"
 ironrdp-dvc = "0.11"
 ironrdp-egfx = "0.6"
+ironrdp-egfx-native = "0.3"
 ironrdp-graphics = "0.12"
 ironrdp-input = "0.10"
 ironrdp-pdu = "0.12"
@@ -182,30 +188,47 @@ unwrap_used = "warn"
 undocumented_unsafe_blocks = "warn"
 redundant_clone = "warn"
 
-# Builds to try on real computers are debug ones. What handles every byte of a picture is optimised in them too:
-# opening a 5K screenshot on Windows takes 0.05 s instead of 2.5 s, and a picture travels twice as fast.
-[profile.dev.package.burrow-clipboard]
-opt-level = 3
-[profile.dev.package.png]
-opt-level = 3
-[profile.dev.package.fdeflate]
-opt-level = 3
-[profile.dev.package.flate2]
-opt-level = 3
-[profile.dev.package.miniz_oxide]
-opt-level = 3
-[profile.dev.package.simd-adler32]
-opt-level = 3
-[profile.dev.package.crc32fast]
-opt-level = 3
-[profile.dev.package.quinn]
-opt-level = 3
-[profile.dev.package.quinn-proto]
-opt-level = 3
-[profile.dev.package.quinn-udp]
-opt-level = 3
-[profile.dev.package.rustls]
-opt-level = 3
+# Builds to try on real computers are debug ones. What handles every byte of a picture is optimised in them too.
+[profile.dev.package]
+# A copied picture: opening a 5K screenshot on Windows takes 0.05 s instead of 2.5 s, and it travels twice as fast.
+burrow-clipboard.opt-level = 3
+png.opt-level = 3
+fdeflate.opt-level = 3
+flate2.opt-level = 3
+miniz_oxide.opt-level = 3
+simd-adler32.opt-level = 3
+crc32fast.opt-level = 3
+quinn.opt-level = 3
+quinn-proto.opt-level = 3
+quinn-udp.opt-level = 3
+rustls.opt-level = 3
+# The screen of another computer: a whole new one of 2560 by 1600 pixels comes out in 14 ms instead of 1.4 s.
+burrow-rdp.opt-level = 3
+ironrdp-async.opt-level = 3
+ironrdp-bulk.opt-level = 3
+ironrdp-core.opt-level = 3
+ironrdp-dvc.opt-level = 3
+ironrdp-egfx.opt-level = 3
+ironrdp-graphics.opt-level = 3
+ironrdp-pdu.opt-level = 3
+ironrdp-session.opt-level = 3
+ironrdp-svc.opt-level = 3
+ironrdp-tokio.opt-level = 3
+bytes.opt-level = 3
+tokio.opt-level = 3
+tokio-rustls.opt-level = 3
+tokio-util.opt-level = 3
+# The window that shows it, and every other: that one is drawn in 3 ms instead of 6.
+gpui.opt-level = 3
+gpui-base.opt-level = 3
+gpui_platform_apple.opt-level = 3
+gpui_platform_macos.opt-level = 3
+gpui_platform_windows.opt-level = 3
+gpui_renderer_d3d11.opt-level = 3
+saseon.opt-level = 3
+saseon-core.opt-level = 3
+saseon-kit.opt-level = 3
+taffy.opt-level = 3
 
 # The developer commands, apart from what they build: that goes when they end, and they stay (`crates/xtask`).
 [profile.xtask]
