@@ -28,7 +28,10 @@ windows = { workspace = true, features = [
   "Win32_System_RemoteDesktop",
   "Win32_System_Threading",
   "Win32_System_Variant",
+  "Win32_UI_WindowsAndMessaging",
 ] }
+# The system's Path, where a terminal looks for burrow.
+windows-registry.workspace = true
 
 [lints]
 workspace = true

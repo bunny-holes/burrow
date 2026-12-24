@@ -33,7 +33,8 @@ in your known hosts), Burrow can swap the two keys through it.
 - **On the desk:** choose the computer's card. When a `Host` in `~/.ssh/config` has its name, the panel beside the
   board offers **Pair over SSH…** (the link button). Confirm the host in the dialog.
 - **In a terminal:** `burrow pair --ssh <host>`. On a Mac, the command is
-  `/Applications/Burrow.app/Contents/MacOS/burrow`.
+  `/Applications/Burrow.app/Contents/MacOS/burrow`. On Windows this is the way: Burrow's service has none of your SSH
+  keys and hosts, so the desk there does not offer it, and the terminal runs `ssh` as you.
 
 Burrow runs `ssh -T -o BatchMode=yes <host> burrow relay` with your own SSH config. SSH checks the host key as it
 always does and never asks anything. If it would ask, the pairing stops and says so: run `ssh <host>` once in a
@@ -41,17 +42,16 @@ terminal first. Only the two public keys cross; no private key leaves either com
 card, the key that comes back over SSH must be the key that computer proved on the network connection. Otherwise
 nothing is trusted. Each desk then has the other, beside each other, mirrored as with the code.
 
-The other computer needs `burrow` on its `PATH` for SSH sessions, or Burrow.app in `/Applications` on a Mac. On
-Windows, add the folder that holds `burrow.exe` to your user `Path`. SSH runs outside the signed-in session there;
-`burrow relay` still reaches the Burrow running in it.
+The other computer needs Burrow.app in `/Applications` on a Mac, Burrow's service on Windows, or `burrow` on its `PATH`
+for SSH sessions. On Windows whoever signs in to the computer over SSH can ask its Burrow, as at its screen.
 
 ### By key
 
 Each computer has a key: its fingerprint in full, shown in the panel beside the board in four lines.
 
-1. On one computer, choose **Copy this computer's key** (the copy button), or run `burrow key`. On Windows, use the
-   button at the computer's own screen: the commands do not reach Burrow's service yet, and over Remote Desktop the key
-   lands on that screen's clipboard, not on yours.
+1. On one computer, choose **Copy this computer's key** (the copy button), or run `burrow key`. Over Remote
+   Desktop to a Windows computer, run the command: the button puts the key on the clipboard of the computer's own
+   screen, not on yours.
 2. Bring the text to the other computer, choose **Paste a key…** there, compare the key with the one the first
    computer shows, and confirm. Or run `burrow trust <key>`. `ssh <host> burrow key | burrow trust -` does both in one
    line.

@@ -75,8 +75,12 @@ to move.
   itself on, so there nothing changes. On any other network open Burrow once and say which place it is. (#135)
 - **`desk.toml` holds your places, each with its desk, and an earlier build cannot read it.** The desk of an earlier
   build is read and kept anew by itself. (#135)
-- **On Windows, the window and Burrow's service speak pipe protocol 9, and refuse a build that speaks another.** Run
-  `burrow service install` from the new build, as after every build. (#130, #133, #135, #146, #157)
+- **On Windows, the window and Burrow's service speak pipe protocol 10, and refuse a build that speaks another.** Run
+  `burrow service install` from the new build, as after every build. (#72, #130, #133, #135, #146, #157)
+- On Windows, `burrow service install` puts Burrow's folder on the system's `Path`, and beside `burrow.exe` a `burrow.com`,
+  the same program for a terminal. `burrow` then works in every terminal opened from then on: the shell waits for it,
+  shows what it says and gets its exit code. Without anything more it opens the desk and leaves the terminal. Before,
+  the commands said nothing in a terminal. (#83)
 - Computers that come and go tell less. What several do within three seconds is one notice, "3 computers". A computer
   found nearby is told once while Burrow runs, however often it leaves and comes back. A connection that drops and is back
   within ten seconds, as when Burrow there starts again, tells nothing. Nobody is told as disconnected when it is this
@@ -103,8 +107,13 @@ to move.
   the clipboard leaves it. (#146)
 - On macOS and Linux, opening Burrow while it runs brings its window forward, also from the menu bar, instead of
   starting a second one. Two raced for the mouse and keyboard and for the desk file, and took two ports. When the one
-  that runs is an earlier build or does not answer, a window says so. On Windows a second window says that one is open
-  already, as before. (#72)
+  that runs is an earlier build or does not answer, a window says so. (#72)
+- On Windows, opening Burrow while its window is open brings that one forward too. When another person has the window
+  open, a window says so, as before. (#72)
+- On Windows, `burrow key`, `burrow trust` and `burrow pair --ssh` reach Burrow's service, for whoever is signed in to the
+  computer, at its screen, over Remote Desktop or over SSH. Before, no Burrow answered them. `burrow pair --ssh` runs
+  `ssh` in the terminal, with your keys and hosts, which the service does not have. Another computer's
+  `burrow pair --ssh` finds Burrow on a Windows computer without a change to its `Path`. (#83)
 
 ## 2.0.0-next.1 - 2026-12-24
 

@@ -222,6 +222,7 @@ async fn talk(
             match wire::read::<ToWindow>(&mut reading).await? {
                 ToWindow::Snapshot(snapshot) => shown.snapshot(*snapshot),
                 ToWindow::Notice(notice) => shown.notifier.notify(&notice),
+                ToWindow::BringForward => shown.presenter.bring_forward(),
                 ToWindow::Welcome(_) | ToWindow::OtherBuild => {
                     return Err(io::Error::new(
                         io::ErrorKind::InvalidData,
@@ -279,7 +280,7 @@ pub(crate) async fn greet(pipe: &mut (impl AsyncRead + AsyncWrite + Unpin)) -> R
     match answer {
         ToWindow::Welcome(hello) if hello == Hello::this_build() => Ok(()),
         ToWindow::Welcome(_) | ToWindow::OtherBuild => Err(Error::OtherBuild),
-        ToWindow::Snapshot(_) | ToWindow::Notice(_) => Err(Error::Failed(
+        ToWindow::Snapshot(_) | ToWindow::Notice(_) | ToWindow::BringForward => Err(Error::Failed(
             "the core's end did not answer the hello first".into(),
         )),
     }

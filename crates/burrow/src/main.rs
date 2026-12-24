@@ -5,8 +5,8 @@
 //! on the computer's own screen, and `burrow` opens the window alone, which talks to it over a pipe.
 
 #![forbid(unsafe_code)]
-// A GUI program on Windows, in every build: Windows opens no console for it. The log goes to a file there (`logging`).
-// Elsewhere the attribute does nothing.
+// A GUI program on Windows, in every build: Windows opens no console for it. The log goes to a file there (`logging`),
+// and the installation has one for a terminal beside it (`programs`). Elsewhere the attribute does nothing.
 #![windows_subsystem = "windows"]
 
 mod app_bundle;
@@ -17,10 +17,17 @@ mod core;
 #[cfg(not(windows))]
 mod desk;
 mod logging;
-#[cfg(not(windows))]
 mod only_one;
 #[cfg(target_os = "macos")]
 mod permissions;
+#[cfg_attr(
+    not(windows),
+    expect(
+        dead_code,
+        reason = "only an installation on Windows has two programs; built everywhere so every OS checks it"
+    )
+)]
+mod programs;
 mod remote_screens;
 mod service;
 mod this_computer;
@@ -28,6 +35,8 @@ mod window;
 
 use anyhow::anyhow;
 use burrow_commands::Endpoint;
+#[cfg(not(windows))]
+use burrow_commands::{LocalCommands, SshRemote};
 use burrow_store::FileStore;
 use tokio::runtime::{Builder, Runtime};
 
@@ -54,10 +63,7 @@ fn main() -> anyhow::Result<()> {
         .collect();
     // A command from a terminal asks the running app and ends; it opens no window and writes no log.
     if let Some(cli) = cli::parse(&arguments) {
-        std::process::exit(cli::run(
-            cli,
-            &Endpoint::of_data_folder(data_folder()?.folder()),
-        ));
+        std::process::exit(cli::run(cli, &where_burrow_listens(&data_folder()?)));
     }
     let command = command::parse(&arguments).ok_or_else(|| {
         anyhow!(
@@ -97,13 +103,30 @@ fn data_folder() -> anyhow::Result<FileStore> {
         .map_err(|error| anyhow!("no data folder for this computer: {error}"))
 }
 
+/// Where the Burrow that runs takes commands.
+#[cfg(not(windows))]
+fn where_burrow_listens(store: &FileStore) -> Endpoint {
+    Endpoint::of_data_folder(store.folder())
+}
+
+/// Where the Burrow that runs takes commands: its core is the service's, one for the computer.
+#[cfg(windows)]
+fn where_burrow_listens(_: &FileStore) -> Endpoint {
+    Endpoint::of_this_computer()
+}
+
 /// The desk window. A GUI program on Windows has no console to print an error that stops it to, so the log keeps it
 /// too.
 fn open_desk() -> anyhow::Result<()> {
-    // Before the log starts: starting it would set aside the log of the Burrow that runs. On Windows the one core is the
-    // service's, and it takes one window at a time.
-    #[cfg(not(windows))]
-    let _claim = match only_one::start(&data_folder()?) {
+    #[cfg(windows)]
+    if programs::open_the_window_from_a_terminal()
+        .map_err(|error| anyhow!("the program that opens the desk did not start: {error}"))?
+    {
+        return Ok(());
+    }
+    // Before the log starts: starting it would set aside the log of the Burrow that runs.
+    let store = data_folder()?;
+    let _claim = match only_one::start(&store, &where_burrow_listens(&store)) {
         only_one::Start::Run(claim) => claim,
         only_one::Start::End => return Ok(()),
         only_one::Start::SayWhy(why) => {
@@ -126,8 +149,10 @@ fn run_desk() -> anyhow::Result<()> {
     #[cfg(target_os = "macos")]
     app.on_reopen(burrow_ui::bring_desk_forward);
     let runtime = network_runtime()?;
-    let core = core::Core::new(data_folder()?, runtime.handle().clone())?;
     let handle = runtime.handle().clone();
+    let store = data_folder()?;
+    let commands = LocalCommands::new(where_burrow_listens(&store), handle.clone());
+    let core = core::Core::new(store, handle.clone(), commands, SshRemote::system())?;
     app.run(move |cx| desk::open(cx, core, handle));
     // It lives until the process ends, which is now: the screens that are open end with it, not before it.
     std::mem::forget(runtime);

@@ -1,12 +1,13 @@
 //! One Burrow runs for each user (#72). Two would race for the mouse and keyboard, the port and the desk file, so one that
-//! is opened while another runs asks that one to come forward, and ends.
+//! is opened while another runs asks that one to come forward, and ends. On Windows, where the core is the service's, it is
+//! the user's one window.
 
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use burrow_app::port::commands::Command;
-use burrow_commands::{Endpoint, Reply};
+use burrow_commands::{Endpoint, Reply, SystemSsh};
 use burrow_store::{Claim, ClaimError, FileStore};
 
 /// How long the Burrow that runs may take to come forward. One opened a moment ago is still on its way up, and one that
@@ -31,18 +32,21 @@ pub(crate) enum Start {
     SayWhy(&'static str),
 }
 
-/// What the Burrow just opened on `store` is to do. Without another it returns at once.
-pub(crate) fn start(store: &FileStore) -> Start {
-    start_within(PATIENCE, store)
+/// What the Burrow just opened on `store` is to do. Without another, which would answer at `endpoint`, it returns at once.
+pub(crate) fn start(store: &FileStore, endpoint: &Endpoint) -> Start {
+    start_within(PATIENCE, store, endpoint)
 }
 
-fn start_within(patience: Duration, store: &FileStore) -> Start {
-    let endpoint = Endpoint::of_data_folder(store.folder());
+fn start_within(patience: Duration, store: &FileStore, endpoint: &Endpoint) -> Start {
     let until = Instant::now() + patience;
     loop {
         // First, so that of two opened at once one gets it, and the other waits for that one to answer.
         let claim = store.claim();
-        match (claim, ask_to_come_forward(&endpoint, until)) {
+        // The service's core answers with no window open too, so there the claim alone says that one is.
+        if cfg!(windows) && !matches!(claim, Err(ClaimError::Taken)) {
+            return Start::Run(claim.ok());
+        }
+        match (claim, ask_to_come_forward(endpoint, until)) {
             (_, Some(Reply::Done(_))) => return Start::End,
             (Err(ClaimError::Taken), _) if Instant::now() < until => thread::sleep(LOOK_AGAIN),
             (Err(ClaimError::Taken), _) => return Start::SayWhy(NO_ANSWER),
@@ -58,7 +62,9 @@ fn ask_to_come_forward(endpoint: &Endpoint, until: Instant) -> Option<Reply> {
     let (answered, answer) = mpsc::channel();
     let endpoint = endpoint.clone();
     // Asking blocks for as long as the other takes, so a thread asks, and is left behind when that is too long.
-    thread::spawn(move || answered.send(burrow_commands::ask(&endpoint, &Command::Show)));
+    thread::spawn(move || {
+        answered.send(burrow_commands::ask(&endpoint, &Command::Show, &SystemSsh))
+    });
     let left = until.saturating_duration_since(Instant::now());
     answer.recv_timeout(left).ok()?.ok()
 }
@@ -68,7 +74,9 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use burrow_app::port::Sink;
-    use burrow_app::port::commands::{Answer, Commands, Event, Refusal};
+    #[cfg(not(windows))]
+    use burrow_app::port::commands::Refusal;
+    use burrow_app::port::commands::{Answer, Commands, Event};
     use burrow_commands::LocalCommands;
     use tempfile::TempDir;
     use tokio::runtime::Runtime;
@@ -82,6 +90,11 @@ mod tests {
         let folder = tempfile::tempdir().expect("a temporary folder");
         let store = FileStore::at(folder.path().join("burrow"));
         (folder, store)
+    }
+
+    fn start_within(patience: Duration, store: &FileStore) -> Start {
+        let endpoint = Endpoint::of_data_folder(store.folder());
+        super::start_within(patience, store, &endpoint)
     }
 
     /// The part of a Burrow that runs on a folder which another sees: it answers each command with `answer`.
@@ -178,6 +191,18 @@ mod tests {
         assert!(matches!(start, Start::Run(Some(_))), "{start:?}");
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn beside_the_services_core_alone_it_runs() {
+        let (_folder, store) = folder();
+        let _core = Running::on(&store, Answer::Shown);
+
+        let start = start_within(LONG, &store);
+
+        assert!(matches!(start, Start::Run(Some(_))), "{start:?}");
+    }
+
+    #[cfg(not(windows))]
     #[test]
     fn beside_an_earlier_build_it_says_so() {
         let (_folder, store) = folder();

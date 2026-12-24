@@ -1,12 +1,11 @@
-//! `burrow key`, `burrow trust`, `burrow pair --ssh` and `burrow relay`: each asks the Burrow running for this user,
-//! which owns the desk, and prints its answer (#73). Any other arguments are the bin's own (`command`): none opens the
-//! app.
+//! `burrow key`, `burrow trust`, `burrow pair --ssh` and `burrow relay`: each asks the Burrow that runs, which owns the
+//! desk, and prints its answer (#73). Any other arguments are the bin's own (`command`): none opens the app.
 
 use std::io::{self, BufRead, Read, Write};
 
 use burrow_app::port::commands::Command;
 use burrow_app::port::remote::Host;
-use burrow_commands::{Endpoint, Reply};
+use burrow_commands::{Endpoint, Reply, SystemSsh};
 use burrow_domain::{ComputerKey, ComputerName};
 
 /// What a terminal asked for.
@@ -43,7 +42,8 @@ Usage:
   burrow service uninstall                Stop the service and take it off (Windows, as administrator).
   burrow service status                   Say how the service is (Windows).
 
-`key`, `trust`, `pair` and `relay` ask the Burrow running for this user, which changes its desk and says what it did.
+`key`, `trust`, `pair` and `relay` ask the Burrow running for this user, or on Windows its service, which changes the
+desk and says what it did.
 --replace: the computer of the same name on the desk is this one under an old key; it takes that one's place.
 ";
 
@@ -150,7 +150,7 @@ pub(crate) fn run(cli: Cli, endpoint: &Endpoint) -> i32 {
             Ok(()) => DONE,
             Err(_) => UNANSWERED,
         },
-        Cli::Ask(command) => match burrow_commands::ask(endpoint, &command) {
+        Cli::Ask(command) => match burrow_commands::ask(endpoint, &command, &SystemSsh) {
             Ok(Reply::Key(said) | Reply::Done(said)) => {
                 let _ = writeln!(stdout, "{said}");
                 DONE

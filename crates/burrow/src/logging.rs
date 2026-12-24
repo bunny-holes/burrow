@@ -50,6 +50,18 @@ pub(crate) fn start() {
     log_panics();
 }
 
+/// Starts the log on stderr alone, for a command in a terminal: it leaves the log of the Burrow that runs as it is.
+#[cfg_attr(
+    not(windows),
+    expect(dead_code, reason = "only Windows has the service's commands")
+)]
+pub(crate) fn start_in_terminal() {
+    tracing_subscriber::fmt()
+        .with_env_filter(filter(env::var("BURROW_LOG").ok().as_deref()))
+        .with_writer(io::stderr)
+        .init();
+}
+
 /// Starts the log in `file` alone, for a process with nobody to read its stderr: on Windows the service and its core.
 /// The level is `BURROW_LOG`, as for `start`.
 #[cfg_attr(

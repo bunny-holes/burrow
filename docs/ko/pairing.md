@@ -19,17 +19,17 @@
 이 컴퓨터에서 이미 `ssh <host>`로 비밀번호를 묻지 않고 접속할 수 있다면(에이전트에 키가 있고 호스트가 known hosts에 있으면) Burrow가 그 연결로 두 키를 바꿉니다.
 
 - **책상에서:** 컴퓨터 카드를 고르세요. `~/.ssh/config`의 `Host` 가운데 그 이름이 있으면 배치판 옆 패널에 **Pair over SSH…**(SSH로 짝 맺기, 링크 버튼)가 나옵니다. 대화창에서 호스트를 확인하세요.
-- **터미널에서:** `burrow pair --ssh <host>`. Mac에서 명령은 `/Applications/Burrow.app/Contents/MacOS/burrow`입니다.
+- **터미널에서:** `burrow pair --ssh <host>`. Mac에서 명령은 `/Applications/Burrow.app/Contents/MacOS/burrow`입니다. Windows에서는 이 방법을 쓰세요. Burrow 서비스에는 내 SSH 키와 호스트가 없어서 책상은 이것을 내밀지 않고, 터미널이 내 권한으로 `ssh`를 실행합니다.
 
 Burrow는 사용자 자신의 SSH 설정으로 `ssh -T -o BatchMode=yes <host> burrow relay`를 실행합니다. SSH는 늘 하던 대로 호스트 키를 확인하고 아무것도 묻지 않습니다. 물어야 하는 상황이면 짝 맺기는 멈추고 그 사실을 알립니다. 먼저 터미널에서 `ssh <host>`를 한 번 실행하세요. 오가는 것은 두 공개 키뿐이고 개인 키는 어느 컴퓨터에서도 나가지 않습니다. 카드에서 시작했다면 SSH로 돌아온 키가 그 컴퓨터가 네트워크 연결에서 증명한 키와 같아야 합니다. 다르면 아무것도 신뢰하지 않습니다. 그러면 두 책상은 코드로 맺을 때처럼 서로를 나란히, 거울에 비친 칸에 둡니다.
 
-상대 컴퓨터는 SSH 세션의 `PATH`에 `burrow`가 있어야 합니다. Mac이라면 `/Applications`의 Burrow.app으로도 됩니다. Windows에서는 `burrow.exe`가 든 폴더를 사용자 `Path`에 더하세요. 그곳의 SSH는 로그인 세션 밖에서 돌지만 `burrow relay`는 그 세션에서 실행 중인 Burrow에 닿습니다.
+상대 컴퓨터에는 Mac이라면 `/Applications`의 Burrow.app, Windows라면 Burrow 서비스, 아니면 SSH 세션의 `PATH`에 `burrow`가 있어야 합니다. Windows에서는 SSH로 그 컴퓨터에 로그인한 사람이면 화면 앞에서처럼 그곳의 Burrow에 물을 수 있습니다.
 
 ### 키로 <!-- By key -->
 
 컴퓨터마다 키가 있습니다. 지문 전체이며, 배치판 옆 패널에 네 줄로 보입니다.
 
-1. 한 컴퓨터에서 **Copy this computer's key**(이 컴퓨터의 키 복사, 복사 버튼)를 누르거나 `burrow key`를 실행하세요. Windows에서는 그 컴퓨터의 화면 앞에서 버튼을 쓰세요. 명령은 아직 Burrow 서비스에 닿지 않고, 원격 데스크톱에서 누르면 키가 내 클립보드가 아니라 그 화면의 클립보드로 갑니다.
+1. 한 컴퓨터에서 **Copy this computer's key**(이 컴퓨터의 키 복사, 복사 버튼)를 누르거나 `burrow key`를 실행하세요. 원격 데스크톱으로 Windows 컴퓨터에 들어가 있다면 명령을 쓰세요. 버튼을 누르면 키가 내 클립보드가 아니라 그 컴퓨터 자체 화면의 클립보드로 갑니다.
 2. 그 글을 다른 컴퓨터로 옮겨 **Paste a key…**(키 붙여넣기)를 누르고, 첫 컴퓨터가 보여 주는 키와 같은지 비교한 뒤 확인하세요. `burrow trust <key>`로도 됩니다. `ssh <host> burrow key | burrow trust -`는 이 둘을 한 줄로 합니다.
 3. 반대 방향으로도 똑같이 하거나, 어느 쪽에서든 SSH로 짝을 맺으세요. 서로를 신뢰하는 순간 두 컴퓨터는 짝이 됩니다.
 

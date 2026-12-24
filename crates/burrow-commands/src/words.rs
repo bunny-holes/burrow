@@ -11,7 +11,10 @@ pub(crate) const OTHER_VERSION: &str =
 pub(crate) const NOT_A_KEY: &str =
     "That is not a Burrow key. Copy it whole: `burrow key` prints it.";
 pub(crate) const NOT_A_HOST: &str = "That is not a host SSH can take.";
+#[cfg(not(windows))]
 pub(crate) const NOT_RUNNING: &str = "Burrow is not running for this user. Open Burrow first.";
+#[cfg(windows)]
+pub(crate) const NOT_RUNNING: &str = "Burrow's service is not running on this computer. To install and start it, run `burrow service install` in a terminal opened as administrator.";
 
 /// The sentence for an answer that did what was asked.
 pub(crate) fn done(answer: &Answer) -> String {

@@ -7,13 +7,14 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
+use burrow_app::port::commands::{Answer, Command};
 use burrow_app::{
     ComputerStatus, Ending, ListeningStatus, Msg, Outbox, Ports, Sharing, State, mailbox, run,
 };
 use burrow_pipe::{Error, Listen, Reach, reach, serve};
 use burrow_testkit::build::{computer_with_fingerprint, fingerprint};
 use burrow_testkit::{
-    FakeClipboard, FakeInputCapture, FakeInputEmulation, ManualClock, MemoryFolder,
+    FakeClipboard, FakeCommands, FakeInputCapture, FakeInputEmulation, ManualClock, MemoryFolder,
     RecordingNotifier, RecordingPresenter, Wire, fake_discovery,
 };
 use tokio::io::DuplexStream;
@@ -136,6 +137,7 @@ impl Computer {
         let (outbox, inbox) = mailbox();
         let end = serve(self.runtime.handle(), listen, outbox.clone());
         let (discovery, _network) = fake_discovery();
+        let commands = FakeCommands::default();
         let ports = Ports {
             network: Box::new(burrow_testkit::FakeNetwork::default()),
             discovery: Box::new(discovery),
@@ -149,7 +151,7 @@ impl Computer {
             remote_desktop: Box::new(burrow_testkit::FakeRemoteDesktop::default()),
             shown_certificate: Box::new(burrow_testkit::FakeShownCertificate::default()),
             input_emulation: Box::new(FakeInputEmulation::new()),
-            commands: Box::new(burrow_testkit::FakeCommands::default()),
+            commands: Box::new(commands.clone()),
             remote: Box::new(burrow_testkit::SshNetwork::new().remote()),
             clock: Box::new(ManualClock::default()),
         };
@@ -159,6 +161,7 @@ impl Computer {
         Core {
             hung_up,
             outbox,
+            commands,
             thread,
         }
     }
@@ -174,19 +177,24 @@ impl Computer {
 struct Core {
     hung_up: Arc<AtomicUsize>,
     outbox: Outbox,
+    /// What a terminal says to it, or Burrow opened again.
+    commands: FakeCommands,
     thread: JoinHandle<Ending>,
 }
 
 impl Core {
     fn wait_for_hang_ups(&self, count: usize) {
-        let give_up = std::time::Instant::now() + PATIENCE;
-        while self.hung_up.load(Ordering::SeqCst) < count {
-            assert!(
-                std::time::Instant::now() < give_up,
-                "the core's end hung up on {count} windows"
-            );
-            thread::sleep(Duration::from_millis(10));
-        }
+        wait_until("the core's end hangs up", || {
+            self.hung_up.load(Ordering::SeqCst) >= count
+        });
+    }
+}
+
+fn wait_until(what: &str, is_so: impl Fn() -> bool) {
+    let give_up = std::time::Instant::now() + PATIENCE;
+    while !is_so() {
+        assert!(std::time::Instant::now() < give_up, "{what}");
+        thread::sleep(Duration::from_millis(10));
     }
 }
 
@@ -234,6 +242,30 @@ fn a_window_shows_the_core_and_what_it_does_reaches_the_core() {
 
     window.close();
     core.wait_for_hang_ups(1);
+    computer.end_core(core, Now::Gone);
+}
+
+#[test]
+fn burrow_opened_again_brings_the_window_that_is_open_forward() {
+    let computer = Computer::new();
+    let core = computer.start_core();
+    assert_eq!(
+        core.commands.run(Command::Show),
+        Answer::Shown,
+        "no window, nothing to bring"
+    );
+    let window = computer
+        .open_window()
+        .expect("the core welcomes the window");
+    window.wait_until_sharing("the core's computer", Sharing::On);
+    assert_eq!(window.presenter.brought_forward(), 0);
+
+    core.commands.run(Command::Show);
+
+    wait_until("the window comes forward", || {
+        window.presenter.brought_forward() == 1
+    });
+    window.close();
     computer.end_core(core, Now::Gone);
 }
 

@@ -63,8 +63,9 @@ cargo desktop --install
 
 It runs `burrow service install` from the new build. That removes Burrow 1.x and any other service named Burrow, copies
 the program to `C:\Program Files\Burrow\burrow.exe`, adds the inbound firewall rule **Burrow** for it, registers the
-service (automatic start, LocalSystem, restarted when it fails) and starts it. Run the command again to put a newer
-build in place.
+service (automatic start, LocalSystem, restarted when it fails) and starts it. Beside it goes `burrow.com`, the same
+program for a terminal, which waits for it and shows what it says. The folder goes on the system's `Path`, so `burrow` is
+found in every terminal opened from then on. Run the command again to put a newer build in place.
 
 The firewall rule lets the other computers in on UDP 24800–24809, and on 5353, where Burrow hears who is nearby. A new
 rule is for private and domain networks. Windows takes a network for public until you say otherwise, often the one at
@@ -82,8 +83,9 @@ burrow service install --networks all
 What you leave out stays as it is, also when you narrowed the rule in Windows' own firewall settings. A rule made by an
 earlier build is open on every network and stays so until you say `--networks private`.
 
-Open the desk with `"C:\Program Files\Burrow\burrow.exe"`, so the window and the service run the same build. Whoever is
-signed in to the computer can open it, at its screen or over Remote Desktop, one window at a time. A window that is open
+Open the desk with `burrow` in a new terminal, or with `C:\Program Files\Burrow\burrow.exe` from Explorer. Both are the
+build the service runs. Whoever is signed in to the computer can open it, at its screen or over Remote Desktop, one
+window at a time. Opening it again brings your window forward. A window that is open
 when a Remote Desktop connection starts or ends stays: for some seconds it shows every computer offline, while the
 service starts the core for the session now on the screen. When there is no desk to show, as when the service is not
 running, a window says why.
@@ -94,5 +96,6 @@ still reaches the sign-in screen.
 
 - `burrow service status` says whether the service runs, which program it runs, which session is on the screen, and whom
   the firewall lets in.
-- `burrow service uninstall` stops and removes the service, its firewall rule and its program. This computer's
+- `burrow service uninstall` stops and removes the service, its firewall rule, its programs and their place on the
+  `Path`. This computer's
   identity and desk stay in `%ProgramData%\io.github.bunny-holes.burrow` (see [Settings](settings.md)).

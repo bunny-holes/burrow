@@ -3,6 +3,8 @@
 mod core;
 mod firewall;
 mod install;
+mod programs;
+mod search_path;
 mod service;
 
 use std::os::windows::io::AsRawHandle;
