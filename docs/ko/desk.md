@@ -93,9 +93,10 @@ Windows는 한 번에 한 사람만 쓸 수 있습니다. 원격 데스크톱으
 
 ## 창 닫기 <!-- Close the window -->
 
-Mac에서는 창을 닫아도 창만 숨고 공유는 이어집니다. 메뉴 막대에 남은 Burrow 아이콘에서 **Open Burrow**를 고르거나
-Dock의 Burrow를 누르면 창이 돌아옵니다. Burrow를 다시 열어도 마찬가지입니다. 한 번에 하나만 실행됩니다. Burrow와 공유를 끝내려면 메뉴 막대나 **Burrow** 메뉴에서 **Quit Burrow**를
-고르거나 ⌘Q를 누르세요.
+Mac에서 책상을 닫으면 책상과 디버그 창만 사라집니다. 공유는 이어지고, 다른 컴퓨터의 화면을 보는 창은 직접 닫을 때까지 그대로
+있습니다. 메뉴 막대에 남은 Burrow 아이콘이나 Dock의 Burrow 메뉴에서 **Open Burrow**를 고르면 책상이 돌아옵니다. Burrow의 다른
+창이 열려 있지 않으면 Dock의 Burrow를 눌러도 됩니다. Burrow를 다시 열어도 마찬가지입니다. 한 번에 하나만 실행됩니다. Burrow와
+공유를 끝내려면 메뉴 막대나 **Burrow** 메뉴에서 **Quit Burrow**를 고르거나 ⌘Q를 누르세요.
 
 Windows에서는 창만 끝나고 Burrow 서비스가 공유를 이어 갑니다. Linux에서는 창을 닫으면 Burrow가 끝납니다.
 

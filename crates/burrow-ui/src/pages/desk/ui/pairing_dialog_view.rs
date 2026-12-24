@@ -3,24 +3,22 @@
 
 use crate::shared::callback::Callback;
 use gpui::{
-    App, BoxShadow, ClickEvent, FocusHandle, FontWeight, InteractiveElement, IntoElement,
-    KeyDownEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement,
-    Styled, Window, div, point, prelude::FluentBuilder, px, svg,
+    App, BoxShadow, ClickEvent, Context, Entity, FocusHandle, FontWeight, InteractiveElement,
+    IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled,
+    Window, div, point, prelude::FluentBuilder, px, svg,
 };
 use saseon::IconName;
 use saseon::a11y::static_text;
 use saseon::button::{Button, ButtonVariants as _};
 use saseon::checkbox::Checkbox;
-use saseon::draw::{Cut, focus_ring, plate};
-use saseon::label::Label;
+use saseon::draw::{Cut, plate};
+use saseon::input::{Input, InputState};
 use saseon::theme::{DISPLAY, MONO, SANS, Theme};
 
 #[derive(Clone, PartialEq, Debug)]
 pub(crate) struct PairingDialogState {
     /// The computer that asks, named as it named itself.
     pub(crate) name: SharedString,
-    /// The digits typed so far: at most five, since the sixth sends the code.
-    pub(crate) typed: SharedString,
     /// What is said of the wrong codes so far; none before the first.
     pub(crate) wrong: Option<SharedString>,
     /// When the desk holds another computer of the same name and system, whether the user said the one that asks
@@ -28,13 +26,7 @@ pub(crate) struct PairingDialogState {
     pub(crate) replace: Option<bool>,
 }
 
-#[expect(
-    clippy::struct_field_names,
-    reason = "every View's callbacks are named `on_…`, as the others' are"
-)]
 pub(crate) struct PairingDialogActions {
-    /// A key went down in the code.
-    pub(crate) on_key: Callback<KeyDownEvent>,
     /// The user checked replacing the computer of the same name, or cleared it: whether it is checked now.
     pub(crate) on_replace: Callback<bool>,
     pub(crate) on_decline: Callback<ClickEvent>,
@@ -45,6 +37,8 @@ pub(crate) const DIALOG_KEYS: &str = "PairingDialog";
 
 /// What the code shows before a digit is typed, and how a screen reader is told the code is written.
 const PLACEHOLDER: &str = "000 000";
+/// Digits alone, in two groups of three as the other computer shows them. What is typed or pasted otherwise is left out.
+const DIGITS: &str = "999 999";
 
 const WIDTH: f32 = 400.;
 /// The corner the dialog has cut, as the ask dialog's.
@@ -64,13 +58,10 @@ const TITLE_LINE_HEIGHT: f32 = 25.;
 const LINE_TOP: f32 = 6.;
 const LINE_SIZE: f32 = 14.;
 const LINE_HEIGHT: f32 = 21.;
-/// The code: the draft's `mt-4 h-12 px-3`, mono at 24px with 0.2em between the digits.
+/// The code: the draft's `mt-4 h-12`, mono at 24px. The draft's 0.2em between the digits is not in saseon's field.
 const CODE_TOP: f32 = 16.;
 const CODE_HEIGHT: f32 = 48.;
-const CODE_PADDING: f32 = 12.;
 const CODE_SIZE: f32 = 24.;
-const CODE_SPACING: f32 = 0.2;
-const CARET_WIDTH: f32 = 1.5;
 /// The wrong-code line: `mt-2 h-5`, kept while empty so a wrong code moves nothing.
 const STATUS_TOP: f32 = 8.;
 const STATUS_HEIGHT: f32 = 20.;
@@ -80,69 +71,74 @@ const REPLACE_TOP: f32 = 8.;
 const REPLACE_GAP: f32 = 12.;
 const FOOTER_PADDING: f32 = 12.;
 
-/// The dialog itself; the window puts it over a veil in its middle. It asks nothing of the core: what a key means is
-/// the screen's to say.
+/// The field a code is typed in, empty. Its digits are its own until all are there.
+pub(crate) fn code_field(window: &mut Window, cx: &mut Context<InputState>) -> InputState {
+    InputState::new(window, cx)
+        .mask_pattern(DIGITS)
+        .placeholder(PLACEHOLDER)
+}
+
+/// The dialog itself; the window puts it over a veil in its middle. It asks nothing of the core: what a whole code means
+/// is the screen's to say.
 #[derive(IntoElement)]
 pub(crate) struct PairingDialogView {
     state: PairingDialogState,
+    code: Entity<InputState>,
     actions: PairingDialogActions,
     dialog_focus: Option<FocusHandle>,
-    code_focus: Option<FocusHandle>,
     decline_focus: Option<FocusHandle>,
 }
 
 impl PairingDialogView {
-    pub(crate) fn new(state: PairingDialogState, actions: PairingDialogActions) -> Self {
+    /// `code` is a [`code_field`].
+    pub(crate) fn new(
+        state: PairingDialogState,
+        code: &Entity<InputState>,
+        actions: PairingDialogActions,
+    ) -> Self {
         Self {
             state,
+            code: code.clone(),
             actions,
             dialog_focus: None,
-            code_focus: None,
             decline_focus: None,
         }
     }
 
-    /// The focus the dialog holds its controls in, and the focus the code and the Decline button take, so the keyboard
-    /// reaches each; the offer to replace, saseon's check box, keeps its own.
-    pub(crate) fn focus(
-        mut self,
-        dialog: &FocusHandle,
-        code: &FocusHandle,
-        decline: &FocusHandle,
-    ) -> Self {
+    /// The focus the dialog holds its controls in, and the focus the Decline button takes, so the keyboard reaches each;
+    /// the code and the offer to replace, saseon's field and check box, keep their own.
+    pub(crate) fn focus(mut self, dialog: &FocusHandle, decline: &FocusHandle) -> Self {
         self.dialog_focus = Some(dialog.clone());
-        self.code_focus = Some(code.clone());
         self.decline_focus = Some(decline.clone());
         self
     }
 }
 
 impl RenderOnce for PairingDialogView {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
         let PairingDialogState {
             name,
-            typed,
             wrong,
             replace,
         } = self.state;
         let PairingDialogActions {
-            on_key,
             on_replace,
             on_decline,
         } = self.actions;
         let title = SharedString::from(format!("{name} wants to share this keyboard and mouse"));
-        let code_focused = self
-            .code_focus
-            .as_ref()
-            .is_some_and(|focus| focus.is_focused(window));
-        let mut code =
-            code_field(typed, code_focused, &theme).on_key_down(move |event, window, cx| {
-                on_key(event, window, cx);
-            });
-        if let Some(focus) = &self.code_focus {
-            code = code.track_focus(&focus.clone().tab_stop(true));
-        }
+        let code = div()
+            .debug_selector(|| "pairing-code".to_owned())
+            .mt(px(CODE_TOP))
+            .child(
+                Input::new(&self.code)
+                    .id("pairing-code")
+                    .accessibility_label("Pairing code")
+                    .h(px(CODE_HEIGHT))
+                    .font_family(MONO)
+                    .text_size(px(CODE_SIZE))
+                    .line_height(px(CODE_SIZE * 1.25)),
+            );
         // The draft's ghost `.cmd`, saseon's button.
         let mut decline = Button::new("pairing-decline")
             .label("Decline")
@@ -266,76 +262,6 @@ fn line(name: &SharedString, theme: &Theme) -> impl IntoElement {
     static_text("pairing-line", said, text)
 }
 
-/// The digits in two groups of three, as the other computer shows them.
-fn grouped(typed: &str) -> String {
-    if typed.len() > 3 {
-        format!("{} {}", &typed[..3], &typed[3..])
-    } else {
-        typed.to_owned()
-    }
-}
-
-/// The code the user types: a field of the draft's look that takes digits from the keyboard. While it has the focus a
-/// caret stands where the next digit goes, and so does the ring, as a text field shows its focus however it came.
-fn code_field(typed: SharedString, focused: bool, theme: &Theme) -> gpui::Stateful<gpui::Div> {
-    let empty = typed.is_empty();
-    let (shown, color) = if empty {
-        (SharedString::from(PLACEHOLDER), theme.muted())
-    } else {
-        (SharedString::from(grouped(&typed)), theme.ink())
-    };
-    let text = Label::new(shown).letter_spacing(CODE_SPACING);
-    let caret = focused.then(|| {
-        div()
-            .w(px(CARET_WIDTH))
-            .h(px(CODE_SIZE * 1.25))
-            .flex_none()
-            .bg(theme.ink())
-    });
-    div()
-        .id("pairing-code")
-        .role(Role::TextInput)
-        .aria_label("Pairing code")
-        .aria_value(typed)
-        .aria_placeholder(PLACEHOLDER)
-        .debug_selector(|| "pairing-code".to_owned())
-        .relative()
-        .mt(px(CODE_TOP))
-        .h(px(CODE_HEIGHT))
-        .w_full()
-        .flex()
-        .items_center()
-        .px(px(CODE_PADDING))
-        .border_1()
-        .border_color(theme.ink())
-        .bg(theme.panel())
-        .cursor_text()
-        .font_family(MONO)
-        .text_size(px(CODE_SIZE))
-        .line_height(px(CODE_SIZE * 1.25))
-        .text_color(color)
-        // Before a digit the caret stands at the start, in front of the placeholder; after one, behind the digits.
-        .map(|field| {
-            if empty {
-                field.children(caret).child(text)
-            } else {
-                field.child(text).children(caret)
-            }
-        })
-        .when(focused, |field| {
-            // The ring stands off the border box, and an absolute child is placed from inside the border.
-            field.child(
-                div()
-                    .absolute()
-                    .top(px(-1.))
-                    .left(px(-1.))
-                    .right(px(-1.))
-                    .bottom(px(-1.))
-                    .child(focus_ring(Cut::default(), theme.ring())),
-            )
-        })
-}
-
 /// Why the last code was not taken, read out as it changes. The line is kept while empty, so a wrong code moves nothing.
 fn status(wrong: Option<SharedString>) -> impl IntoElement {
     div()
@@ -381,22 +307,4 @@ fn replace_offer(name: &SharedString, check: Checkbox, theme: &Theme) -> impl In
         .gap(px(REPLACE_GAP))
         .child(static_text("pairing-namesake", said, text))
         .child(check)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_digits_stand_in_two_groups_of_three() {
-        for (typed, shown) in [
-            ("", ""),
-            ("4", "4"),
-            ("482", "482"),
-            ("4829", "482 9"),
-            ("48291", "482 91"),
-        ] {
-            assert_eq!(grouped(typed), shown, "{typed:?}");
-        }
-    }
 }

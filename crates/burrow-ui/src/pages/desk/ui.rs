@@ -49,7 +49,9 @@ pub(crate) use outside_view::OutsideState;
 pub(crate) use outside_view::OutsideView;
 pub(crate) use pairing_dialog_view::DIALOG_KEYS as PAIRING_DIALOG_KEYS;
 #[cfg(debug_assertions)]
-pub(crate) use pairing_dialog_view::{PairingDialogActions, PairingDialogState, PairingDialogView};
+pub(crate) use pairing_dialog_view::{
+    PairingDialogActions, PairingDialogState, PairingDialogView, code_field,
+};
 pub(crate) use pairing_hint_view::PairingHintState;
 #[cfg(debug_assertions)]
 pub(crate) use pairing_hint_view::PairingHintView;

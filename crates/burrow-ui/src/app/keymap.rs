@@ -3,11 +3,14 @@
 use burrow_app::Msg;
 #[cfg(target_os = "macos")]
 use burrow_domain::InputPermission;
-use gpui::{App, KeyBinding, Menu, MenuItem, actions};
+use gpui::{App, KeyBinding, MenuItem, Window, actions};
+use saseon::app::{Commands, StandardMenu};
 use saseon::keys::Cancel;
 
+use crate::app::closing::close_desk;
 #[cfg(debug_assertions)]
 use crate::app::library::LIBRARY_KEYS;
+use crate::app::notifier::bring_desk_forward;
 use crate::app::root::Root;
 use crate::app::window::Page;
 use crate::pages::desk::PAIRING_DIALOG_KEYS;
@@ -15,7 +18,7 @@ use crate::pages::desk::PAIRING_DIALOG_KEYS;
 actions!(
     burrow,
     [
-        Quit,
+        OpenBurrow,
         BringPointerBack,
         FocusNext,
         FocusPrevious,
@@ -32,8 +35,8 @@ actions!(
     [OpenAccessibilitySettings, OpenInputMonitoringSettings]
 );
 
-/// Binds the keys and fills the app menu. Quit is a message to the core: GPUI does not end here, since the bin ends it
-/// once the core has stopped.
+/// Sets up the keys and, on a Mac, the menus: those of every app, which are saseon's, and Burrow's own among them. Quit is
+/// a message to the core: GPUI does not end here, since the bin ends it once the core has stopped.
 pub(crate) fn bind(cx: &mut App, to_core: impl Fn(Msg) + Clone + 'static) {
     #[cfg(target_os = "macos")]
     {
@@ -48,43 +51,64 @@ pub(crate) fn bind(cx: &mut App, to_core: impl Fn(Msg) + Clone + 'static) {
     }
     let bring_back = to_core.clone();
     cx.on_action(move |_: &BringPointerBack, _| bring_back(Msg::BringPointerBack));
-    cx.on_action(move |_: &Quit, _| to_core(Msg::Quit));
+    cx.on_action(|_: &OpenBurrow, cx| cx.defer(bring_desk_forward));
     cx.on_action(|_: &FocusNext, cx| move_focus_in_active_window(cx, true));
     cx.on_action(|_: &FocusPrevious, cx| move_focus_in_active_window(cx, false));
     cx.on_action(|_: &OpenDesk, cx| open_in_active_window(cx, Page::Desk));
     cx.on_action(|_: &OpenSettings, cx| open_in_active_window(cx, Page::Settings));
     cx.on_action(|_: &OpenLog, cx| open_in_active_window(cx, Page::Log));
     cx.on_action(|_: &Cancel, cx| cancel_in_active_window(cx));
-    cx.bind_keys([
-        // In the desk window saseon's root moves the focus, and the pairing dialog, which Burrow draws, keeps it inside
-        // by taking the keys first. The Library's window has no such root.
-        KeyBinding::new("tab", FocusNext, Some(PAIRING_DIALOG_KEYS)),
-        KeyBinding::new("shift-tab", FocusPrevious, Some(PAIRING_DIALOG_KEYS)),
-        #[cfg(debug_assertions)]
-        KeyBinding::new("tab", FocusNext, Some(LIBRARY_KEYS)),
-        #[cfg(debug_assertions)]
-        KeyBinding::new("shift-tab", FocusPrevious, Some(LIBRARY_KEYS)),
-        // The draft takes both Meta and Ctrl with the digit.
-        KeyBinding::new("cmd-1", OpenDesk, None),
-        KeyBinding::new("ctrl-1", OpenDesk, None),
-        KeyBinding::new("cmd-2", OpenSettings, None),
-        KeyBinding::new("ctrl-2", OpenSettings, None),
-        KeyBinding::new("cmd-3", OpenLog, None),
-        KeyBinding::new("ctrl-3", OpenLog, None),
-        // saseon's Cancel, which a dialog of saseon's takes first; the desk window takes it where nothing else does.
-        KeyBinding::new("escape", Cancel, None),
-    ]);
-    // The other systems end the app with the Close control.
-    #[cfg(target_os = "macos")]
-    cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
-    cx.set_menus(vec![Menu {
-        name: "Burrow".into(),
-        items: app_menu_items(),
-        disabled: false,
-    }]);
+    saseon::app::install(cx, commands(to_core));
     // The Dock's menu is there while another app is in front, which it always is on the computer the pointer went to.
     #[cfg(target_os = "macos")]
-    cx.set_dock_menu(vec![bring_pointer_back_item()]);
+    cx.set_dock_menu(vec![
+        // A press on the Dock's icon brings forward the windows on the screen, and the desk only when there is none.
+        MenuItem::action("Open Burrow", OpenBurrow),
+        bring_pointer_back_item(),
+    ]);
+}
+
+fn commands(to_core: impl Fn(Msg) + Clone + 'static) -> Commands {
+    let quit = to_core.clone();
+    Commands::new("Burrow")
+        .on_quit(move |_| quit(Msg::Quit))
+        .on_close(move |window, cx| close(window, &to_core, cx))
+        .settings(OpenSettings)
+        .items(StandardMenu::App, app_menu_items())
+        .items(
+            StandardMenu::View,
+            [
+                MenuItem::action("Desk", OpenDesk),
+                MenuItem::action("Log", OpenLog),
+            ],
+        )
+        .keys([
+            // In the desk window saseon's root moves the focus, and the pairing dialog, which Burrow draws, keeps it
+            // inside by taking the keys first. The Library's window has no such root.
+            KeyBinding::new("tab", FocusNext, Some(PAIRING_DIALOG_KEYS)),
+            KeyBinding::new("shift-tab", FocusPrevious, Some(PAIRING_DIALOG_KEYS)),
+            #[cfg(debug_assertions)]
+            KeyBinding::new("tab", FocusNext, Some(LIBRARY_KEYS)),
+            #[cfg(debug_assertions)]
+            KeyBinding::new("shift-tab", FocusPrevious, Some(LIBRARY_KEYS)),
+            // The draft takes both Meta and Ctrl with the digit.
+            KeyBinding::new("cmd-1", OpenDesk, None),
+            KeyBinding::new("ctrl-1", OpenDesk, None),
+            KeyBinding::new("cmd-2", OpenSettings, None),
+            KeyBinding::new("ctrl-2", OpenSettings, None),
+            KeyBinding::new("cmd-3", OpenLog, None),
+            KeyBinding::new("ctrl-3", OpenLog, None),
+        ])
+}
+
+/// What Close does, from the menu, a key or a window's own strip: the desk goes as `closing` says, and any other window
+/// is over, the desk staying as it is.
+fn close(window: &mut Window, to_core: &impl Fn(Msg), cx: &mut App) {
+    if saseon::window::view::<Root>(window.window_handle(), cx).is_some() {
+        close_desk(to_core, cx);
+    } else {
+        window.remove_window();
+    }
 }
 
 /// Always there, whether the pointer is away or not: one that is here is left where it is.
@@ -92,28 +116,21 @@ fn bring_pointer_back_item() -> MenuItem {
     MenuItem::action("Bring the Pointer Back", BringPointerBack)
 }
 
-/// The settings panes come first, so the permissions can be checked without finding them on the desk.
-#[cfg(target_os = "macos")]
+/// Burrow's own items, below Settings. The panes of System Settings are there so that the permissions can be checked
+/// without finding them on the desk.
 fn app_menu_items() -> Vec<MenuItem> {
     vec![
-        bring_pointer_back_item(),
         MenuItem::separator(),
+        bring_pointer_back_item(),
+        #[cfg(target_os = "macos")]
+        MenuItem::separator(),
+        #[cfg(target_os = "macos")]
         MenuItem::action("Open Accessibility Settings…", OpenAccessibilitySettings),
+        #[cfg(target_os = "macos")]
         MenuItem::action(
             "Open Input Monitoring Settings…",
             OpenInputMonitoringSettings,
         ),
-        MenuItem::separator(),
-        MenuItem::action("Quit Burrow", Quit),
-    ]
-}
-
-#[cfg(not(target_os = "macos"))]
-fn app_menu_items() -> Vec<MenuItem> {
-    vec![
-        bring_pointer_back_item(),
-        MenuItem::separator(),
-        MenuItem::action("Quit Burrow", Quit),
     ]
 }
 
@@ -179,7 +196,9 @@ mod tests {
     use std::rc::Rc;
 
     use burrow_app::Msg;
-    use gpui::{OwnedMenuItem, TestAppContext};
+    use gpui::TestAppContext;
+    #[cfg(target_os = "macos")]
+    use gpui::{OwnedMenu, OwnedMenuItem};
 
     use super::bind;
 
@@ -191,12 +210,10 @@ mod tests {
         sent
     }
 
-    fn app_menu(cx: &mut TestAppContext) -> Vec<String> {
-        let menus = cx.update(|cx| cx.get_menus()).expect("the menus are set");
-        assert_eq!(menus.len(), 1, "Burrow has only its app menu");
-        menus
+    #[cfg(target_os = "macos")]
+    fn items(menu: OwnedMenu) -> Vec<String> {
+        menu.items
             .into_iter()
-            .flat_map(|menu| menu.items)
             .map(|item| match item {
                 OwnedMenuItem::Action { name, .. } => name,
                 OwnedMenuItem::Separator => "---".to_owned(),
@@ -204,6 +221,44 @@ mod tests {
                 OwnedMenuItem::SystemMenu(menu) => menu.name.to_string(),
             })
             .collect()
+    }
+
+    /// The menus of every Mac app, with Burrow's own items among them.
+    #[cfg(target_os = "macos")]
+    #[gpui::test]
+    fn the_menu_bar_has_what_a_mac_app_has_and_burrows_own(cx: &mut TestAppContext) {
+        let _sent = bound(cx);
+        let menus = cx.update(|cx| cx.get_menus()).expect("the menus are set");
+        let names: Vec<_> = menus.iter().map(|menu| menu.name.to_string()).collect();
+        assert_eq!(names, ["Burrow", "File", "Edit", "View", "Window"]);
+
+        let mut menus = menus.into_iter();
+        assert_eq!(
+            items(menus.next().expect("the first of five")),
+            [
+                "About Burrow",
+                "---",
+                "Settings…",
+                "---",
+                "Bring the Pointer Back",
+                "---",
+                "Open Accessibility Settings…",
+                "Open Input Monitoring Settings…",
+                "---",
+                "Services",
+                "---",
+                "Hide Burrow",
+                "Hide Others",
+                "Show All",
+                "---",
+                "Quit Burrow",
+            ]
+        );
+        assert_eq!(items(menus.next().expect("the second")), ["Close"]);
+        assert_eq!(
+            items(menus.nth(1).expect("the fourth")),
+            ["Desk", "Log", "---", "Enter Full Screen"]
+        );
     }
 
     #[cfg(target_os = "macos")]
@@ -214,17 +269,6 @@ mod tests {
         use super::{OpenAccessibilitySettings, OpenInputMonitoringSettings};
 
         let sent = bound(cx);
-        assert_eq!(
-            app_menu(cx),
-            [
-                "Bring the Pointer Back",
-                "---",
-                "Open Accessibility Settings…",
-                "Open Input Monitoring Settings…",
-                "---",
-                "Quit Burrow",
-            ]
-        );
         cx.update(|cx| {
             cx.dispatch_action(&OpenAccessibilitySettings);
             cx.dispatch_action(&OpenInputMonitoringSettings);
@@ -235,17 +279,6 @@ mod tests {
                 Msg::OpenInputSettings(InputPermission::Accessibility),
                 Msg::OpenInputSettings(InputPermission::InputMonitoring),
             ]
-        );
-    }
-
-    /// The other systems ask for no such permission, so there is no pane to open.
-    #[cfg(not(target_os = "macos"))]
-    #[gpui::test]
-    fn the_app_menu_has_only_the_pointer_and_quit(cx: &mut TestAppContext) {
-        let _sent = bound(cx);
-        assert_eq!(
-            app_menu(cx),
-            ["Bring the Pointer Back", "---", "Quit Burrow"]
         );
     }
 

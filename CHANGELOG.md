@@ -55,6 +55,11 @@ to move.
 
 ### Changed
 
+- On a Mac, Burrow has the menus and keys of a Mac app: Settings… ⌘, and Hide in the application menu, Close ⌘W, the Edit
+  menu, Desk, Log and Enter Full Screen under View, and Minimize ⌘M, Zoom and Cycle Through Windows ⌘` under Window.
+  Close, from the menu, a key or the system, does to the desk what its own Close does, and ends any other window alone.
+  On Windows and Linux that key is Alt-F4. (#63)
+- The code to pair is typed in a text field: paste it with or without the space, select, undo and redo. (#63)
 - **Building from source has one set of commands, and the old names are gone.** `cargo xtask check` is `cargo verify`,
   `cargo xtask try` is `cargo dev` or, with hosts, `cargo mac --install [host…]`, `cargo xtask bundle` is `cargo mac`,
   and `scripts/site.sh` is `cargo site`. `cargo desktop --install` builds and installs the Windows service, and
@@ -79,6 +84,10 @@ to move.
 
 ### Fixed
 
+- On a Mac, closing the desk puts away the desk and the Debug window alone. Before, Close hid the whole app, so a window
+  with another computer's screen went too, and all of them came back whenever the app came forward, which some window
+  managers do at once. The desk comes back with **Open Burrow** in the menu bar or, now, in Burrow's menu in the Dock, and
+  with a press on the Dock's icon while no other window of Burrow is open. (#162)
 - On a Mac, turning Accessibility on or off in System Settings shows on the desk within a few seconds, and the other
   computers hear of it. Before, Burrow went on with what it was when it started: it kept telling the others that they
   could be in control here, and held on to the mouse and keyboard, which can stall the input of the whole Mac. macOS

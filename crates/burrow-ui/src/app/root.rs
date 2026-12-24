@@ -394,7 +394,7 @@ impl Render for Root {
             run_focus: Some(self.run_focus.clone()),
         };
         let actions = WindowActions {
-            on_close: Box::new(move |_, _, cx| close_desk(&to_core, cx)),
+            on_close: Box::new(move |_, _, cx| close_desk(&|msg| to_core.send(msg), cx)),
             on_select_page: Box::new(cx.listener(|root, page: &Page, _, cx| root.open(*page, cx))),
             on_toggle_debug: Box::new(cx.listener(|root, _: &ClickEvent, window, cx| {
                 root.toggle_debug(window, cx);

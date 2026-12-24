@@ -21,10 +21,10 @@ icon    #f5f5f3    289,407 16x16
 text    #f5f5f3    311,414 58.5x10    glyphs 7
 quad    #fd7f44    21,21 48x48
 quad    #1a1a1e    85,141 294x48
-quad    #f5f5f3    85,141 294x1
-quad    #f5f5f3    85,142 1x46
-quad    #f5f5f3    378,142 1x46
-quad    #f5f5f3    85,188 294x1
+quad    #88888e    85,141 294x1
+quad    #88888e    85,142 1x46
+quad    #88888e    378,142 1x46
+quad    #88888e    85,188 294x1
 quad    #fd7f44    85,344 18x18
 quad    #f5f5f3    85,344 18x1
 quad    #f5f5f3    85,345 1x16
@@ -32,5 +32,5 @@ quad    #f5f5f3    102,345 1x16
 quad    #f5f5f3    85,361 18x1
 quad    #88888e    1,384 398x1
 icon    #1a0b06    33,33 24x24
-text    #f5f5f3    98,163.5 91x17     glyphs 5
+text    #f5f5f3    98,163.5 72x17     glyphs 5
 icon    #1a0b06    87,346 14x14
