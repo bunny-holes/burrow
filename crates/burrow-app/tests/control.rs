@@ -201,7 +201,10 @@ fn a_connected_computer_must_be_paired_and_report_both_permissions() {
     );
     assert_eq!(
         apply(&mut state, accepted_on(connection(1))),
-        [send(1, ready.clone())]
+        [
+            send(1, ready.clone()),
+            Effect::TakeClipboards(connection(1))
+        ]
     );
     for status in [
         InputStatus::Checking,
@@ -818,6 +821,7 @@ fn taking_the_computer_off_the_desk_while_sending_tells_it_to_leave() {
             Effect::ReleaseCapture,
             send(1, Message::Leave),
             send(1, Message::Unpair),
+            Effect::RefuseClipboards(connection(1)),
             Effect::WatchEdges(vec![])
         ]
     );

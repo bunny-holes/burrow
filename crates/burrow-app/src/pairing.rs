@@ -2,9 +2,15 @@
 //! computer shows, and then each trusts the other. The computer whose user placed the other arranges the two: the other
 //! shows it in the mirrored cell and cannot move it, only end the pairing. Every decision about pairing is made here.
 //!
-//! What they say: `Pair` (I placed you, in this cell; I arrange us), `Accepted` (I have you too), `Taken` (I have you
-//! too, but another computer stands where you asked), `Decline` (I will not) and `Unpair` (I took you off). Two
-//! computers are paired while each has the other on its desk and has heard so from it on the connection that stands.
+//! What they say: `Pair` (I placed you, in this cell; I arrange us, and trust you or wait for my code), `Accepted` (I
+//! trust you too), `Taken` (I trust you too, but another computer stands where you asked), `Decline` (I will not) and
+//! `Unpair` (I took you off). Two computers are paired while each trusts the other and has heard so from it on the
+//! connection that stands.
+//!
+//! Neither takes the other's word for being the computer the user means (#126): anybody can take a name and say
+//! `Accepted`. A computer the user placed waits until the code shown here was typed there, which the transport proves to
+//! both ends, or until the user gives its key. Until then it is on the desk, but nothing it says pairs the two, and the
+//! next start does not know it.
 //!
 //! Neither puts a computer over another: when the cell asked for is taken, the two desks disagree, both say so, and
 //! the person settles it. Only the person can say a computer with a new key is the one on the desk under an old key,
@@ -18,7 +24,7 @@ use burrow_domain::{
 use crate::control;
 use crate::effect::Effect;
 use crate::logged::{Short, name_of, name_of_id, short_id};
-use crate::port::transport::{ConnectionId, Message};
+use crate::port::transport::{ConnectionId, Message, Trust, Typed, Verdict};
 use crate::snapshot::{Disagreement, Toast, WindowToast};
 use crate::state::State;
 use crate::update::{Changed, announce_on_desk, keep_desk};
@@ -31,8 +37,30 @@ pub(crate) struct Ask {
     pub(crate) computer: Computer,
     /// Where it has this computer on its desk: it goes in the mirrored cell here.
     pub(crate) cell: Cell,
+    /// Whether it waits for its code to be typed here before it trusts this computer.
+    pub(crate) trust: Trust,
     pub(crate) since: Timestamp,
     /// How many wrong codes the user typed so far, fewer than `PAIRING_TRIES`.
+    pub(crate) wrong: u8,
+    /// The code the user typed last, while the transport checks it.
+    pub(crate) checking: Option<Checking>,
+}
+
+/// A typed code on its way to a verdict. The code itself is not kept.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(crate) struct Checking {
+    connection: ConnectionId,
+    /// The computer of the same name on the desk that the user said the one that asks replaces.
+    replacing: Option<ComputerId>,
+}
+
+/// A computer the user placed whose code, shown here, has not been typed there yet. It is on the desk, but not trusted:
+/// its name and system are only what it says of itself.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(crate) struct Waiting {
+    pub(crate) computer: ComputerId,
+    /// How many wrong codes were typed there so far, fewer than `PAIRING_TRIES`. Counted for as long as it waits,
+    /// whatever connection they came on, so nobody gets more guesses by dialing again.
     pub(crate) wrong: u8,
 }
 
@@ -42,6 +70,7 @@ pub(crate) enum Said {
         name: ComputerName,
         os: Os,
         cell: Cell,
+        trust: Trust,
     },
     Accepted,
     Taken {
@@ -86,13 +115,30 @@ pub(crate) fn greet(state: &State, fingerprint: Fingerprint, effects: &mut Vec<E
     }
 }
 
-/// The user placed a computer from the shelf, or trusted its key: a question it asked is answered, and it is told where
-/// it stands.
+/// Whether the computer is on this desk only because the user placed it, and its code has not been typed there yet.
+/// Then it is not trusted.
+pub(crate) fn waits(state: &State, id: &ComputerId) -> bool {
+    state.waiting.iter().any(|waiting| &waiting.computer == id)
+}
+
+/// The user placed a computer from the shelf: it waits for its code from now on, and is told where it stands.
 pub(crate) fn placed(state: &mut State, id: &ComputerId, effects: &mut Vec<Effect>) {
-    state.asks.retain(|ask| &ask.computer.id != id);
-    if let Some(fingerprint) = state.connections.fingerprint_of(id) {
-        tell_where(state, fingerprint, effects);
-    }
+    state.waiting.push(Waiting {
+        computer: id.clone(),
+        wrong: 0,
+    });
+    moved(state, id, effects);
+}
+
+/// The user gave the key of a computer on this desk: it needs no code here, and is told so with where it stands.
+pub(crate) fn key_given(state: &mut State, id: &ComputerId, effects: &mut Vec<Effect>) {
+    wait_no_more(state, id);
+    keep_desk(state, effects);
+    moved(state, id, effects);
+}
+
+fn wait_no_more(state: &mut State, id: &ComputerId) {
+    state.waiting.retain(|waiting| &waiting.computer != id);
 }
 
 /// Whether the user may move a computer on this desk: not one that arranges the two itself.
@@ -116,6 +162,7 @@ pub(crate) fn moved(state: &State, id: &ComputerId, effects: &mut Vec<Effect>) {
 
 /// The user took a computer off this desk, or ended the pairing with it: it is told, and takes this one off too.
 pub(crate) fn taken_off(state: &mut State, id: &ComputerId, effects: &mut Vec<Effect>) {
+    wait_no_more(state, id);
     let Some(fingerprint) = state.connections.fingerprint_of(id) else {
         return;
     };
@@ -135,7 +182,12 @@ pub(crate) fn received(
         return Changed::No;
     };
     match said {
-        Said::Pair { name, os, cell } => received_pair(
+        Said::Pair {
+            name,
+            os,
+            cell,
+            trust,
+        } => received_pair(
             state,
             now,
             fingerprint,
@@ -145,6 +197,7 @@ pub(crate) fn received(
                 os,
             },
             cell,
+            trust,
             effects,
         ),
         Said::Accepted => received_accepted(state, now, fingerprint, effects),
@@ -154,31 +207,53 @@ pub(crate) fn received(
     }
 }
 
-/// It placed this computer and arranges the two. On this desk already, it is shown where it asks; otherwise the user is
-/// asked, unless they set it aside.
+/// It placed this computer and arranges the two. When each trusts the other already, it is shown where it asks.
+/// Otherwise the user is asked for the code it shows, unless they set it aside.
 fn received_pair(
     state: &mut State,
     now: Timestamp,
     fingerprint: Fingerprint,
     sender: Computer,
     cell: Cell,
+    trust: Trust,
     effects: &mut Vec<Effect>,
 ) -> Changed {
-    match state.desk.arranger_of(&sender.id) {
-        Some(Arranger::Other) => follow(state, now, fingerprint, sender, cell, effects),
-        Some(Arranger::ThisComputer) if state.this_fingerprint < fingerprint => {
+    let waits_here = waits(state, &sender.id);
+    match (state.desk.arranger_of(&sender.id), trust) {
+        (Some(_), Trust::WaitsForCode) if waits_here && state.this_fingerprint < fingerprint => {
+            // The other hears the same of this one, and asks its user.
+            tracing::info!(name = %sender.name, fingerprint = %Short(fingerprint),
+                "each placed the other and shows a code: this one's is typed there, as its fingerprint is the smaller");
+            Changed::No
+        }
+        (None, _) | (Some(_), Trust::WaitsForCode) => {
+            if waits_here {
+                tracing::info!(name = %sender.name, fingerprint = %Short(fingerprint),
+                    "each placed the other and shows a code: its code is typed here, as its fingerprint is the smaller");
+                state.desk.remove(&sender.id);
+                wait_no_more(state, &sender.id);
+            }
+            ask(state, now, fingerprint, sender, cell, trust, effects)
+        }
+        (Some(_), Trust::Given) if waits_here => {
+            tracing::debug!(name = %sender.name, "it trusts this computer, which still waits for its code");
+            Changed::No
+        }
+        (Some(Arranger::Other), Trust::Given) => {
+            follow(state, now, fingerprint, sender, cell, effects)
+        }
+        (Some(Arranger::ThisComputer), Trust::Given) if state.this_fingerprint < fingerprint => {
             // Both arrange, as two desks kept by an earlier build do: the smaller fingerprint does, and the other
             // follows when it hears this one's `Pair`, said when the connection stood.
             tracing::info!(name = %sender.name, fingerprint = %Short(fingerprint),
                 "both computers arrange the two: this one keeps arranging, as its fingerprint is the smaller");
             Changed::No
         }
-        Some(Arranger::ThisComputer) => {
+        (Some(Arranger::ThisComputer), Trust::Given) => {
             tracing::info!(name = %sender.name, fingerprint = %Short(fingerprint),
                 "both computers arrange the two: it does, as its fingerprint is the smaller, so its desk is followed");
             follow(state, now, fingerprint, sender, cell, effects)
         }
-        None => ask(state, now, fingerprint, sender, cell, effects),
     }
 }
 
@@ -193,6 +268,10 @@ fn follow(
 ) -> Changed {
     let name = sender.name.clone();
     let id = sender.id.clone();
+    // It trusts this computer by now, so it needs no code any more.
+    let asked = state.asks.len();
+    state.asks.retain(|ask| ask.fingerprint != fingerprint);
+    let answered = state.asks.len() != asked;
     let before = state
         .desk
         .find(&sender.id)
@@ -215,7 +294,7 @@ fn follow(
         keep_desk(state, effects);
     }
     let unsettled = answer(state, fingerprint, &id, cell, &followed, effects);
-    if paired_now(state, now, fingerprint, effects) || moved || unsettled {
+    if paired_now(state, now, fingerprint, effects) || moved || unsettled || answered {
         Changed::Yes
     } else {
         Changed::No
@@ -305,6 +384,11 @@ fn received_accepted(
 ) -> Changed {
     let id = ComputerId::from_fingerprint(fingerprint);
     match state.desk.arranger_of(&id) {
+        Some(_) if waits(state, &id) => {
+            tracing::warn!(name = %name_of(state, fingerprint), fingerprint = %Short(fingerprint),
+                "it says its user accepted, but the code shown here was not typed there: not paired");
+            Changed::No
+        }
         Some(Arranger::ThisComputer) => {
             let agrees = settled(state, &id);
             if agrees {
@@ -333,8 +417,8 @@ fn received_accepted(
     }
 }
 
-/// It has this computer on its desk, but another computer stands where this one belongs there: it is paired as by
-/// `Accepted`, and the two desks disagree while it says so of the cell this desk has it in.
+/// It trusts this computer, but another computer stands where this one belongs there: it is paired as by `Accepted`, and
+/// the two desks disagree while it says so of the cell this desk has it in.
 fn received_taken(
     state: &mut State,
     now: Timestamp,
@@ -345,7 +429,7 @@ fn received_taken(
 ) -> Changed {
     let accepted = received_accepted(state, now, fingerprint, effects);
     let id = ComputerId::from_fingerprint(fingerprint);
-    let Some(placed) = state.desk.find(&id) else {
+    let Some(placed) = state.desk.find(&id).filter(|_| !waits(state, &id)) else {
         return accepted;
     };
     if placed.arranger != Arranger::ThisComputer || placed.cell != cell {
@@ -382,13 +466,18 @@ fn received_decline(
         return Changed::No;
     }
     tracing::info!(name = %computer.name, fingerprint = %Short(fingerprint), "it declined to place this computer: taken off the desk");
+    declined(state, now, computer, effects);
+    Changed::Yes
+}
+
+/// A computer the user placed comes off the desk without having been paired, and the user is told.
+fn declined(state: &mut State, now: Timestamp, computer: Computer, effects: &mut Vec<Effect>) {
     take_off(state, now, &computer, effects);
     state.toasts_shown += 1;
     state.toast = Some(WindowToast {
         number: state.toasts_shown,
         toast: Toast::Declined(computer),
     });
-    Changed::Yes
 }
 
 /// It took this computer off its desk, so it comes off this one too and the user is told.
@@ -413,32 +502,87 @@ fn received_unpair(
     Changed::Yes
 }
 
-/// The user typed a code for a computer that asks. The right one places that computer in the mirror of the cell it has
-/// this one in, after taking off the computer of the same name the user said it replaces; a wrong one counts, and the
-/// last allowed ends the ask.
+/// The user typed a code for a computer that asks: the transport holds it against the one that computer shows. One code
+/// at a time, so another typed before the verdict is left out.
 pub(crate) fn code_entered(
     state: &mut State,
-    now: Timestamp,
     computer: &ComputerId,
     code: PairingCode,
-    replacing: Option<&ComputerId>,
+    replacing: Option<ComputerId>,
     effects: &mut Vec<Effect>,
 ) -> Changed {
-    let Some(at) = state
+    let Some(ask) = state
         .asks
-        .iter()
-        .position(|ask| &ask.computer.id == computer)
+        .iter_mut()
+        .find(|ask| &ask.computer.id == computer)
     else {
         return Changed::No;
     };
-    let fingerprint = state.asks[at].fingerprint;
-    let Some(proved) = state.connections.code_with(fingerprint) else {
+    let Some(connection) = state.connections.connection_to(ask.fingerprint) else {
         return Changed::No;
     };
-    // Neither code goes into the log: the typed one is something the user typed.
-    if code != proved {
-        state.asks[at].wrong += 1;
-        let ask = &state.asks[at];
+    // A verdict for a connection that was replaced meanwhile never comes.
+    if ask
+        .checking
+        .as_ref()
+        .is_some_and(|checking| checking.connection == connection)
+    {
+        return Changed::No;
+    }
+    ask.checking = Some(Checking {
+        connection,
+        replacing,
+    });
+    // The code goes nowhere but there: it is something the user typed, and never logged.
+    effects.push(Effect::CheckCode { connection, code });
+    Changed::No
+}
+
+/// The transport held a code typed on one end of a connection against the one the other shows.
+pub(crate) fn code_checked(
+    state: &mut State,
+    now: Timestamp,
+    connection: ConnectionId,
+    typed: Typed,
+    verdict: Verdict,
+    effects: &mut Vec<Effect>,
+) -> Changed {
+    match typed {
+        Typed::Here => typed_here(state, now, connection, verdict, effects),
+        Typed::There => state
+            .connections
+            .fingerprint_on(connection)
+            .map_or(Changed::No, |fingerprint| {
+                typed_there(state, now, fingerprint, verdict, effects)
+            }),
+    }
+}
+
+/// The verdict on the code the user typed for a computer that asks. The right one places that computer in the mirror of
+/// the cell it has this one in, after taking off the computer of the same name the user said it replaces; a wrong one
+/// counts, and the last allowed ends the ask.
+fn typed_here(
+    state: &mut State,
+    now: Timestamp,
+    connection: ConnectionId,
+    verdict: Verdict,
+    effects: &mut Vec<Effect>,
+) -> Changed {
+    let Some(at) = state.asks.iter().position(|ask| {
+        ask.checking
+            .as_ref()
+            .is_some_and(|checking| checking.connection == connection)
+    }) else {
+        tracing::debug!(
+            ?connection,
+            "a verdict on a code nobody asks for any more: left out"
+        );
+        return Changed::No;
+    };
+    if verdict == Verdict::Wrong {
+        let ask = &mut state.asks[at];
+        ask.checking = None;
+        ask.wrong += 1;
         if ask.wrong >= PAIRING_TRIES {
             tracing::info!(name = %ask.computer.name, "{PAIRING_TRIES} wrong codes: declined");
             end_ask(state, at, effects);
@@ -447,40 +591,121 @@ pub(crate) fn code_entered(
         }
         return Changed::Yes;
     }
-    let ask = state.asks.remove(at);
-    if let Some(old) = replacing {
-        replace(state, now, &ask.computer, old, effects);
+    let mut ask = state.asks.remove(at);
+    let replaced = ask.checking.take().and_then(|checking| checking.replacing);
+    if let Some(old) = replaced {
+        replace(state, now, &ask.computer, &old, effects);
     }
-    let _ = accept(state, ask, "the right code", effects);
+    let _ = accept(state, &ask, "the right code", effects);
     Changed::Yes
 }
 
-/// The user said yes to a computer that asks, with its code or its key: it is placed in the mirror of the cell it has
-/// this one in, and the two are paired. Where it stands; none when no cell of the desk is free, and then it is
-/// declined.
-pub(crate) fn accept(
+/// The verdict on the code shown here, which somebody typed on the other computer. The right one proves that it is the
+/// computer in front of the user, so it is trusted from now on; the two are paired once it says `Accepted`. The last
+/// wrong one allowed takes it off the desk.
+fn typed_there(
     state: &mut State,
-    ask: Ask,
-    because: &str,
+    now: Timestamp,
+    fingerprint: Fingerprint,
+    verdict: Verdict,
+    effects: &mut Vec<Effect>,
+) -> Changed {
+    let id = ComputerId::from_fingerprint(fingerprint);
+    let Some(waiting) = state
+        .waiting
+        .iter_mut()
+        .find(|waiting| waiting.computer == id)
+    else {
+        // With its key given, only the other computer needs a code, so only that one counts the wrong ones.
+        tracing::debug!(fingerprint = %Short(fingerprint), "a code was typed there that this computer does not wait for");
+        if verdict == Verdict::Wrong {
+            expect_code(state, fingerprint, effects);
+        }
+        return Changed::No;
+    };
+    if verdict == Verdict::Right {
+        wait_no_more(state, &id);
+        tracing::info!(name = %name_of(state, fingerprint), fingerprint = %Short(fingerprint), "the code shown here was typed there: it is trusted");
+        keep_desk(state, effects);
+        return Changed::No;
+    }
+    waiting.wrong += 1;
+    let wrong = waiting.wrong;
+    tracing::info!(name = %name_of(state, fingerprint), fingerprint = %Short(fingerprint), wrong, "a wrong code was typed there");
+    if wrong < PAIRING_TRIES {
+        expect_code(state, fingerprint, effects);
+        return Changed::No;
+    }
+    if let Some(computer) = state.computer_on_desk(fingerprint).cloned() {
+        tracing::info!(name = %computer.name, "{PAIRING_TRIES} wrong codes: taken off the desk");
+        // Its question ends too, however many tries it thinks are left.
+        say(state, fingerprint, Message::Unpair, effects);
+        declined(state, now, computer, effects);
+    }
+    Changed::Yes
+}
+
+/// The user said yes to a computer that asks, and it trusts this one: it is placed in the mirror of the cell it has this
+/// one in, and the two are paired. Where it stands; none when no cell of the desk is free, and then it is declined.
+fn accept(state: &mut State, ask: &Ask, because: &str, effects: &mut Vec<Effect>) -> Option<Cell> {
+    let followed = follow_asked(state, ask, because, effects)?;
+    // The user paired them just now, so that is no news to announce.
+    state.connections.pair(ask.fingerprint);
+    let _ = answer(
+        state,
+        ask.fingerprint,
+        &ask.computer.id,
+        ask.cell,
+        &followed,
+        effects,
+    );
+    say(
+        state,
+        ask.fingerprint,
+        Message::Access(state.input),
+        effects,
+    );
+    Some(stands(&followed))
+}
+
+/// The user gave the key of the computer that asks at `at`, which places it as the right code would. When it still waits
+/// for its code, its question stays, since only the code proves this computer to it, and the two are not paired yet.
+/// Where it stands; none when no cell of the desk is free, and then it is declined.
+pub(crate) fn accept_by_key(
+    state: &mut State,
+    at: usize,
     effects: &mut Vec<Effect>,
 ) -> Option<Cell> {
-    let fingerprint = ask.fingerprint;
-    let name = ask.computer.name.clone();
-    let id = ask.computer.id.clone();
-    let Some(followed) = state.desk.follow(ask.computer, ask.cell.mirrored()) else {
+    let ask = state.asks.remove(at);
+    match ask.trust {
+        Trust::Given => accept(state, &ask, "its key is trusted", effects),
+        Trust::WaitsForCode => {
+            let followed = follow_asked(state, &ask, "its key is trusted", effects)?;
+            state.asks.insert(at, ask);
+            Some(stands(&followed))
+        }
+    }
+}
+
+/// Puts a computer that asks on the desk, trusted, in the mirror of the cell it has this one in. None when no cell is
+/// free, and then it is declined.
+fn follow_asked(
+    state: &mut State,
+    ask: &Ask,
+    because: &str,
+    effects: &mut Vec<Effect>,
+) -> Option<Followed> {
+    let name = &ask.computer.name;
+    let Some(followed) = state.desk.follow(ask.computer.clone(), ask.cell.mirrored()) else {
         tracing::info!(%name, "{because}, but no cell of the desk is free: declined");
         keep_desk(state, effects);
-        say(state, fingerprint, Message::Decline, effects);
+        say(state, ask.fingerprint, Message::Decline, effects);
         return None;
     };
     let cell = stands(&followed);
-    tracing::info!(%name, column = cell.column(), row = cell.row(), "{because}: placed on the desk, arranged by it, paired");
+    tracing::info!(%name, column = cell.column(), row = cell.row(), "{because}: on the desk, arranged by it");
     keep_desk(state, effects);
-    // The user paired them just now, so that is no news to announce.
-    state.connections.pair(fingerprint);
-    let _ = answer(state, fingerprint, &id, ask.cell, &followed, effects);
-    say(state, fingerprint, Message::Access(state.input), effects);
-    Some(cell)
+    Some(followed)
 }
 
 /// The computer on this desk that may be `computer` under a key it had before: its name and system, and no connection
@@ -511,6 +736,7 @@ pub(crate) fn replace(
     tracing::info!(name = %new.name, old = %short_id(&old.id), new = %short_id(&new.id),
         "the user said it is the computer on the desk under a key it had before: that one comes off the desk and is trusted no more");
     state.desk.remove(&old.id);
+    wait_no_more(state, &old.id);
     settled(state, &old.id);
     if let Some(fingerprint) = state.connections.fingerprint_of(&old.id) {
         state.connections.unpair(fingerprint);
@@ -620,6 +846,7 @@ fn ask(
     fingerprint: Fingerprint,
     computer: Computer,
     cell: Cell,
+    trust: Trust,
     effects: &mut Vec<Effect>,
 ) -> Changed {
     let ignored = state
@@ -636,8 +863,9 @@ fn ask(
         .iter_mut()
         .find(|ask| ask.fingerprint == fingerprint)
     {
-        // It moved this computer while asking: the answer goes where it has it now.
+        // It moved this computer while asking, or its user gave this one's key: the answer goes by what it says now.
         asking.cell = cell;
+        asking.trust = trust;
         return Changed::No;
     }
     tracing::info!(name = %computer.name, fingerprint = %Short(fingerprint), "it placed this computer: asking the user for the code it shows");
@@ -651,21 +879,26 @@ fn ask(
         fingerprint,
         computer,
         cell,
+        trust,
         since: now,
         wrong: 0,
+        checking: None,
     });
     Changed::Yes
 }
 
-/// The two are paired on the connection that stands. The first time on it, a computer this one arranges is announced
-/// as connected: its user typed the code, or it came back. Whether it was new.
+/// The two are paired on the connection that stands, unless the other still waits for its code: then nothing it says
+/// makes it trusted. The first time on it, a computer this one arranges is announced as connected: its user typed the
+/// code, or it came back. Whether it was new.
 fn paired_now(
     state: &mut State,
     now: Timestamp,
     fingerprint: Fingerprint,
     effects: &mut Vec<Effect>,
 ) -> bool {
-    if !state.connections.pair(fingerprint) {
+    if waits(state, &ComputerId::from_fingerprint(fingerprint))
+        || !state.connections.pair(fingerprint)
+    {
         return false;
     }
     tracing::info!(name = %name_of(state, fingerprint), fingerprint = %Short(fingerprint), "paired");
@@ -674,18 +907,40 @@ fn paired_now(
     true
 }
 
-/// Tells a computer this one arranges where it stands on this desk.
+/// Expects a code on the other computer while the window shows this one's for it, one at a time: each wrong one is
+/// counted before the next has a verdict, and a computer the user has not placed gets none, or it could try them all
+/// ahead.
+fn expect_code(state: &State, fingerprint: Fingerprint, effects: &mut Vec<Effect>) {
+    let id = ComputerId::from_fingerprint(fingerprint);
+    let shown = state.desk.arranger_of(&id) == Some(Arranger::ThisComputer)
+        && !state.connections.is_paired(fingerprint);
+    if let Some(connection) = state.connections.connection_to(fingerprint)
+        && shown
+    {
+        effects.push(Effect::ExpectCode(connection));
+    }
+}
+
+/// Tells a computer this one arranges where it stands on this desk, and whether it is trusted already.
 fn tell_where(state: &State, fingerprint: Fingerprint, effects: &mut Vec<Effect>) {
-    let Some(placed) = state.desk.find(&ComputerId::from_fingerprint(fingerprint)) else {
+    let id = ComputerId::from_fingerprint(fingerprint);
+    let Some(placed) = state.desk.find(&id) else {
         return;
+    };
+    let trust = if waits(state, &id) {
+        Trust::WaitsForCode
+    } else {
+        Trust::Given
     };
     if !state.connections.is_paired(fingerprint) {
         tracing::info!(name = %placed.computer.name, fingerprint = %Short(fingerprint), "asking it to place this computer too");
     }
+    expect_code(state, fingerprint, effects);
     let message = Message::Pair {
         name: state.this_computer.name.clone(),
         os: state.this_computer.os,
         cell: placed.cell,
+        trust,
     };
     say(state, fingerprint, message, effects);
 }
@@ -694,6 +949,7 @@ fn tell_where(state: &State, fingerprint: Fingerprint, effects: &mut Vec<Effect>
 fn take_off(state: &mut State, now: Timestamp, computer: &Computer, effects: &mut Vec<Effect>) {
     let fingerprint = state.connections.fingerprint_of(&computer.id);
     state.desk.remove(&computer.id);
+    wait_no_more(state, &computer.id);
     if let Some(fingerprint) = fingerprint {
         state.connections.unpair(fingerprint);
         control::control_lost(state, now, fingerprint, effects);

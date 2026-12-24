@@ -20,6 +20,8 @@ jobs:
     runs-on: ubuntu-22.04
     env:
       CARGO_PROFILE_DEV_DEBUG: 0
+      # Keeps what is built, for rust-cache.
+      CARGO_TARGET_DIR: target
     steps:
       - uses: actions/checkout@v7
       - name: Install the toolchain in rust-toolchain.toml
@@ -32,11 +34,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libfontconfig-dev
-      - name: cargo xtask check
-        run: cargo xtask check
-      - name: Tests that need an OS or a network
-        shell: bash
-        run: cargo nextest run --workspace --locked --run-ignored only --test-threads 1 --no-tests=pass
+      - name: cargo verify --all
+        run: cargo verify --all
 
   reuse:
     runs-on: ubuntu-latest

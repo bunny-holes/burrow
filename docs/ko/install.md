@@ -40,7 +40,7 @@ macOS는 두 권한을 서명에 묶어 두는데, 임시 서명은 빌드할 �
 
 ## 소스에서 2.0 써 보기 <!-- Try 2.0 from source -->
 
-두 컴퓨터에서 `main`의 [같은 커밋을 빌드하세요](build.md). macOS에서는 [`cargo xtask try`](build.md)로 서명한
+두 컴퓨터에서 `main`의 [같은 커밋을 빌드하세요](build.md). macOS에서는 [`cargo dev`](build.md)로 서명한
 `/Applications/Burrow.app` 하나만 유지하세요. Windows에서는 아래 설명대로 서비스를 먼저 설치하세요.
 Linux는 아직 지원하지 않습니다. 소스는 빌드되지만 실제 Linux 컴퓨터에서 써 본 적이 없습니다.
 
@@ -49,16 +49,15 @@ Linux는 아직 지원하지 않습니다. 소스는 빌드되지만 실제 Linu
 Windows에서 `burrow`는 창만 엽니다. Burrow의 코어는 **Burrow** 서비스 안에서 SYSTEM으로, 컴퓨터 자체 화면에 보이는 세션에서 돕니다.
 그래서 원격 데스크톱으로 로그인해 있어도 다른 컴퓨터의 입력은 그 화면에 닿고, 잠금 화면, 로그인 화면과 권한 상승 창에도 닿습니다.
 
-빌드한 뒤 **관리자 권한으로 실행**한 터미널에서 다음을 실행하세요.
+**관리자 권한으로 실행**한 터미널에서 Burrow를 빌드하고 서비스와 함께 설치하세요.
 
 ```powershell
-cargo build --locked -p burrow
-target\debug\burrow.exe service install
+cargo desktop --install
 ```
 
-`service install`은 Burrow 1.x와 Burrow라는 이름의 다른 서비스를 지우고, 프로그램을 `C:\Program Files\Burrow\burrow.exe`로 복사하고,
+새 빌드의 `burrow service install`을 실행합니다. 이 명령은 Burrow 1.x와 Burrow라는 이름의 다른 서비스를 지우고, 프로그램을 `C:\Program Files\Burrow\burrow.exe`로 복사하고,
 모든 네트워크 프로필에서 그 프로그램으로 들어오는 연결을 허용하는 방화벽 규칙 **Burrow**를 더하고, 서비스(자동 시작, LocalSystem,
-실패하면 다시 시작)를 등록해 시작합니다. 빌드할 때마다 다시 실행해 새 프로그램을 두세요.
+실패하면 다시 시작)를 등록해 시작합니다. 새 빌드를 두려면 명령을 다시 실행하세요.
 
 창과 서비스가 같은 빌드를 쓰도록 `"C:\Program Files\Burrow\burrow.exe"`로 책상을 여세요. 컴퓨터 화면에서든 원격 데스크톱으로든
 그 컴퓨터에 로그인한 사람이면 열 수 있고, 창은 한 번에 하나만 열립니다. 창을 연 채 원격 데스크톱 연결이 시작되거나 끝나도 창은

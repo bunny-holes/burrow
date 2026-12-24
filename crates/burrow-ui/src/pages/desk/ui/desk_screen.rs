@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use burrow_app::{Msg, Snapshot};
-use burrow_domain::{Cell, ComputerId, InputPermission};
+use burrow_domain::{Cell, ComputerId, ComputerKey, InputPermission};
 use gpui::{
     AppContext as _, ClickEvent, Context, Entity, FocusHandle, IntoElement, Render, SharedString,
     Subscription, Window, div, prelude::*, px,
@@ -252,14 +252,14 @@ impl DeskScreen {
         cx.notify();
     }
 
-    /// The inspector's Paste a key: what the clipboard holds goes to the core, which asks about a key and says when
-    /// there is none.
+    /// The inspector's Paste a key: the key the clipboard holds goes to the core, which asks about it and says when
+    /// there is none. Anything else the clipboard holds stays here.
     fn paste_key(&mut self, cx: &mut Context<Self>) {
-        let text = cx
+        let key = cx
             .read_from_clipboard()
             .and_then(|item| item.text())
-            .unwrap_or_default();
-        (self.to_core)(Msg::KeyPasted(text));
+            .and_then(|text| ComputerKey::parse(&text).ok());
+        (self.to_core)(Msg::KeyPasted(key));
     }
 
     /// The question that stands now: a pasted key first, since the core holds it until it is answered.

@@ -35,18 +35,6 @@ fn a_dialed_computer_and_the_dialer_learn_each_others_fingerprint() {
 
 #[test]
 #[ignore = "needs UDP sockets on loopback"]
-fn both_ends_of_a_connection_read_the_same_pairing_code() {
-    transport::both_ends_of_a_connection_read_the_same_pairing_code(join);
-}
-
-#[test]
-#[ignore = "needs UDP sockets on loopback"]
-fn another_connection_between_the_same_computers_has_another_code() {
-    transport::another_connection_between_the_same_computers_has_another_code(join);
-}
-
-#[test]
-#[ignore = "needs UDP sockets on loopback"]
 fn the_keys_are_agreed_post_quantum() {
     transport::the_keys_are_agreed_post_quantum(join);
 }
@@ -151,4 +139,58 @@ fn a_clipboard_to_a_closed_connection_is_dropped() {
 #[ignore = "needs UDP sockets on loopback"]
 fn a_wifi_check_answers_under_its_number_and_loopback_is_no_wifi() {
     transport::a_wifi_check_answers_under_its_number_and_loopback_is_no_wifi(join);
+}
+
+#[test]
+#[ignore = "needs UDP sockets on loopback"]
+fn a_clipboard_waits_until_the_other_end_takes_it() {
+    transport::a_clipboard_waits_until_the_other_end_takes_it(join);
+}
+
+#[test]
+#[ignore = "needs UDP sockets on loopback"]
+fn no_clipboard_comes_once_they_are_refused_again() {
+    transport::no_clipboard_comes_once_they_are_refused_again(join);
+}
+
+#[test]
+#[ignore = "needs UDP sockets on loopback"]
+fn taking_clipboards_of_a_connection_it_does_not_know_does_nothing() {
+    transport::taking_clipboards_of_a_connection_it_does_not_know_does_nothing(join);
+}
+
+#[test]
+#[ignore = "needs UDP sockets on loopback"]
+fn each_end_of_each_connection_shows_a_code_of_its_own() {
+    transport::each_end_of_each_connection_shows_a_code_of_its_own(join);
+}
+
+#[test]
+#[ignore = "needs UDP sockets on loopback"]
+fn both_ends_hear_whether_the_code_one_shows_was_typed_on_the_other() {
+    transport::both_ends_hear_whether_the_code_one_shows_was_typed_on_the_other(join);
+}
+
+#[test]
+#[ignore = "needs UDP sockets on loopback"]
+fn the_end_that_shows_the_code_hears_the_verdict_before_what_the_other_says_next() {
+    transport::the_end_that_shows_the_code_hears_the_verdict_before_what_the_other_says_next(join);
+}
+
+#[test]
+#[ignore = "needs UDP sockets on loopback"]
+fn a_code_on_a_connection_it_does_not_know_is_dropped() {
+    transport::a_code_on_a_connection_it_does_not_know_is_dropped(join);
+}
+
+#[test]
+#[ignore = "needs UDP sockets on loopback"]
+fn a_code_has_no_verdict_until_the_end_that_shows_it_expects_one() {
+    transport::a_code_has_no_verdict_until_the_end_that_shows_it_expects_one(join);
+}
+
+#[test]
+#[ignore = "needs UDP sockets on loopback"]
+fn expecting_a_code_is_good_for_one() {
+    transport::expecting_a_code_is_good_for_one(join);
 }

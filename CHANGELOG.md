@@ -7,6 +7,50 @@ to move.
 
 ## [Unreleased]
 
+### Security
+
+- A computer you place is trusted only once the code this computer shows was typed on it. Before, only the other
+  computer checked the code, and this one took its word: a modified build on the same network, under the name of one of
+  yours, was paired as soon as you placed it, got your clipboard and could take control. Now each connection has a code
+  of its own, both computers find out whether the one typed is right, and it never crosses the network. Whoever does not
+  know it has three guesses at six digits, and only while the code is shown. Giving a computer's key, pasted or over
+  SSH, still stands for the code. (#126)
+- A computer that is not paired can no longer fill this one's memory. Burrow used to read a whole clipboard, up to
+  32 MiB, before it looked at who sent it, up to four at once on each of any number of connections; nothing leaked and
+  nothing was pasted. Now a clipboard is left unread until the two are paired, one on its way is let go of when the
+  pairing ends, and at most 64 computers that are not on the desk are connected at once. (#143)
+
+### Changed
+
+- **Building from source has one set of commands, and the old names are gone.** `cargo xtask check` is `cargo verify`,
+  `cargo xtask try` is `cargo dev` or, with hosts, `cargo mac --install [host…]`, `cargo xtask bundle` is `cargo mac`,
+  and `scripts/site.sh` is `cargo site`. `cargo desktop --install` builds and installs the Windows service, and
+  `cargo dist` makes the files of a preview. Each builds in a folder of its own and removes it, so `target` no longer
+  grows by gigabytes; delete an old `target` once. The [build guide](docs/build.md) lists them. (#154)
+- **Burrow now connects with `burrow/11` and advertises `v=11` nearby. 2.0.0-next.1 and earlier builds cannot
+  connect.** Install the same new build on every computer; on Windows run `burrow service install` from it. Your desk
+  and pairings are kept. A computer you placed with an earlier build is trusted even if its code was never typed there,
+  so take any you do not know off the desk. (#126)
+- A computer whose code was not typed yet is back on the shelf when Burrow starts again. When each of two computers
+  placed the other, one of them asks for the code; before, they were paired without one. (#126)
+- **On Windows, the window and Burrow's service speak pipe protocol 4, and refuse a build that speaks another.** Run
+  `burrow service install` from the new build, as after every build. (#146)
+
+### Fixed
+
+- Two computers no longer stay apart when the addresses heard first do not answer, as when a VPN or a Tailscale subnet
+  route covers the local network's IPv6. An address heard while a computer is being dialed is tried too, one that does
+  not answer takes two seconds instead of five, and a computer on the desk that answered nowhere is dialed again every
+  ten seconds while it is heard nearby. Before, it stayed offline until it was heard anew or Burrow was opened again.
+  (#144)
+- On Windows, **Copy this computer's key** and **Paste a key…** work. Before, the window dropped what they asked for
+  before it reached Burrow's service, and nothing happened. The window now reads the key itself, so nothing else on
+  the clipboard leaves it. (#146)
+- On macOS and Linux, opening Burrow while it runs brings its window forward, also from the menu bar, instead of
+  starting a second one. Two raced for the mouse and keyboard and for the desk file, and took two ports. When the one
+  that runs is an earlier build or does not answer, a window says so. On Windows a second window says that one is open
+  already, as before. (#72)
+
 ## 2.0.0-next.1 - 2026-12-24
 
 The first Burrow 2.0 [preview](docs/install.md) is a ZIP for Macs with Apple silicon. Check it against `sums.txt`

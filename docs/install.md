@@ -45,7 +45,7 @@ If macOS asks for it, quit and reopen Burrow.
 
 ## Try 2.0 from source
 
-[Build the same revision](build.md) of `main` on both computers. On macOS, use [`cargo xtask try`](build.md)
+[Build the same revision](build.md) of `main` on both computers. On macOS, use [`cargo dev`](build.md)
 to keep one signed `/Applications/Burrow.app`. On Windows, install the service first as described below.
 Linux is not supported yet. The source builds there, but nobody has used it on a real Linux computer.
 
@@ -55,17 +55,16 @@ On Windows, `burrow` opens only the window. Burrow's core runs in the service **
 shown on the computer's own screen. Input from the other computers therefore reaches that screen even while you are
 signed in over Remote Desktop, and it reaches the lock screen, the sign-in screen and elevation prompts too.
 
-Build, then run this in a terminal opened with **Run as administrator**:
+In a terminal opened with **Run as administrator**, build Burrow and install it with its service:
 
 ```powershell
-cargo build --locked -p burrow
-target\debug\burrow.exe service install
+cargo desktop --install
 ```
 
-`service install` removes Burrow 1.x and any other service named Burrow, copies the program to
-`C:\Program Files\Burrow\burrow.exe`, adds the inbound firewall rule **Burrow** for it on every network profile,
-registers the service (automatic start, LocalSystem, restarted when it fails) and starts it. Run it again after each
-build to put the new program in place.
+It runs `burrow service install` from the new build. That removes Burrow 1.x and any other service named Burrow, copies
+the program to `C:\Program Files\Burrow\burrow.exe`, adds the inbound firewall rule **Burrow** for it on every network
+profile, registers the service (automatic start, LocalSystem, restarted when it fails) and starts it. Run the command
+again to put a newer build in place.
 
 Open the desk with `"C:\Program Files\Burrow\burrow.exe"`, so the window and the service run the same build. Whoever is
 signed in to the computer can open it, at its screen or over Remote Desktop, one window at a time. A window that is open

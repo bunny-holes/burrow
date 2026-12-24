@@ -6,8 +6,8 @@ use rustls::pki_types::CertificateDer;
 use crate::fingerprint::fingerprint_of;
 use crate::tls::ALPN;
 
-/// Who is on the other end of a finished handshake, and how the keys were agreed. A `Peer` once the connection has its
-/// pairing code.
+/// Who is on the other end of a finished handshake, and how the keys were agreed. A `Peer` with the code this computer
+/// shows on the connection.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Proved {
     pub(crate) fingerprint: Fingerprint,

@@ -1,20 +1,23 @@
-//! Commands, run on this Mac or over ssh on another, and how they read when printed.
+//! Programs run on this computer, or over ssh on another Mac, and how they read when printed.
 
 use std::borrow::Cow;
 use std::fmt;
 use std::io::{self, Write as _};
+use std::path::Path;
 use std::process::{Command, Output, Stdio};
 
 use anyhow::{Context as _, bail};
 
-/// What the tasks tell: on stdout, where `cargo xtask bundle` leaves only the bundle's path. The commands they run write
-/// to stderr.
+use crate::process;
+
+/// What the commands tell: on stdout, where `cargo mac` leaves only the path of the app. The programs they run write to
+/// stderr.
 pub(crate) fn say(line: impl fmt::Display) {
     // Nothing is left to tell when stdout is gone.
     let _ = writeln!(io::stdout().lock(), "{line}");
 }
 
-/// A program and its arguments: run as they are on this Mac, and as one line for the shell of another.
+/// A program and its arguments: run as they are on this computer, and as one line for the shell of another.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(crate) struct Cmd {
     words: Vec<String>,
@@ -50,10 +53,16 @@ fn quote(word: &str) -> Cow<'_, str> {
     }
 }
 
+/// `path` as a word of a command.
+pub(crate) fn text(path: &Path) -> anyhow::Result<&str> {
+    path.to_str()
+        .with_context(|| format!("{} is not UTF-8", path.display()))
+}
+
 /// Where a command runs.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(crate) enum Machine {
-    ThisMac,
+    ThisComputer,
     /// Another Mac, by the name ssh knows it by. Its login shell runs the command line.
     Host(String),
 }
@@ -64,11 +73,8 @@ const SSH_FAILED: i32 = 255;
 impl Machine {
     /// Runs `cmd`. What it writes goes to stderr; it fails when the command fails.
     pub(crate) fn run(&self, cmd: &Cmd) -> anyhow::Result<()> {
-        let status = self
-            .command(cmd)
-            .stdout(Stdio::from(io::stderr()))
-            .status()
-            .with_context(|| format!("{self}: cannot start {cmd}"))?;
+        let status = process::status(self.command(cmd).stdout(Stdio::from(io::stderr())))
+            .with_context(|| format!("{self}: cannot run {cmd}"))?;
         if !status.success() {
             bail!("{self}: `{cmd}` failed ({status})");
         }
@@ -90,22 +96,17 @@ impl Machine {
 
     /// Runs `cmd` and gives what it wrote to stdout and stderr, whether it failed or not.
     pub(crate) fn output(&self, cmd: &Cmd) -> anyhow::Result<Output> {
-        let output = self
-            .command(cmd)
-            .output()
-            .with_context(|| format!("{self}: cannot start {cmd}"))?;
+        let output = process::output(&mut self.command(cmd))
+            .with_context(|| format!("{self}: cannot run {cmd}"))?;
         self.reached(output.status.code())?;
         Ok(output)
     }
 
     /// Whether `cmd` succeeds; what it writes is dropped.
     pub(crate) fn succeeds(&self, cmd: &Cmd) -> anyhow::Result<bool> {
-        let status = self
-            .command(cmd)
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .with_context(|| format!("{self}: cannot start {cmd}"))?;
+        let mut command = self.command(cmd);
+        let status = process::status(command.stdout(Stdio::null()).stderr(Stdio::null()))
+            .with_context(|| format!("{self}: cannot run {cmd}"))?;
         self.reached(status.code())?;
         Ok(status.success())
     }
@@ -120,7 +121,7 @@ impl Machine {
 
     fn command(&self, cmd: &Cmd) -> Command {
         match self {
-            Self::ThisMac => {
+            Self::ThisComputer => {
                 let (program, args) = cmd
                     .words
                     .split_first()
@@ -141,7 +142,7 @@ impl Machine {
 impl fmt::Display for Machine {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::ThisMac => f.write_str("this Mac"),
+            Self::ThisComputer => f.write_str("this computer"),
             Self::Host(host) => f.write_str(host),
         }
     }

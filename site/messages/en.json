@@ -65,7 +65,7 @@
   "verify": "Download sums.txt from the same release. Replace FILE with the downloaded filename. Compare the result with the SHA-256 value beside that name. Stop if they differ.",
   "unsigned": "Burrow is signed ad hoc, without Developer ID signing or Apple notarization. If macOS cannot verify the developer on first launch, choose Open Anyway in System Settings → Privacy & Security only if you trust the source and have verified the file.",
   "compile": "Install rustup and check out the same commit from main on both computers. Run this command from the repository root.",
-  "sourceMac": "On macOS, use cargo xtask try to install a single signed Burrow.app that keeps its permissions across builds. On Windows, build from source and follow the guide to install the service first.",
+  "sourceMac": "On a Mac with the team's Developer ID it installs a single signed Burrow.app that keeps its permissions across builds. Without it, Burrow opens only to look at. On Windows, follow the guide to install the service first.",
   "downloadTitle": "Download Burrow · 2.0 preview",
   "downloadDescription": "Find the latest Burrow 2.0 preview or build Burrow from source.",
   "releaseSource": "Burrow / GitHub Releases",

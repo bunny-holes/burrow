@@ -118,7 +118,7 @@ for (const [root, copy] of [
     copy.linuxFeatures,
     copy.buildTwo,
     copy.compile,
-    "cargo run --locked -p burrow",
+    "<code>cargo dev</code>",
   ])
     assert(downloads.includes(text.replaceAll("&", "&amp;")), text);
   const { preview } = JSON.parse(readFileSync("../target/releases.json", "utf8"));

@@ -22,10 +22,10 @@ Burrow는 근처 컴퓨터 발견, 연결과 연결 끊김, 클립보드 용량 
 그 전 것은 `burrow.previous.log`로 남깁니다. 기본 수준은 `info`입니다. 네트워크 내용을 더 보려면 POSIX 셸에서 다음 명령을 실행하세요.
 
 ```sh
-BURROW_LOG=burrow_net=debug,info cargo run --locked -p burrow
+BURROW_LOG=burrow_net=debug,info cargo dev
 ```
 
-Mac에서는 `BURROW_LOG=burrow_net=debug,info cargo xtask try`로 설치한 앱에 수준을 전합니다.
+Mac에서는 설치해 여는 앱에 수준을 전합니다.
 
 Windows에서 Burrow는 콘솔 창을 열지 않습니다. 기록은 `%LOCALAPPDATA%\Burrow\logs\burrow.log`에도 쓰고,
 직전 실행의 기록은 같은 곳에 `burrow.previous.log`로 남깁니다. 시작하다 멈춘 오류도 이 파일에 있습니다.

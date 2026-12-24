@@ -9,7 +9,7 @@ computer can take control with its own keyboard or mouse.
 [한국어](README.ko.md) · [Visit burrow.xiyo.dev](https://burrow.xiyo.dev) for the desk, the [interface concept](design/CONCEPT.md)
 and [downloads](https://burrow.xiyo.dev/download/).
 
-**See it locally** with [`scripts/site.sh`](scripts/site.sh). Serve `target/site` with a static HTTP server
+**See it locally** with [`cargo site`](docs/build.md). Serve `target/site` with a static HTTP server
 to read the [guides](docs/README.md), browse the [changelog](CHANGELOG.md) and try the Korean interface
 draft at `/draft/`. The draft uses sample computers.
 
@@ -32,7 +32,7 @@ Some controls are still disabled. See [Settings](docs/settings.md).
 
 The first 2.0 preview is for Macs with Apple silicon. On Windows, [build from source](#build-from-source).
 The [download page](https://burrow.xiyo.dev/download/) lists published preview files.
-Update both computers together. This build uses `burrow/10` and cannot connect to older builds. See [Install Burrow](docs/install.md) for platform details.
+Update both computers together. This build uses `burrow/11` and cannot connect to older builds. See [Install Burrow](docs/install.md) for platform details.
 
 ## Use the development build
 
@@ -50,12 +50,12 @@ older debug build, follow the [migration steps](CHANGELOG.md) before the first r
 From a checkout of `main` with rustup and the [platform prerequisites](docs/build.md), run
 
 ```sh
-cargo run --locked -p burrow
+cargo dev
 ```
 
-On macOS, run it this way only to look at it. To use the mouse and keyboard, install it with
-`cargo xtask try` ([try a build on a Mac](docs/build.md)): it keeps one signed
-`/Applications/Burrow.app`, whose permissions survive the next build.
+On a Mac with the team's Developer ID this keeps one signed `/Applications/Burrow.app`, whose permissions survive
+the next build ([try a build on a Mac](docs/build.md)). Without it, Burrow opens only to look at.
+Every developer task is a [cargo command](docs/build.md) like this one.
 
 ## Documentation
 

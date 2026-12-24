@@ -17,15 +17,21 @@ Burrow는 `main`에서 개발합니다. 미리 보기는 `v2.0.0-next.N` 태그�
 
 ## 미리 보기 파일 만들기 <!-- Make the preview files -->
 
-태그를 붙이기 전에 워크스페이스와 잠금 파일의 버전을 확인하세요. `main`을 대상으로 한 풀 리퀘스트에서
-`.github/workflows/preview.yml`이 Apple silicon용 ZIP을 게시 없이 만들어 `preview-arm64` 아티팩트로 남깁니다.
-`cargo xtask bundle --release --ad-hoc`으로 임시 서명만 합니다. Developer ID 서명과 Apple 공증은 없습니다.
+태그를 붙이기 전에 워크스페이스와 잠금 파일의 버전을 확인하세요. 그런 다음 릴리스 풀 리퀘스트의 브랜치에서
+Apple silicon용 ZIP을 한 번 만들어 보세요.
+
+```sh
+gh workflow run preview.yml -R bunny-holes/burrow --ref BRANCH
+```
+
+`.github/workflows/preview.yml`은 ZIP을 `preview-arm64` 아티팩트로 남기고 아무것도 게시하지 않습니다.
+풀 리퀘스트에서 저절로 돌지는 않습니다. ZIP과 `sums.txt`는 `cargo dist`가 만들며, 앱에는 임시 서명만 합니다. Developer ID 서명과 Apple 공증은 없습니다.
 처음 여는 방법은 [설치 안내](install.md)에 있습니다. Windows에서는 [소스에서 빌드하세요](build.md).
 Linux는 아직 지원하지 않으므로 파일도 없습니다.
 
 검사를 마치고 검토한 `main` 커밋에 `v2.0.0-next.N` 태그를 푸시하면 같은 작업이 실행됩니다.
 태그가 패키지 버전과 일치하고 커밋이 `main`에 포함돼야 합니다. 빌드가 통과하면 게시 작업만
-쓰기 권한을 받습니다. ZIP의 SHA-256 값을 `sums.txt`에 기록하고 저장소 내장 토큰으로
+쓰기 권한을 받습니다. ZIP을 `sums.txt`와 대조하고 저장소 내장 토큰으로
 `gh release create --verify-tag --prerelease --latest=false`를 한 번 실행해 두 파일을 첨부합니다.
 사전 릴리스에 Latest 표시가 없는지 확인하고 웹사이트를 다시 빌드하세요.
 

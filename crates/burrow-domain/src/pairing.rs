@@ -9,10 +9,10 @@ pub const PAIRING_PATIENCE: Duration = Duration::from_secs(120);
 /// How many wrong codes end an ask as declined.
 pub const PAIRING_TRIES: u8 = 3;
 
-/// The six digits that prove one connection joins the two computers the user sees (`PLAN.md` §1): the computer that
-/// placed the other shows it, and the user types it on the other.
-/// Both ends work it out on their own from what their connection proved, so it never crosses the network. It is no
-/// secret: it tells a connection apart from one a computer in the middle made, not who may pair.
+/// The six digits that prove one connection joins the two computers the user sees (`PLAN.md` §1). The computer that
+/// placed the other makes them up and shows them, and the user types them on the other. They are a secret of the two
+/// screens: whoever knows them on the other end was told them by someone who sees both. So they never cross the network,
+/// and never go into the log.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
 #[serde(try_from = "u32", into = "u32")]
 pub struct PairingCode(u32);
@@ -41,11 +41,10 @@ impl PairingCode {
     pub const DIGITS: usize = 6;
     const BOUND: u32 = 1_000_000;
 
-    /// The code a digest stands for: its first four bytes, big-endian, as a number below a million. Both ends of a
-    /// connection hash the same bytes, so they read the same code.
-    pub fn from_digest(digest: &[u8; 32]) -> Self {
-        let [a, b, c, d, ..] = *digest;
-        Self(u32::from_be_bytes([a, b, c, d]) % Self::BOUND)
+    /// The code four random bytes stand for: a number below a million. No code is likelier than another by more than one
+    /// part in four thousand.
+    pub fn from_random(bytes: [u8; 4]) -> Self {
+        Self(u32::from_be_bytes(bytes) % Self::BOUND)
     }
 
     /// A code as the user typed it: six digits and nothing else.
@@ -82,11 +81,8 @@ mod tests {
     use proptest::prelude::*;
 
     #[test]
-    fn a_code_is_the_first_four_bytes_of_its_digest_below_a_million() {
-        let mut digest = [0xff; 32];
-        digest[..4].copy_from_slice(&1_482_913_u32.to_be_bytes());
-
-        let code = PairingCode::from_digest(&digest);
+    fn a_code_is_its_random_bytes_as_a_number_below_a_million() {
+        let code = PairingCode::from_random(1_482_913_u32.to_be_bytes());
 
         assert_eq!(code.to_string(), "482 913");
         assert_eq!(code.digits(), [4, 8, 2, 9, 1, 3]);
@@ -94,10 +90,7 @@ mod tests {
 
     #[test]
     fn a_small_code_keeps_its_leading_zeros() {
-        let mut digest = [0; 32];
-        digest[3] = 7;
-
-        let code = PairingCode::from_digest(&digest);
+        let code = PairingCode::from_random([0, 0, 0, 7]);
 
         assert_eq!(code.to_string(), "000 007");
         assert_eq!(code.digits(), [0, 0, 0, 0, 0, 7]);
@@ -122,8 +115,8 @@ mod tests {
 
     proptest! {
         #[test]
-        fn a_code_typed_as_its_digits_is_the_same_code(digest in any::<[u8; 32]>()) {
-            let code = PairingCode::from_digest(&digest);
+        fn a_code_typed_as_its_digits_is_the_same_code(bytes in any::<[u8; 4]>()) {
+            let code = PairingCode::from_random(bytes);
             let typed: String = code.digits().iter().map(|digit| char::from(b'0' + digit)).collect();
 
             prop_assert_eq!(PairingCode::from_typed(&typed), Some(code));

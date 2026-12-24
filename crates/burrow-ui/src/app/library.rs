@@ -1411,9 +1411,7 @@ fn logos(theme: &Theme) -> AnyElement {
 
 /// The sample code of the pairing stories: what a computer placed here shows, and what its user types there.
 fn sample_code() -> PairingCode {
-    let mut digest = [0; 32];
-    digest[..4].copy_from_slice(&482_913_u32.to_be_bytes());
-    PairingCode::from_digest(&digest)
+    PairingCode::from_random(482_913_u32.to_be_bytes())
 }
 
 /// This computer in the middle, air-13 placed here and waiting for its code, and thinkpad, which placed this computer

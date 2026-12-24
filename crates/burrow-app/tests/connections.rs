@@ -3,10 +3,12 @@
 
 use std::net::SocketAddr;
 
-use burrow_app::port::transport::{ConnectionId, Direction, Error, KeyExchange, Message, Peer};
+use burrow_app::port::transport::{
+    ConnectionId, Direction, Error, KeyExchange, Message, Peer, Trust,
+};
 use burrow_app::{Changed, Connection, Effect, ListeningStatus, Msg, State, update};
-use burrow_domain::{Along, Edge, Input, PortNumber, PortRange};
-use burrow_testkit::build::{at, computer, fingerprint, pairing_code};
+use burrow_domain::{Along, Arranger, Cell, Edge, Input, Os, Placed, PortNumber, PortRange};
+use burrow_testkit::build::{at, computer, computer_with_fingerprint, fingerprint, pairing_code};
 
 fn new_state() -> State {
     State::new(computer("studio", "studio-mac"), fingerprint(5))
@@ -345,4 +347,90 @@ fn the_snapshot_carries_this_computers_fingerprint() {
     let state = new_state();
 
     assert_eq!(state.snapshot().this_fingerprint, fingerprint(5));
+}
+
+/// Connections 0 to 63 stand from 60 s on, to computers 100 to 163, none of them on the desk: as many as there may be.
+fn with_every_place_taken() -> State {
+    let (mut state, _) = started();
+    for number in 0..64 {
+        let (_, effects) = apply(
+            &mut state,
+            stands(number.into(), 100 + number, Direction::Accepted, 41),
+        );
+        assert_eq!(effects, [], "there is a place for computer {number}");
+    }
+    state
+}
+
+fn apply_at(state: &mut State, secs: u64, msg: Msg) -> (Changed, Vec<Effect>) {
+    let mut effects = Vec::new();
+    let changed = update(state, at(secs), msg, &mut effects);
+    (changed, effects)
+}
+
+#[test]
+fn one_computer_more_than_there_are_places_for_off_the_desk_is_closed() {
+    let mut state = with_every_place_taken();
+
+    let decided = apply(&mut state, stands(64, 200, Direction::Accepted, 42));
+
+    assert_eq!(
+        decided,
+        (Changed::No, vec![Effect::CloseConnection(id(64))])
+    );
+    assert_eq!(state.snapshot().connections.len(), 64);
+}
+
+#[test]
+fn the_one_that_stood_longest_makes_room_once_a_pairing_would_be_over_unless_it_asks_for_one() {
+    let mut state = with_every_place_taken();
+    let asks = Msg::Received {
+        connection: id(0),
+        message: Message::Pair {
+            name: computer("air", "air-13").name,
+            os: Os::Mac,
+            cell: Cell::new(3, 1).expect("on the board"),
+            trust: Trust::WaitsForCode,
+        },
+    };
+    let _ = apply_at(&mut state, 100, asks);
+
+    let (changed, effects) = apply_at(&mut state, 180, stands(64, 200, Direction::Accepted, 42));
+
+    assert_eq!(changed, Changed::Yes);
+    assert_eq!(effects, [Effect::CloseConnection(id(1))]);
+    let stand: Vec<_> = state
+        .snapshot()
+        .connections
+        .iter()
+        .map(|connection| connection.peer.fingerprint)
+        .collect();
+    assert!(stand.contains(&fingerprint(100)), "it asks to pair");
+    assert!(!stand.contains(&fingerprint(101)));
+    assert!(stand.contains(&fingerprint(200)));
+}
+
+#[test]
+fn a_computer_on_the_desk_needs_no_place_among_the_others() {
+    let mut state = with_every_place_taken();
+    let air = computer_with_fingerprint(8, "air");
+    let _ = apply(
+        &mut state,
+        Msg::DeskRecalled(Ok(vec![Placed {
+            computer: air,
+            cell: Cell::new(3, 1).expect("on the board"),
+            arranger: Arranger::ThisComputer,
+        }])),
+    );
+
+    let (changed, effects) = apply(&mut state, stands(64, 8, Direction::Accepted, 42));
+
+    assert_eq!(changed, Changed::Yes);
+    assert!(
+        !effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::CloseConnection(_))),
+        "{effects:?}"
+    );
+    assert_eq!(state.snapshot().connections.len(), 65);
 }

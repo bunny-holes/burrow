@@ -1,8 +1,9 @@
 name: Burrow 2.0 preview
 
 on:
-  pull_request:
-    branches: [main]
+  # By hand on the branch of a release, so that its tag runs nothing for the first time. Not on every pull request: a run
+  # fails when GitHub has no macOS runner free for 15 minutes (#151).
+  workflow_dispatch:
   push:
     tags: ['v2.0.0-next.*']
 
@@ -12,6 +13,9 @@ permissions:
 jobs:
   macos:
     runs-on: macos-15
+    env:
+      # Keeps what is built, for rust-cache.
+      CARGO_TARGET_DIR: target
     steps:
       - uses: actions/checkout@v7
         with:
@@ -19,29 +23,21 @@ jobs:
           persist-credentials: false
       - name: Install the pinned toolchain
         run: rustup toolchain install
-      - name: Check the architecture, version and tag
-        shell: bash
-        run: |
-          [[ "$(uname -m)" == arm64 ]]
-          pkgid=$(cargo pkgid --locked -p burrow)
-          version=${pkgid##*[#@]}
-          [[ "$version" =~ ^2\.0\.0-next\.[0-9]+$ ]]
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            [[ "$GITHUB_REF_NAME" == "v$version" ]]
-            git merge-base --is-ancestor HEAD origin/main
-          fi
-          echo "archive=burrow-$version-macos-arm64.zip" >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@v2
         with:
           key: preview
-      - name: Bundle Burrow for Apple silicon
+      - name: Make the ZIP for Apple silicon and sums.txt
+        shell: bash
         run: |
-          bundle=$(cargo xtask bundle --release --ad-hoc)
-          ditto -c -k --keepParent "$bundle" "$archive"
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            cargo dist --tag "$GITHUB_REF_NAME"
+          else
+            cargo dist
+          fi
       - uses: actions/upload-artifact@v7
         with:
           name: preview-arm64
-          path: ${{ env.archive }}
+          path: target/dist/
           if-no-files-found: error
           compression-level: 0
 
@@ -66,7 +62,7 @@ jobs:
             On Windows, build from source. Linux is not supported yet.
         run: |
           zip="burrow-${GITHUB_REF_NAME#v}-macos-arm64.zip"
-          sha256sum "$zip" > sums.txt
+          sha256sum --check --strict sums.txt
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
             --verify-tag --prerelease --latest=false --title "Burrow $GITHUB_REF_NAME" \
             --notes "$NOTES" "$zip" sums.txt

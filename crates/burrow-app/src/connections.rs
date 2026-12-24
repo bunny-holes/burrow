@@ -2,7 +2,7 @@ use std::collections::VecDeque;
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use burrow_domain::{ComputerId, Fingerprint, InputStatus, PairingCode, Timestamp};
+use burrow_domain::{ComputerId, Fingerprint, InputStatus, Timestamp};
 
 use crate::port::transport::{ConnectionId, Direction, KeyExchange, Peer};
 use crate::snapshot::Connection;
@@ -25,12 +25,14 @@ pub(crate) struct Standing {
     pub(crate) since: Timestamp,
     /// What was measured on it, the oldest first, at most `ROUND_TRIPS_KEPT`.
     pub(crate) round_trips: VecDeque<Duration>,
-    /// The other computer said, on this connection or the one it replaced, that it has this one on its desk: with
-    /// `Message::Pair` when it arranges the two, with `Message::Accepted` when this one does. From then on the two are
-    /// paired.
+    /// Each trusts the other: the user vouched for the other computer here (`pairing::waits`), and it said, on this
+    /// connection or the one it replaced, that it trusts this one, with `Message::Pair` when it arranges the two and
+    /// with `Message::Accepted` when this one does.
     pub(crate) paired: bool,
     /// Never carried across connections, even when the pairing survives.
     pub(crate) input: InputStatus,
+    /// The transport was told to take the clipboards of the other end.
+    pub(crate) takes_clipboards: bool,
 }
 
 /// A kept connection that closed: who was at the other end, and when it stood.
@@ -93,6 +95,15 @@ impl Connections {
             .any(|kept| computer.is_fingerprint(kept.peer.fingerprint))
     }
 
+    /// Those that stand, in the order they stood.
+    pub(crate) fn iter(&self) -> impl Iterator<Item = &Standing> {
+        self.standing.iter()
+    }
+
+    pub(crate) fn iter_mut(&mut self) -> impl Iterator<Item = &mut Standing> {
+        self.standing.iter_mut()
+    }
+
     pub(crate) fn peers(&self) -> impl Iterator<Item = (ConnectionId, Fingerprint)> + '_ {
         self.standing
             .iter()
@@ -142,14 +153,6 @@ impl Connections {
             return false;
         };
         std::mem::replace(&mut kept.input, input) != input
-    }
-
-    /// The code proved on the connection to the computer with this fingerprint.
-    pub(crate) fn code_with(&self, fingerprint: Fingerprint) -> Option<PairingCode> {
-        self.standing
-            .iter()
-            .find(|kept| kept.peer.fingerprint == fingerprint)
-            .map(|kept| kept.peer.code)
     }
 
     /// Whether the two are paired on the connection that stands to the computer with this fingerprint.
