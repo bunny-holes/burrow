@@ -21,7 +21,7 @@ use super::inspector_view::{InspectorState, InspectorView};
 use super::outside_view::OutsideView;
 use super::pairing_hint_view::{PairingHintState, PairingHintView};
 use super::permissions_view::PermissionsView;
-use super::remote_desktop_view::RemoteDesktopView;
+use super::remote_desktop_view::{RemoteDesktopOffersView, RemoteDesktopView};
 use super::shelf_card_view::ShelfCardLook;
 use super::shelf_view::{ShelfActions, ShelfState, ShelfView};
 use super::toast_screen::{ToastNews, ToastScreen};
@@ -297,30 +297,24 @@ impl DeskScreen {
         cx.notify();
     }
 
-    /// The Remote Desktop button: opens the chosen computer's screen in a window of its own, or asks to turn it on there
-    /// first. It does nothing while that is under way.
-    fn press_remote_desktop(&mut self, cx: &mut Context<Self>) {
+    /// A Remote Desktop button: opens the screen of `computer` in a window of its own, or asks to turn it on there first.
+    /// It does nothing while that is under way.
+    fn press_remote_desktop(&mut self, computer: &ComputerId, cx: &mut Context<Self>) {
         let Some(snapshot) = &self.snapshot else {
             return;
         };
-        let opened = self
-            .shown()
-            .and_then(|computer| api::open_remote_desktop(snapshot, &computer));
-        match opened {
+        match api::open_remote_desktop(snapshot, computer) {
             Some(open) => cx.emit(open),
-            None => self.ask_to_turn_on_remote_desktop(cx),
+            None => self.ask_to_turn_on_remote_desktop(computer, cx),
         }
     }
 
-    /// Turn on Remote Desktop: asks first, since it opens the chosen computer to its network.
-    fn ask_to_turn_on_remote_desktop(&mut self, cx: &mut Context<Self>) {
+    /// Turn on Remote Desktop: asks first, since it opens that computer to its network.
+    fn ask_to_turn_on_remote_desktop(&mut self, computer: &ComputerId, cx: &mut Context<Self>) {
         let Some(snapshot) = &self.snapshot else {
             return;
         };
-        self.asking = self
-            .shown()
-            .and_then(|computer| api::remote_desktop_ask(snapshot, &computer))
-            .map(Asking::TurnOnRemoteDesktop);
+        self.asking = api::remote_desktop_ask(snapshot, computer).map(Asking::TurnOnRemoteDesktop);
         cx.notify();
     }
 
@@ -668,6 +662,10 @@ impl Render for DeskScreen {
                 .child(div().mt(px(16.)).child(shelf_view))
                 .into_any_element(),
         };
+        let offers = self
+            .snapshot
+            .as_ref()
+            .map(|snapshot| api::remote_desktop_offers(snapshot, self.chosen.as_ref()));
         let elsewhere = self
             .snapshot
             .as_ref()
@@ -729,10 +727,22 @@ impl Render for DeskScreen {
                                     .map(|state| RemoteDesktopView {
                                         state,
                                         press: cx.listener(|desk, _: &ClickEvent, _, cx| {
-                                            desk.press_remote_desktop(cx);
+                                            if let Some(computer) = desk.shown() {
+                                                desk.press_remote_desktop(&computer, cx);
+                                            }
                                         }),
                                     }),
                             )
+                            .children(offers.filter(|offers| !offers.is_empty()).map(|offers| {
+                                RemoteDesktopOffersView {
+                                    offers,
+                                    press: Box::new(cx.listener(
+                                        |desk, computer: &ComputerId, _, cx| {
+                                            desk.press_remote_desktop(computer, cx);
+                                        },
+                                    )),
+                                }
+                            }))
                             .children(elsewhere.into_iter().flatten().map(|state| ElsewhereView {
                                 state,
                                 actions: ElsewhereActions {

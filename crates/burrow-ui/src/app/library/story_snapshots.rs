@@ -137,6 +137,7 @@ fn selectors() -> Vec<String> {
             "open-input-monitoring",
             "input-access",
             "remote-desktop",
+            "remote-desktops",
             "turn-on-remote-desktop",
             "desk-hint",
             "pairing-hint",

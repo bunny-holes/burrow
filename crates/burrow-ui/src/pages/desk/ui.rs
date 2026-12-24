@@ -57,9 +57,9 @@ pub(crate) use pairing_screen::{Namesake, PairingAskState, PairingScreen};
 pub(crate) use permissions_view::PermissionsState;
 #[cfg(debug_assertions)]
 pub(crate) use permissions_view::PermissionsView;
+pub(crate) use remote_desktop_view::{RemoteDesktopOffer, RemoteDesktopState, RemoteDesktopSwitch};
 #[cfg(debug_assertions)]
-pub(crate) use remote_desktop_view::RemoteDesktopView;
-pub(crate) use remote_desktop_view::{RemoteDesktopState, RemoteDesktopSwitch};
+pub(crate) use remote_desktop_view::{RemoteDesktopOffersView, RemoteDesktopView};
 pub(crate) use shelf_card_view::{ShelfCardLook, ShelfCardState};
 pub(crate) use shelf_view::ShelfState;
 #[cfg(debug_assertions)]

@@ -747,6 +747,41 @@ fn turning_on_remote_desktop_asks_first_and_waits_for_the_other_computer(cx: &mu
     assert_eq!(asked(&screen, window), None, "opening asks nothing");
 }
 
+/// The desk opens with this computer chosen, and the other's screen is one press away all the same.
+#[gpui::test]
+fn a_screen_is_opened_without_choosing_its_card(cx: &mut TestAppContext) {
+    let (screen, window, messages) = opened(cx);
+    let opened = Rc::new(RefCell::new(Vec::new()));
+    let heard = Rc::clone(&opened);
+    window.update(|_, cx| {
+        cx.subscribe(&screen, move |_, open: &OpenRemoteDesktop, _| {
+            heard.borrow_mut().push(open.computer.name.to_string());
+        })
+        .detach();
+    });
+    show_windows(
+        &screen,
+        window,
+        RemoteDesktopThere::Said(RemoteDesktopStatus::On),
+    );
+
+    press(window, "remote-desktop-offer-0");
+    assert_eq!(*opened.borrow(), ["able-tei"]);
+
+    show_windows(
+        &screen,
+        window,
+        RemoteDesktopThere::Said(RemoteDesktopStatus::Off),
+    );
+    press(window, "remote-desktop-offer-0");
+    assert_eq!(
+        asked(&screen, window).as_deref(),
+        Some("Turn on Remote Desktop to able-tei?"),
+        "turning it on is asked first"
+    );
+    assert_eq!(messages.try_iter().count(), 0);
+}
+
 #[gpui::test]
 fn the_question_goes_when_it_was_turned_on_meanwhile(cx: &mut TestAppContext) {
     let (screen, window, _) = opened(cx);
@@ -754,8 +789,7 @@ fn the_question_goes_when_it_was_turned_on_meanwhile(cx: &mut TestAppContext) {
     let off = RemoteDesktopThere::Said(RemoteDesktopStatus::Off);
     show_windows(&screen, window, off);
     screen.update(window, |desk, cx| {
-        desk.choose(&able_tei, cx);
-        desk.ask_to_turn_on_remote_desktop(cx);
+        desk.ask_to_turn_on_remote_desktop(&able_tei, cx);
     });
     assert!(asked(&screen, window).is_some());
 
