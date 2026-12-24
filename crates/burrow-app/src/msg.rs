@@ -124,8 +124,9 @@ pub enum Msg {
     DeclinePairing(ComputerId),
     /// The user asked for this computer's key on the clipboard, to paste on another computer.
     CopyKey,
-    /// The user pasted text to trust the computer whose key it holds; the window asks before it is trusted.
-    KeyPasted(String),
+    /// The user pasted text to trust the computer whose key it holds; the window asks before it is trusted. None when it
+    /// holds no key: a clipboard can hold anything, so the text itself goes no further than the window.
+    KeyPasted(Option<ComputerKey>),
     /// The user said yes to trusting the key they pasted.
     TrustPastedKey,
     /// The user said no to trusting the key they pasted.

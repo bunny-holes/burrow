@@ -172,8 +172,18 @@ pub trait Transport: Send {
 
     /// Hands over a clipboard and returns at once. Unknown or closed connections drop it. Messages go ahead of it. A
     /// newer clipboard takes the place of one still on its way, so the last one sent arrives, no older one arrives
-    /// after it, and one in between may not arrive at all. Their order relative to messages is unspecified.
+    /// after it, and one in between may not arrive at all. Their order relative to messages is unspecified. It waits
+    /// here until the other end takes clipboards.
     fn send_clipboard(&mut self, connection: ConnectionId, copied: Copied);
+
+    /// Takes the clipboards of the other end from now on. A connection starts without: it can be to any computer on the
+    /// network, and what such a one sends must not fill this one's memory (#143). An unknown or closed connection is
+    /// left alone.
+    fn take_clipboards(&mut self, connection: ConnectionId);
+
+    /// Takes no clipboard of the other end any more. One on its way is let go of, and none is told after this returns
+    /// but one that was whole already. An unknown or closed connection is left alone.
+    fn refuse_clipboards(&mut self, connection: ConnectionId);
 
     /// Finds which of `connections` go over Wi-Fi now: through the interface their packets leave by today, not the one
     /// a connection stood on, as a connection can move. Returns at once; one `WifiChecked` with the same `check`

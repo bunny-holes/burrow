@@ -132,7 +132,7 @@ mod tests {
         ComputerStatus, Connection, DiscoveryStatus, Inbox, ListeningStatus, OnDesk, Ports,
         Sharing, Snapshot, State, WindowNotice, mailbox, run,
     };
-    use burrow_domain::{Arranger, Cell, Notice, NoticeKind, OnShelf, PortNumber};
+    use burrow_domain::{Arranger, Cell, ComputerKey, Notice, NoticeKind, OnShelf, PortNumber};
     use burrow_testkit::build::{
         at, computer, computer_with_fingerprint, fingerprint, id, ignored, nearby, pairing_code,
         placed, waiting,
@@ -142,9 +142,9 @@ mod tests {
         RecordingNotifier, RecordingPresenter, Wire, fake_discovery,
     };
     use gpui::{
-        AnyWindowHandle, Bounds, Entity, InputEvent, KeyUpEvent, Keystroke, Modifiers, MouseButton,
-        Pixels, SystemNotification, SystemNotificationResponse, TestAppContext, VisualTestContext,
-        point, px,
+        AnyWindowHandle, Bounds, ClipboardItem, Entity, InputEvent, KeyUpEvent, Keystroke,
+        Modifiers, MouseButton, Pixels, SystemNotification, SystemNotificationResponse,
+        TestAppContext, VisualTestContext, point, px,
     };
     use std::time::Duration;
 
@@ -3118,6 +3118,36 @@ mod tests {
             .collect();
         assert_eq!(on_desk, [id("studio")], "this computer stays alone");
         assert_eq!(snapshot.shelf, [waiting("pi", "pi-zero")]);
+    }
+
+    #[gpui::test]
+    fn the_key_buttons_tell_the_core_and_only_a_key_leaves_the_clipboard(cx: &mut TestAppContext) {
+        let (to_core, inbox) = mailbox();
+        let mut presenter = cx.update(|cx| open_desk(cx, to_core.clone())).presenter;
+        presenter.present(snapshot_with(Vec::new()));
+        cx.run_until_parked();
+        let mut window = VisualTestContext::from_window(the_desk_window(cx), cx);
+        let key = ComputerKey::of(&computer_with_fingerprint(8, "air"), fingerprint(8));
+
+        press_button(&mut window, "inspector-copy-key");
+        for copied in [key.to_string(), "a password".to_owned()] {
+            cx.write_to_clipboard(ClipboardItem::new_string(copied));
+            press_button(&mut window, "inspector-paste-key");
+        }
+
+        to_core.send(Msg::Quit);
+        let said: Vec<Msg> = std::iter::from_fn(|| Some(inbox.receive()))
+            .take_while(|msg| *msg != Msg::Quit)
+            .filter(|msg| !matches!(msg, Msg::WindowFocus(_)))
+            .collect();
+        assert_eq!(
+            said,
+            [
+                Msg::CopyKey,
+                Msg::KeyPasted(Some(key)),
+                Msg::KeyPasted(None)
+            ]
+        );
     }
 
     #[gpui::test]

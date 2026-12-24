@@ -7,8 +7,28 @@ to move.
 
 ## [Unreleased]
 
+### Security
+
+- A computer that is not paired can no longer fill this one's memory. Burrow used to read a whole clipboard, up to
+  32 MiB, before it looked at who sent it, up to four at once on each of any number of connections; nothing leaked and
+  nothing was pasted. Now a clipboard is left unread until the two are paired, one on its way is let go of when the
+  pairing ends, and at most 64 computers that are not on the desk are connected at once. (#143)
+
+### Changed
+
+- **On Windows, the window and Burrow's service speak pipe protocol 4, and refuse a build that speaks another.** Run
+  `burrow service install` from the new build, as after every build. (#146)
+
 ### Fixed
 
+- Two computers no longer stay apart when the addresses heard first do not answer, as when a VPN or a Tailscale subnet
+  route covers the local network's IPv6. An address heard while a computer is being dialed is tried too, one that does
+  not answer takes two seconds instead of five, and a computer on the desk that answered nowhere is dialed again every
+  ten seconds while it is heard nearby. Before, it stayed offline until it was heard anew or Burrow was opened again.
+  (#144)
+- On Windows, **Copy this computer's key** and **Paste a key…** work. Before, the window dropped what they asked for
+  before it reached Burrow's service, and nothing happened. The window now reads the key itself, so nothing else on
+  the clipboard leaves it. (#146)
 - On macOS and Linux, opening Burrow while it runs brings its window forward, also from the menu bar, instead of
   starting a second one. Two raced for the mouse and keyboard and for the desk file, and took two ports. When the one
   that runs is an earlier build or does not answer, a window says so. On Windows a second window says that one is open

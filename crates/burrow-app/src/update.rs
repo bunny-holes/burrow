@@ -3,8 +3,8 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use burrow_domain::{
-    Cell, ComputerId, Delivery, Desk, Edge, Fingerprint, Heard, Nearby, Notice, NoticeKind, Placed,
-    PortNumber, PortRange, Timestamp, is_startup_burst,
+    Cell, ComputerId, Delivery, Desk, Edge, Fingerprint, Heard, Nearby, Notice, NoticeKind,
+    PAIRING_PATIENCE, Placed, PortNumber, PortRange, SHELF_CAPACITY, Timestamp, is_startup_burst,
 };
 
 use crate::connections::{Arrival, Connections, Standing};
@@ -21,6 +21,10 @@ use crate::{airdrop, clipboard, control, keys, pairing};
 /// A connection is steady once it has stood this long. Only a steady one is dialed again when it closes: a computer that
 /// closes every connection at once would otherwise make this one dial it in a loop.
 const STEADY: Duration = Duration::from_secs(5);
+
+/// How many connections to computers that are not on the desk stand at once: as many as the shelf holds. Pairing runs over
+/// them, so any program on the network can open them, and each keeps some of this computer's memory (#143).
+const STRANGERS: usize = SHELF_CAPACITY;
 
 /// How often the mouse and keyboard are started again while the OS has not allowed them, so allowing them in System
 /// Settings is enough: the app need not be started again.
@@ -43,8 +47,10 @@ pub fn update(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Eff
     let airdrop = airdrop::watch(state, now, effects);
     control::probe(state, now, effects);
     retry_input(state, now, effects);
+    dial_again(state, now, effects);
     let expired = pairing::expire(state, now, effects);
     let settled = pairing::settle(state, effects);
+    clipboard::tell_whose_to_take(state, effects);
     control::watch_edges(state, effects);
     control::watch_own_input(state, effects);
     let went = if state.control == control {
@@ -84,7 +90,7 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
         } => pairing::code_entered(state, now, &computer, code, replacing.as_ref(), effects),
         Msg::DeclinePairing(computer) => pairing::declined_by_user(state, &computer, effects),
         Msg::CopyKey => keys::copy_key(state, effects),
-        Msg::KeyPasted(text) => keys::pasted(state, &text),
+        Msg::KeyPasted(key) => keys::pasted(state, key),
         Msg::TrustPastedKey => keys::trust_pasted(state, now, effects),
         Msg::ForgetPastedKey => keys::forget_pasted(state),
         Msg::PairOverSsh { computer, replace } => {
@@ -133,6 +139,7 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
                 round_trips: VecDeque::new(),
                 paired: false,
                 input: InputStatus::Checking,
+                takes_clipboards: false,
             },
             effects,
         ),
@@ -141,7 +148,7 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
             connection,
             round_trip,
         } => round_trip_measured(state, connection, round_trip),
-        Msg::Unreachable { address, reason } => unreachable(state, address, &reason, effects),
+        Msg::Unreachable { address, reason } => unreachable(state, now, address, &reason, effects),
         Msg::ClipboardReceived { connection, copied } => {
             clipboard::received(state, connection, copied, effects)
         }
@@ -395,6 +402,27 @@ fn listening_failed(state: &mut State, error: transport::Error) -> Changed {
     Changed::Yes
 }
 
+/// The connection that has to go so that no more than `STRANGERS` stand to computers that are not on the desk. The one
+/// that stood longest makes room, once it had the time a pairing may take and asks for none, so that nobody keeps
+/// every place for good. When there is none, it is the one that came last: as it closes at once, its computer does not
+/// dial it again.
+fn one_stranger_too_many(state: &State, now: Timestamp) -> Option<(ConnectionId, Fingerprint)> {
+    let strangers = || {
+        state
+            .connections
+            .iter()
+            .filter(|kept| state.computer_on_desk(kept.peer.fingerprint).is_none())
+    };
+    if strangers().count() <= STRANGERS {
+        return None;
+    }
+    let asks = |fingerprint| state.asks.iter().any(|ask| ask.fingerprint == fingerprint);
+    strangers()
+        .find(|kept| now.since(kept.since) >= PAIRING_PATIENCE && !asks(kept.peer.fingerprint))
+        .or_else(|| strangers().last())
+        .map(|kept| (kept.id, kept.peer.fingerprint))
+}
+
 fn connected(state: &mut State, standing: Standing, effects: &mut Vec<Effect>) -> Changed {
     let (id, peer, direction, address, now) = (
         standing.id,
@@ -408,6 +436,18 @@ fn connected(state: &mut State, standing: Standing, effects: &mut Vec<Effect>) -
     }
     match state.connections.arrive(state.this_fingerprint, standing) {
         Arrival::Kept => {
+            if let Some((surplus, stranger)) = one_stranger_too_many(state, now) {
+                tracing::info!(
+                    name = %name_of(state, stranger),
+                    fingerprint = %Short(stranger),
+                    "closed: {STRANGERS} computers that are not on the desk are connected already"
+                );
+                let _ = state.connections.close(surplus);
+                effects.push(Effect::CloseConnection(surplus));
+                if surplus == id {
+                    return Changed::No;
+                }
+            }
             record_key_exchange(state, peer, direction, address);
             if state.computer_on_desk(peer.fingerprint).is_none() {
                 tracing::info!(
@@ -525,6 +565,7 @@ fn round_trip_measured(
 
 fn unreachable(
     state: &mut State,
+    now: Timestamp,
     address: SocketAddr,
     reason: &str,
     effects: &mut Vec<Effect>,
@@ -535,7 +576,7 @@ fn unreachable(
         .map_or(NOT_HEARD, |id| name_of_id(state, id))
         .to_owned();
     tracing::info!(name = %name, %address, reason, "dialing reached no Burrow");
-    match state.dialing.missed(address) {
+    match state.dialing.missed(address, now) {
         Some(next) => {
             tracing::info!(name = %name, address = %next, "trying the next address");
             effects.push(Effect::Connect(next));
@@ -750,8 +791,19 @@ pub(crate) fn keep_desk(state: &State, effects: &mut Vec<Effect>) {
     effects.push(Effect::KeepDesk(state.desk.placed().to_vec()));
 }
 
-/// Every computer on the shelf the user has not ignored is dialed, placed or not. Not when a connection to it stands
-/// or it is being dialed already.
+/// A computer on the desk that answered at none of its addresses is dialed again after a pause, as long as it is heard
+/// nearby: what kept the two apart may be over, and nothing else would tell.
+fn dial_again(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>) {
+    if !matches!(state.phase, Phase::Sharing { .. }) {
+        return;
+    }
+    for computer in state.dialing.take_due(now, &state.desk) {
+        dial(state, &computer, effects);
+    }
+}
+
+/// Every computer on the shelf the user has not ignored is dialed, placed or not. Not when a connection to it stands.
+/// One being dialed already goes on, with the addresses it is heard at now.
 pub(crate) fn dial(state: &mut State, computer: &ComputerId, effects: &mut Vec<Effect>) {
     if state.connections.is_connected_to(computer) {
         tracing::debug!(id = %short_id(computer), "not dialing: a connection stands to it");

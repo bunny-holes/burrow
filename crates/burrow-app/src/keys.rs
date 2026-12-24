@@ -202,10 +202,9 @@ pub(crate) fn copy_key(state: &mut State, effects: &mut Vec<Effect>) -> Changed 
     Changed::Yes
 }
 
-/// The user pasted text to trust a key: a key is asked about first, anything else is said to be no key. What was
-/// pasted is never logged.
-pub(crate) fn pasted(state: &mut State, text: &str) -> Changed {
-    let Ok(key) = ComputerKey::parse(text) else {
+/// The user pasted text to trust a key: a key is asked about first, anything else is said to be no key.
+pub(crate) fn pasted(state: &mut State, key: Option<ComputerKey>) -> Changed {
+    let Some(key) = key else {
         tracing::info!("the pasted text holds no key");
         show(state, Toast::NotAKey);
         return Changed::Yes;

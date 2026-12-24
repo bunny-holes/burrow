@@ -320,6 +320,7 @@ fn the_right_code_shows_it_in_the_mirrored_cell_arranged_by_it_and_pairs() {
                 placed(air(), cell(1, 1), Arranger::Other)
             ]),
             send(1, Message::Accepted),
+            Effect::TakeClipboards(connection(1)),
         ]
     );
     let snapshot = state.snapshot();
@@ -357,6 +358,7 @@ fn with_the_mirrored_cell_taken_it_stands_elsewhere_and_both_are_told_the_desks_
                     by: mini().name,
                 }
             ),
+            Effect::TakeClipboards(connection(1)),
         ]
     );
     assert_eq!(status_of(&state, &air()), Some(ComputerStatus::Connected));
@@ -566,6 +568,7 @@ fn the_right_code_replacing_the_old_key_takes_it_off_and_puts_the_new_one_where_
                 placed(air(), cell(1, 1), Arranger::Other),
             ]),
             send(1, Message::Accepted),
+            Effect::TakeClipboards(connection(1)),
         ]
     );
     assert_eq!(status_of(&state, &old_air()), None, "no longer trusted");
@@ -822,7 +825,8 @@ fn ending_the_pairing_here_takes_it_off_and_tells_it() {
             effects,
             [
                 send(1, Message::Unpair),
-                Effect::KeepDesk(vec![studio_placed()])
+                Effect::KeepDesk(vec![studio_placed()]),
+                Effect::RefuseClipboards(connection(1)),
             ]
         );
         assert!(status_of(&state, &air()).is_none());
@@ -843,7 +847,8 @@ fn a_pairing_ended_there_takes_it_off_here_with_a_notice() {
                 kind: NoticeKind::PairingEnded,
                 computer: air(),
             }),
-            Effect::KeepDesk(vec![studio_placed()])
+            Effect::KeepDesk(vec![studio_placed()]),
+            Effect::RefuseClipboards(connection(1)),
         ]
     );
     assert!(status_of(&state, &air()).is_none());
@@ -939,6 +944,7 @@ fn when_both_arrange_the_larger_fingerprint_follows_the_smaller() {
                 kind: NoticeKind::Connected,
                 computer: mini(),
             }),
+            Effect::TakeClipboards(connection(1)),
         ]
     );
     assert_eq!(status_of(&state, &mini()), Some(ComputerStatus::Connected));
