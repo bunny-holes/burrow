@@ -24,6 +24,7 @@ Only what the window shows and what the user does in it cross the pipe. Each com
 | `burrow-app` | State transitions, effects, ports and core loop |
 | `burrow-discovery`, `burrow-net` | Nearby discovery through jeopseon and QUIC connections with TLS |
 | `burrow-input`, `burrow-clipboard` | System input, and clipboard text and pictures |
+| `burrow-remote-desktop` | Whether Windows takes Remote Desktop connections, and turning it on |
 | `burrow-store` | Saved desk and identity |
 | `burrow-ui` | GPUI screens, views and notifications, drawn with saseon |
 | `burrow-pipe` | The core's presenter and notifier when its window is in another process, and the window's end |

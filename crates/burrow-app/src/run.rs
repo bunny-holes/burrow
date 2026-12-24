@@ -14,6 +14,7 @@ use crate::port::input_emulation::InputEmulation;
 use crate::port::notifier::Notifier;
 use crate::port::presenter::Presenter;
 use crate::port::remote::Remote;
+use crate::port::remote_desktop::RemoteDesktop;
 use crate::port::store::Store;
 use crate::port::transport::Transport;
 use crate::state::State;
@@ -30,6 +31,7 @@ pub struct Ports {
     pub input_emulation: Box<dyn InputEmulation>,
     pub clipboard: Box<dyn Clipboard>,
     pub airdrop: Box<dyn AirDrop>,
+    pub remote_desktop: Box<dyn RemoteDesktop>,
     pub commands: Box<dyn Commands>,
     pub remote: Box<dyn Remote>,
     pub clock: Box<dyn Clock>,
@@ -42,6 +44,9 @@ pub struct Ports {
 pub fn run(mut state: State, mut ports: Ports, inbox: &Inbox) {
     if ports.airdrop.exists() {
         state.watch_airdrop();
+    }
+    if ports.remote_desktop.exists() {
+        state.watch_remote_desktop();
     }
     let mut effects = Vec::new();
     // What a port answers at once is handled before anything else in the mailbox.
@@ -125,6 +130,8 @@ fn perform(effect: Effect, ports: &mut Ports, outbox: &Outbox, replies: &mut Vec
         Effect::OpenInputSettings(permission) => ports.input_capture.open_settings(permission),
         Effect::OpenAirDropSettings => ports.airdrop.open_settings(),
         Effect::CheckAirDrop => ports.airdrop.check(sink_to_core(outbox)),
+        Effect::CheckRemoteDesktop => ports.remote_desktop.check(sink_to_core(outbox)),
+        Effect::TurnOnRemoteDesktop => ports.remote_desktop.turn_on(sink_to_core(outbox)),
         Effect::CheckWifi { check, connections } => ports.transport.check_wifi(check, connections),
         Effect::ReadProgress { connection, probe } => replies.push_back(Msg::ProgressRead {
             connection,

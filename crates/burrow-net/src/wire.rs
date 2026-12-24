@@ -8,7 +8,8 @@
 use burrow_app::port::transport::{Message, Trust};
 use burrow_domain::{
     Along, Button, CLIPBOARD_LIMIT, Cell, ClipboardImage, ComputerName, Contents, Copied, Edge,
-    Gesture, GesturePhase, IMAGE_LIMIT, Input, InputStatus, KeyCode, Os, Press, SystemMotion,
+    Gesture, GesturePhase, IMAGE_LIMIT, Input, InputStatus, KeyCode, Os, Press,
+    RemoteDesktopStatus, SystemMotion,
 };
 use bytes::Bytes;
 use serde::{Deserialize, Serialize};
@@ -180,6 +181,18 @@ enum Wire<'a> {
         put_in: bool,
     },
     Access(WireAccess),
+    RemoteDesktop(WireRemoteDesktop),
+    TurnOnRemoteDesktop,
+    TriedRemoteDesktop(WireRemoteDesktop),
+}
+
+#[derive(Serialize, Deserialize)]
+enum WireRemoteDesktop {
+    On,
+    Off,
+    HeldOff,
+    NoHost,
+    Unreadable,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -332,6 +345,9 @@ impl<'a> From<&'a Message> for Wire<'a> {
                 InputStatus::MissingBoth => WireAccess::MissingBoth,
                 InputStatus::Unavailable => WireAccess::Unavailable,
             }),
+            Message::RemoteDesktop(status) => Self::RemoteDesktop((*status).into()),
+            Message::TurnOnRemoteDesktop => Self::TurnOnRemoteDesktop,
+            Message::TriedRemoteDesktop(status) => Self::TriedRemoteDesktop((*status).into()),
             Message::Pair {
                 name,
                 os,
@@ -353,6 +369,30 @@ impl<'a> From<&'a Message> for Wire<'a> {
                 cell: (*cell).into(),
                 by: by.as_str(),
             },
+        }
+    }
+}
+
+impl From<RemoteDesktopStatus> for WireRemoteDesktop {
+    fn from(status: RemoteDesktopStatus) -> Self {
+        match status {
+            RemoteDesktopStatus::On => Self::On,
+            RemoteDesktopStatus::Off => Self::Off,
+            RemoteDesktopStatus::HeldOff => Self::HeldOff,
+            RemoteDesktopStatus::NoHost => Self::NoHost,
+            RemoteDesktopStatus::Unreadable => Self::Unreadable,
+        }
+    }
+}
+
+impl From<WireRemoteDesktop> for RemoteDesktopStatus {
+    fn from(status: WireRemoteDesktop) -> Self {
+        match status {
+            WireRemoteDesktop::On => Self::On,
+            WireRemoteDesktop::Off => Self::Off,
+            WireRemoteDesktop::HeldOff => Self::HeldOff,
+            WireRemoteDesktop::NoHost => Self::NoHost,
+            WireRemoteDesktop::Unreadable => Self::Unreadable,
         }
     }
 }
@@ -501,6 +541,9 @@ impl Wire<'_> {
                 WireAccess::MissingBoth => InputStatus::MissingBoth,
                 WireAccess::Unavailable => InputStatus::Unavailable,
             }),
+            Self::RemoteDesktop(status) => Message::RemoteDesktop(status.into()),
+            Self::TurnOnRemoteDesktop => Message::TurnOnRemoteDesktop,
+            Self::TriedRemoteDesktop(status) => Message::TriedRemoteDesktop(status.into()),
             // The name is what the other computer says it is called, cleaned like one heard nearby.
             Self::Pair {
                 name,
@@ -689,6 +732,15 @@ mod tests {
             (
                 "access",
                 Message::Access(InputStatus::MissingInputMonitoring),
+            ),
+            (
+                "remote_desktop",
+                Message::RemoteDesktop(RemoteDesktopStatus::HeldOff),
+            ),
+            ("turn_on_remote_desktop", Message::TurnOnRemoteDesktop),
+            (
+                "tried_remote_desktop",
+                Message::TriedRemoteDesktop(RemoteDesktopStatus::On),
             ),
             (
                 "pair",

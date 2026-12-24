@@ -25,7 +25,8 @@ use crate::control;
 use crate::effect::Effect;
 use crate::logged::{Short, name_of, name_of_id, short_id};
 use crate::port::transport::{ConnectionId, Message, Trust, Typed, Verdict};
-use crate::snapshot::{Disagreement, Toast, WindowToast};
+use crate::remote_desktop;
+use crate::snapshot::{Disagreement, Toast};
 use crate::state::State;
 use crate::update::{Changed, announce_on_desk, keep_desk};
 
@@ -473,11 +474,7 @@ fn received_decline(
 /// A computer the user placed comes off the desk without having been paired, and the user is told.
 fn declined(state: &mut State, now: Timestamp, computer: Computer, effects: &mut Vec<Effect>) {
     take_off(state, now, &computer, effects);
-    state.toasts_shown += 1;
-    state.toast = Some(WindowToast {
-        number: state.toasts_shown,
-        toast: Toast::Declined(computer),
-    });
+    state.show_toast(Toast::Declined(computer));
 }
 
 /// It took this computer off its desk, so it comes off this one too and the user is told.
@@ -659,12 +656,7 @@ fn accept(state: &mut State, ask: &Ask, because: &str, effects: &mut Vec<Effect>
         &followed,
         effects,
     );
-    say(
-        state,
-        ask.fingerprint,
-        Message::Access(state.input),
-        effects,
-    );
+    tell_of_this_computer(state, ask.fingerprint, effects);
     Some(stands(&followed))
 }
 
@@ -902,9 +894,20 @@ fn paired_now(
         return false;
     }
     tracing::info!(name = %name_of(state, fingerprint), fingerprint = %Short(fingerprint), "paired");
-    say(state, fingerprint, Message::Access(state.input), effects);
+    tell_of_this_computer(state, fingerprint, effects);
     announce_on_desk(state, now, NoticeKind::Connected, fingerprint, effects);
     true
+}
+
+/// Tells a computer just paired what this one can do.
+fn tell_of_this_computer(state: &State, fingerprint: Fingerprint, effects: &mut Vec<Effect>) {
+    if let Some(connection) = state.connections.connection_to(fingerprint) {
+        effects.push(Effect::Send {
+            connection,
+            message: Message::Access(state.input),
+        });
+        remote_desktop::tell(state, connection, effects);
+    }
 }
 
 /// Expects a code on the other computer while the window shows this one's for it, one at a time: each wrong one is

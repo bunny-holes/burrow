@@ -97,8 +97,16 @@ fn ring(name: &str) -> Option<Ring> {
         // of the core; the developer commands build and check the app from outside.
         "burrow-domain" | "burrow-service" | "xtask" => Some(Ring::Uses(&[])),
         "burrow-app" => Some(Ring::Uses(&["burrow-domain"])),
-        "burrow-discovery" | "burrow-net" | "burrow-input" | "burrow-clipboard"
-        | "burrow-airdrop" | "burrow-commands" | "burrow-store" | "burrow-ui" | "burrow-pipe"
+        "burrow-discovery"
+        | "burrow-net"
+        | "burrow-input"
+        | "burrow-clipboard"
+        | "burrow-airdrop"
+        | "burrow-commands"
+        | "burrow-store"
+        | "burrow-ui"
+        | "burrow-pipe"
+        | "burrow-remote-desktop"
         | "burrow-testkit" => Some(Ring::Uses(CORE)),
         "burrow" => Some(Ring::UsesAll),
         _ => None,

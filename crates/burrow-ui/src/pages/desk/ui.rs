@@ -13,6 +13,7 @@ mod pairing_dialog_view;
 mod pairing_hint_view;
 mod pairing_screen;
 mod permissions_view;
+mod remote_desktop_view;
 mod shelf_card_view;
 mod shelf_view;
 mod toast_screen;
@@ -26,7 +27,7 @@ pub(crate) use board_card_view::{BoardCardState, CardLook};
 #[cfg(debug_assertions)]
 pub(crate) use board_view::{BoardPicking, BoardView};
 pub(crate) use board_view::{BoardState, JoinLook, JoinState};
-pub(crate) use desk_screen::{DeskScreen, RemoveAsk, SshAsk, TrustAsk};
+pub(crate) use desk_screen::{DeskScreen, RemoteDesktopAsk, RemoveAsk, SshAsk, TrustAsk};
 #[cfg(debug_assertions)]
 pub(crate) use inspector_view::InspectorView;
 pub(crate) use inspector_view::{InspectorState, SshOffer};
@@ -46,6 +47,9 @@ pub(crate) use pairing_screen::{Namesake, PairingAskState, PairingScreen};
 pub(crate) use permissions_view::PermissionsState;
 #[cfg(debug_assertions)]
 pub(crate) use permissions_view::PermissionsView;
+#[cfg(debug_assertions)]
+pub(crate) use remote_desktop_view::RemoteDesktopView;
+pub(crate) use remote_desktop_view::{RemoteDesktopState, RemoteDesktopSwitch};
 pub(crate) use shelf_card_view::{ShelfCardLook, ShelfCardState};
 pub(crate) use shelf_view::ShelfState;
 #[cfg(debug_assertions)]

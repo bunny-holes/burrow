@@ -74,6 +74,7 @@ impl Core {
             store: Box::new(self.store),
             clipboard: Box::new(burrow_clipboard::SystemClipboard::default()),
             airdrop: Box::new(burrow_airdrop::SystemAirDrop),
+            remote_desktop: Box::new(burrow_remote_desktop::SystemRemoteDesktop::default()),
             input_capture: Box::new(SystemInputCapture::new()),
             input_emulation: Box::new(input_emulation),
             commands: Box::new(self.commands),

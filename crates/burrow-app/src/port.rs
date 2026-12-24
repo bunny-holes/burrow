@@ -11,6 +11,7 @@ pub mod input_emulation;
 pub mod notifier;
 pub mod presenter;
 pub mod remote;
+pub mod remote_desktop;
 pub mod store;
 pub mod transport;
 

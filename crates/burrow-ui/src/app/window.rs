@@ -178,6 +178,7 @@ mod tests {
             input_capture: Box::new(FakeInputCapture::new()),
             clipboard: Box::new(burrow_testkit::FakeClipboard::default()),
             airdrop: Box::new(burrow_testkit::FakeAirDrop::default()),
+            remote_desktop: Box::new(burrow_testkit::FakeRemoteDesktop::default()),
             input_emulation: Box::new(FakeInputEmulation::new()),
 
             commands: Box::new(burrow_testkit::FakeCommands::default()),
@@ -566,6 +567,7 @@ mod tests {
             });
             if *status == ComputerStatus::Connected {
                 connections.push(Connection {
+                    remote_desktop: burrow_app::RemoteDesktopThere::NotSaid,
                     input: burrow_app::InputStatus::Allowed,
                     peer: Peer {
                         fingerprint: fingerprint(n),

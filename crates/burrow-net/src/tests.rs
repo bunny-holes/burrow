@@ -132,10 +132,11 @@ fn a_computer_without_post_quantum_is_marked_classic() {
 
 #[test]
 fn an_older_protocol_does_not_connect() {
-    assert_eq!(ALPN, b"burrow/11");
+    assert_eq!(ALPN, b"burrow/12");
     // 1 had no stream tags, 2 no keep-alive, 3 no pairing code, 4 evdev keys, 5 no taken cell, 6 no probes, 7 no
-    // gestures, 8 no place along the edge, 9 no pictures and 10 no check of the code by the computer that shows it.
-    for older in 1..=10 {
+    // gestures, 8 no place along the edge, 9 no pictures, 10 no check of the code by the computer that shows it and 11 no
+    // Remote Desktop.
+    for older in 1..=11 {
         let (ours, theirs) = (identity(), identity());
         let mut client = client_config(&ours).expect("client config");
         client.alpn_protocols = vec![format!("burrow/{older}").into_bytes()];

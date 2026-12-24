@@ -1,0 +1,12 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Label  value="Remote Desktop is off"
+  Label  value="able-tei takes no Remote Desktop connections."
+  Button "Turn on Remote Desktop"  on_action=Click,Focus
+
+story                   0,0 260x128
+remote-desktop          0,0 260x128
+turn-on-remote-desktop  0,92 260x36

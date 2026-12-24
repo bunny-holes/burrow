@@ -23,6 +23,7 @@ burrow-input = { path = "crates/burrow-input" }
 burrow-net = { path = "crates/burrow-net" }
 burrow-store = { path = "crates/burrow-store" }
 burrow-pipe = { path = "crates/burrow-pipe" }
+burrow-remote-desktop = { path = "crates/burrow-remote-desktop" }
 burrow-service = { path = "crates/burrow-service" }
 burrow-ui = { path = "crates/burrow-ui" }
 burrow-testkit = { path = "crates/burrow-testkit" }
@@ -58,7 +59,8 @@ tracing = { version = "0.1", default-features = false, features = ["std"] }
 # The mechanisms the adapters share with other apps, in our own crate jeopseon (bunny-holes/jeopseon), on threads of
 # its own, so no `async`. Each adapter turns on its module: `discovery` (finds computers nearby and tells them about this
 # one over mDNS, wrapping mdns-sd) for `burrow-discovery`, `input` (captures this computer's mouse and keyboard and puts
-# another's in, on macOS and Windows) for `burrow-input`. It follows jeopseon's main branch; Cargo.lock holds the
+# another's in, on macOS and Windows) for `burrow-input`, `remote_desktop` (says whether Windows takes Remote Desktop
+# connections, and turns that on) for `burrow-remote-desktop`. It follows jeopseon's main branch; Cargo.lock holds the
 # commit. mdns-sd writes `log` lines, which the bin routes into tracing.
 jeopseon = { git = "https://github.com/bunny-holes/jeopseon", branch = "main" }
 # Core Foundation on macOS, for `burrow-input` to read whether Universal Control is on and `burrow-airdrop` whether

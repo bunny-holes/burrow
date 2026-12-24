@@ -2,10 +2,10 @@ use std::collections::VecDeque;
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use burrow_domain::{ComputerId, Fingerprint, InputStatus, Timestamp};
+use burrow_domain::{ComputerId, Fingerprint, InputStatus, RemoteDesktopStatus, Timestamp};
 
 use crate::port::transport::{ConnectionId, Direction, KeyExchange, Peer};
-use crate::snapshot::Connection;
+use crate::snapshot::{Connection, RemoteDesktopThere};
 
 /// How many round trips a connection keeps: the draft's graph has this many columns.
 const ROUND_TRIPS_KEPT: usize = 40;
@@ -31,6 +31,8 @@ pub(crate) struct Standing {
     pub(crate) paired: bool,
     /// Never carried across connections, even when the pairing survives.
     pub(crate) input: InputStatus,
+    /// Nor is this: the other computer says it again.
+    pub(crate) remote_desktop: RemoteDesktopThere,
     /// The transport was told to take the clipboards of the other end.
     pub(crate) takes_clipboards: bool,
 }
@@ -145,14 +147,53 @@ impl Connections {
     }
 
     pub(crate) fn report_input(&mut self, connection: ConnectionId, input: InputStatus) -> bool {
-        let Some(kept) = self
-            .standing
+        self.paired_on(connection)
+            .is_some_and(|kept| std::mem::replace(&mut kept.input, input) != input)
+    }
+
+    /// Notes what a paired computer says of Remote Desktop to it. Whether that is news: while it is being turned on
+    /// there, only the answer to that is.
+    pub(crate) fn report_remote_desktop(
+        &mut self,
+        connection: ConnectionId,
+        status: RemoteDesktopStatus,
+    ) -> bool {
+        let said = RemoteDesktopThere::Said(status);
+        self.paired_on(connection)
+            .filter(|kept| kept.remote_desktop != RemoteDesktopThere::TurningOn)
+            .is_some_and(|kept| std::mem::replace(&mut kept.remote_desktop, said) != said)
+    }
+
+    /// Notes that `computer` is asked to turn Remote Desktop on, which only a paired one that said it is off can be.
+    /// The connection to ask it on.
+    pub(crate) fn turn_on_remote_desktop(&mut self, computer: &ComputerId) -> Option<ConnectionId> {
+        let kept = self.standing.iter_mut().find(|kept| {
+            kept.paired
+                && computer.is_fingerprint(kept.peer.fingerprint)
+                && kept.remote_desktop == RemoteDesktopThere::Said(RemoteDesktopStatus::Off)
+        })?;
+        kept.remote_desktop = RemoteDesktopThere::TurningOn;
+        Some(kept.id)
+    }
+
+    /// Notes the answer to `turn_on_remote_desktop`, and who gave it; none for an answer nobody waits for.
+    pub(crate) fn remote_desktop_answered(
+        &mut self,
+        connection: ConnectionId,
+        status: RemoteDesktopStatus,
+    ) -> Option<Fingerprint> {
+        let kept = self
+            .paired_on(connection)
+            .filter(|kept| kept.remote_desktop == RemoteDesktopThere::TurningOn)?;
+        kept.remote_desktop = RemoteDesktopThere::Said(status);
+        Some(kept.peer.fingerprint)
+    }
+
+    /// The connection, when the two are paired on it: only then is what the other computer says of itself taken.
+    fn paired_on(&mut self, connection: ConnectionId) -> Option<&mut Standing> {
+        self.standing
             .iter_mut()
             .find(|kept| kept.id == connection && kept.paired)
-        else {
-            return false;
-        };
-        std::mem::replace(&mut kept.input, input) != input
     }
 
     /// Whether the two are paired on the connection that stands to the computer with this fingerprint.
@@ -180,6 +221,7 @@ impl Connections {
         {
             kept.paired = false;
             kept.input = InputStatus::Checking;
+            kept.remote_desktop = RemoteDesktopThere::NotSaid;
         }
     }
 
@@ -238,6 +280,7 @@ impl Connections {
                 peer: kept.peer,
                 address: kept.address,
                 input: kept.input,
+                remote_desktop: kept.remote_desktop,
             })
             .collect()
     }

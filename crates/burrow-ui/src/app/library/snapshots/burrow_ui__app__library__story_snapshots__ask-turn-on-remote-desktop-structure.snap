@@ -1,0 +1,18 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Dialog "Turn on Remote Desktop to able-tei?"
+    Heading "Turn on Remote Desktop to able-tei?"  level=2
+    Label  value="Any device on its network can then try to sign in to able-tei, with an account of able-tei that has a password. Turn it off again in Windows Settings there."
+    Button "Cancel"
+    Button "Turn on"
+
+story       0,0 400x266
+ask         0,0 400x266
+ask-icon    21,21 48x48
+ask-title   85,23 294x50
+ask-detail  85,79 294x105
+ask-cancel  153,217 109x36
+ask-yes     270,217 117x36

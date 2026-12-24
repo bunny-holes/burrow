@@ -32,7 +32,7 @@ Some controls are still disabled. See [Settings](docs/settings.md).
 
 The first 2.0 preview is for Macs with Apple silicon. On Windows, [build from source](#build-from-source).
 The [download page](https://burrow.xiyo.dev/download/) lists published preview files.
-Update both computers together. This build uses `burrow/11` and cannot connect to older builds. See [Install Burrow](docs/install.md) for platform details.
+Update both computers together. This build uses `burrow/12` and cannot connect to older builds. See [Install Burrow](docs/install.md) for platform details.
 
 ## Use the development build
 

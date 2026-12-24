@@ -1,11 +1,16 @@
 use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
-use burrow_app::{ComputerStatus, InputStatus, Msg, OnDesk, Sharing, State};
+use burrow_app::port::transport::{KeyExchange, Peer};
+use burrow_app::{
+    ComputerStatus, Connection, InputStatus, Msg, OnDesk, RemoteDesktopThere, Sharing, State,
+};
 #[cfg(target_os = "macos")]
 use burrow_domain::InputPermission;
-use burrow_domain::{Arranger, Cell, DESK_COLUMNS, DESK_ROWS, Edge};
-use burrow_testkit::build::{computer, fingerprint, id, ignored, placed, waiting};
+use burrow_domain::{Arranger, Cell, DESK_COLUMNS, DESK_ROWS, Edge, Os, RemoteDesktopStatus};
+use burrow_testkit::build::{
+    computer, computer_with_fingerprint, fingerprint, id, ignored, pairing_code, placed, waiting,
+};
 use gpui::{
     Bounds, Entity, Modifiers, MouseButton, Pixels, Point, TestAppContext, VisualTestContext, point,
 };
@@ -627,4 +632,108 @@ fn this_computer_cannot_be_removed(cx: &mut TestAppContext) {
 
     assert_eq!(asked(&screen, window), None);
     assert!(messages.try_iter().next().is_none());
+}
+
+/// Shows the desk with able-tei, a connected Windows computer that said `there` of Remote Desktop, in A1.
+fn show_windows(
+    screen: &Entity<DeskScreen>,
+    window: &mut VisualTestContext,
+    there: RemoteDesktopThere,
+) {
+    screen.update(window, |desk, cx| {
+        let mut snapshot = desk.snapshot.clone().expect("a desk is shown");
+        let mut computer = computer_with_fingerprint(7, "able-tei");
+        computer.os = Os::Windows;
+        snapshot.desk.retain(|on_desk| on_desk.computer != computer);
+        snapshot.desk.push(OnDesk {
+            computer,
+            cell: cell(0, 0),
+            status: ComputerStatus::Connected,
+            round_trips: Vec::new(),
+            disagreement: None,
+            arranger: Arranger::ThisComputer,
+            ssh_host: None,
+            namesake: None,
+        });
+        snapshot.connections = vec![Connection {
+            peer: Peer {
+                fingerprint: fingerprint(7),
+                key_exchange: KeyExchange::PostQuantum,
+                code: pairing_code(0),
+            },
+            address: "192.168.0.40:24800".parse().expect("an address"),
+            input: InputStatus::Allowed,
+            remote_desktop: there,
+        }];
+        desk.show(&snapshot, cx);
+    });
+    window.run_until_parked();
+}
+
+#[gpui::test]
+fn turning_on_remote_desktop_asks_first_and_waits_for_the_other_computer(cx: &mut TestAppContext) {
+    let (screen, window, messages) = opened(cx);
+    let able_tei = computer_with_fingerprint(7, "able-tei").id;
+    show_windows(
+        &screen,
+        window,
+        RemoteDesktopThere::Said(RemoteDesktopStatus::Off),
+    );
+    assert_eq!(
+        window.debug_bounds("remote-desktop"),
+        None,
+        "this computer is the one chosen"
+    );
+    screen.update(window, |desk, cx| desk.choose(&able_tei, cx));
+    window.run_until_parked();
+
+    let turn_on = bounds(window, "turn-on-remote-desktop").center();
+    window.simulate_click(turn_on, Modifiers::none());
+    assert_eq!(
+        asked(&screen, window).as_deref(),
+        Some("Turn on Remote Desktop to able-tei?")
+    );
+    assert!(
+        messages.try_iter().next().is_none(),
+        "nothing is turned on before the answer"
+    );
+    screen.update(window, |desk, cx| desk.answer(true, cx));
+    assert_eq!(
+        messages.try_iter().collect::<Vec<_>>(),
+        [Msg::TurnOnRemoteDesktop(able_tei)]
+    );
+
+    show_windows(&screen, window, RemoteDesktopThere::TurningOn);
+    let turning_on = bounds(window, "turn-on-remote-desktop").center();
+    window.simulate_click(turning_on, Modifiers::none());
+    assert_eq!(asked(&screen, window), None, "it is under way already");
+
+    show_windows(
+        &screen,
+        window,
+        RemoteDesktopThere::Said(RemoteDesktopStatus::On),
+    );
+    assert!(window.debug_bounds("remote-desktop").is_some());
+    assert_eq!(window.debug_bounds("turn-on-remote-desktop"), None);
+}
+
+#[gpui::test]
+fn the_question_goes_when_it_was_turned_on_meanwhile(cx: &mut TestAppContext) {
+    let (screen, window, _) = opened(cx);
+    let able_tei = computer_with_fingerprint(7, "able-tei").id;
+    let off = RemoteDesktopThere::Said(RemoteDesktopStatus::Off);
+    show_windows(&screen, window, off);
+    screen.update(window, |desk, cx| {
+        desk.choose(&able_tei, cx);
+        desk.ask_to_turn_on_remote_desktop(cx);
+    });
+    assert!(asked(&screen, window).is_some());
+
+    show_windows(
+        &screen,
+        window,
+        RemoteDesktopThere::Said(RemoteDesktopStatus::On),
+    );
+
+    assert_eq!(asked(&screen, window), None);
 }

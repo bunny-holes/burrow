@@ -14,19 +14,20 @@ use burrow_app::port::transport::{ConnectionId, Direction, Event, Message, Trans
 use burrow_app::port::{discovery, input_capture, input_emulation};
 use burrow_app::{
     ComputerStatus, Disagreement, DiscoveryStatus, InControl, ListeningStatus, Msg, Outbox, Ports,
-    Sharing, Snapshot, State, Toast, mailbox, run,
+    RemoteDesktopThere, Sharing, Snapshot, State, Toast, mailbox, run,
 };
 use burrow_domain::{
     Along, Arranger, Button, Cell, ComputerId, Copied, Edge, Gesture, GesturePhase, Input, KeyCode,
-    Nearby, Notice, NoticeKind, Placed, PortNumber, PortRange, Press, Timestamp,
+    Nearby, Notice, NoticeKind, Placed, PortNumber, PortRange, Press, RemoteDesktopStatus,
+    Timestamp,
 };
 use burrow_testkit::build::{
     at, computer, computer_with_fingerprint, fingerprint, id, nearby, port, waiting,
 };
 use burrow_testkit::{
     FakeAirDrop, FakeClipboard, FakeCommands, FakeDiscovery, FakeInputCapture, FakeInputEmulation,
-    FakeTransport, ManualClock, MemoryFolder, NearbyNetwork, RecordingNotifier, RecordingPresenter,
-    SshNetwork, Wire, fake_discovery,
+    FakeRemoteDesktop, FakeTransport, ManualClock, MemoryFolder, NearbyNetwork, RecordingNotifier,
+    RecordingPresenter, SshNetwork, Wire, fake_discovery,
 };
 
 /// Long enough for any machine; a test that waits longer has hung.
@@ -80,6 +81,7 @@ fn ports_reaching(
         input_capture: Box::new(fakes.input_capture.clone()),
         clipboard: Box::new(fakes.clipboard.clone()),
         airdrop: Box::new(FakeAirDrop::default()),
+        remote_desktop: Box::new(FakeRemoteDesktop::default()),
         input_emulation: Box::new(fakes.input_emulation.clone()),
         commands: Box::new(fakes.commands.clone()),
         remote: Box::new(ssh.remote()),
@@ -585,6 +587,76 @@ fn a_computer_that_stops_sharing_is_let_go_and_found_again_when_it_starts() {
 
     studio.quit();
     air.quit();
+}
+
+/// Two paired computers through the loop: the one with Remote Desktop says it is off, and the other turns it on from its
+/// desk. The first time that fails there and the desk says so; the second time the desk shows it on.
+#[test]
+fn remote_desktop_is_turned_on_from_the_other_desk() {
+    let (wire, network) = (Wire::new(), NearbyNetwork::new());
+    let studio = run_with_desk(
+        &wire,
+        &network,
+        "studio",
+        1,
+        &[placed_at(1, "studio", 2, 1), placed_at(2, "pc", 3, 1)],
+    );
+    let folder = MemoryFolder::new();
+    folder
+        .open()
+        .keep_desk(&[placed_at(2, "pc", 2, 1), placed_at(1, "studio", 1, 1)])
+        .expect("the folder takes a desk");
+    let (mut ports, _pc) = ports_kept_in(network.join(), wire.join(fingerprint(2)), &folder);
+    let remote_desktop = FakeRemoteDesktop::set_to(RemoteDesktopStatus::Off);
+    ports.remote_desktop = Box::new(remote_desktop.clone());
+    let (to_pc, inbox) = mailbox();
+    let pc = thread::spawn(move || {
+        run(
+            State::new(computer_with_fingerprint(2, "pc"), fingerprint(2)),
+            ports,
+            &inbox,
+        );
+    });
+    let shows = |there| {
+        move |snapshot: &Snapshot| {
+            matches!(
+                snapshot.connections.as_slice(),
+                [connection] if connection.remote_desktop == there
+            )
+        }
+    };
+    let off = shows(RemoteDesktopThere::Said(RemoteDesktopStatus::Off));
+    let presenter = &studio.fakes.presenter;
+    let _ = presenter.wait_for("Remote Desktop off there", off);
+    let turn_on = || {
+        studio.outbox.send(Msg::TurnOnRemoteDesktop(
+            computer_with_fingerprint(2, "pc").id,
+        ));
+    };
+
+    remote_desktop.stay(RemoteDesktopStatus::Off);
+    turn_on();
+    let told = presenter.wait_for("that it did not turn on", |snapshot| {
+        snapshot.toast.is_some()
+    });
+    assert_eq!(
+        told.toast.map(|shown| shown.toast),
+        Some(Toast::RemoteDesktopNotOn(computer_with_fingerprint(
+            2, "pc"
+        )))
+    );
+
+    remote_desktop.stay(RemoteDesktopStatus::On);
+    turn_on();
+    let _ = presenter.wait_for(
+        "Remote Desktop on there",
+        shows(RemoteDesktopThere::Said(RemoteDesktopStatus::On)),
+    );
+    assert_eq!(remote_desktop.turned_on(), 2);
+
+    to_pc.send(Msg::Quit);
+    pc.join().expect("the core loop ends on Quit");
+    studio.quit();
 }
 
 /// A Mac whose one connection goes over Wi-Fi while `AirDrop` is discoverable shows the notice, opens `AirDrop`'s

@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use burrow_domain::{
     Arranger, Cell, Computer, ComputerKey, ComputerName, Fingerprint, Join, Notice, OnShelf,
-    PairingCode, PortNumber,
+    PairingCode, PortNumber, RemoteDesktopStatus,
 };
 use serde::{Deserialize, Serialize};
 
@@ -234,6 +234,8 @@ pub enum Toast {
     Trusted { computer: Computer, how: Trusted },
     /// Each of the two computers trusts the other now, after swapping keys over SSH.
     PairedOverSsh { computer: Computer, host: Host },
+    /// This computer was asked to turn Remote Desktop on and it is still not on.
+    RemoteDesktopNotOn(Computer),
     /// A key was not trusted, or a pairing over SSH did not end in both computers trusting each other.
     Refused(Refusal),
 }
@@ -267,4 +269,15 @@ pub struct Connection {
     pub peer: Peer,
     pub address: SocketAddr,
     pub input: InputStatus,
+    pub remote_desktop: RemoteDesktopThere,
+}
+
+/// Remote Desktop to the computer at the other end of a connection, as far as that computer said.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum RemoteDesktopThere {
+    /// Nothing yet, or its system has none.
+    NotSaid,
+    Said(RemoteDesktopStatus),
+    /// The user asked for it, and the answer has not come.
+    TurningOn,
 }

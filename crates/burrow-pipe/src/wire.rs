@@ -14,8 +14,9 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 /// Changes whenever what crosses the pipe changes its shape. 2: the snapshot says whether `AirDrop` slows a connection
 /// (#100). 3: whoever is signed in may open the window, so only another build is refused (#131). 4: the window says what
-/// the user does with keys, and asks for the pointer back (#146).
-const PROTOCOL: u32 = 4;
+/// the user does with keys, and asks for the pointer back (#146). 5: a connection says whether Remote Desktop to the other
+/// computer is on, and the window can ask to turn it on (#133).
+const PROTOCOL: u32 = 5;
 
 /// The longest frame. A snapshot with a full shelf and a full desk is far below it.
 const LONGEST: u32 = 4 * 1024 * 1024;
@@ -82,6 +83,7 @@ pub(crate) enum FromWindow {
     ForgetPastedKey,
     StartSharing,
     StopSharing,
+    TurnOnRemoteDesktop(ComputerId),
     BringPointerBack,
 }
 
@@ -114,6 +116,7 @@ impl FromWindow {
             Msg::ForgetPastedKey => Self::ForgetPastedKey,
             Msg::StartSharing => Self::StartSharing,
             Msg::StopSharing => Self::StopSharing,
+            Msg::TurnOnRemoteDesktop(computer) => Self::TurnOnRemoteDesktop(computer),
             Msg::BringPointerBack => Self::BringPointerBack,
             // It closes the window and leaves the core running for the computer's screen.
             Msg::Quit
@@ -142,6 +145,8 @@ impl FromWindow {
             | Msg::OwnInput
             | Msg::InputChecked(_)
             | Msg::AirDropChecked(_)
+            | Msg::RemoteDesktopChecked(_)
+            | Msg::RemoteDesktopTried(_)
             | Msg::WifiChecked { .. }
             | Msg::ProgressRead { .. }
             | Msg::Copied(_)
@@ -185,6 +190,7 @@ impl FromWindow {
             Self::ForgetPastedKey => Msg::ForgetPastedKey,
             Self::StartSharing => Msg::StartSharing,
             Self::StopSharing => Msg::StopSharing,
+            Self::TurnOnRemoteDesktop(computer) => Msg::TurnOnRemoteDesktop(computer),
             Self::BringPointerBack => Msg::BringPointerBack,
         })
     }
@@ -287,6 +293,7 @@ mod tests {
             Msg::ForgetPastedKey,
             Msg::StartSharing,
             Msg::StopSharing,
+            Msg::TurnOnRemoteDesktop(id("a")),
             Msg::BringPointerBack,
         ]
     }
