@@ -70,8 +70,9 @@ other desks after about ten seconds.
 
 ## Open a Windows computer's screen
 
-Choose the card of a connected Windows computer whose Remote Desktop is on, then **Open Remote Desktop**. Its screen gets a
-window of its own, so the desk stays free beside it. Burrow connects by itself; no other Remote Desktop app is needed.
+**Remote Desktop**, at the right of the board, lists the connected Windows computers whose screen can be opened. Choose
+**Open** beside one, or choose its card and then **Open Remote Desktop**. Its screen gets a window of its own, so the desk
+stays free beside it. Burrow connects by itself; no other Remote Desktop app is needed.
 
 1. Sign in with an account of that computer that has a password and is an administrator there or one of its Remote Desktop
    users: its name, `DOMAIN\name`, or the e-mail address of a Microsoft account. The password goes to that computer alone and

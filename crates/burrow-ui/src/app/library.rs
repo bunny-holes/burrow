@@ -42,8 +42,9 @@ use crate::pages::desk::{
     InspectorState, InspectorView, JoinLook, JoinState, NoticeCardActions, NoticeCardState,
     NoticeCardView, NoticeMotion, OutsideState, OutsideView, PairingDialogActions,
     PairingDialogState, PairingDialogView, PairingHintState, PairingHintView, PermissionsState,
-    PermissionsView, RemoteDesktopState, RemoteDesktopSwitch, RemoteDesktopView, ShelfActions,
-    ShelfCardLook, ShelfCardState, ShelfState, ShelfView, SshOffer, ToastNews, toast as answer,
+    PermissionsView, RemoteDesktopOffer, RemoteDesktopOffersView, RemoteDesktopState,
+    RemoteDesktopSwitch, RemoteDesktopView, ShelfActions, ShelfCardLook, ShelfCardState,
+    ShelfState, ShelfView, SshOffer, ToastNews, toast as answer,
 };
 use crate::pages::log::{LogLevel, LogLine, LogState, LogView};
 use crate::pages::remote_screen::{
@@ -103,7 +104,7 @@ struct Story {
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 105] = [
+const STORIES: [Story; 106] = [
     Story {
         key: "window",
         title: "Window: the frame and its rows, with the toolbar sharing and an empty panel",
@@ -482,6 +483,13 @@ const STORIES: [Story; 105] = [
         frame: StoryFrame::Draft(DRAFT_REMOTE_WIDTH),
         pointer: None,
         view: remote_told,
+    },
+    Story {
+        key: "remote-desktop-offers",
+        title: "Desk: the Windows computers whose screen can be opened, whichever card is chosen",
+        frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
+        pointer: None,
+        view: remote_desktop_offers,
     },
     Story {
         key: "remote-desktop-not-connected",
@@ -2073,6 +2081,23 @@ fn remote_desktop_unreadable(_: &Theme) -> AnyElement {
         "Burrow on able-tei could not read whether it is on.",
         None,
     )
+}
+
+/// What stands there whichever card is chosen: one computer to open and one to turn on.
+fn remote_desktop_offers(_: &Theme) -> AnyElement {
+    let offer = |id: &str, name: &'static str, switch| RemoteDesktopOffer {
+        computer: ComputerId::from_claim(id).expect("a sample id is letters"),
+        name: name.into(),
+        switch,
+    };
+    RemoteDesktopOffersView {
+        offers: vec![
+            offer("tei", "able-tei", RemoteDesktopSwitch::Open),
+            offer("desk", "desk-pc", RemoteDesktopSwitch::TurnOn),
+        ],
+        press: Box::new(|_, _, _| {}),
+    }
+    .into_any_element()
 }
 
 fn remote_desktop_not_connected(_: &Theme) -> AnyElement {

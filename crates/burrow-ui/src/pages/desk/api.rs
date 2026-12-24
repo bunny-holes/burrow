@@ -21,8 +21,8 @@ use super::ui::{
     AccessState, BoardCardState, BoardState, CardLook, ElsewhereState, FarGroup, FarState,
     InspectorState, JoinLook, JoinState, Namesake, NoticeCardState, OpenRemoteDesktop,
     OutsideState, PairingAskState, PairingHintState, PermissionsState, RemoteDesktopAsk,
-    RemoteDesktopState, RemoteDesktopSwitch, RemoveAsk, ShelfCardLook, ShelfCardState, ShelfState,
-    SshAsk, SshOffer, ToastNews, ToastState, TrustAsk,
+    RemoteDesktopOffer, RemoteDesktopState, RemoteDesktopSwitch, RemoveAsk, ShelfCardLook,
+    ShelfCardState, ShelfState, SshAsk, SshOffer, ToastNews, ToastState, TrustAsk,
 };
 
 /// This computer's permissions, whatever they are. While sharing is stopped nothing asks the system, so no answer stands.
@@ -679,6 +679,37 @@ pub(super) fn remote_desktop_state(
         help: SharedString::from(help),
         switch,
     })
+}
+
+/// The Windows computers of the desk whose screen can be opened from here now, or whose Remote Desktop can be turned on:
+/// each but the one chosen, of which `remote_desktop_state` says more.
+pub(super) fn remote_desktop_offers(
+    snapshot: &Snapshot,
+    chosen: Option<&ComputerId>,
+) -> Vec<RemoteDesktopOffer> {
+    let others = snapshot.desk.iter().filter(|on_desk| {
+        on_desk.computer.os == Os::Windows && Some(&on_desk.computer.id) != chosen
+    });
+    others
+        .filter_map(|on_desk| {
+            let switch = match remote_desktop_there(snapshot, on_desk)? {
+                RemoteDesktopThere::Said(RemoteDesktopStatus::On) => RemoteDesktopSwitch::Open,
+                RemoteDesktopThere::Said(RemoteDesktopStatus::Off) => RemoteDesktopSwitch::TurnOn,
+                RemoteDesktopThere::TurningOn => RemoteDesktopSwitch::TurningOn,
+                RemoteDesktopThere::NotSaid
+                | RemoteDesktopThere::Said(
+                    RemoteDesktopStatus::HeldOff
+                    | RemoteDesktopStatus::NoHost
+                    | RemoteDesktopStatus::Unreadable,
+                ) => return None,
+            };
+            Some(RemoteDesktopOffer {
+                computer: on_desk.computer.id.clone(),
+                name: on_desk.computer.name.to_string().into(),
+                switch,
+            })
+        })
+        .collect()
 }
 
 /// What a paired computer said of Remote Desktop to it; none while it is not connected.
@@ -1536,6 +1567,38 @@ mod tests {
             )
         );
         assert_eq!(said(RemoteDesktopThere::NotSaid), None);
+    }
+
+    #[test]
+    fn what_can_be_opened_or_turned_on_is_offered_whichever_card_is_chosen() {
+        use RemoteDesktopStatus::{HeldOff, NoHost, Off, On, Unreadable};
+        use RemoteDesktopThere::{NotSaid, Said, TurningOn};
+        let offered = |there| {
+            let (snapshot, _) = beside_windows(there);
+            let offers = remote_desktop_offers(&snapshot, None).into_iter();
+            offers
+                .map(|offer| (offer.name.to_string(), offer.switch))
+                .collect::<Vec<_>>()
+        };
+        for (there, switch) in [
+            (Said(On), RemoteDesktopSwitch::Open),
+            (Said(Off), RemoteDesktopSwitch::TurnOn),
+            (TurningOn, RemoteDesktopSwitch::TurningOn),
+        ] {
+            assert_eq!(offered(there), [("macpro-xiyo".to_owned(), switch)]);
+        }
+        for there in [NotSaid, Said(HeldOff), Said(NoHost), Said(Unreadable)] {
+            assert_eq!(offered(there), [], "{there:?}");
+        }
+
+        let (mut snapshot, id) = beside_windows(Said(On));
+        assert_eq!(
+            remote_desktop_offers(&snapshot, Some(&id)),
+            [],
+            "of the one chosen more is said"
+        );
+        snapshot.desk[2].status = ComputerStatus::Offline;
+        assert_eq!(remote_desktop_offers(&snapshot, None), []);
     }
 
     #[test]
