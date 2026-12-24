@@ -69,6 +69,8 @@ below that name it are about builds from source. (#136)
 - Two new notices: a computer asks to pair, and a computer ended the pairing. While the window is active the dialog
   stands for the first; while it is not, the OS notification brings the window to the dialog. The second shows like
   the others and leads to the shelf. (#42)
+- On a Mac that another computer controls, the pointer keeps up after the network stalls. Movements that arrived together
+  undid each other, so the pointer lagged and snapped back. (bunny-holes/jeopseon#50)
 - Choose **Bring the Pointer Back** in the Burrow menu or the Mac Dock menu. The computer in control releases
   its capture and the other releases all held keys and buttons. If Burrow stops responding on the computer in
   control, the capture ends after a second. Earlier builds also offered this command in a floating window
