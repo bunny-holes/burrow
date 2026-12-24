@@ -79,6 +79,11 @@ to move.
 
 ### Fixed
 
+- On a Mac, turning Accessibility on or off in System Settings shows on the desk within a few seconds, and the other
+  computers hear of it. Before, Burrow went on with what it was when it started: it kept telling the others that they
+  could be in control here, and held on to the mouse and keyboard, which can stall the input of the whole Mac. macOS
+  counts a change of Input Monitoring only once Burrow starts again, so the desk says so while it is off and offers
+  **Restart Burrow**. (#161)
 - Two computers no longer stay apart when the addresses heard first do not answer, as when a VPN or a Tailscale subnet
   route covers the local network's IPv6. An address heard while a computer is being dialed is tried too, one that does
   not answer takes two seconds instead of five, and a computer on the desk that answered nowhere is dialed again every

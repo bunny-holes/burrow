@@ -15,7 +15,7 @@ use crate::port::transport::{self, ConnectionId, Direction, KeyExchange, Message
 use crate::snapshot::{
     CertificateThere, DiscoveryStatus, InputStatus, ListeningStatus, RemoteDesktopThere,
 };
-use crate::state::{Control, Phase, State};
+use crate::state::{Control, Ending, Phase, State};
 use crate::{airdrop, clipboard, control, keys, news, pairing, places, remote_desktop};
 
 /// A connection is steady once it has stood this long. Only a steady one is dialed again when it closes: a computer that
@@ -68,7 +68,7 @@ pub fn update(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Eff
 }
 
 fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>) -> Changed {
-    if state.has_quit() {
+    if state.ending().is_some() {
         return Changed::No;
     }
     if state.phase == Phase::Stopped && is_told_by_a_port(&msg)
@@ -257,19 +257,22 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
             control::bring_back(state, now, effects);
             Changed::No
         }
-        Msg::Quit => {
-            tracing::info!("quitting: stopping every port");
-            control::let_go(state, now, effects);
-            state.phase = Phase::Quit;
-            effects.push(Effect::StopNetwork);
-            effects.push(Effect::StopDiscovery);
-            effects.push(Effect::StopListening);
-            effects.push(Effect::StopInput);
-            effects.push(Effect::StopClipboard);
-            effects.push(Effect::StopCommands);
-            Changed::No
-        }
+        Msg::Quit => end(state, now, Ending::Quit, effects),
+        Msg::StartAgain => end(state, now, Ending::StartAgain, effects),
     }
+}
+
+fn end(state: &mut State, now: Timestamp, ending: Ending, effects: &mut Vec<Effect>) -> Changed {
+    tracing::info!(?ending, "ending: stopping every port");
+    control::let_go(state, now, effects);
+    state.phase = Phase::Over(ending);
+    effects.push(Effect::StopNetwork);
+    effects.push(Effect::StopDiscovery);
+    effects.push(Effect::StopListening);
+    effects.push(Effect::StopInput);
+    effects.push(Effect::StopClipboard);
+    effects.push(Effect::StopCommands);
+    Changed::No
 }
 
 /// What a port tells that runs while sharing is on. Once it is stopped, what it told before is still in the mailbox, and

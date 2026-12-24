@@ -148,6 +148,8 @@ impl FromWindow {
             Msg::BringPointerBack => Self::BringPointerBack,
             // It closes the window and leaves the core running for the computer's screen.
             Msg::Quit
+            // Only a Mac asks for it, and there the window and the core are one process.
+            | Msg::StartAgain
             // The core would run `ssh` as SYSTEM, with SYSTEM's keys and hosts and not the user's (#83).
             | Msg::PairOverSsh { .. }
             // Only a Mac has AirDrop, and there the window and the core are one process.

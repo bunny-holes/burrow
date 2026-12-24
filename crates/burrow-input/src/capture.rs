@@ -205,7 +205,8 @@ fn hear(
     let mut check = Instant::now();
     loop {
         // Check on a deadline, not just when the mouse is still. On loss the core stops both
-        // mechanisms and retries them together, including when no tap could start at all.
+        // mechanisms and retries them together, including when no tap could start at all. A tap that
+        // goes on without Accessibility can stall the Mac's own input, and to ask costs a tap too.
         if Instant::now() >= check {
             let status = permissions();
             if !status.controllable() {
@@ -214,7 +215,7 @@ fn hear(
                 }
                 return;
             }
-            check = Instant::now() + Duration::from_millis(250);
+            check = Instant::now() + Duration::from_secs(1);
         }
         let now = Instant::now();
         if lock(lease).run_out(now) {

@@ -38,7 +38,11 @@ Both desks say which computer needs permission. On a Mac, this computer's permis
 below the inspector: Accessibility and Input Monitoring, each **On**, **Off** or **Checking…** (a dash
 while sharing is stopped), with **Open Accessibility** and **Open Input Monitoring** to go to its
 System Settings pane. The **Burrow** menu opens the same panes with **Open Accessibility Settings…**
-and **Open Input Monitoring Settings…**. A change there shows up while sharing, without a restart.
+and **Open Input Monitoring Settings…**.
+
+A change of Accessibility shows up within a few seconds while sharing. macOS counts a change of Input Monitoring only
+once Burrow starts again, and offers to do that itself. **Restart Burrow**, which stands there while Input Monitoring is
+off, does it too. Until then the desk goes on saying what Burrow has.
 
 ## Use a Mac trackpad
 

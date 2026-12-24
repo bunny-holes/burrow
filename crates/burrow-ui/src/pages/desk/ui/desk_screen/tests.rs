@@ -458,6 +458,7 @@ fn permission_lines(window: &mut VisualTestContext) -> Vec<String> {
                 "Input Monitoring",
                 "This computer",
                 "Permissions",
+                "Restart",
             ]
             .iter()
             .any(|word| line.contains(word))
@@ -522,6 +523,26 @@ fn each_permission_button_asks_for_its_own_settings_pane_in_every_state(cx: &mut
     }
 }
 
+/// macOS gives Accessibility to a Burrow that runs, and Input Monitoring only to one that starts after it was turned on.
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn starting_again_is_offered_only_while_input_monitoring_is_off(cx: &mut TestAppContext) {
+    let (screen, window, messages) = opened(cx);
+    for (sharing, input) in EVERY_INPUT {
+        show_input(&screen, window, sharing, input);
+        let offered = window.debug_bounds("start-again");
+        let is_off = matches!(
+            input,
+            InputStatus::MissingInputMonitoring | InputStatus::MissingBoth
+        );
+        assert_eq!(offered.is_some(), is_off, "{sharing:?} {input:?}");
+        if let Some(button) = offered {
+            window.simulate_click(button.center(), Modifiers::none());
+            assert_eq!(messages.try_recv(), Ok(Msg::StartAgain));
+        }
+    }
+}
+
 #[cfg(target_os = "macos")]
 #[gpui::test]
 fn the_permissions_follow_what_the_system_says_without_a_restart(cx: &mut TestAppContext) {
@@ -547,6 +568,8 @@ fn the_permissions_follow_what_the_system_says_without_a_restart(cx: &mut TestAp
             r#"Button "Open Accessibility"  on_action=Click,Focus"#,
             r#"Label  value="Input Monitoring: off""#,
             r#"Button "Open Input Monitoring"  on_action=Click,Focus"#,
+            r#"Label  value="macOS counts Input Monitoring once Burrow starts again.""#,
+            r#"Button "Restart Burrow"  on_action=Click,Focus"#,
         ]
     );
 

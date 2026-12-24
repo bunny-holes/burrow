@@ -19,7 +19,8 @@ Check that the cards share an edge and both are connected. Look for **No access*
 **In control**. Check both desks for a missing permission. On the affected Mac, open
 **System Settings → Privacy & Security** and enable **Burrow** under Accessibility and
 Input Monitoring. The buttons below the inspector and the **Burrow** menu open those panes.
-Burrow retries every two seconds. If macOS requests a restart, quit and reopen Burrow.
+Burrow retries every two seconds. macOS counts Input Monitoring only once Burrow starts again: choose
+**Quit & Reopen** when it asks, or **Restart Burrow** on the desk.
 If macOS asks again after a rebuild, or System Settings lists more than one Burrow,
 install with [`cargo dev`](build.md). It keeps one signed copy and says which
 permissions are on. Add `--reset-permissions` to start over.

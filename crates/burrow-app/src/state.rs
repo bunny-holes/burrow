@@ -112,7 +112,15 @@ pub(crate) enum Phase {
     },
     /// The user stopped sharing. The app runs on: the desk can still be changed.
     Stopped,
+    Over(Ending),
+}
+
+/// How the core ended, and so what becomes of the app.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Ending {
     Quit,
+    /// It ends to be started again at once.
+    StartAgain,
 }
 
 impl State {
@@ -266,7 +274,7 @@ impl State {
     fn sharing(&self) -> Sharing {
         match self.phase {
             Phase::Sharing { .. } => Sharing::On,
-            Phase::NotStarted | Phase::Stopped | Phase::Quit => Sharing::Stopped,
+            Phase::NotStarted | Phase::Stopped | Phase::Over(_) => Sharing::Stopped,
         }
     }
 
@@ -350,8 +358,12 @@ impl State {
             .find(|computer| computer.id.is_fingerprint(fingerprint))
     }
 
-    pub fn has_quit(&self) -> bool {
-        self.phase == Phase::Quit
+    /// How the core ended; none while it runs.
+    pub fn ending(&self) -> Option<Ending> {
+        match self.phase {
+            Phase::Over(ending) => Some(ending),
+            Phase::NotStarted | Phase::Sharing { .. } | Phase::Stopped => None,
+        }
     }
 }
 
