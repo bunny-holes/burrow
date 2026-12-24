@@ -33,7 +33,7 @@ A Cargo workspace at the repo root, crates in `crates/`; `design/gpui` is exclud
 | Adapters | `burrow-service` | The Windows service: which session runs the core, when it starts again, installing it | — |
 | Tests | `burrow-testkit` | Fakes, builders, contract suites, the architecture test | app, domain |
 | Main | `burrow` (bin) | Picks the adapters, wires them, runs; the system `Clock`. No decisions. | all |
-| Tools | `xtask` (bin) | The developer commands, `cargo xtask bundle`, `try` and `check`. Not part of the app. | — |
+| Tools | `xtask` (bin) | The developer commands: `cargo dev`, `desktop`, `mac`, `verify`, `dist`, `site` and `compare`. Not part of the app. | — |
 
 - Dependencies point inward only. Adapters never use each other.
 - Outside crates: domain uses only serde and thiserror; app adds the `tracing` facade. Widening either is a decision about structure: ask the user. Their `clippy.toml` disallows clocks, files, network, environment and sleeping. Other crates take what their mechanism needs and record it in `ARCHITECTURE.md` §5.
@@ -88,14 +88,20 @@ The rules are in `design/UI.md`. The short version:
 - `site/` uses SvelteKit, Tailwind v4 and Skeleton v5 on vite-plus, with the same versions as the draft. Use saseon's default scheme and tokens. Never write a colour in a page. The build reads the workspace version, draft cover and notes, plan and UI guide from this repository. Fail on a missing source or name.
 - Use Paraglide JS messages for English (default) and Korean (`/ko/`) site text. Keep translations beside their sources in `design/CONCEPT.ko.md` and `docs/ko/`, and update both in the same PR. The changelog stays in English.
 - Link downloads only to actual assets returned by GitHub Releases for bunny-holes/burrow. Fail on an unknown asset.
-- `scripts/site.sh deploy` builds and checks the site, then publishes `target/site` at https://burrow.xiyo.dev with Wrangler.
+- `cargo site --deploy` builds and checks the site, then publishes `target/site` at https://burrow.xiyo.dev with Wrangler.
 - Write the README and `docs/*.md` in English. Link each guide from `docs/README.md`. Describe what the current build does and label unfinished controls. Keep the design notes where they are. The homepage, concept, downloads, guides and changelog are prerendered and send no script. The interactive draft lives separately at `/draft/`.
+
+## Developer commands
+
+- Every developer task goes through cargo: an alias in `.cargo/config.toml`, the steps in Rust in `crates/xtask`. `cargo xtask` says what each takes. No shell scripts; a helper that has to be in another language is run by a command (`scripts/ui-compare.mjs` by `cargo compare`).
+- A command builds in a folder of its own under `target/jobs`, shares it between its steps and removes it at the end, also when it fails or is stopped. A new result replaces the one before only once it is whole. For checks in quick succession keep the build with `CARGO_TARGET_DIR=target cargo verify -p <crate>`, and remove `target` when the work is done.
+- Installing (`--install`, and `cargo dev` on a Mac), publishing (`--deploy`) and uploading happen only when asked for.
 
 ## Checks
 
-- For site, documentation or draft changes run `scripts/site.sh`. It installs from frozen lockfiles, runs svelte-check and vp check for the site, builds it, checks every document page, script tags and colour literals, then assembles `target/site` with the draft. For draft changes also run `pnpm --dir design check` and `pnpm --dir design test`.
+- For site, documentation or draft changes run `cargo site`. It installs from frozen lockfiles, runs svelte-check and vp check for the site, builds it, checks every document page, script tags and colour literals, then assembles `target/site` with the draft. For draft changes also run `pnpm --dir design check` and `pnpm --dir design test`.
 
-- A change is done when `cargo xtask check` passes: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo nextest run --workspace`, `cargo deny check`. While development comes first, CI is switched off (the workflow is disabled on GitHub since 2026-12-10): run it on this Mac before each commit, and the ignored tests too when a change touches an adapter or the core loop. `.github/workflows/ci.yml` stays and is switched back on before a preview tag; it runs only that command on Windows and Linux, plus the ignored tests and `reuse lint`.
+- A change is done when `cargo verify` passes: `cargo fmt --check`, `cargo deny check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo nextest run --workspace`. Run it on this Mac before each commit, and `cargo verify --all`, which adds the ignored tests, when a change touches an adapter or the core loop. `.github/workflows/ci.yml` runs `cargo verify --all` on Linux, plus `reuse lint`. Restore the Windows job before shipping a Windows build.
 - The architecture test in `burrow-testkit` grows with the code. It reports `✗ RULE path:line — message`, every rule has one fixture that breaks it, and a rule that read no file fails. With the workspace: `CRATE_DEPENDENCY_FORBIDDEN`, `EXTERNAL_CRATE_UNLISTED` (domain and app), `LINTS_NOT_INHERITED`, read from `cargo metadata`. With `burrow-ui`: the rules in `design/UI.md`.
 - A violation is fixed, not silenced. If one has to stay, ask the user; a dated exception file comes then.
 - Passing checks don't prove the roles are right. Before committing, read the diff once more: every decision in `burrow-app`, every piece of I/O in an adapter, every bit of state where `design/UI.md` puts it.
@@ -109,7 +115,7 @@ The rules are in `design/UI.md`. The short version:
 - Tests that use testkit fakes or builders live in `crates/<crate>/tests/`: inline unit tests in domain or app cannot use testkit (the dev-dependency cycle builds the crate twice).
 - Several computers: the in-memory `Transport`. Each adapter: its own parsing, mapping and error translation, tested beside it. Wire protocol and settings file: insta snapshots, from slice 2. UI: `design/UI.md`.
 - Don't mock our own code when a fake is simpler, don't test GPUI itself, don't sleep. End-to-end runs on two real computers happen before a preview tag.
-- Try a build on a real Mac only with `cargo xtask try [host…]`, which keeps one signed `/Applications/Burrow.app` per Mac. Never give a permission to `target/*/burrow` or to another copy.
+- Try a build on a real Mac only with `cargo dev` (this Mac) or `cargo mac --install [host…]`, which keep one signed `/Applications/Burrow.app` per Mac. Never give a permission to a bare `burrow` or to another copy.
 
 ## Dependencies and licences
 

@@ -1,4 +1,4 @@
-//! What a Burrow tried on a Mac is signed with: the team's Developer ID. macOS keeps Accessibility and Input Monitoring
+//! What a Burrow used on a Mac is signed with: the team's Developer ID. macOS keeps Accessibility and Input Monitoring
 //! for the bundle id and that signature, so every build signed this way keeps what the one before it was given.
 
 use std::env;
@@ -57,13 +57,14 @@ pub(crate) fn check(machine: &Machine, bundle: &str) -> anyhow::Result<Signature
 }
 
 /// The identity to sign with: `BURROW_SIGN_IDENTITY`, or else the team's one Developer ID Application in the keychain.
-pub(crate) fn identity() -> anyhow::Result<String> {
+/// None on the Mac of somebody who is not in the team.
+pub(crate) fn identity() -> anyhow::Result<Option<String>> {
     if let Ok(identity) = env::var("BURROW_SIGN_IDENTITY")
         && !identity.is_empty()
     {
-        return Ok(identity);
+        return Ok(Some(identity));
     }
-    let listing = Machine::ThisMac.read(&Cmd::new([
+    let listing = Machine::ThisComputer.read(&Cmd::new([
         "security",
         "find-identity",
         "-v",
@@ -74,16 +75,13 @@ pub(crate) fn identity() -> anyhow::Result<String> {
 }
 
 /// The hash of the team's one Developer ID Application identity in what `security find-identity -v` lists.
-fn developer_id(listing: &str) -> anyhow::Result<String> {
+fn developer_id(listing: &str) -> anyhow::Result<Option<String>> {
     let mut found: Vec<&str> = listing.lines().filter_map(developer_id_hash).collect();
     found.sort_unstable();
     found.dedup();
     match found.as_slice() {
-        [hash] => Ok((*hash).to_owned()),
-        [] => bail!(
-            "the keychain has no Developer ID Application identity of team {TEAM}: \
-             add its certificate and key, or set BURROW_SIGN_IDENTITY"
-        ),
+        [hash] => Ok(Some((*hash).to_owned())),
+        [] => Ok(None),
         several => bail!(
             "the keychain has {} Developer ID Application identities of team {TEAM}: \
              set BURROW_SIGN_IDENTITY to the hash of the one to sign with",
@@ -191,27 +189,27 @@ mod tests {
                 "Developer ID Application: Someone Else (AAAAAAAAAA)",
             ),
         ]);
-        assert_eq!(developer_id(&found)?, HASH_A);
+        assert_eq!(developer_id(&found)?.as_deref(), Some(HASH_A));
         Ok(())
     }
 
     #[test]
     fn the_same_identity_listed_twice_is_one() -> anyhow::Result<()> {
         let name = "Developer ID Application: Someone (FN2KZ2J47B)";
-        assert_eq!(
-            developer_id(&listing(&[(HASH_A, name), (HASH_A, name)]))?,
-            HASH_A
-        );
+        let found = listing(&[(HASH_A, name), (HASH_A, name)]);
+        assert_eq!(developer_id(&found)?.as_deref(), Some(HASH_A));
         Ok(())
     }
 
     #[test]
-    fn none_or_several_are_refused() {
-        let none = developer_id(&listing(&[(
-            HASH_A,
-            "Apple Development: Someone (FN2KZ2J47B)",
-        )]));
-        assert!(none.is_err_and(|error| error.to_string().contains("has no Developer ID")));
+    fn the_mac_of_somebody_outside_the_team_has_none() -> anyhow::Result<()> {
+        let found = listing(&[(HASH_A, "Apple Development: Someone (FN2KZ2J47B)")]);
+        assert_eq!(developer_id(&found)?, None);
+        Ok(())
+    }
+
+    #[test]
+    fn several_are_refused() {
         let name = "Developer ID Application: Someone (FN2KZ2J47B)";
         let several = developer_id(&listing(&[(HASH_A, name), (HASH_B, name)]));
         assert!(several.is_err_and(|error| error.to_string().contains("has 2 Developer ID")));

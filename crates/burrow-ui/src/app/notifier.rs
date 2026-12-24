@@ -17,6 +17,7 @@ pub(crate) enum ToUi {
     // Boxed: a snapshot is much bigger than a notice.
     Snapshot(Box<Snapshot>),
     Notice(Notice),
+    BringForward,
 }
 
 /// What the core holds to show the screen: it pushes each snapshot into the channel and goes on.
@@ -29,6 +30,11 @@ impl Presenter for UiPresenter {
         // A send fails only when the receiving task is gone, which is only after the app quit. The core keeps running
         // without a UI (a later `--headless`), so this is not an error.
         let _ = self.to_ui.try_send(ToUi::Snapshot(Box::new(snapshot)));
+    }
+
+    fn bring_forward(&mut self) {
+        // As in `present`.
+        let _ = self.to_ui.try_send(ToUi::BringForward);
     }
 }
 
@@ -85,10 +91,24 @@ fn take_batch(first: ToUi, from_core: &Receiver<ToUi>, cx: &AsyncApp) -> Option<
         match message {
             ToUi::Snapshot(snapshot) => latest = Some(*snapshot),
             ToUi::Notice(notice) => cx.update(|cx| cx.show_system_notification(banner(&notice))),
+            ToUi::BringForward => cx.update(bring_desk_forward),
         }
         next = from_core.try_recv().ok();
     }
     latest
+}
+
+/// Shows Burrow again when it is hidden, with the desk window in front.
+pub(crate) fn bring_desk_forward(cx: &mut App) {
+    cx.activate(true);
+    let desk = cx
+        .windows()
+        .into_iter()
+        .find(|window| saseon::window::view::<Root>(*window, cx).is_some());
+    if let Some(desk) = desk {
+        // Fails only when the window has closed in the meantime, and then there is none to bring.
+        let _ = desk.update(cx, |_, window, _| window.activate_window());
+    }
 }
 
 /// An OS banner carries content only: the computer's name over one line.
@@ -131,8 +151,8 @@ fn kind_of(tag: &str) -> Option<NoticeKind> {
 /// Answers a press on a banner by going where its news is. For a computer found nearby that is the shelf: the app and
 /// the window come forward, the Desk page opens and the keyboard focus goes to the shelf, and so for one that ended the
 /// pairing. For one that connected, dropped off or asks to pair it is the desk: the same, without the focus on the
-/// shelf; the pairing dialog stands over the window. A window that was closed stays closed, since
-/// opening it again comes with the tray; and a press this app cannot read does nothing.
+/// shelf; the pairing dialog stands over the window. A window put away by Close comes back; one that is gone stays
+/// gone; and a press this app cannot read does nothing.
 pub(crate) fn answer_presses(window: AnyWindowHandle, root: WeakEntity<Root>, cx: &mut App) {
     cx.on_system_notification_response(move |response: SystemNotificationResponse, cx| {
         let Some(kind) = kind_of(&response.tag) else {

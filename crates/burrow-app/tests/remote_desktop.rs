@@ -7,7 +7,8 @@ use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Message,
 use burrow_app::{Changed, Effect, Msg, RemoteDesktopThere, State, Toast, update};
 use burrow_domain::{Cell, ComputerId, Nearby, RemoteDesktopStatus};
 use burrow_testkit::build::{
-    accepted_on, at, computer, computer_with_fingerprint, fingerprint, pairing_code,
+    accepted_on, at, code_typed_there, computer, computer_with_fingerprint, fingerprint,
+    pairing_code,
 };
 
 /// The core of a system that can have Remote Desktop, sharing since second 0.
@@ -78,6 +79,7 @@ fn placed(state: &mut State, secs: u64, number: u8, column: u8) {
 /// The same computer, paired; what pairing it did.
 fn paired(state: &mut State, secs: u64, number: u8, column: u8) -> Vec<Effect> {
     placed(state, secs, number, column);
+    step(state, secs, code_typed_there(connection(number)));
     step(state, secs, accepted_on(connection(number)))
 }
 
@@ -140,6 +142,7 @@ fn it_is_read_every_ten_seconds_while_a_paired_computer_is_there() {
     placed(&mut state, 1, 2, 3);
     assert!(!step(&mut state, 2, Msg::Woke).contains(&Effect::CheckRemoteDesktop));
 
+    step(&mut state, 3, code_typed_there(connection(2)));
     assert!(step(&mut state, 3, accepted_on(connection(2))).contains(&Effect::CheckRemoteDesktop));
     assert!(!step(&mut state, 12, Msg::Woke).contains(&Effect::CheckRemoteDesktop));
     assert!(step(&mut state, 13, Msg::Woke).contains(&Effect::CheckRemoteDesktop));
@@ -192,6 +195,8 @@ fn only_a_paired_computer_can_have_it_turned_on() {
     let mut state = windows();
     paired(&mut state, 1, 2, 3);
     placed(&mut state, 1, 3, 1);
+    // Saying that its user accepted pairs nothing before the code was typed there (#126).
+    step(&mut state, 1, accepted_on(connection(3)));
 
     assert_eq!(
         step(&mut state, 2, said(3, Message::TurnOnRemoteDesktop)),

@@ -13,8 +13,8 @@ use burrow_domain::{
     Cell, Copied, Nearby, Notice, NoticeKind, PortRange, STARTUP_QUIET, WindowFocus,
 };
 use burrow_testkit::build::{
-    accepted_on, at, computer, computer_with_fingerprint, fingerprint, id, ignored, nearby,
-    pairing_code, port,
+    accepted_on, at, code_typed_there, computer, computer_with_fingerprint, fingerprint, id,
+    ignored, nearby, pairing_code, port,
 };
 
 fn new_state() -> State {
@@ -120,6 +120,7 @@ fn stopping_lets_go_of_every_connection_without_a_notice() {
     let _ = apply_at(&mut state, 10, heard_air());
     let _ = apply_at(&mut state, 10, place_air());
     let _ = apply_at(&mut state, 20, connected_to_air(0));
+    let _ = apply_at(&mut state, 20, code_typed_there(ConnectionId::new(0)));
     let _ = apply_at(&mut state, 20, accepted_on(ConnectionId::new(0)));
     let ready = burrow_app::InputStatus::Allowed;
     let _ = apply_at(&mut state, 20, Msg::InputChecked(ready));

@@ -1,8 +1,8 @@
 use std::net::SocketAddr;
 
 use burrow_domain::{
-    Along, Cell, ClipboardText, Computer, ComputerKey, Copied, Edge, Input, InputPermission,
-    Notice, Placed, PortNumber, PortRange,
+    Along, Cell, Computer, ComputerKey, Contents, Copied, Edge, Input, InputPermission, Notice,
+    PairingCode, Placed, PortNumber, PortRange,
 };
 
 use crate::port::commands::{Answer, CommandId};
@@ -29,6 +29,8 @@ pub enum Effect {
     CloseConnection(ConnectionId),
     /// Show an OS notification.
     Notify(Notice),
+    /// Bring the desk window to the user, who opened Burrow again.
+    BringForward,
     /// Ready the mouse and keyboard of this computer: capturing them and putting in those of another.
     StartInput,
     OpenInputSettings(InputPermission),
@@ -55,13 +57,24 @@ pub enum Effect {
     StartClipboard,
     /// Stop watching the clipboard.
     StopClipboard,
+    /// Hold the code the user typed for the computer at the other end against the one that computer shows.
+    CheckCode {
+        connection: ConnectionId,
+        code: PairingCode,
+    },
+    /// Let one code typed on the computer at the other end be held against the one this computer shows.
+    ExpectCode(ConnectionId),
     /// Send a local copy, or its size if too big, over a standing connection.
     SendClipboard {
         connection: ConnectionId,
         copied: Copied,
     },
-    /// Put text from a trusted computer onto this computer's clipboard.
-    WriteClipboard(ClipboardText),
+    /// The computer at the other end of this connection is paired with this one: take what is copied there.
+    TakeClipboards(ConnectionId),
+    /// It no longer is: take nothing more, and let go of a clipboard on its way.
+    RefuseClipboards(ConnectionId),
+    /// Put what a trusted computer copied onto this computer's clipboard.
+    WriteClipboard(Contents),
     /// Capture the pointer when it crosses one of these edges of this computer's screen. Replaces the ones before.
     WatchEdges(Vec<Edge>),
     /// Say `message` to the computer at the other end of a connection.

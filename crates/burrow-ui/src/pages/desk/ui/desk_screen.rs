@@ -1,13 +1,14 @@
 use std::rc::Rc;
 
 use burrow_app::{Msg, Snapshot};
-use burrow_domain::{Cell, ComputerId, InputPermission};
+use burrow_domain::{Cell, ComputerId, ComputerKey, InputPermission};
 use gpui::{
     AppContext as _, ClickEvent, Context, Entity, FocusHandle, IntoElement, Render, SharedString,
     Subscription, Window, div, prelude::*, px,
 };
 use saseon::IconName;
 use saseon::WindowExt as _;
+use saseon::button::ButtonVariant;
 use saseon::dialog::DialogId;
 
 use super::access_view::AccessView;
@@ -92,6 +93,15 @@ struct Question {
     detail: SharedString,
     yes: SharedString,
     trust: bool,
+    /// Whether yes cannot be undone, so the question is asked in saseon's danger look.
+    destroys: bool,
+}
+
+impl Asking {
+    /// Whether yes cannot be undone: removing a computer, or ending its pairing.
+    fn destroys(&self) -> bool {
+        matches!(self, Self::Remove(_))
+    }
 }
 
 #[cfg(test)]
@@ -269,14 +279,14 @@ impl DeskScreen {
         cx.notify();
     }
 
-    /// The inspector's Paste a key: what the clipboard holds goes to the core, which asks about a key and says when
-    /// there is none.
+    /// The inspector's Paste a key: the key the clipboard holds goes to the core, which asks about it and says when
+    /// there is none. Anything else the clipboard holds stays here.
     fn paste_key(&mut self, cx: &mut Context<Self>) {
-        let text = cx
+        let key = cx
             .read_from_clipboard()
             .and_then(|item| item.text())
-            .unwrap_or_default();
-        (self.to_core)(Msg::KeyPasted(text));
+            .and_then(|text| ComputerKey::parse(&text).ok());
+        (self.to_core)(Msg::KeyPasted(key));
     }
 
     /// The question that stands now: a pasted key first, since the core holds it until it is answered.
@@ -288,9 +298,12 @@ impl DeskScreen {
                 detail: trust.detail,
                 yes: trust.yes,
                 trust: true,
+                destroys: false,
             });
         }
-        let (icon, title, detail, yes) = match self.asking.clone()? {
+        let asking = self.asking.clone()?;
+        let destroys = asking.destroys();
+        let (icon, title, detail, yes) = match asking {
             Asking::Remove(ask) => (IconName::Trash, ask.title, ask.detail, ask.yes),
             Asking::PairOverSsh(ask) => (IconName::Link, ask.title, ask.detail, ask.yes),
             Asking::TurnOnRemoteDesktop(ask) => (IconName::Power, ask.title, ask.detail, ask.yes),
@@ -301,6 +314,7 @@ impl DeskScreen {
             detail,
             yes,
             trust: false,
+            destroys,
         })
     }
 
@@ -324,6 +338,9 @@ impl DeskScreen {
                     .title(asked.title.clone())
                     .description(asked.detail.clone())
                     .ok_text(asked.yes.clone())
+                    .when(asked.destroys, |dialog| {
+                        dialog.ok_variant(ButtonVariant::Danger)
+                    })
                     .on_ok(move |_, _, cx| {
                         yes.update(cx, |desk, cx| desk.answered(true, cx)).ok();
                     })

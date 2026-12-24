@@ -22,6 +22,9 @@ const originals = [
   "찾은 컴퓨터",
   "짝 맺기",
   "알림",
+  "장소",
+  "다른 곳의 컴퓨터",
+  "원격 데스크톱",
   "꾹 누르기와 물어보기",
 ];
 const examples = [
@@ -38,6 +41,9 @@ const examples = [
   "Found nearby",
   "Pairing",
   "Notices",
+  "Places",
+  "Elsewhere",
+  "Remote Desktop",
   "Hold and confirm",
 ] as const;
 const sections = [

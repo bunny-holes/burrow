@@ -1,6 +1,7 @@
 //! A fake for every port. Each is cheap to clone, and a clone the test keeps sees what the core did to the other.
 
 use std::net::{Ipv4Addr, SocketAddr};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 
@@ -226,6 +227,7 @@ pub struct RecordingPresenter {
 struct Record {
     snapshots: Mutex<Vec<Snapshot>>,
     arrived: Condvar,
+    brought_forward: AtomicUsize,
 }
 
 impl RecordingPresenter {
@@ -235,6 +237,11 @@ impl RecordingPresenter {
 
     pub fn count(&self) -> usize {
         lock(&self.record.snapshots).len()
+    }
+
+    /// How often the window was brought forward.
+    pub fn brought_forward(&self) -> usize {
+        self.record.brought_forward.load(Ordering::Relaxed)
     }
 
     /// Waits, at most `PATIENCE`, for a snapshot that `ready` accepts, and returns it. Panics saying `what` when none
@@ -277,6 +284,10 @@ impl Presenter for RecordingPresenter {
     fn present(&mut self, snapshot: Snapshot) {
         lock(&self.record.snapshots).push(snapshot);
         self.record.arrived.notify_all();
+    }
+
+    fn bring_forward(&mut self) {
+        self.record.brought_forward.fetch_add(1, Ordering::Relaxed);
     }
 }
 

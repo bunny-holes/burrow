@@ -10,8 +10,8 @@ use burrow_domain::{
     Arranger, Cell, Computer, Nearby, OnShelf, Placed, PortRange, Standing, WindowFocus,
 };
 use burrow_testkit::build::{
-    accepted_on, at, computer, computer_with_fingerprint, fingerprint, id, nearby, pairing_code,
-    port,
+    accepted_on, at, code_typed_there, computer, computer_with_fingerprint, fingerprint, id,
+    nearby, pairing_code, port,
 };
 
 fn new_state() -> State {
@@ -228,30 +228,40 @@ fn a_desk_that_cannot_be_recalled_leaves_a_new_one() {
     );
 }
 
+/// The next start trusts every computer on the desk it finds, so one is kept only once it is trusted (#126).
 #[test]
-fn placing_keeps_the_desk() {
+fn a_placed_computer_is_kept_once_its_code_was_typed_there_and_not_before() {
     let mut state = started();
-    let _ = apply_at(&mut state, 10, Msg::NearbyHeard(nearby("air", "air-13")));
+    let _ = apply_at(&mut state, 10, heard_air());
+    let connection = ConnectionId::new(0);
+    let _ = apply_at(
+        &mut state,
+        10,
+        dialed_and_stood(0, 8, socket("192.168.0.40:24801")),
+    );
 
-    let effects = apply_at(
+    let kept = |effects: Vec<Effect>| -> Vec<Effect> {
+        effects
+            .into_iter()
+            .filter(|effect| matches!(effect, Effect::KeepDesk(_)))
+            .collect()
+    };
+    let placing = apply_at(
         &mut state,
         10,
         Msg::Place {
-            computer: id("air"),
+            computer: air().id,
             cell: cell(3, 1),
         },
     );
+    assert_eq!(kept(placing), []);
+    let accepted = apply_at(&mut state, 11, accepted_on(connection));
+    assert_eq!(kept(accepted), [], "anybody can say so");
 
+    let typed = apply_at(&mut state, 12, code_typed_there(connection));
     assert_eq!(
-        effects,
-        [Effect::KeepDesk(vec![
-            this_placed(),
-            Placed {
-                computer: computer("air", "air-13"),
-                cell: cell(3, 1),
-                arranger: Arranger::ThisComputer,
-            },
-        ])]
+        kept(typed),
+        [Effect::KeepDesk(vec![this_placed(), air_placed()])]
     );
 }
 

@@ -4,7 +4,7 @@ expression: light
 ---
 Window
   Heading "Burrow cannot show the desk"  level=1
-  Label  value="Burrow's service is not running on this computer. Install it with `burrow service install` in a terminal opened with \"Run as administrator\"."
+  Label  value="Burrow's service is not running on this computer. To install and start it, run burrow service install in a terminal opened as administrator."
   Button "Close"  on_action=Click,Focus  focused
 
 story          0,0 460x197

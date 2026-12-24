@@ -25,6 +25,7 @@ struct Request {
 #[derive(Serialize, Deserialize, Debug)]
 #[serde(tag = "ask", rename_all = "kebab-case")]
 enum Ask {
+    Show,
     Key,
     Trust {
         key: String,
@@ -65,6 +66,7 @@ pub enum Reply {
 /// The line that asks `command`, with its newline.
 pub fn request_line(command: &Command) -> String {
     let ask = match command {
+        Command::Show => Ask::Show,
         Command::Key => Ask::Key,
         Command::Trust { key, at, replace } => Ask::Trust {
             key: key.to_string(),
@@ -93,6 +95,7 @@ pub fn read_request(line: &str) -> Result<Command, Reply> {
     let request: Request =
         serde_json::from_str(line).map_err(|_| Reply::Refused(words::NOT_UNDERSTOOD.to_owned()))?;
     match request.ask {
+        Ask::Show => Ok(Command::Show),
         Ask::Key => Ok(Command::Key),
         Ask::Trust { key, at, replace } => {
             let key = ComputerKey::parse(&key)

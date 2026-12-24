@@ -17,7 +17,7 @@ use gpui::{
 use saseon::theme::{Scheme, Theme, ThemeMode};
 
 use super::super::toast_screen::ToastNews;
-use super::DeskScreen;
+use super::{Asking, DeskScreen, SshAsk};
 
 fn cell(column: u8, row: u8) -> Cell {
     Cell::new(column, row).expect("the test cell is on the board")
@@ -378,6 +378,13 @@ fn asked(screen: &Entity<DeskScreen>, window: &mut VisualTestContext) -> Option<
     })
 }
 
+/// Whether the question standing is asked in saseon's danger look; none while nothing is asked.
+fn asked_in_danger(screen: &Entity<DeskScreen>, window: &mut VisualTestContext) -> Option<bool> {
+    screen.read_with(window, |screen, _| {
+        screen.question().map(|question| question.destroys)
+    })
+}
+
 #[gpui::test]
 fn a_card_pressed_is_the_one_the_inspector_describes(cx: &mut TestAppContext) {
     let (screen, window, messages) = opened(cx);
@@ -558,7 +565,7 @@ fn remove_asks_first_and_yes_takes_the_computer_off(cx: &mut TestAppContext) {
     let remove = bounds(window, "inspector-remove");
     window.simulate_click(remove.center(), Modifiers::none());
     assert_eq!(asked(&screen, window).as_deref(), Some("Remove desk-pc?"));
-    assert!(screen.read_with(window, |screen, _| screen.question().is_some()));
+    assert_eq!(asked_in_danger(&screen, window), Some(true));
     assert!(
         messages.try_iter().next().is_none(),
         "nothing comes off before the answer"
@@ -584,6 +591,23 @@ fn remove_of_a_computer_arranged_on_the_other_ends_the_pairing(cx: &mut TestAppC
         asked(&screen, window).as_deref(),
         Some("End pairing with thinkpad?")
     );
+    assert_eq!(asked_in_danger(&screen, window), Some(true));
+}
+
+#[test]
+fn pairing_over_ssh_is_not_asked_in_the_danger_look() {
+    let ask = |replace| {
+        Asking::PairOverSsh(SshAsk {
+            computer: id("pc"),
+            title: "Pair with desk-pc over SSH?".into(),
+            detail: "Burrow runs ssh with your SSH config and keys.".into(),
+            yes: "Pair".into(),
+            replace,
+        })
+    };
+
+    assert!(!ask(false).destroys());
+    assert!(!ask(true).destroys());
 }
 
 #[gpui::test]

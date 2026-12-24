@@ -1,42 +1,68 @@
 name: Burrow 2.0 preview
 
 on:
+  # By hand on the branch of a release, so that its tag runs nothing for the first time. Not on every pull request: a run
+  # fails when GitHub has no macOS runner free for 15 minutes (#151).
+  workflow_dispatch:
   push:
     tags: ['v2.0.0-next.*']
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   macos:
     runs-on: macos-15
+    env:
+      # Keeps what is built, for rust-cache.
+      CARGO_TARGET_DIR: target
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Check the tag, branch and architecture
-        run: |
-          [[ "$GITHUB_REF_NAME" =~ ^v2\.0\.0-next\.[0-9]+$ ]]
-          git merge-base --is-ancestor HEAD origin/main
-          [[ "$(uname -m)" == arm64 ]]
       - name: Install the pinned toolchain
         run: rustup toolchain install
-      - name: Bundle Burrow for Apple silicon
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: preview
+      - name: Make the ZIP for Apple silicon and sums.txt
+        shell: bash
         run: |
-          pkgid=$(cargo pkgid --locked -p burrow)
-          [[ "${pkgid##*[#@]}" == "${GITHUB_REF_NAME#v}" ]]
-          bundle=$(cargo xtask bundle --release --ad-hoc)
-          cd target/release
-          archive="burrow-${GITHUB_REF_NAME#v}-macos-arm64.zip"
-          ditto -c -k --keepParent "$bundle" "$archive"
-          shasum -a 256 "$archive" > sums.txt
-      - name: Publish a pre-release
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            cargo dist --tag "$GITHUB_REF_NAME"
+          else
+            cargo dist
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: preview-arm64
+          path: target/dist/
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: macos
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: preview-arm64
+      - name: Publish the ZIP as a pre-release
         env:
           GH_TOKEN: ${{ github.token }}
-        working-directory: target/release
+          NOTES: |
+            For Macs with Apple silicon. Use the same preview on both Macs, and verify the ZIP against `sums.txt` before opening it.
+
+            The app is signed ad hoc, without Developer ID signing or Apple notarization. Each time you replace it with a new preview, macOS may ask you to turn on Accessibility and Input Monitoring again. The [installation guide](https://burrow.xiyo.dev/docs/install/) covers the first launch and those permissions.
+
+            On Windows, build from source. Linux is not supported yet.
         run: |
+          zip="burrow-${GITHUB_REF_NAME#v}-macos-arm64.zip"
+          sha256sum --check --strict sums.txt
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
             --verify-tag --prerelease --latest=false --title "Burrow $GITHUB_REF_NAME" \
-            --notes "Unsigned macOS preview for Apple silicon (ad hoc signature only, no Apple notarization). Check sums.txt before opening the ZIP. Use the same preview on both computers." \
-            "burrow-${GITHUB_REF_NAME#v}-macos-arm64.zip" sums.txt
+            --notes "$NOTES" "$zip" sums.txt

@@ -7,7 +7,8 @@ use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Message,
 use burrow_app::{Changed, ComputerStatus, Effect, ListeningStatus, Msg, Sharing, State, update};
 use burrow_domain::{Cell, ComputerId, Nearby};
 use burrow_testkit::build::{
-    accepted_on, at, computer, computer_with_fingerprint, fingerprint, pairing_code, port,
+    accepted_on, at, code_typed_there, computer, computer_with_fingerprint, fingerprint,
+    pairing_code, port,
 };
 
 /// Started and listening at 1 s.
@@ -226,6 +227,7 @@ fn a_live_join_shows_the_round_trip_to_the_end_that_is_not_this_computer() {
     let mut state = with_air_and_pi_in_a_row();
     for (connection, other, host) in [(0, 8, 40), (1, 9, 41)] {
         let _ = apply(&mut state, stood(connection, other, host));
+        let _ = apply(&mut state, code_typed_there(ConnectionId::new(connection)));
         let _ = apply(&mut state, accepted(connection));
         let _ = apply(&mut state, ready(connection));
     }
@@ -246,6 +248,7 @@ fn a_live_join_shows_the_round_trip_to_the_end_that_is_not_this_computer() {
 fn a_join_that_is_down_has_no_round_trip() {
     let mut state = with_air_and_pi_in_a_row();
     let _ = apply(&mut state, stood(0, 8, 40));
+    let _ = apply(&mut state, code_typed_there(ConnectionId::new(0)));
     let _ = apply(&mut state, accepted(0));
     let _ = apply(&mut state, ready(0));
     let _ = apply(&mut state, measured(0, 3));
@@ -291,6 +294,7 @@ fn ready(connection: u64) -> Msg {
 #[test]
 fn without_its_core_a_snapshot_keeps_the_desk_and_connects_nobody() {
     let mut state = with_air_connected();
+    let _ = apply(&mut state, code_typed_there(ConnectionId::new(0)));
     let _ = apply(&mut state, accepted(0));
     let _ = apply(&mut state, measured(0, 3));
     let before = state.snapshot();

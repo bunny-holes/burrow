@@ -24,7 +24,7 @@
 			<span class="grid size-12 shrink-0 place-items-center bg-accent text-onaccent"><Icon name={q.icon} size={24} /></span>
 			<div class="min-w-0 pt-0.5">
 				<h2 id="ask-title" class="font-display text-[20px] leading-tight font-semibold">{q.title}</h2>
-				{#if q.detail}<p class="mt-1.5 text-[14px] text-muted">{q.detail}</p>{/if}
+				{#if q.detail}<p class="mt-1.5 text-[14px] wrap-anywhere text-muted">{q.detail}</p>{/if}
 			</div>
 		</div>
 		<div class="flex justify-end gap-2 border-t border-hair p-3">

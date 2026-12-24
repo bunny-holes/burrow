@@ -127,12 +127,14 @@ mod tests {
 
     use burrow_app::port::notifier::Notifier;
     use burrow_app::port::presenter::Presenter;
-    use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Message, Peer};
+    use burrow_app::port::transport::{
+        ConnectionId, Direction, KeyExchange, Message, Peer, Trust, Typed, Verdict,
+    };
     use burrow_app::{
         ComputerStatus, Connection, DiscoveryStatus, Inbox, ListeningStatus, OnDesk, Ports,
         Sharing, Snapshot, State, WindowNotice, mailbox, run,
     };
-    use burrow_domain::{Arranger, Cell, Notice, NoticeKind, OnShelf, PortNumber};
+    use burrow_domain::{Arranger, Cell, ComputerKey, Notice, NoticeKind, OnShelf, PortNumber};
     use burrow_testkit::build::{
         at, computer, computer_with_fingerprint, fingerprint, id, ignored, nearby, pairing_code,
         placed, waiting,
@@ -142,13 +144,14 @@ mod tests {
         RecordingNotifier, RecordingPresenter, Wire, fake_discovery,
     };
     use gpui::{
-        AnyWindowHandle, Bounds, Entity, InputEvent, KeyUpEvent, Keystroke, Modifiers, MouseButton,
-        Pixels, SystemNotification, SystemNotificationResponse, TestAppContext, VisualTestContext,
-        point, px,
+        AnyWindowHandle, Bounds, ClipboardItem, Entity, InputEvent, KeyUpEvent, Keystroke,
+        Modifiers, MouseButton, Pixels, SystemNotification, SystemNotificationResponse,
+        TestAppContext, VisualTestContext, point, px,
     };
     use std::time::Duration;
 
     use super::*;
+    use crate::app::closing::close_puts_away;
     use crate::app::notifier::UiPresenter;
     use crate::app::root::Root;
     use crate::pages::desk::NOTICE_FADE;
@@ -1392,6 +1395,34 @@ mod tests {
     }
 
     #[gpui::test]
+    fn pressing_close_with_a_way_back_puts_the_window_away_and_the_core_goes_on(
+        cx: &mut TestAppContext,
+    ) {
+        struct PutAway;
+        impl gpui::Global for PutAway {}
+
+        let (to_core, inbox) = mailbox();
+        let core = start_core(inbox);
+        let _ui = cx.update(|cx| {
+            let ui = open_desk(cx, to_core.clone());
+            close_puts_away(cx, |cx| cx.set_global(PutAway));
+            ui
+        });
+        cx.run_until_parked();
+        let mut window = VisualTestContext::from_window(the_desk_window(cx), cx);
+        let close = row_bounds(&mut window, "window-bar-close");
+
+        window.simulate_click(close.center(), Modifiers::none());
+
+        assert!(cx.update(|cx| cx.has_global::<PutAway>()));
+        assert_eq!(cx.windows().len(), 1, "the window is kept to come back");
+        // The core still hears the network, which it would not after Quit.
+        core.network.hear(&nearby("air", "air-13"));
+        let (_, left_to_the_os) = core.quit(&to_core);
+        assert_eq!(left_to_the_os, [found("air", "air-13")]);
+    }
+
+    #[gpui::test]
     fn the_shelf_starts_inside_the_panel(cx: &mut TestAppContext) {
         let (_presenter, mut window) = the_desk(cx);
 
@@ -2037,6 +2068,24 @@ mod tests {
         window.simulate_click(center, Modifiers::none());
 
         assert_eq!(notice_bounds(&mut window), None);
+    }
+
+    #[gpui::test]
+    fn burrow_opened_again_brings_the_desk_forward(cx: &mut TestAppContext) {
+        let (mut presenter, mut window) = the_desk(cx);
+        activate(cx);
+        window.deactivate_window();
+        let desk = the_desk_window(cx);
+        let is_active = |cx: &mut TestAppContext| {
+            desk.update(cx, |_, window, _| window.is_window_active())
+                .expect("the desk window is open")
+        };
+        assert!(!is_active(cx));
+
+        presenter.bring_forward();
+        cx.run_until_parked();
+
+        assert!(is_active(cx));
     }
 
     #[gpui::test]
@@ -3076,6 +3125,36 @@ mod tests {
     }
 
     #[gpui::test]
+    fn the_key_buttons_tell_the_core_and_only_a_key_leaves_the_clipboard(cx: &mut TestAppContext) {
+        let (to_core, inbox) = mailbox();
+        let mut presenter = cx.update(|cx| open_desk(cx, to_core.clone())).presenter;
+        presenter.present(snapshot_with(Vec::new()));
+        cx.run_until_parked();
+        let mut window = VisualTestContext::from_window(the_desk_window(cx), cx);
+        let key = ComputerKey::of(&computer_with_fingerprint(8, "air"), fingerprint(8));
+
+        press_button(&mut window, "inspector-copy-key");
+        for copied in [key.to_string(), "a password".to_owned()] {
+            cx.write_to_clipboard(ClipboardItem::new_string(copied));
+            press_button(&mut window, "inspector-paste-key");
+        }
+
+        to_core.send(Msg::Quit);
+        let said: Vec<Msg> = std::iter::from_fn(|| Some(inbox.receive()))
+            .take_while(|msg| *msg != Msg::Quit)
+            .filter(|msg| !matches!(msg, Msg::WindowFocus(_)))
+            .collect();
+        assert_eq!(
+            said,
+            [
+                Msg::CopyKey,
+                Msg::KeyPasted(Some(key)),
+                Msg::KeyPasted(None)
+            ]
+        );
+    }
+
+    #[gpui::test]
     fn a_filled_cell_says_who_stands_there_and_takes_nothing(cx: &mut TestAppContext) {
         let mut window = the_desk_with_pi_on_the_shelf(cx);
         press_button(&mut window, "shelf-place-pi");
@@ -3436,6 +3515,7 @@ mod tests {
                 name: air().name,
                 os: air().os,
                 cell: Cell::new(3, 1).expect("a test cell is on the desk"),
+                trust: Trust::WaitsForCode,
             },
         });
         let asked = core
@@ -3492,6 +3572,12 @@ mod tests {
         press_keys(cx, &mut window, "4 8 2");
         assert_eq!(code_typed(&mut window).as_deref(), Some("482"));
         press_keys(cx, &mut window, "9 1 3");
+        // The transport held it against the code air shows.
+        to_core.send(Msg::CodeChecked {
+            connection: ConnectionId::new(1),
+            typed: Typed::Here,
+            verdict: Verdict::Right,
+        });
 
         let paired = core
             .presenter

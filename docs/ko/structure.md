@@ -18,7 +18,7 @@ macOS와 Linux에서 `burrow` 실행 파일은 한 프로세스에서 GPUI 창�
 | `burrow-domain` | 책상, 선반, 짝 맺기 값, 가장자리와 입력 |
 | `burrow-app` | 상태 전이, 효과, 포트와 코어 루프 |
 | `burrow-discovery`, `burrow-net` | 접선을 통한 근처 찾기와 TLS를 쓰는 QUIC 연결 |
-| `burrow-input`, `burrow-clipboard` | 시스템 입력과 텍스트 클립보드 |
+| `burrow-input`, `burrow-clipboard` | 시스템 입력, 클립보드의 텍스트와 이미지 |
 | `burrow-remote-desktop` | Windows가 원격 데스크톱 연결을 받는지 읽기와 켜기 |
 | `burrow-store` | 저장한 책상과 신원 |
 | `burrow-ui` | 사선으로 그린 GPUI 화면, 뷰와 알림 |

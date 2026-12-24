@@ -5,16 +5,18 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Message, Peer};
+use burrow_app::port::transport::{
+    ConnectionId, Direction, KeyExchange, Message, Peer, Trust, Typed, Verdict,
+};
 use burrow_app::{
     Changed, ComputerStatus, Disagreement, Effect, Msg, PairingAsk, State, Toast, update,
 };
 use burrow_domain::{
-    Arranger, Cell, Computer, ComputerName, Edge, Nearby, Notice, NoticeKind, PAIRING_PATIENCE,
-    PairingCode, Placed, WindowFocus,
+    Along, Arranger, Cell, Computer, ComputerName, Copied, Edge, InputStatus, Nearby, Notice,
+    NoticeKind, PAIRING_PATIENCE, PairingCode, Placed, WindowFocus,
 };
 use burrow_testkit::build::{
-    accepted_on, at, computer_with_fingerprint, fingerprint, pairing_code, port,
+    accepted_on, at, code_typed_there, computer_with_fingerprint, fingerprint, pairing_code, port,
 };
 
 const STUDIO: u8 = 5;
@@ -22,7 +24,7 @@ const AIR: u8 = 8;
 const MINI: u8 = 3;
 const OLD_AIR: u8 = 9;
 
-/// What both ends of every test connection read.
+/// What each end of every test connection shows.
 fn the_code() -> PairingCode {
     pairing_code(482_913)
 }
@@ -134,14 +136,24 @@ fn received(number: u64, message: Message) -> Msg {
     }
 }
 
-/// `from` placed studio at `cell` of its desk, and arranges the two.
+/// `from` placed studio at `cell` of its desk, and shows a code for studio's user to type.
 fn pair(number: u64, from: &Computer, cell: Cell) -> Msg {
+    pair_as(number, from, cell, Trust::WaitsForCode)
+}
+
+/// `from`, which trusts studio, has it at `cell` of its desk and arranges the two.
+fn pair_trusted(number: u64, from: &Computer, cell: Cell) -> Msg {
+    pair_as(number, from, cell, Trust::Given)
+}
+
+fn pair_as(number: u64, from: &Computer, cell: Cell, trust: Trust) -> Msg {
     received(
         number,
         Message::Pair {
             name: from.name.clone(),
             os: from.os,
             cell,
+            trust,
         },
     )
 }
@@ -153,14 +165,24 @@ fn send(number: u64, message: Message) -> Effect {
     }
 }
 
-/// What studio tells a computer it arranges: where it is on studio's desk.
+/// What studio tells a computer it trusts and arranges: where it is on studio's desk.
 fn told_where(number: u64, cell: Cell) -> Effect {
+    told_as(number, cell, Trust::Given)
+}
+
+/// What studio tells a computer its user placed: where, and that its code is to be typed there.
+fn asked_there(number: u64, cell: Cell) -> Effect {
+    told_as(number, cell, Trust::WaitsForCode)
+}
+
+fn told_as(number: u64, cell: Cell, trust: Trust) -> Effect {
     send(
         number,
         Message::Pair {
             name: studio().name,
             os: studio().os,
             cell,
+            trust,
         },
     )
 }
@@ -182,6 +204,30 @@ fn enter_replacing(computer: &Computer, code: PairingCode, old: &Computer) -> Ms
     }
 }
 
+/// Studio's user types a code, and the transport holds it against the one the other computer shows: what the verdict
+/// decides.
+fn typed(state: &mut State, entered: Msg) -> (Changed, Vec<Effect>) {
+    let (changed, effects) = apply(state, entered);
+    let [Effect::CheckCode { connection, code }] = effects[..] else {
+        panic!("the code goes to the transport, and nothing else happens: {effects:?}");
+    };
+    assert_eq!(changed, Changed::No, "nothing is known yet");
+    let verdict = if code == the_code() {
+        Verdict::Right
+    } else {
+        Verdict::Wrong
+    };
+    apply(state, checked(connection, Typed::Here, verdict))
+}
+
+fn checked(connection: ConnectionId, typed: Typed, verdict: Verdict) -> Msg {
+    Msg::CodeChecked {
+        connection,
+        typed,
+        verdict,
+    }
+}
+
 /// Air placed studio at (3, 1) of its desk, so it asks studio's user for the code.
 fn asked_by_air() -> State {
     let mut state = started();
@@ -193,19 +239,32 @@ fn asked_by_air() -> State {
 /// Studio's user typed the code: air is on studio's desk at (1, 1), arranged by air.
 fn following_air() -> State {
     let mut state = asked_by_air();
-    let _ = apply(&mut state, enter(&air(), the_code()));
+    let _ = typed(&mut state, enter(&air(), the_code()));
     state
 }
 
-/// Studio's user placed air at (3, 1) while a connection to it stands.
+/// Studio's user placed air at (3, 1), typed the code studio shows on it, and air said it accepted.
+fn paired_with_air_placed_here() -> State {
+    let mut state = air_placed_here();
+    let _ = apply(&mut state, code_typed_there(connection(1)));
+    let _ = apply(&mut state, accepted_on(connection(1)));
+    state
+}
+
+/// Studio's user placed air at (3, 1) while a connection to it stands. Its code is not typed there yet.
 fn air_placed_here() -> State {
+    placed_here(&air(), AIR)
+}
+
+/// As `air_placed_here`, with the computer whose fingerprint is `other`.
+fn placed_here(computer: &Computer, other: u8) -> State {
     let mut state = started();
-    let _ = apply(&mut state, heard(air()));
-    let _ = apply(&mut state, stood(1, AIR));
+    let _ = apply(&mut state, heard(computer.clone()));
+    let _ = apply(&mut state, stood(1, other));
     let _ = apply(
         &mut state,
         Msg::Place {
-            computer: air().id,
+            computer: computer.id.clone(),
             cell: cell(3, 1),
         },
     );
@@ -257,16 +316,8 @@ fn placing_a_connected_computer_tells_it_where_it_is_and_shows_the_code() {
     );
 
     assert_eq!(changed, Changed::Yes);
-    assert_eq!(
-        effects,
-        [
-            Effect::KeepDesk(vec![
-                studio_placed(),
-                placed(air(), cell(3, 1), Arranger::ThisComputer)
-            ]),
-            told_where(1, cell(3, 1)),
-        ]
-    );
+    let expected = Effect::ExpectCode(connection(1));
+    assert_eq!(effects, [expected, asked_there(1, cell(3, 1))]);
     assert_eq!(
         status_of(&state, &air()),
         Some(ComputerStatus::Waiting(the_code()))
@@ -309,7 +360,7 @@ fn an_ask_while_the_window_is_active_is_only_in_the_window() {
 fn the_right_code_shows_it_in_the_mirrored_cell_arranged_by_it_and_pairs() {
     let mut state = asked_by_air();
 
-    let (changed, effects) = apply(&mut state, enter(&air(), the_code()));
+    let (changed, effects) = typed(&mut state, enter(&air(), the_code()));
 
     assert_eq!(changed, Changed::Yes);
     assert_eq!(
@@ -320,6 +371,7 @@ fn the_right_code_shows_it_in_the_mirrored_cell_arranged_by_it_and_pairs() {
                 placed(air(), cell(1, 1), Arranger::Other)
             ]),
             send(1, Message::Accepted),
+            Effect::TakeClipboards(connection(1)),
         ]
     );
     let snapshot = state.snapshot();
@@ -338,7 +390,7 @@ fn with_the_mirrored_cell_taken_it_stands_elsewhere_and_both_are_told_the_desks_
     let _ = apply(&mut state, stood(1, AIR));
     let _ = apply(&mut state, pair(1, &air(), cell(3, 1)));
 
-    let (changed, effects) = apply(&mut state, enter(&air(), the_code()));
+    let (changed, effects) = typed(&mut state, enter(&air(), the_code()));
 
     // (0, 1), (1, 0) and (1, 2) are one step away and two from the middle: the first in reading order wins.
     assert_eq!(changed, Changed::Yes);
@@ -357,6 +409,7 @@ fn with_the_mirrored_cell_taken_it_stands_elsewhere_and_both_are_told_the_desks_
                     by: mini().name,
                 }
             ),
+            Effect::TakeClipboards(connection(1)),
         ]
     );
     assert_eq!(status_of(&state, &air()), Some(ComputerStatus::Connected));
@@ -375,7 +428,7 @@ fn once_the_computer_in_the_way_is_taken_off_the_one_kept_out_moves_in_and_the_d
     ]);
     let _ = apply(&mut state, stood(1, AIR));
     let _ = apply(&mut state, pair(1, &air(), cell(3, 1)));
-    let _ = apply(&mut state, enter(&air(), the_code()));
+    let _ = typed(&mut state, enter(&air(), the_code()));
 
     let (changed, effects) = apply(&mut state, Msg::UndoPlace(mini().id));
 
@@ -405,10 +458,10 @@ fn a_move_to_a_cell_taken_here_leaves_it_where_it_stood_and_says_so() {
     ]);
     let _ = apply(&mut state, stood(1, AIR));
     let _ = apply(&mut state, pair(1, &air(), cell(3, 1)));
-    let _ = apply(&mut state, enter(&air(), the_code()));
+    let _ = typed(&mut state, enter(&air(), the_code()));
 
     // Air puts studio above itself, so studio is asked to show air below: mini's cell.
-    let (changed, effects) = apply(&mut state, pair(1, &air(), cell(2, 0)));
+    let (changed, effects) = apply(&mut state, pair_trusted(1, &air(), cell(2, 0)));
 
     assert_eq!(changed, Changed::Yes);
     assert_eq!(
@@ -427,7 +480,7 @@ fn a_move_to_a_cell_taken_here_leaves_it_where_it_stood_and_says_so() {
         Some(Disagreement::Here { by: mini() })
     );
 
-    let (_, effects) = apply(&mut state, pair(1, &air(), cell(3, 1)));
+    let (_, effects) = apply(&mut state, pair_trusted(1, &air(), cell(3, 1)));
     assert_eq!(effects, [send(1, Message::Accepted)], "back where it was");
     assert_eq!(disagreement_of(&state, &air()), None);
 }
@@ -435,6 +488,7 @@ fn a_move_to_a_cell_taken_here_leaves_it_where_it_stood_and_says_so() {
 #[test]
 fn a_computer_this_one_arranges_that_has_another_where_this_one_belongs_is_paired_and_disagrees() {
     let mut state = air_placed_here();
+    let _ = apply(&mut state, code_typed_there(connection(1)));
 
     let (changed, _) = apply(
         &mut state,
@@ -464,8 +518,7 @@ fn a_computer_this_one_arranges_that_has_another_where_this_one_belongs_is_paire
 
 #[test]
 fn a_taken_cell_said_of_where_it_was_before_is_not_held_against_it() {
-    let mut state = air_placed_here();
-    let _ = apply(&mut state, accepted_on(connection(1)));
+    let mut state = paired_with_air_placed_here();
     let _ = apply(
         &mut state,
         Msg::Move {
@@ -554,7 +607,7 @@ fn a_computer_of_the_same_name_that_is_connected_is_another_computer() {
 fn the_right_code_replacing_the_old_key_takes_it_off_and_puts_the_new_one_where_it_asks() {
     let mut state = asked_by_air_with_its_old_key_on_the_desk();
 
-    let (changed, effects) = apply(&mut state, enter_replacing(&air(), the_code(), &old_air()));
+    let (changed, effects) = typed(&mut state, enter_replacing(&air(), the_code(), &old_air()));
 
     assert_eq!(changed, Changed::Yes);
     assert_eq!(
@@ -566,6 +619,7 @@ fn the_right_code_replacing_the_old_key_takes_it_off_and_puts_the_new_one_where_
                 placed(air(), cell(1, 1), Arranger::Other),
             ]),
             send(1, Message::Accepted),
+            Effect::TakeClipboards(connection(1)),
         ]
     );
     assert_eq!(status_of(&state, &old_air()), None, "no longer trusted");
@@ -576,7 +630,7 @@ fn the_right_code_replacing_the_old_key_takes_it_off_and_puts_the_new_one_where_
 fn the_right_code_without_replacing_keeps_both_and_the_desks_disagree() {
     let mut state = asked_by_air_with_its_old_key_on_the_desk();
 
-    let (_, effects) = apply(&mut state, enter(&air(), the_code()));
+    let (_, effects) = typed(&mut state, enter(&air(), the_code()));
 
     assert!(effects.contains(&send(
         1,
@@ -600,7 +654,7 @@ fn the_right_code_without_replacing_keeps_both_and_the_desks_disagree() {
 fn only_a_namesake_is_replaced() {
     let mut state = asked_by_air_with_its_old_key_on_the_desk();
 
-    let _ = apply(&mut state, enter_replacing(&air(), the_code(), &mini()));
+    let _ = typed(&mut state, enter_replacing(&air(), the_code(), &mini()));
 
     assert_eq!(status_of(&state, &mini()), Some(ComputerStatus::Offline));
     assert_eq!(status_of(&state, &old_air()), Some(ComputerStatus::Offline));
@@ -610,7 +664,7 @@ fn only_a_namesake_is_replaced() {
 fn a_wrong_code_replaces_nothing() {
     let mut state = asked_by_air_with_its_old_key_on_the_desk();
 
-    let _ = apply(
+    let _ = typed(
         &mut state,
         enter_replacing(&air(), a_wrong_code(), &old_air()),
     );
@@ -623,12 +677,12 @@ fn a_wrong_code_is_counted_and_the_last_try_declines() {
     let mut state = asked_by_air();
 
     for wrong in 1..=2 {
-        let (changed, effects) = apply(&mut state, enter(&air(), a_wrong_code()));
+        let (changed, effects) = typed(&mut state, enter(&air(), a_wrong_code()));
         assert_eq!(changed, Changed::Yes);
         assert_eq!(effects, []);
         assert_eq!(state.snapshot().pairing, Some(ask(air(), wrong)));
     }
-    let (_, effects) = apply(&mut state, enter(&air(), a_wrong_code()));
+    let (_, effects) = typed(&mut state, enter(&air(), a_wrong_code()));
 
     assert_eq!(effects, [send(1, Message::Decline)]);
     assert_eq!(state.snapshot().pairing, None);
@@ -707,8 +761,7 @@ fn a_decline_takes_the_card_back_to_the_shelf_with_a_toast() {
 
 #[test]
 fn a_decline_from_a_paired_computer_changes_nothing() {
-    let mut state = air_placed_here();
-    let _ = apply(&mut state, accepted_on(connection(1)));
+    let mut state = paired_with_air_placed_here();
 
     let (changed, effects) = apply(&mut state, received(1, Message::Decline));
 
@@ -718,8 +771,7 @@ fn a_decline_from_a_paired_computer_changes_nothing() {
 
 #[test]
 fn moving_a_computer_this_one_arranges_tells_it_the_new_cell() {
-    let mut state = air_placed_here();
-    let _ = apply(&mut state, accepted_on(connection(1)));
+    let mut state = paired_with_air_placed_here();
 
     let (_, effects) = apply(
         &mut state,
@@ -745,7 +797,7 @@ fn moving_a_computer_this_one_arranges_tells_it_the_new_cell() {
 fn a_computer_that_arranges_the_two_moves_and_this_desk_mirrors_it() {
     let mut state = following_air();
 
-    let (changed, effects) = apply(&mut state, pair(1, &air(), cell(2, 0)));
+    let (changed, effects) = apply(&mut state, pair_trusted(1, &air(), cell(2, 0)));
 
     assert_eq!(changed, Changed::Yes);
     assert_eq!(
@@ -810,11 +862,7 @@ fn a_computer_that_arranges_the_two_is_not_moved_by_dropping_another_on_it() {
 
 #[test]
 fn ending_the_pairing_here_takes_it_off_and_tells_it() {
-    for mut state in [following_air(), {
-        let mut state = air_placed_here();
-        let _ = apply(&mut state, accepted_on(connection(1)));
-        state
-    }] {
+    for mut state in [following_air(), paired_with_air_placed_here()] {
         let (changed, effects) = apply(&mut state, Msg::UndoPlace(air().id));
 
         assert_eq!(changed, Changed::Yes);
@@ -822,7 +870,8 @@ fn ending_the_pairing_here_takes_it_off_and_tells_it() {
             effects,
             [
                 send(1, Message::Unpair),
-                Effect::KeepDesk(vec![studio_placed()])
+                Effect::KeepDesk(vec![studio_placed()]),
+                Effect::RefuseClipboards(connection(1)),
             ]
         );
         assert!(status_of(&state, &air()).is_none());
@@ -843,7 +892,8 @@ fn a_pairing_ended_there_takes_it_off_here_with_a_notice() {
                 kind: NoticeKind::PairingEnded,
                 computer: air(),
             }),
-            Effect::KeepDesk(vec![studio_placed()])
+            Effect::KeepDesk(vec![studio_placed()]),
+            Effect::RefuseClipboards(connection(1)),
         ]
     );
     assert!(status_of(&state, &air()).is_none());
@@ -907,9 +957,10 @@ fn when_both_arrange_the_smaller_fingerprint_keeps_arranging() {
         placed(air(), cell(3, 1), Arranger::ThisComputer),
     ]);
     let (_, greeting) = apply(&mut state, stood(1, AIR));
-    assert_eq!(greeting, [told_where(1, cell(3, 1))]);
+    let expected = Effect::ExpectCode(connection(1));
+    assert_eq!(greeting, [expected, told_where(1, cell(3, 1))]);
 
-    let (changed, effects) = apply(&mut state, pair(1, &air(), cell(0, 0)));
+    let (changed, effects) = apply(&mut state, pair_trusted(1, &air(), cell(0, 0)));
 
     assert_eq!((changed, effects), (Changed::No, vec![]));
     assert_eq!(state.snapshot().desk[1].cell, cell(3, 1));
@@ -924,7 +975,7 @@ fn when_both_arrange_the_larger_fingerprint_follows_the_smaller() {
     ]);
     let _ = apply(&mut state, stood(1, MINI));
 
-    let (changed, effects) = apply(&mut state, pair(1, &mini(), cell(2, 0)));
+    let (changed, effects) = apply(&mut state, pair_trusted(1, &mini(), cell(2, 0)));
 
     assert_eq!(changed, Changed::Yes);
     assert_eq!(
@@ -939,6 +990,7 @@ fn when_both_arrange_the_larger_fingerprint_follows_the_smaller() {
                 kind: NoticeKind::Connected,
                 computer: mini(),
             }),
+            Effect::TakeClipboards(connection(1)),
         ]
     );
     assert_eq!(status_of(&state, &mini()), Some(ComputerStatus::Connected));
@@ -962,6 +1014,7 @@ fn when_both_follow_the_smaller_fingerprint_arranges() {
                 studio_placed(),
                 placed(air(), cell(1, 1), Arranger::ThisComputer)
             ]),
+            Effect::ExpectCode(connection(1)),
             told_where(1, cell(1, 1)),
         ]
     );
@@ -988,4 +1041,327 @@ fn a_kept_desk_is_centred_on_this_computer() {
     let desk = state.snapshot().desk;
     assert_eq!(desk[0].cell, Cell::MIDDLE);
     assert_eq!(desk[1].cell, cell(3, 1), "shifted by the same step");
+}
+
+/// What a modified build on the same network could say, under the name of a computer the user means (#126).
+#[test]
+fn nothing_a_computer_says_pairs_it_before_the_code_was_typed_there() {
+    let said_by = |computer: &Computer, trust| Message::Pair {
+        name: computer.name.clone(),
+        os: computer.os,
+        cell: cell(1, 1),
+        trust,
+    };
+    let taken = Message::Taken {
+        cell: cell(3, 1),
+        by: name("mini"),
+    };
+    // Whichever fingerprint is the smaller. Mini would show its code in place of studio's, but only by a question here.
+    for (other, computer, said) in [
+        (AIR, air(), Message::Accepted),
+        (AIR, air(), taken.clone()),
+        (AIR, air(), said_by(&air(), Trust::Given)),
+        (AIR, air(), said_by(&air(), Trust::WaitsForCode)),
+        (AIR, air(), Message::Access(InputStatus::Allowed)),
+        (MINI, mini(), Message::Accepted),
+        (MINI, mini(), taken),
+        (MINI, mini(), said_by(&mini(), Trust::Given)),
+        (MINI, mini(), Message::Access(InputStatus::Allowed)),
+    ] {
+        let mut state = placed_here(&computer, other);
+        let desk = state.snapshot().desk;
+
+        let (changed, effects) = apply(&mut state, received(1, said.clone()));
+
+        assert_eq!((changed, effects), (Changed::No, vec![]), "{said:?}");
+        assert_eq!(state.snapshot().desk, desk, "{said:?}");
+        assert_eq!(
+            status_of(&state, &computer),
+            Some(ComputerStatus::Waiting(the_code())),
+            "{said:?}"
+        );
+        // So it gets no clipboard and takes no control.
+        let (_, copied) = apply(&mut state, Msg::Copied(Copied::from_text("a password")));
+        assert_eq!(copied, [], "{said:?}");
+        let enters = Message::Enter {
+            edge: Edge::Left,
+            along: Along::MIDDLE,
+        };
+        let (_, entering) = apply(&mut state, received(1, enters));
+        assert_eq!(entering, [], "{said:?}");
+    }
+}
+
+#[test]
+fn the_code_typed_there_makes_it_trusted_and_its_answer_pairs_the_two() {
+    let mut state = air_placed_here();
+
+    let (_, typed_there) = apply(&mut state, code_typed_there(connection(1)));
+
+    let kept = Effect::KeepDesk(vec![
+        studio_placed(),
+        placed(air(), cell(3, 1), Arranger::ThisComputer),
+    ]);
+    assert_eq!(typed_there, [kept]);
+    let (changed, _) = apply(&mut state, accepted_on(connection(1)));
+    assert_eq!(changed, Changed::Yes);
+    assert_eq!(status_of(&state, &air()), Some(ComputerStatus::Connected));
+}
+
+#[test]
+fn a_wrong_code_typed_there_changes_nothing_until_the_last_try_takes_it_off() {
+    let mut state = air_placed_here();
+    let wrong = |on| checked(connection(on), Typed::There, Verdict::Wrong);
+    let expected = |on| Effect::ExpectCode(connection(on));
+    for _ in 0..2 {
+        let counted = apply(&mut state, wrong(1));
+        assert_eq!(counted, (Changed::No, vec![expected(1)]), "and the next");
+    }
+
+    // Dialing again brings no new tries.
+    let _ = apply(&mut state, Msg::ConnectionClosed(connection(1)));
+    let (_, greeting) = apply(&mut state, stood(2, AIR));
+    assert_eq!(greeting, [expected(2), asked_there(2, cell(3, 1))]);
+    let (changed, effects) = apply(&mut state, wrong(2));
+
+    assert_eq!(changed, Changed::Yes);
+    assert_eq!(
+        effects,
+        [
+            send(2, Message::Unpair),
+            Effect::KeepDesk(vec![studio_placed()])
+        ]
+    );
+    assert!(status_of(&state, &air()).is_none());
+    assert_eq!(
+        state.snapshot().toast.map(|shown| shown.toast),
+        Some(Toast::Declined(air()))
+    );
+
+    // The right one comes too late.
+    let late = apply(&mut state, code_typed_there(connection(2)));
+    assert_eq!(late, (Changed::No, vec![]));
+    let (_, effects) = apply(&mut state, accepted_on(connection(2)));
+    assert_eq!(effects, [send(2, Message::Unpair)]);
+}
+
+/// One that got a verdict on its guesses at any other time would know the code before the user places it.
+#[test]
+fn a_code_is_expected_only_while_the_window_shows_it() {
+    let expects = |effects: &[Effect]| {
+        effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::ExpectCode(_)))
+    };
+    let wrong = || checked(connection(1), Typed::There, Verdict::Wrong);
+    let mut state = started();
+    let _ = apply(&mut state, heard(air()));
+
+    // On the shelf.
+    let (_, greeting) = apply(&mut state, stood(1, AIR));
+    assert!(!expects(&greeting), "{greeting:?}");
+    assert_eq!(apply(&mut state, wrong()), (Changed::No, vec![]));
+
+    // Placed: the window shows the code.
+    let place = || Msg::Place {
+        computer: air().id,
+        cell: cell(3, 1),
+    };
+    assert!(expects(&apply(&mut state, place()).1));
+
+    // Back on the shelf.
+    let (_, effects) = apply(&mut state, Msg::UndoPlace(air().id));
+    assert!(!expects(&effects), "{effects:?}");
+    assert_eq!(apply(&mut state, wrong()), (Changed::No, vec![]));
+
+    // Paired.
+    let _ = apply(&mut state, place());
+    let (_, trusted) = apply(&mut state, code_typed_there(connection(1)));
+    let (_, paired) = apply(&mut state, accepted_on(connection(1)));
+    let (_, moved) = apply(
+        &mut state,
+        Msg::Move {
+            computer: air().id,
+            cell: cell(1, 1),
+        },
+    );
+    for effects in [trusted, paired, moved] {
+        assert!(!expects(&effects), "{effects:?}");
+    }
+    assert_eq!(apply(&mut state, wrong()), (Changed::No, vec![]));
+}
+
+/// The user gave its key, so this computer trusts it and counts nothing. The other still needs the code.
+#[test]
+fn a_wrong_code_typed_on_a_trusted_computer_leaves_the_next_one_expected() {
+    let mut state = with_desk(vec![
+        studio_placed(),
+        placed(air(), cell(3, 1), Arranger::ThisComputer),
+    ]);
+    let _ = apply(&mut state, stood(1, AIR));
+
+    for _ in 0..4 {
+        let wrong = checked(connection(1), Typed::There, Verdict::Wrong);
+        let expected = Effect::ExpectCode(connection(1));
+        assert_eq!(apply(&mut state, wrong), (Changed::No, vec![expected]));
+    }
+    assert_eq!(
+        status_of(&state, &air()),
+        Some(ComputerStatus::Waiting(the_code()))
+    );
+}
+
+#[test]
+fn a_computer_that_waits_for_its_code_is_left_out_of_the_desk_that_is_kept() {
+    let mut state = with_desk(vec![
+        studio_placed(),
+        placed(mini(), cell(1, 1), Arranger::ThisComputer),
+    ]);
+    let _ = apply(&mut state, heard(air()));
+    let _ = apply(
+        &mut state,
+        Msg::Place {
+            computer: air().id,
+            cell: cell(3, 1),
+        },
+    );
+
+    let (_, effects) = apply(
+        &mut state,
+        Msg::Move {
+            computer: mini().id,
+            cell: cell(1, 0),
+        },
+    );
+
+    let kept = vec![
+        studio_placed(),
+        placed(mini(), cell(1, 0), Arranger::ThisComputer),
+    ];
+    assert_eq!(effects, [Effect::KeepDesk(kept)]);
+}
+
+/// Studio is 5 and air 8: air's user is asked there, as studio says the same to air.
+#[test]
+fn of_two_that_placed_each_other_the_smaller_fingerprint_goes_on_showing_its_code() {
+    let mut state = air_placed_here();
+
+    let (changed, effects) = apply(&mut state, pair(1, &air(), cell(1, 1)));
+
+    assert_eq!((changed, effects), (Changed::No, vec![]));
+    assert_eq!(state.snapshot().pairing, None);
+    assert_eq!(
+        status_of(&state, &air()),
+        Some(ComputerStatus::Waiting(the_code()))
+    );
+}
+
+/// Studio is 5 and mini 3.
+#[test]
+fn of_two_that_placed_each_other_the_user_of_the_larger_fingerprint_types_the_code() {
+    let mut state = started();
+    let _ = apply(&mut state, heard(mini()));
+    let _ = apply(&mut state, stood(1, MINI));
+    let _ = apply(
+        &mut state,
+        Msg::Place {
+            computer: mini().id,
+            cell: cell(3, 1),
+        },
+    );
+
+    let _ = apply(&mut state, pair(1, &mini(), cell(2, 0)));
+
+    assert_eq!(state.snapshot().pairing, Some(ask(mini(), 0)));
+    assert!(
+        status_of(&state, &mini()).is_none(),
+        "its own placing gives way to the question"
+    );
+    let (_, effects) = typed(&mut state, enter(&mini(), the_code()));
+    assert!(effects.contains(&send(1, Message::Accepted)), "{effects:?}");
+    assert_eq!(state.snapshot().desk[1].cell, cell(2, 2), "mirrored");
+}
+
+/// Air lost its desk and placed studio anew, so it waits for studio's user, whom studio would not have asked.
+#[test]
+fn a_trusted_computer_that_waits_for_its_code_again_asks_for_it_and_stays_on_the_desk() {
+    let mut state = with_desk(vec![
+        studio_placed(),
+        placed(air(), cell(1, 1), Arranger::Other),
+    ]);
+    let _ = apply(&mut state, stood(1, AIR));
+
+    let _ = apply(&mut state, pair(1, &air(), cell(2, 0)));
+
+    assert_eq!(state.snapshot().pairing, Some(ask(air(), 0)));
+    assert_eq!(status_of(&state, &air()), Some(ComputerStatus::Offline));
+    let (_, effects) = typed(&mut state, enter(&air(), the_code()));
+    assert!(effects.contains(&send(1, Message::Accepted)), "{effects:?}");
+    assert_eq!(state.snapshot().desk[1].cell, cell(2, 2), "where it asks");
+    assert_eq!(status_of(&state, &air()), Some(ComputerStatus::Connected));
+}
+
+#[test]
+fn a_computer_that_asks_for_its_code_is_not_placed_from_the_shelf() {
+    let mut state = started();
+    let _ = apply(&mut state, heard(air()));
+    let _ = apply(&mut state, stood(1, AIR));
+    let _ = apply(&mut state, pair(1, &air(), cell(3, 1)));
+
+    let placing = apply(
+        &mut state,
+        Msg::Place {
+            computer: air().id,
+            cell: cell(0, 0),
+        },
+    );
+
+    assert_eq!(placing, (Changed::No, vec![]));
+    assert_eq!(state.snapshot().pairing, Some(ask(air(), 0)));
+}
+
+#[test]
+fn a_second_code_before_the_verdict_is_left_out() {
+    let mut state = asked_by_air();
+    let _ = apply(&mut state, enter(&air(), a_wrong_code()));
+
+    let second = apply(&mut state, enter(&air(), the_code()));
+
+    assert_eq!(second, (Changed::No, vec![]));
+}
+
+#[test]
+fn a_verdict_after_the_ask_ended_changes_nothing() {
+    let mut state = asked_by_air();
+    let _ = apply(&mut state, enter(&air(), the_code()));
+    let _ = apply(&mut state, Msg::DeclinePairing(air().id));
+
+    let late = checked(connection(1), Typed::Here, Verdict::Right);
+
+    assert_eq!(apply(&mut state, late), (Changed::No, vec![]));
+    assert!(status_of(&state, &air()).is_none());
+}
+
+/// Of two connections to air the one studio dialed is kept, and a check on the other never ends.
+#[test]
+fn a_code_can_be_typed_again_when_its_connection_was_replaced_before_the_verdict() {
+    let mut state = started();
+    let accepted = Msg::Connected {
+        connection: connection(1),
+        peer: Peer {
+            fingerprint: fingerprint(AIR),
+            key_exchange: KeyExchange::PostQuantum,
+            code: the_code(),
+        },
+        direction: Direction::Accepted,
+        address: address(),
+    };
+    let _ = apply(&mut state, accepted);
+    let _ = apply(&mut state, pair(1, &air(), cell(3, 1)));
+    let _ = apply(&mut state, enter(&air(), the_code()));
+    let _ = apply(&mut state, stood(2, AIR));
+
+    let (_, effects) = typed(&mut state, enter(&air(), the_code()));
+
+    assert!(effects.contains(&send(2, Message::Accepted)), "{effects:?}");
 }

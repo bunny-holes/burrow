@@ -1,12 +1,14 @@
 //! A `Transport` that runs in memory, so several computers run in one test.
 
+use std::collections::VecDeque;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use burrow_app::port::Sink;
 use burrow_app::port::transport::{
-    ConnectionId, Direction, Error, Event, KeyExchange, Message, Peer, Transport, WifiCheck,
+    ConnectionId, Direction, Error, Event, KeyExchange, Message, Peer, Transport, Typed, Verdict,
+    WifiCheck,
 };
 use burrow_domain::{Copied, Fingerprint, PairingCode, PortNumber, PortRange};
 
@@ -70,8 +72,8 @@ pub struct FakeTransport {
 struct Network {
     computers: Vec<Computer>,
     links: Vec<Link>,
-    /// How many connections were ever made, so each has a pairing code of its own.
-    links_made: u32,
+    /// How many pairing codes were ever made up, so each is another one.
+    codes_made: u32,
 }
 
 struct Computer {
@@ -89,6 +91,56 @@ struct Listening {
 struct Link {
     dialer: End,
     acceptor: End,
+    /// The code each end shows, the dialer's first.
+    shown: [Shown; 2],
+    for_dialer: Clipboards,
+    for_acceptor: Clipboards,
+}
+
+/// The code one end of a connection shows for its user to type on the other.
+struct Shown {
+    by: End,
+    to: End,
+    code: PairingCode,
+    /// Whether the end that shows it expects one to be typed.
+    expected: bool,
+    /// Typed on the other end and not checked yet, the oldest first.
+    typed: VecDeque<PairingCode>,
+}
+
+impl Shown {
+    fn new(by: End, to: End, code: PairingCode) -> Self {
+        Self {
+            by,
+            to,
+            code,
+            expected: false,
+            typed: VecDeque::new(),
+        }
+    }
+
+    /// The verdict on the code typed first, when one is expected.
+    fn check(&mut self) -> Option<Verdict> {
+        if !self.expected {
+            return None;
+        }
+        let typed = self.typed.pop_front()?;
+        self.expected = false;
+        Some(if typed == self.code {
+            Verdict::Right
+        } else {
+            Verdict::Wrong
+        })
+    }
+}
+
+/// The clipboards on their way to one end of a connection.
+#[derive(Default)]
+struct Clipboards {
+    /// Whether that end takes them.
+    taken: bool,
+    /// The newest one, until it does.
+    waiting: Option<Copied>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -127,11 +179,51 @@ impl Transport for FakeTransport {
         });
     }
 
+    fn check_code(&mut self, connection: ConnectionId, code: PairingCode) {
+        let here = self.end(connection);
+        lock(&self.network).on_code(
+            |shown| shown.to == here,
+            |shown| shown.typed.push_back(code),
+        );
+    }
+
+    fn expect_code(&mut self, connection: ConnectionId) {
+        let here = self.end(connection);
+        lock(&self.network).on_code(|shown| shown.by == here, |shown| shown.expected = true);
+    }
+
     fn send_clipboard(&mut self, connection: ConnectionId, copied: Copied) {
-        self.deliver_to_other_end(connection, |connection| Event::ClipboardReceived {
-            connection,
-            copied,
-        });
+        let mut network = lock(&self.network);
+        let Some(to) = network.other_end(self.end(connection)) else {
+            return;
+        };
+        let Some(clipboards) = network.clipboards_for(to) else {
+            return;
+        };
+        if clipboards.taken {
+            network.deliver_clipboard(to, copied);
+        } else {
+            clipboards.waiting = Some(copied);
+        }
+    }
+
+    fn take_clipboards(&mut self, connection: ConnectionId) {
+        let here = self.end(connection);
+        let mut network = lock(&self.network);
+        let Some(clipboards) = network.clipboards_for(here) else {
+            return;
+        };
+        clipboards.taken = true;
+        if let Some(copied) = clipboards.waiting.take() {
+            network.deliver_clipboard(here, copied);
+        }
+    }
+
+    fn refuse_clipboards(&mut self, connection: ConnectionId) {
+        let here = self.end(connection);
+        if let Some(clipboards) = lock(&self.network).clipboards_for(here) {
+            clipboards.taken = false;
+        }
     }
 
     /// Answers on the calling thread: every connection asked about that stands goes over Wi-Fi when this computer was
@@ -164,6 +256,13 @@ impl FakeTransport {
     pub fn over_wifi(mut self) -> Self {
         self.over_wifi = true;
         self
+    }
+
+    fn end(&self, connection: ConnectionId) -> End {
+        End {
+            computer: self.index,
+            connection,
+        }
     }
 
     fn deliver_to_other_end(
@@ -223,14 +322,23 @@ impl Network {
         };
         let dialer = self.new_end(from);
         let acceptor = self.new_end(to);
-        self.links.push(Link { dialer, acceptor });
-        self.links_made += 1;
-        let code = self.code(from, to);
+        let shown = [
+            Shown::new(dialer, acceptor, self.fresh_code()),
+            Shown::new(acceptor, dialer, self.fresh_code()),
+        ];
+        let [dialer_shows, acceptor_shows] = [shown[0].code, shown[1].code];
+        self.links.push(Link {
+            dialer,
+            acceptor,
+            shown,
+            for_dialer: Clipboards::default(),
+            for_acceptor: Clipboards::default(),
+        });
         self.deliver(
             dialer.computer,
             Event::Connected {
                 connection: dialer.connection,
-                peer: self.peer(to, code),
+                peer: self.peer(to, dialer_shows),
                 direction: Direction::Dialed,
                 address,
             },
@@ -239,7 +347,7 @@ impl Network {
             acceptor.computer,
             Event::Connected {
                 connection: acceptor.connection,
-                peer: self.peer(from, code),
+                peer: self.peer(from, acceptor_shows),
                 direction: Direction::Accepted,
                 address: SocketAddr::new(address.ip(), dialing_port.get()),
             },
@@ -268,6 +376,28 @@ impl Network {
                 None
             }
         })
+    }
+
+    fn clipboards_for(&mut self, end: End) -> Option<&mut Clipboards> {
+        self.links.iter_mut().find_map(|link| {
+            if link.dialer == end {
+                Some(&mut link.for_dialer)
+            } else if link.acceptor == end {
+                Some(&mut link.for_acceptor)
+            } else {
+                None
+            }
+        })
+    }
+
+    fn deliver_clipboard(&self, to: End, copied: Copied) {
+        self.deliver(
+            to.computer,
+            Event::ClipboardReceived {
+                connection: to.connection,
+                copied,
+            },
+        );
     }
 
     fn stop(&mut self, computer: usize) {
@@ -315,21 +445,34 @@ impl Network {
         }
     }
 
-    /// The same at both ends of a connection and another on the next one, like the real code; made from the two
-    /// fingerprints and the connection's number, with no hashing, as nothing here needs to be hard to guess.
-    fn code(&self, from: usize, to: usize) -> PairingCode {
-        const BOUND: u32 = 1_000_000;
-        let [a, b] = [from, to].map(|computer| self.computers[computer].fingerprint);
-        let mut mixed = [0; 32];
-        for (byte, (a, b)) in mixed.iter_mut().zip(a.as_bytes().iter().zip(b.as_bytes())) {
-            *byte = a ^ b;
+    /// Changes what one end shows, or what was typed for it, and tells both ends the verdict that comes of it.
+    fn on_code(&mut self, of: impl Fn(&Shown) -> bool, change: impl FnOnce(&mut Shown)) {
+        let shown = self.links.iter_mut().flat_map(|link| &mut link.shown);
+        let Some(shown) = shown.into_iter().find(|shown| of(shown)) else {
+            return;
+        };
+        change(shown);
+        let Some(verdict) = shown.check() else {
+            return;
+        };
+        // The end that shows the code hears it first.
+        for (end, typed) in [(shown.by, Typed::There), (shown.to, Typed::Here)] {
+            self.deliver(
+                end.computer,
+                Event::CodeChecked {
+                    connection: end.connection,
+                    typed,
+                    verdict,
+                },
+            );
         }
-        let [first, second, third, fourth, ..] = mixed;
-        let number = (u32::from_be_bytes([first, second, third, fourth]) % BOUND
-            + self.links_made % BOUND)
-            % BOUND;
-        mixed[..4].copy_from_slice(&number.to_be_bytes());
-        PairingCode::from_digest(&mixed)
+    }
+
+    /// Another code each time, for each end of each connection, like the real one; counted up, as nothing here needs to be
+    /// hard to guess.
+    fn fresh_code(&mut self) -> PairingCode {
+        self.codes_made += 1;
+        PairingCode::from_random((482_000 + self.codes_made).to_be_bytes())
     }
 
     fn deliver(&self, computer: usize, event: Event) {

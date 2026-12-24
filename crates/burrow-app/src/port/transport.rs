@@ -42,10 +42,36 @@ impl WifiCheck {
 pub struct Peer {
     pub fingerprint: Fingerprint,
     pub key_exchange: KeyExchange,
-    /// The code both ends of this connection read alike, and nobody else's (`PLAN.md` §1). The adapter works it out from
-    /// both fingerprints and a random number from each end, which each end promised before it saw the other's, so a
-    /// computer in the middle, with a connection to each, cannot make the two codes match. It never crosses the network.
+    /// What this computer shows for its user to type on the other, when it placed that one (`PLAN.md` §1). Made up by
+    /// this computer for this connection, and known to nobody else: the other end has one of its own, and learns this
+    /// one only from whoever types it there.
     pub code: PairingCode,
+}
+
+/// Whether the sender of `Message::Pair` trusts the receiver already.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Trust {
+    /// The user placed the receiver, and nothing proves yet that it is the computer they meant: the sender shows a code
+    /// and waits until it is typed on the receiver.
+    WaitsForCode,
+    /// The code was typed there before, or the user gave the receiver's key.
+    Given,
+}
+
+/// Which end of a connection a pairing code was typed on.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Typed {
+    /// On this computer: the other end shows it.
+    Here,
+    /// On the other: this computer shows it, as `Peer::code`.
+    There,
+}
+
+/// Whether the code typed on one end of a connection is the one the other shows.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Verdict {
+    Right,
+    Wrong,
 }
 
 /// How the two computers agreed their session keys. The window shows it, and a fall to classic is warned about
@@ -92,17 +118,19 @@ pub enum Message {
     Probe(u64),
     /// A reply to one probe. Being alive and actually putting input in are separate facts.
     Progress { probe: u64, put_in: bool },
-    /// The sender placed the receiver in `cell` of its desk, so it trusts it and arranges the two (`PLAN.md` §1). A
-    /// receiver that has the sender on its desk shows it in the mirrored cell; one that has not asks its user to place
-    /// it, with the code the sender shows, and the name and OS are the sender's own, for that question. Said each time a
+    /// The sender placed the receiver in `cell` of its desk and arranges the two (`PLAN.md` §1). A receiver that trusts
+    /// the sender shows it in the mirrored cell. One that does not, or that the sender does not trust yet, asks its user
+    /// for the code the sender shows, and the name and OS are the sender's own, for that question. Said each time a
     /// connection to a computer it arranges stands, and each time the user places or moves that computer.
     Pair {
         name: ComputerName,
         os: Os,
         cell: Cell,
+        trust: Trust,
     },
-    /// The sender has the receiver on its desk too, arranged by the receiver: the answer to `Pair` once the user typed
-    /// the code, and said again each time a connection stands. From then on the two are paired.
+    /// The sender trusts the receiver and has it on its desk, arranged by the receiver: the answer to `Pair` once the
+    /// user typed the code, and said again each time a connection stands. It is only what the sender says: a receiver
+    /// that still waits for its code to be typed there does not take it for proof (#126).
     Accepted,
     /// The sender has the receiver on its desk too, as `Accepted` says, but not in the mirror of `cell`, the cell the
     /// receiver asked for with `Pair`: another computer, named `by`, stands there. The two desks disagree until the
@@ -141,7 +169,15 @@ pub enum Event {
         check: WifiCheck,
         over_wifi: Vec<ConnectionId>,
     },
-    /// What was copied on the other computer, received on its clipboard stream.
+    /// A code typed on one end was held against the one the other shows. Both ends hear the same verdict, each about its
+    /// own part, and neither learns the code of the other from it. The end that shows the code hears it before anything
+    /// the other says because of it.
+    CodeChecked {
+        connection: ConnectionId,
+        typed: Typed,
+        verdict: Verdict,
+    },
+    /// What was copied on the other computer, received whole.
     ClipboardReceived {
         connection: ConnectionId,
         copied: Copied,
@@ -177,9 +213,32 @@ pub trait Transport: Send {
     /// Sends `message` to the other end. Returns at once. A connection it does not know, or one already closed, drops it.
     fn send(&mut self, connection: ConnectionId, message: Message);
 
-    /// Queues a clipboard on its own stream and returns at once. Unknown or closed connections drop it.
-    /// Clipboards on one connection arrive in send order. Their order relative to messages is unspecified.
+    /// Holds `code`, which the user typed here, against the one the other end shows. Returns at once; `CodeChecked` with
+    /// `Typed::Here` follows once the other end expects a code, or the connection closes. Whoever does not know the code
+    /// gets one guess at it for each time, and nothing that helps to guess it later. An unknown or closed connection
+    /// drops it.
+    fn check_code(&mut self, connection: ConnectionId, code: PairingCode);
+
+    /// Lets one code typed on the other end be held against `Peer::code`, which the user is shown now. A connection
+    /// starts without: it can be to any computer on the network, and one that got a verdict on every guess would know
+    /// the code before the user places it (#126). A code typed before one is expected waits, and saying this again
+    /// before one was typed changes nothing. An unknown or closed connection is left alone.
+    fn expect_code(&mut self, connection: ConnectionId);
+
+    /// Hands over a clipboard and returns at once. Unknown or closed connections drop it. Messages go ahead of it. A
+    /// newer clipboard takes the place of one still on its way, so the last one sent arrives, no older one arrives
+    /// after it, and one in between may not arrive at all. Their order relative to messages is unspecified. It waits
+    /// here until the other end takes clipboards.
     fn send_clipboard(&mut self, connection: ConnectionId, copied: Copied);
+
+    /// Takes the clipboards of the other end from now on. A connection starts without: it can be to any computer on the
+    /// network, and what such a one sends must not fill this one's memory (#143). An unknown or closed connection is
+    /// left alone.
+    fn take_clipboards(&mut self, connection: ConnectionId);
+
+    /// Takes no clipboard of the other end any more. One on its way is let go of, and none is told after this returns
+    /// but one that was whole already. An unknown or closed connection is left alone.
+    fn refuse_clipboards(&mut self, connection: ConnectionId);
 
     /// Finds which of `connections` go over Wi-Fi now: through the interface their packets leave by today, not the one
     /// a connection stood on, as a connection can move. Returns at once; one `WifiChecked` with the same `check`

@@ -1,30 +1,27 @@
-//! `cargo xtask try`: the one way to try a build on real Macs. It signs one bundle with the team's Developer ID, makes
-//! it the only Burrow on this Mac and on each host, opens it, and says per Mac which permissions it has. macOS gives
-//! the permissions to the app that asks, so trying anything else (`target/debug/burrow`, a second copy) leaves stray
-//! entries in System Settings and permissions that seem not to stick.
+//! `cargo mac --install`: the one way to use a build on real Macs. It makes the bundle, which is signed with the team's
+//! Developer ID, the only Burrow on this Mac and on each host, opens it, and says per Mac which permissions it has.
+//! macOS gives the permissions to the app that asks, so using anything else (the bare program, a second copy) leaves
+//! stray entries in System Settings and permissions that seem not to stick.
 
 use std::env;
+use std::path::Path;
 
-use crate::bundle::{self, Profile, Signing};
 use crate::install::{self, Choices, Facts, INSTALLED, Source, Step};
-use crate::shell::{Cmd, Machine, say};
+use crate::shell::{Cmd, Machine, say, text};
 
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub(crate) struct Options {
-    pub(crate) profile: Profile,
-    pub(crate) reset_permissions: bool,
-    /// Build and sign, read what is on each Mac, and only print the rest.
-    pub(crate) dry_run: bool,
+    /// Macs beside this one, by the names ssh knows them by.
     pub(crate) hosts: Vec<String>,
+    pub(crate) reset_permissions: bool,
+    /// Read what is on each Mac, and only print the rest.
+    pub(crate) dry_run: bool,
 }
 
-pub(crate) fn try_macs(options: &Options) -> anyhow::Result<()> {
-    let built = bundle::bundle(bundle::Options {
-        profile: options.profile,
-        signing: Signing::Team,
-    })?;
-    let built = built.to_string_lossy().into_owned();
-    let here = Machine::ThisMac;
+/// Installs the signed `bundle` on every Mac.
+pub(crate) fn install(bundle: &Path, options: &Options) -> anyhow::Result<()> {
+    let built = text(bundle)?.to_owned();
+    let here = Machine::ThisComputer;
     let choices = Choices {
         reset_permissions: options.reset_permissions,
         log_level: env::var("BURROW_LOG")
@@ -71,7 +68,7 @@ pub(crate) fn try_macs(options: &Options) -> anyhow::Result<()> {
         }
     }
     if !failed.is_empty() {
-        anyhow::bail!("the try failed on {}", failed.join(", "));
+        anyhow::bail!("Burrow could not be installed on {}", failed.join(", "));
     }
     Ok(())
 }
@@ -112,8 +109,8 @@ fn shown(machine: &Machine, steps: &[Step]) -> String {
     for (number, step) in steps.iter().enumerate() {
         lines.push(format!("  {}. {}", number + 1, step.describe()));
         for run in step.commands(machine) {
-            let prompt = if run.here && *machine != Machine::ThisMac {
-                "this Mac $"
+            let prompt = if run.here && *machine != Machine::ThisComputer {
+                "this computer $"
             } else {
                 "$"
             };
@@ -131,8 +128,8 @@ mod tests {
     fn a_dry_run_shows_each_step_with_its_commands_and_where_they_run() {
         let steps = [
             Step::Upload {
-                zip: "/src/target/debug/Burrow.zip".to_owned(),
-                folder: "/tmp/try".to_owned(),
+                zip: "/src/target/jobs/1/Burrow.zip".to_owned(),
+                folder: "/tmp/new".to_owned(),
             },
             Step::Register,
         ];
@@ -144,9 +141,9 @@ mod tests {
         );
         assert_eq!(
             lines[1],
-            "      this Mac $ scp -q -o BatchMode=yes /src/target/debug/Burrow.zip studio:/tmp/try/Burrow.zip"
+            "      this computer $ scp -q -o BatchMode=yes /src/target/jobs/1/Burrow.zip studio:/tmp/new/Burrow.zip"
         );
-        assert_eq!(lines[2], "      $ ditto -x -k /tmp/try/Burrow.zip /tmp/try");
+        assert_eq!(lines[2], "      $ ditto -x -k /tmp/new/Burrow.zip /tmp/new");
         assert_eq!(
             lines[3],
             "  2. register /Applications/Burrow.app with Launch Services"
