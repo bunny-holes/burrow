@@ -1,10 +1,14 @@
 use burrow_app::{Msg, Snapshot};
 use burrow_domain::{ComputerId, PairingCode};
 use gpui::{
-    ClickEvent, Context, FocusHandle, IntoElement, KeyDownEvent, Render, SharedString, Window, div,
+    AppContext as _, ClickEvent, Context, Entity, FocusHandle, Focusable as _, IntoElement, Render,
+    SharedString, Subscription, Window, div,
 };
+use saseon::input::{InputEvent, InputState};
 
-use super::pairing_dialog_view::{PairingDialogActions, PairingDialogState, PairingDialogView};
+use super::pairing_dialog_view::{
+    PairingDialogActions, PairingDialogState, PairingDialogView, code_field,
+};
 use crate::pages::desk::api;
 
 /// A computer that asks to pair, as the dialog shows it.
@@ -30,29 +34,40 @@ pub(crate) struct Namesake {
 /// are never logged. It stands over whichever page is open, so the window places it.
 pub(crate) struct PairingScreen {
     ask: Option<PairingAskState>,
-    typed: String,
+    /// The field the code is typed in, which keeps the digits, the selection and what Undo goes back to.
+    code: Entity<InputState>,
+    _code_changes: Subscription,
     /// Whether the user said the computer that asks replaces its namesake on the desk. Never so before the user says
     /// it: a name proves nothing.
     replacing: bool,
     /// Holds the dialog's controls, so Tab can tell when the focus would leave them.
     dialog_focus: FocusHandle,
-    code_focus: FocusHandle,
     decline_focus: FocusHandle,
-    /// Set when an ask comes, so the frame that first draws it puts the focus in the code.
-    focus_code: bool,
+    /// Set when an ask comes, so the frame that first draws it empties the code and puts the focus in it.
+    begins: bool,
     to_core: Box<dyn Fn(Msg)>,
 }
 
 impl PairingScreen {
-    pub(crate) fn new(to_core: impl Fn(Msg) + 'static, cx: &mut Context<Self>) -> Self {
+    pub(crate) fn new(
+        to_core: impl Fn(Msg) + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let code = cx.new(|cx| code_field(window, cx));
+        let code_changes = cx.subscribe_in(&code, window, |pairing, _, event, window, cx| {
+            if matches!(event, InputEvent::Change) {
+                pairing.send_when_whole(window, cx);
+            }
+        });
         Self {
             ask: None,
-            typed: String::new(),
+            code,
+            _code_changes: code_changes,
             replacing: false,
             dialog_focus: cx.focus_handle(),
-            code_focus: cx.focus_handle(),
             decline_focus: cx.focus_handle(),
-            focus_code: false,
+            begins: false,
             to_core: Box::new(to_core),
         }
     }
@@ -61,8 +76,7 @@ impl PairingScreen {
         let latest = api::pairing_ask_state(snapshot);
         let asker = |ask: &Option<PairingAskState>| ask.as_ref().map(|ask| ask.computer.clone());
         if asker(&self.ask) != asker(&latest) {
-            self.typed.clear();
-            self.focus_code = latest.is_some();
+            self.begins = latest.is_some();
         }
         let namesake = |ask: &Option<PairingAskState>| {
             ask.as_ref().and_then(|ask| {
@@ -87,7 +101,6 @@ impl PairingScreen {
     pub(crate) fn decline(&mut self, cx: &mut Context<Self>) {
         let Some(ask) = &self.ask else { return };
         (self.to_core)(Msg::DeclinePairing(ask.computer.clone()));
-        self.typed.clear();
         cx.notify();
     }
 
@@ -107,9 +120,9 @@ impl PairingScreen {
         }
         if !self.dialog_focus.contains_focused(window, cx) {
             let round = if forward {
-                &self.code_focus
+                self.code.focus_handle(cx)
             } else {
-                &self.decline_focus
+                self.decline_focus.clone()
             };
             round.focus(window, cx);
         }
@@ -121,53 +134,36 @@ impl PairingScreen {
     fn set_replacing(&mut self, checked: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.replacing = checked;
         if !window.last_input_was_keyboard() {
-            self.code_focus.focus(window, cx);
+            self.code.focus_handle(cx).focus(window, cx);
         }
         cx.notify();
     }
 
-    /// A digit adds to the code and Backspace takes the last one back; the sixth digit sends the code.
-    fn key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
-        let keystroke = &event.keystroke;
-        if keystroke.modifiers.modified() {
-            return;
-        }
-        match keystroke.key.as_str() {
-            "backspace" => {
-                self.typed.pop();
-            }
-            digit if digit.len() == 1 && digit.bytes().all(|byte| byte.is_ascii_digit()) => {
-                self.typed.push_str(digit);
-                self.send_when_whole();
-            }
-            _ => return,
-        }
-        cx.stop_propagation();
-        cx.notify();
-    }
-
-    fn send_when_whole(&mut self) {
+    /// The sixth digit sends the code, typed or pasted, and the field is empty for another try.
+    fn send_when_whole(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(ask) = &self.ask else { return };
-        if self.typed.len() < PairingCode::DIGITS {
+        let Some(code) = PairingCode::from_typed(&self.code.read(cx).unmask_value()) else {
             return;
-        }
-        if let Some(code) = PairingCode::from_typed(&self.typed) {
-            (self.to_core)(Msg::EnterPairingCode {
-                computer: ask.computer.clone(),
-                code,
-                replacing: ask
-                    .namesake
-                    .as_ref()
-                    .filter(|_| self.replacing)
-                    .map(|namesake| namesake.computer.clone()),
-            });
-        }
-        self.typed.clear();
+        };
+        (self.to_core)(Msg::EnterPairingCode {
+            computer: ask.computer.clone(),
+            code,
+            replacing: ask
+                .namesake
+                .as_ref()
+                .filter(|_| self.replacing)
+                .map(|namesake| namesake.computer.clone()),
+        });
+        self.empty_code(window, cx);
+    }
+
+    fn empty_code(&self, window: &mut Window, cx: &mut Context<Self>) {
+        self.code
+            .update(cx, |code, cx| code.set_value("", window, cx));
     }
 
     fn actions(cx: &mut Context<Self>) -> PairingDialogActions {
         PairingDialogActions {
-            on_key: Box::new(cx.listener(Self::key)),
             on_replace: Box::new(cx.listener(|pairing, checked: &bool, window, cx| {
                 pairing.set_replacing(*checked, window, cx);
             })),
@@ -181,21 +177,22 @@ impl Render for PairingScreen {
         let Some(ask) = self.ask.clone() else {
             return div().into_any_element();
         };
-        if std::mem::take(&mut self.focus_code) {
+        if std::mem::take(&mut self.begins) {
+            self.empty_code(window, cx);
             // The focus moves once this frame is drawn, since the code takes it only once it is in the frame.
-            let code = self.code_focus.clone();
+            let code = self.code.focus_handle(cx);
             window.defer(cx, move |window, cx| code.focus(window, cx));
         }
         PairingDialogView::new(
             PairingDialogState {
                 name: ask.name,
-                typed: SharedString::from(self.typed.clone()),
                 wrong: ask.wrong,
                 replace: ask.namesake.map(|_| self.replacing),
             },
+            &self.code,
             Self::actions(cx),
         )
-        .focus(&self.dialog_focus, &self.code_focus, &self.decline_focus)
+        .focus(&self.dialog_focus, &self.decline_focus)
         .into_any_element()
     }
 }
@@ -246,10 +243,15 @@ mod tests {
         Receiver<Msg>,
     ) {
         let (sent, messages) = mpsc::channel();
-        cx.update(|cx| cx.set_global(Theme::new(&Scheme::SASEON, ThemeMode::Light)));
-        let (screen, window) = cx.add_window_view(|_, cx| {
+        cx.update(|cx| {
+            saseon::init(cx);
+            cx.set_global(Theme::new(&Scheme::SASEON, ThemeMode::Light));
+            saseon::app::install(cx, saseon::app::Commands::new("Burrow"));
+        });
+        let (screen, window) = cx.add_window_view(|window, cx| {
             let mut screen = PairingScreen::new(
                 move |msg| sent.send(msg).expect("the test is listening"),
+                window,
                 cx,
             );
             screen.show(snapshot, cx);
@@ -260,14 +262,17 @@ mod tests {
     }
 
     fn typed(screen: &Entity<PairingScreen>, window: &mut VisualTestContext) -> String {
-        screen.read_with(window, |screen, _| screen.typed.clone())
+        screen.read_with(window, |screen, cx| {
+            screen.code.read(cx).unmask_value().to_string()
+        })
     }
 
     #[gpui::test]
     fn the_code_has_the_focus_when_the_dialog_comes(cx: &mut TestAppContext) {
         let (screen, window, _) = asked(cx);
 
-        let focused = window.update(|window, cx| screen.read(cx).code_focus.is_focused(window));
+        let focused =
+            window.update(|window, cx| screen.read(cx).code.focus_handle(cx).is_focused(window));
 
         assert!(focused);
     }
@@ -296,10 +301,61 @@ mod tests {
     fn backspace_takes_a_digit_back_and_other_keys_type_nothing(cx: &mut TestAppContext) {
         let (screen, window, messages) = asked(cx);
 
-        window.simulate_keystrokes("1 2 backspace a space shift-4 3");
+        window.simulate_keystrokes("1 2 backspace a space");
+        window.simulate_input("$");
+        window.simulate_keystrokes("3");
 
         assert_eq!(typed(&screen, window), "13");
         assert!(messages.try_iter().next().is_none());
+    }
+
+    /// The keys of the Edit menu, whose items send the same.
+    #[gpui::test]
+    fn the_code_is_edited_as_any_text(cx: &mut TestAppContext) {
+        let (screen, window, messages) = asked(cx);
+        let main = if cfg!(target_os = "macos") {
+            "cmd"
+        } else {
+            "ctrl"
+        };
+        let press = |window: &mut VisualTestContext, key: &str| {
+            window.simulate_keystrokes(&format!("{main}-{key}"));
+        };
+
+        window.simulate_keystrokes("4 8 2");
+        press(window, "a");
+        press(window, "x");
+        assert_eq!(typed(&screen, window), "");
+        press(window, "z");
+        assert_eq!(typed(&screen, window), "482", "undone");
+        press(window, "c");
+        assert!(messages.try_iter().next().is_none());
+    }
+
+    #[gpui::test]
+    fn a_pasted_code_is_sent_however_it_is_written(cx: &mut TestAppContext) {
+        let (screen, window, messages) = asked(cx);
+        let paste = if cfg!(target_os = "macos") {
+            "cmd-v"
+        } else {
+            "ctrl-v"
+        };
+
+        for copied in ["482913", "482 913"] {
+            window.write_to_clipboard(gpui::ClipboardItem::new_string(copied.to_owned()));
+            window.simulate_keystrokes(paste);
+
+            assert_eq!(
+                messages.try_iter().collect::<Vec<_>>(),
+                [Msg::EnterPairingCode {
+                    computer: id("air"),
+                    code: pairing_code(482_913),
+                    replacing: None,
+                }],
+                "{copied:?}"
+            );
+            assert_eq!(typed(&screen, window), "");
+        }
     }
 
     #[gpui::test]
@@ -400,7 +456,7 @@ mod tests {
             window.update(|window, cx| {
                 let screen = screen.read(cx);
                 // The offer is saseon's check box, which keeps its focus: it is the stop between the other two.
-                if screen.code_focus.is_focused(window) {
+                if screen.code.focus_handle(cx).is_focused(window) {
                     Some(0)
                 } else if screen.decline_focus.is_focused(window) {
                     Some(2)

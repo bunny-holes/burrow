@@ -6,7 +6,8 @@ Window
   Dialog "thinkpad wants to share this keyboard and mouse"
     Heading "thinkpad wants to share this keyboard and mouse"  level=2
     Label  value="Type the code thinkpad shows."
-    TextInput "Pairing code"  placeholder="000 000" value=4829
+    TextInput "Pairing code"  on_action=Focus,SetValue placeholder="000 000" value="482 9"
+      TextRun  value="482 9"
     Button "Decline"  on_action=Click,Focus
 
 story            0,0 400x274

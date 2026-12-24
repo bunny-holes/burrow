@@ -20,5 +20,5 @@ pub(crate) use ui::{
     PairingDialogState, PairingDialogView, PairingHintState, PairingHintView, PermissionsState,
     PermissionsView, RemoteDesktopOffer, RemoteDesktopOffersView, RemoteDesktopState,
     RemoteDesktopSwitch, RemoteDesktopView, ShelfActions, ShelfCardLook, ShelfCardState,
-    ShelfState, ShelfView, SshOffer, ToastNews, toast,
+    ShelfState, ShelfView, SshOffer, ToastNews, code_field, toast,
 };

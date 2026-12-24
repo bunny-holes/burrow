@@ -6,7 +6,7 @@ Say the laptop is to the left of the desktop. Start Burrow on both and open **De
    the empty cell immediately to the right of the laptop. You can also drag the card there.
    Press Escape to cancel placement before choosing a cell.
 2. Read the six digits on the laptop's card or below the board. On the desktop, check the name
-   in the request and type those digits. If another app is in front, open the notification to
+   in the request and type or paste those digits. If another app is in front, open the notification to
    reach the dialog. Decline unexpected requests.
 3. Look at both desks. The desktop now appears to the right on the laptop. On the desktop,
    the laptop appears to the left. [Move across the shared edge](desk.md) to try it.

@@ -44,7 +44,7 @@ use crate::pages::desk::{
     PairingDialogState, PairingDialogView, PairingHintState, PairingHintView, PermissionsState,
     PermissionsView, RemoteDesktopOffer, RemoteDesktopOffersView, RemoteDesktopState,
     RemoteDesktopSwitch, RemoteDesktopView, ShelfActions, ShelfCardLook, ShelfCardState,
-    ShelfState, ShelfView, SshOffer, ToastNews, toast as answer,
+    ShelfState, ShelfView, SshOffer, ToastNews, code_field, toast as answer,
 };
 use crate::pages::log::{LogLevel, LogLine, LogState, LogView};
 use crate::pages::remote_screen::{
@@ -2361,7 +2361,7 @@ fn toast_arranged(_: &Theme) -> AnyElement {
 }
 
 /// The dialog of thinkpad's ask, with `typed` in the code and `wrong` under it.
-fn pairing_dialog(typed: &'static str, wrong: Option<&'static str>) -> PairingDialogView {
+fn pairing_dialog(typed: &'static str, wrong: Option<&'static str>) -> PairingSample {
     asked_by("thinkpad", typed, wrong, None)
 }
 
@@ -2372,20 +2372,39 @@ fn asked_by(
     typed: &'static str,
     wrong: Option<&'static str>,
     replace: Option<bool>,
-) -> PairingDialogView {
-    PairingDialogView::new(
-        PairingDialogState {
+) -> PairingSample {
+    PairingSample {
+        state: PairingDialogState {
             name: name.into(),
-            typed: typed.into(),
             wrong: wrong.map(Into::into),
             replace,
         },
-        PairingDialogActions {
-            on_key: Box::new(|_, _, _| {}),
-            on_replace: Box::new(|_, _, _| {}),
-            on_decline: Box::new(|_, _, _| {}),
-        },
-    )
+        typed,
+    }
+}
+
+/// The dialog with a field of its own, which holds what is typed, as the field writes it.
+#[derive(IntoElement)]
+struct PairingSample {
+    state: PairingDialogState,
+    typed: &'static str,
+}
+
+impl RenderOnce for PairingSample {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let typed = self.typed;
+        let code = window.use_keyed_state("story-code", cx, |window, cx| {
+            code_field(window, cx).default_value(typed)
+        });
+        PairingDialogView::new(
+            self.state,
+            &code,
+            PairingDialogActions {
+                on_replace: Box::new(|_, _, _| {}),
+                on_decline: Box::new(|_, _, _| {}),
+            },
+        )
+    }
 }
 
 /// macpro-xiyo asks butterbook with its new key, and its old key stands on butterbook's desk: burrow#66.
@@ -2394,7 +2413,7 @@ fn pairing_namesake(_: &Theme) -> AnyElement {
 }
 
 fn pairing_namesake_replacing(_: &Theme) -> AnyElement {
-    asked_by("macpro-xiyo", "4829", None, Some(true)).into_any_element()
+    asked_by("macpro-xiyo", "482 9", None, Some(true)).into_any_element()
 }
 
 fn pairing(_: &Theme) -> AnyElement {
@@ -2402,7 +2421,7 @@ fn pairing(_: &Theme) -> AnyElement {
 }
 
 fn pairing_typed(_: &Theme) -> AnyElement {
-    pairing_dialog("4829", None).into_any_element()
+    pairing_dialog("482 9", None).into_any_element()
 }
 
 fn pairing_wrong(_: &Theme) -> AnyElement {

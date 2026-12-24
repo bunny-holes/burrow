@@ -136,6 +136,15 @@ impl RemoteWindows {
     }
 }
 
+/// Whether `window` is one of these.
+#[cfg_attr(
+    not(any(target_os = "macos", test)),
+    expect(dead_code, reason = "only on the Mac does the desk go and leave them")
+)]
+pub(crate) fn shows_another_computer(window: AnyWindowHandle, cx: &App) -> bool {
+    saseon::window::view::<RemoteScreen>(window, cx).is_some()
+}
+
 fn open_window(
     computer: &Computer,
     first: Snapshot,
@@ -249,6 +258,20 @@ mod tests {
         open(&windows, "desk-pc", cx);
         assert_eq!(cx.windows().len(), 2);
         assert_eq!(loops.borrow().told.len(), 2);
+    }
+
+    #[gpui::test]
+    fn only_a_window_with_a_screen_shows_another_computer(cx: &mut TestAppContext) {
+        let (windows, _loops) = windows(cx);
+        open(&windows, "able-tei", cx);
+        let screen = cx.windows()[0];
+        cx.add_empty_window();
+        let other = cx.windows()[1];
+
+        cx.update(|cx| {
+            assert!(shows_another_computer(screen, cx));
+            assert!(!shows_another_computer(other, cx));
+        });
     }
 
     #[gpui::test]

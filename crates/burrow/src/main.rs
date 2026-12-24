@@ -122,6 +122,9 @@ fn run_desk() -> anyhow::Result<()> {
     permissions::warn_outside_the_app();
 
     let app = application();
+    // A press on the Dock's icon while no window of Burrow is on the screen.
+    #[cfg(target_os = "macos")]
+    app.on_reopen(burrow_ui::bring_desk_forward);
     let runtime = network_runtime()?;
     let core = core::Core::new(data_folder()?, runtime.handle().clone())?;
     let handle = runtime.handle().clone();

@@ -45,6 +45,8 @@ pub(crate) use places::{
     At, ListActions, PlaceButtonView, PlaceForm, PlaceListView, PlaceRow, PlacesState,
 };
 pub(crate) use remote_window::RemoteWindows;
+#[cfg(target_os = "macos")]
+pub(crate) use remote_window::shows_another_computer;
 pub use remote_window::{StartRemoteScreen, UiScreenPresenter};
 pub(crate) use run_button_view::{
     HINT_FOR, HOLD, Held, HeldFrom, LettingGo, RunActions, RunLook, held_share,
@@ -88,11 +90,17 @@ pub fn open_desk(cx: &mut App, to_core: Outbox, remote_screens: StartRemoteScree
     let (adapters, from_core) = notifier::channel();
     saseon::open_window(desk_window_options(cx), cx, move |window, cx| {
         Theme::sync_system_appearance(theme::SCHEME, None, window, cx);
+        // The system closes a window too, from the task bar for one: that goes the way of every other Close.
+        window.on_window_should_close(cx, |window, cx| {
+            saseon::app::close(window, cx);
+            false
+        });
         let desk_outbox = to_core.clone();
         let desk = cx.new(|cx| DeskScreen::new(move |msg| desk_outbox.send(msg), window, cx));
         let notice = cx.new(|cx| NoticeScreen::new(window, cx));
         let pairing_outbox = to_core.clone();
-        let pairing = cx.new(|cx| PairingScreen::new(move |msg| pairing_outbox.send(msg), cx));
+        let pairing =
+            cx.new(|cx| PairingScreen::new(move |msg| pairing_outbox.send(msg), window, cx));
         let root = cx.new(|cx| {
             report_focus(window, &to_core, cx);
             motion::follow_reduced_motion(window, cx);
@@ -3317,7 +3325,7 @@ pub(crate) mod tests {
         let _ui = cx.update(|cx| open_desk(cx, to_core, no_remote_screens()));
         cx.run_until_parked();
 
-        cx.dispatch_action(the_desk_window(cx), keymap::Quit);
+        cx.dispatch_action(the_desk_window(cx), saseon::app::Quit);
 
         // Nothing else sends Quit, so the join returns only if the action did.
         core.thread
@@ -3339,6 +3347,66 @@ pub(crate) mod tests {
         core.thread
             .join()
             .expect("the core loop ends when Cmd-Q is pressed");
+    }
+
+    /// Close as the user presses it on this system.
+    const CLOSE: &str = if cfg!(target_os = "macos") {
+        "cmd-w"
+    } else {
+        "alt-f4"
+    };
+
+    /// Set by the desk's Close, where something brings the desk back.
+    struct ClosedDesk;
+    impl gpui::Global for ClosedDesk {}
+
+    /// The desk window in front, whose Close only says that it ran.
+    fn the_desk_that_says_it_closed(cx: &mut TestAppContext) -> (UiPresenter, VisualTestContext) {
+        let (presenter, window) = the_desk(cx);
+        cx.update(|cx| close_puts_away(cx, |cx| cx.set_global(ClosedDesk)));
+        activate(cx);
+        cx.run_until_parked();
+        (presenter, window)
+    }
+
+    fn desk_closed(cx: &mut TestAppContext) -> bool {
+        cx.run_until_parked();
+        cx.update(|cx| cx.has_global::<ClosedDesk>())
+    }
+
+    #[gpui::test]
+    fn the_close_key_on_the_desk_does_what_its_close_does(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = the_desk_that_says_it_closed(cx);
+        assert!(!desk_closed(cx));
+
+        window.simulate_keystrokes(CLOSE);
+
+        assert!(desk_closed(cx));
+        assert_eq!(cx.windows().len(), 1, "it is kept to come back");
+    }
+
+    #[gpui::test]
+    fn the_system_closing_the_desk_is_its_close_too(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = the_desk_that_says_it_closed(cx);
+
+        assert!(!window.simulate_close(), "the system is told to leave it");
+
+        assert!(desk_closed(cx));
+    }
+
+    #[gpui::test]
+    fn the_close_key_on_the_debug_window_leaves_the_desk(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = the_desk_that_says_it_closed(cx);
+        press_button(&mut window, "debug-window");
+        let mut debug = VisualTestContext::from_window(the_debug_window(cx), cx);
+        debug.update(|window, _| window.activate_window());
+        debug.run_until_parked();
+
+        debug.simulate_keystrokes(CLOSE);
+        cx.run_until_parked();
+
+        assert!(!desk_closed(cx));
+        assert_eq!(cx.windows(), [the_desk_window(cx)]);
     }
 
     fn the_debug_window(cx: &TestAppContext) -> AnyWindowHandle {

@@ -10,7 +10,7 @@ use gpui::{
 };
 
 use crate::app::root::Root;
-use crate::app::window::Page;
+use crate::app::window::{DebugWindow, Page};
 use crate::entities::notice::who;
 
 /// What the core sends to the UI thread. One channel keeps the order between a snapshot and the notice beside it.
@@ -99,17 +99,31 @@ fn take_batch(first: ToUi, from_core: &Receiver<ToUi>, cx: &AsyncApp) -> Option<
     latest
 }
 
-/// Shows Burrow again when it is hidden, with the desk window in front.
-pub(crate) fn bring_desk_forward(cx: &mut App) {
+/// Shows the desk window, in front and with the keyboard, also when Close put it away. The Debug window that went with it
+/// comes back over it.
+pub fn bring_desk_forward(cx: &mut App) {
     cx.activate(true);
-    let desk = cx
-        .windows()
-        .into_iter()
-        .find(|window| saseon::window::view::<Root>(*window, cx).is_some());
-    if let Some(desk) = desk {
-        // Fails only when the window has closed in the meantime, and then there is none to bring.
-        let _ = desk.update(cx, |_, window, _| window.activate_window());
+    let (mut desk, mut debug) = (None, None);
+    for window in cx.windows() {
+        if saseon::window::view::<Root>(window, cx).is_some() {
+            desk = Some(window);
+        } else if saseon::window::view::<DebugWindow>(window, cx).is_some()
+            && is_put_away(window, cx)
+        {
+            debug = Some(window);
+        }
     }
+    // The desk last, for it takes the keyboard.
+    for window in debug.into_iter().chain(desk) {
+        // Fails only when the window has closed in the meantime, and then there is none to bring.
+        let _ = window.update(cx, |_, window, _| window.activate_window());
+    }
+}
+
+fn is_put_away(window: AnyWindowHandle, cx: &mut App) -> bool {
+    window
+        .update(cx, |_, window, _| saseon::window::is_put_away(window))
+        .unwrap_or(false)
 }
 
 /// An OS banner carries content only: the computer's name, or how many there are, over one line.
