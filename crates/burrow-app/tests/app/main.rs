@@ -20,5 +20,6 @@ mod remote_screen;
 mod round_trips;
 mod run;
 mod sharing;
+mod together;
 mod trust;
 mod update;

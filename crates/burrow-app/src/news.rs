@@ -176,16 +176,22 @@ fn is_on_shelf(state: &State, id: &ComputerId) -> bool {
         .any(|nearby| nearby.computer.id == *id)
 }
 
-/// The user may have placed, ignored or removed the computer while its news was held.
+/// The user may have placed, ignored or removed the computer while its news was held, or paired with it again, which is
+/// no news of its own.
 fn is_still_so(state: &State, kind: NoticeKind, id: &ComputerId) -> bool {
     let desk = state.places.desk();
-    if kind == NoticeKind::FoundNearby {
-        state
+    let standing = state.connections.standing_to(id);
+    let is_paired = standing.is_some_and(|kept| kept.paired);
+    match kind {
+        NoticeKind::FoundNearby => state
             .shelf
             .find(id, desk)
-            .is_some_and(|on_shelf| on_shelf.standing == Standing::New)
-    } else {
-        desk.holds(id)
+            .is_some_and(|on_shelf| on_shelf.standing == Standing::New),
+        NoticeKind::Connected => desk.holds(id) && is_paired,
+        NoticeKind::Disconnected => desk.holds(id) && !is_paired,
+        NoticeKind::ClipboardTooBig | NoticeKind::PairingAsked | NoticeKind::PairingEnded => {
+            desk.holds(id)
+        }
     }
 }
 

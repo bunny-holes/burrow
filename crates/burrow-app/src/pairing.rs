@@ -313,6 +313,12 @@ fn received_pair(
     effects: &mut Vec<Effect>,
 ) -> Changed {
     let waits_here = waits(state, &sender.id);
+    // On a connection the two are paired on, it waits no more: it said so before it heard that its code was typed here.
+    let trust = if state.connections.is_paired(fingerprint) {
+        Trust::Given
+    } else {
+        trust
+    };
     match (state.places.desk().arranger_of(&sender.id), trust) {
         (Some(_), Trust::WaitsForCode) if waits_here && state.this_fingerprint < fingerprint => {
             // The other hears the same of this one, and asks its user.
@@ -1043,6 +1049,8 @@ fn paired_now(
     {
         return false;
     }
+    // Each trusts the other, so no code is asked for any more.
+    state.asks.retain(|ask| ask.fingerprint != fingerprint);
     tracing::info!(name = %name_of(state, fingerprint), fingerprint = %Short(fingerprint), "paired");
     tell_of_this_computer(state, fingerprint, effects);
     announce_on_desk(state, now, NoticeKind::Connected, fingerprint, effects);
@@ -1101,6 +1109,8 @@ fn tell_where(state: &State, fingerprint: Fingerprint, effects: &mut Vec<Effect>
 fn end_ask(state: &mut State, at: usize, effects: &mut Vec<Effect>) {
     let ask = state.asks.remove(at);
     say(state, ask.fingerprint, Message::Decline, effects);
+    // One that is on this desk from before takes this computer off its own now. So it hears again what this desk says.
+    greet(state, ask.fingerprint, effects);
 }
 
 fn say(state: &State, fingerprint: Fingerprint, message: Message, effects: &mut Vec<Effect>) {

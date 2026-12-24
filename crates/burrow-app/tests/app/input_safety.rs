@@ -225,7 +225,10 @@ fn losing_control_cancels_an_open_swipe_through_the_same_release_as_a_key() {
             1,
             "{effects:?}"
         );
-        assert_eq!(state.wake_at(), None);
+        assert!(
+            state.wake_at().is_none_or(|wake| wake > at(1400)),
+            "nothing is held any more"
+        );
         assert_eq!(
             apply(&mut state, 1200, from_air(swipe(GesturePhase::Ended, 1.0))),
             []
@@ -275,7 +278,11 @@ fn a_closed_connection_lets_go_of_a_key_held_here() {
     let effects = apply(&mut state, 1100, Msg::ConnectionClosed(connection()));
 
     assert!(effects.contains(&Effect::ReleaseEmulated), "{effects:?}");
-    assert_eq!(state.wake_at(), None, "nothing is held any more");
+    assert_eq!(
+        state.wake_at(),
+        Some(at(11_100)),
+        "nothing is held any more, and air is dialed again after a pause"
+    );
 }
 
 #[test]
@@ -402,7 +409,7 @@ fn a_new_press_after_local_takeover_and_reentry_allows_repeats_and_dragging_agai
 }
 
 #[test]
-fn a_replacement_connection_keeps_pairing_but_needs_its_own_enter_and_presses() {
+fn a_replacement_connection_needs_its_own_pairing_enter_and_presses() {
     let mut state = receiving_from_air();
     let _ = apply(&mut state, 1000, from_air(t_down()));
     let _ = apply(&mut state, 1000, from_air(left(Press::Down)));
@@ -414,11 +421,9 @@ fn a_replacement_connection_keeps_pairing_but_needs_its_own_enter_and_presses() 
 
     let replaced = apply(&mut state, 1100, connected_to_air(new, Direction::Dialed));
     assert!(replaced.contains(&Effect::ReleaseEmulated), "{replaced:?}");
-    apply(
-        &mut state,
-        1100,
-        on_new(Message::Access(InputStatus::Allowed)),
-    );
+    for said in [Message::Accepted, Message::Access(InputStatus::Allowed)] {
+        let _ = apply(&mut state, 1100, on_new(said));
+    }
     assert_eq!(state.wake_at(), None);
     assert_eq!(
         apply(&mut state, 1110, on_new(Message::Input(t_down()))),
@@ -623,13 +628,30 @@ fn own_input_while_nobody_else_is_in_control_changes_nothing() {
 fn leave_from_the_computer_the_pointer_is_on_gives_the_pointer_back() {
     let mut state = sending_to_air();
     let _ = apply(&mut state, 1000, Msg::Captured(t_down()));
+    let _ = apply(&mut state, 1100, Msg::Woke);
+    let answer = Message::Progress {
+        probe: 1,
+        put_in: true,
+    };
+    let _ = apply(&mut state, 1110, received(answer));
 
-    let left = apply(&mut state, 1100, received(Message::Leave));
+    let left = apply(&mut state, 1150, received(Message::Leave));
     let after = apply(&mut state, 1200, Msg::Captured(t_up()));
 
     assert_eq!(left, [Effect::ReleaseCapture]);
     assert_eq!(after, []);
     assert_eq!(state.wake_at(), None, "no keep-alive once back here");
+}
+
+/// Air's own mouse was used just before the pointer crossed to it again: its `Leave` is about the time before, and it
+/// takes itself for driven from here once it hears of this crossing.
+#[test]
+fn a_leave_before_any_answer_since_the_crossing_is_answered_with_one() {
+    let mut state = sending_to_air();
+
+    let left = apply(&mut state, 1050, received(Message::Leave));
+
+    assert_eq!(left, [Effect::ReleaseCapture, send(Message::Leave)]);
 }
 
 #[test]

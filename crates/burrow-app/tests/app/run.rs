@@ -8,6 +8,7 @@ use std::time::Duration;
 use burrow_app::port::Sink;
 use burrow_app::port::airdrop::Visibility;
 use burrow_app::port::commands::{Answer, Command};
+use burrow_app::port::discovery::Discovery;
 use burrow_app::port::remote::Host;
 use burrow_app::port::store::Store;
 use burrow_app::port::transport::{ConnectionId, Direction, Event, Message, Transport};
@@ -17,8 +18,8 @@ use burrow_app::{
     Ports, RemoteDesktopThere, Sharing, Snapshot, State, Toast, mailbox, run,
 };
 use burrow_domain::{
-    Along, Arranger, Button, Cell, ComputerId, Copied, Edge, Gesture, GesturePhase, Input,
-    KeptPlaces, KeyCode, Nearby, Notice, NoticeKind, Placed, PortNumber, PortRange, Press,
+    Along, Arranger, Button, Cell, Computer, ComputerId, Copied, Edge, Gesture, GesturePhase,
+    Input, KeptPlaces, KeyCode, Nearby, Notice, NoticeKind, Placed, PortNumber, PortRange, Press,
     RemoteDesktopStatus, Timestamp, WindowFocus,
 };
 use burrow_testkit::build::{
@@ -374,7 +375,7 @@ fn computers_found_nearby_dial_each_other_and_keep_one_connection() {
 }
 
 #[test]
-fn a_computer_that_dials_twice_is_kept_on_one_connection() {
+fn a_computer_that_dials_twice_is_kept_on_the_second_connection() {
     let wire = Wire::new();
     let studio = run_on(&wire, "studio", 5);
     let studio_port = studio.listening_on();
@@ -418,7 +419,7 @@ fn a_computer_that_dials_twice_is_kept_on_one_connection() {
         }
     }
     assert_eq!(stood.len(), 2, "both dials stood before one was let go");
-    assert_eq!(closed, stood.get(1).copied(), "the second one is let go");
+    assert_eq!(closed, stood.first().copied(), "the first one is let go");
     assert_eq!(stood, [ConnectionId::new(0), ConnectionId::new(1)]);
 
     let snapshot = studio
@@ -560,6 +561,52 @@ fn a_measured_round_trip_reaches_the_screen() {
 
     outbox.send(Msg::Quit);
     core.join().expect("the core loop ends on Quit");
+}
+
+/// Hears a computer in the moment it is stopped.
+struct HearsLast(Option<Sink<discovery::Event>>);
+
+impl Discovery for HearsLast {
+    fn start(
+        &mut self,
+        _this_computer: &Computer,
+        _port: PortNumber,
+        sink: Sink<discovery::Event>,
+    ) -> Result<(), discovery::Error> {
+        self.0 = Some(sink);
+        Ok(())
+    }
+
+    fn stop(&mut self) {
+        if let Some(sink) = self.0.take() {
+            sink.send(discovery::Event::Heard(nearby("air", "air-13")));
+        }
+    }
+}
+
+/// Sharing is on again before the core reads what was told, and nobody would take it back: the port told of its run.
+#[test]
+fn what_a_port_told_before_it_stopped_is_not_taken_once_it_runs_again() {
+    let (discovery, _nearby) = fake_discovery();
+    let (mut ports, fakes) = ports(discovery, Wire::new().join(fingerprint(5)));
+    ports.discovery = Box::new(HearsLast(None));
+    let (outbox, inbox) = mailbox();
+    for msg in [
+        Msg::NetworkSettled(Some(network(1))),
+        Msg::StopSharing,
+        Msg::StartSharing,
+    ] {
+        outbox.send(msg);
+    }
+    let state = State::new(computer("studio", "studio-mac"), fingerprint(5));
+    let core = thread::spawn(move || run(state, ports, &inbox));
+
+    fakes.input_capture.wait_for_starts(2);
+    outbox.send(Msg::Quit);
+    core.join().expect("the core ends");
+
+    let heard = |snapshot: &Snapshot| !snapshot.shelf.is_empty();
+    assert!(!fakes.presenter.ever(heard));
 }
 
 #[test]

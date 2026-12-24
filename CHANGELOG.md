@@ -105,6 +105,13 @@ to move.
   not answer takes two seconds instead of five, and a computer on the desk that answered nowhere is dialed again every
   ten seconds while it is heard nearby. Before, it stayed offline until it was heard anew or Burrow was opened again.
   (#144)
+- Two computers on each other's desks find each other again after a connection that broke at once, and both say how it is.
+  Before, neither dialed again when a connection closed within five seconds, as on a network that comes and goes, and a
+  computer whose Burrow had died was refused for as long as the other held its old connection. A computer could also be
+  shown as connected though it had taken this one off its desk, or though the connection was long gone. (#179)
+- Moving the card of a computer while its code is typed there no longer asks for the code once more and leaves the two
+  desks apart. (#179)
+- Burrow tells that a computer connected or disconnected only while that is so. (#179)
 - On Windows, **Copy this computer's key** and **Paste a key…** work. Before, the window dropped what they asked for
   before it reached Burrow's service, and nothing happened. The window now reads the key itself, so nothing else on
   the clipboard leaves it. (#146)

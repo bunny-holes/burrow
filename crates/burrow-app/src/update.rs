@@ -7,7 +7,7 @@ use burrow_domain::{
     SHELF_CAPACITY, Timestamp,
 };
 
-use crate::connections::{Arrival, Standing};
+use crate::connections::{Arrival, Ended, Standing};
 use crate::effect::Effect;
 use crate::logged::{NOT_HEARD, Short, name_of, name_of_id, short_id, side};
 use crate::msg::Msg;
@@ -18,8 +18,9 @@ use crate::snapshot::{
 use crate::state::{Control, Ending, Phase, State};
 use crate::{airdrop, clipboard, control, keys, news, pairing, places, remote_desktop};
 
-/// A connection is steady once it has stood this long. Only a steady one is dialed again when it closes: a computer that
-/// closes every connection at once would otherwise make this one dial it in a loop.
+/// A connection is steady once it has stood this long. Only a steady one is dialed again as soon as it closes: a computer
+/// that closes every connection at once would otherwise make this one dial it in a loop. After any other the computer is
+/// left alone for a while first (`dialing`).
 const STEADY: Duration = Duration::from_secs(5);
 
 /// How many connections to computers this one does not know stand at once: as many as the shelf holds. Pairing runs over
@@ -430,7 +431,7 @@ fn listening_failed(state: &mut State, error: transport::Error) -> Changed {
 /// The connection that has to go so that no more than `STRANGERS` stand to computers this one does not know. The one that
 /// stood longest makes room, once it had the time a pairing may take and asks for none, so that nobody keeps
 /// every place for good. When there is none, it is the one that came last: as it closes at once, its computer does not
-/// dial it again.
+/// dial it again at once.
 fn one_stranger_too_many(state: &State, now: Timestamp) -> Option<(ConnectionId, Fingerprint)> {
     let strangers = || {
         state.connections.iter().filter(|kept| {
@@ -473,36 +474,11 @@ fn connected(state: &mut State, standing: Standing, effects: &mut Vec<Effect>) -
                     return Changed::No;
                 }
             }
-            record_key_exchange(state, peer, direction, address);
-            if state.computer_on_desk(peer.fingerprint).is_none() {
-                tracing::info!(
-                    name = %name_of(state, peer.fingerprint),
-                    fingerprint = %Short(peer.fingerprint),
-                    "connected, but it is not on the desk, so it is not trusted with input"
-                );
-            }
-            // It is told as connected once the two are paired on this connection (`pairing`).
-            pairing::greet(state, peer.fingerprint, effects);
-            Changed::Yes
         }
-        Arrival::Replaces(old) => {
-            tracing::info!(
-                name = %name_of(state, peer.fingerprint),
-                "a second connection replaced the first"
-            );
-            record_key_exchange(state, peer, direction, address);
-            effects.push(Effect::CloseConnection(old));
-            // Pairing survives, but an up or Leave in flight on the old stream can no longer arrive.
-            control::control_lost(state, now, peer.fingerprint, effects);
-            pairing::greet(state, peer.fingerprint, effects);
-            if pairing::is_paired(state, peer.fingerprint) {
-                effects.push(Effect::Send {
-                    connection: id,
-                    message: Message::Access(state.input),
-                });
-                remote_desktop::tell(state, id, effects);
-            }
-            Changed::Yes
+        Arrival::Replaces(before) => {
+            tracing::info!(name = %name_of(state, peer.fingerprint), "another connection to it stands");
+            lost(state, now, before, effects);
+            effects.push(Effect::CloseConnection(before.id));
         }
         Arrival::Surplus => {
             tracing::debug!(
@@ -510,9 +486,20 @@ fn connected(state: &mut State, standing: Standing, effects: &mut Vec<Effect>) -
                 "a surplus connection to a computer that is connected already was closed"
             );
             effects.push(Effect::CloseConnection(id));
-            Changed::No
+            return Changed::No;
         }
     }
+    record_key_exchange(state, peer, direction, address);
+    if state.computer_on_desk(peer.fingerprint).is_none() {
+        tracing::info!(
+            name = %name_of(state, peer.fingerprint),
+            fingerprint = %Short(peer.fingerprint),
+            "connected, but it is not on the desk, so it is not trusted with input"
+        );
+    }
+    // It is told as connected once the two are paired on this connection (`pairing`).
+    pairing::greet(state, peer.fingerprint, effects);
+    Changed::Yes
 }
 
 /// How the keys were agreed is kept in the log, and a fall to the classic exchange is warned about (`PLAN.md` §1).
@@ -541,6 +528,23 @@ fn record_key_exchange(state: &State, peer: Peer, direction: Direction, address:
     }
 }
 
+/// A connection is over: what went over it is let go.
+fn lost(state: &mut State, now: Timestamp, ended: Ended, effects: &mut Vec<Effect>) {
+    let fingerprint = ended.fingerprint;
+    tracing::info!(
+        name = %name_of(state, fingerprint),
+        fingerprint = %Short(fingerprint),
+        seconds = now.since(ended.since).as_secs(),
+        "the connection closed"
+    );
+    control::control_lost(state, now, fingerprint, effects);
+    pairing::connection_lost(state, fingerprint);
+    // Only a paired computer was told as connected.
+    if ended.paired {
+        news::announce_on_desk(state, now, NoticeKind::Disconnected, fingerprint, effects);
+    }
+}
+
 /// A connection that was let go for another one closes without a trace here; only a kept one is followed up.
 fn connection_closed(
     state: &mut State,
@@ -551,29 +555,18 @@ fn connection_closed(
     let Some(ended) = state.connections.close(id) else {
         return Changed::No;
     };
-    let fingerprint = ended.fingerprint;
-    let stood = now.since(ended.since);
-    tracing::info!(
-        name = %name_of(state, fingerprint),
-        fingerprint = %Short(fingerprint),
-        seconds = stood.as_secs(),
-        "the connection closed"
-    );
-    control::control_lost(state, now, fingerprint, effects);
-    pairing::connection_lost(state, fingerprint);
-    // Only a paired computer was told as connected.
-    if ended.paired {
-        news::announce_on_desk(state, now, NoticeKind::Disconnected, fingerprint, effects);
-    }
-    if stood < STEADY {
+    lost(state, now, ended, effects);
+    let computer = ComputerId::from_fingerprint(ended.fingerprint);
+    if now.since(ended.since) < STEADY {
         tracing::info!(
-            name = %name_of(state, fingerprint),
-            "closed right after it stood, so it is not dialed again"
+            name = %name_of(state, ended.fingerprint),
+            "closed right after it stood, so it is not dialed again at once"
         );
+        state.dialing.pause(computer, now);
         return Changed::Yes;
     }
     // The network may have been quiet for a moment. A computer that left is not on the shelf, so it is not dialed.
-    dial(state, &ComputerId::from_fingerprint(fingerprint), effects);
+    dial(state, &computer, effects);
     Changed::Yes
 }
 
@@ -823,8 +816,8 @@ fn nudge(state: &mut State, id: &ComputerId, toward: Edge, effects: &mut Vec<Eff
     Changed::Yes
 }
 
-/// A computer on the desk that answered at none of its addresses is dialed again after a pause, as long as it is heard
-/// nearby: what kept the two apart may be over, and nothing else would tell.
+/// A computer on the desk that was left alone is dialed again after the pause, as long as it is heard nearby: what kept
+/// the two apart may be over, and nothing else would tell.
 fn dial_again(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>) {
     if !matches!(state.phase, Phase::Sharing { .. }) {
         return;
@@ -883,6 +876,8 @@ fn hear(state: &mut State, now: Timestamp, nearby: Nearby, effects: &mut Vec<Eff
         }
         Heard::AddedIgnored => {
             tracing::info!(name = %computer.name, id = %short_id(&id), "heard a computer the user ignored");
+            // At another place, perhaps: one that stands on the desk here is dialed.
+            dial(state, &id, effects);
             Changed::Yes
         }
         Heard::Unchanged | Heard::ThisComputer => Changed::No,

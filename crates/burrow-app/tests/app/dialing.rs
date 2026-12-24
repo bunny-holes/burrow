@@ -374,6 +374,21 @@ fn a_computer_on_the_desk_that_answered_nowhere_is_dialed_again_after_a_pause() 
     assert_eq!(dials(&apply_at(&mut state, 25, Msg::Woke)), [a]);
 }
 
+/// It may have closed for a reason that is over by then, and neither computer would hear of anything new.
+#[test]
+fn a_computer_on_the_desk_whose_connection_closed_at_once_is_dialed_again_after_a_pause() {
+    let mut state = started();
+    let a = socket("192.168.0.40:24801");
+    let air = computer_with_fingerprint(8, "air");
+    let _ = apply(&mut state, heard_as(air.clone(), &["192.168.0.40:24801"]));
+    let _ = place(&mut state, &air);
+    let _ = apply_at(&mut state, 3, dialed_and_stood(0, 8, a));
+
+    assert_eq!(dials(&apply_at(&mut state, 4, closed(0))), []);
+    assert_eq!(state.wake_at(), Some(at(14)));
+    assert_eq!(dials(&apply_at(&mut state, 14, Msg::Woke)), [a]);
+}
+
 #[test]
 fn a_computer_not_on_the_desk_is_dialed_again_only_once_it_is_placed() {
     let mut state = started();

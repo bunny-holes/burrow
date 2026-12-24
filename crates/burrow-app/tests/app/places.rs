@@ -1091,6 +1091,22 @@ fn taking_off_a_computer_that_put_itself_here_sets_it_aside() {
 }
 
 #[test]
+fn a_computer_set_aside_at_one_place_is_dialed_where_it_stands_on_the_desk() {
+    let mut state = at_the_office_with_air_paired_at_home();
+    let _ = meet(&mut state, AIR);
+    let there = pair(AIR, cell(1, 0), Trust::Given);
+    let _ = apply(&mut state, received(AIR, there));
+    let _ = apply(&mut state, Msg::UndoPlace(computer(AIR).id));
+    assert_eq!(standing_of(&state, AIR), Some(Standing::Ignored));
+
+    let _ = apply(&mut state, settled(HOME));
+    let _ = apply(&mut state, Msg::Listening(port(24800)));
+
+    let dialed = effects(&mut state, heard(AIR));
+    assert_eq!(dialed, [Effect::Connect(address(AIR))]);
+}
+
+#[test]
 fn taking_back_the_only_placing_ends_the_pairing() {
     let mut state = at_the_office();
     connect(&mut state, PC);

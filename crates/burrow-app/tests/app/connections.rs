@@ -6,7 +6,9 @@ use std::net::SocketAddr;
 use burrow_app::port::transport::{
     ConnectionId, Direction, Error, KeyExchange, Message, Peer, Trust,
 };
-use burrow_app::{Changed, Connection, Effect, ListeningStatus, Msg, State, update};
+use burrow_app::{
+    Changed, ComputerStatus, Connection, Effect, ListeningStatus, Msg, State, update,
+};
 use burrow_domain::{Along, Arranger, Cell, Edge, Input, Os, Placed, PortNumber, PortRange};
 use burrow_testkit::build::{
     at, come_home, computer, computer_with_fingerprint, fingerprint, pairing_code,
@@ -203,8 +205,10 @@ fn with_the_larger_fingerprint_this_computer_keeps_the_connection_it_accepted() 
     assert_eq!(state.snapshot().connections, [shown(3, 41)]);
 }
 
+/// A computer dials only one it has no connection to. So it lost the one before: it was opened again, or its network was
+/// away, and the close did not come through.
 #[test]
-fn of_two_connections_dialed_the_same_way_the_first_stays() {
+fn of_two_connections_dialed_the_same_way_the_later_stays() {
     for (other, direction) in [
         (8, Direction::Dialed),
         (8, Direction::Accepted),
@@ -216,10 +220,33 @@ fn of_two_connections_dialed_the_same_way_the_first_stays() {
 
         let (changed, effects) = apply(&mut state, stands(2, other, direction, 41));
 
-        assert_eq!(changed, Changed::No, "{other} {direction:?}");
-        assert_eq!(effects, [Effect::CloseConnection(id(2))]);
-        assert_eq!(state.snapshot().connections, [shown(other, 40)]);
+        assert_eq!(changed, Changed::Yes, "{other} {direction:?}");
+        assert_eq!(effects, [Effect::CloseConnection(id(1))]);
+        assert_eq!(state.snapshot().connections, [shown(other, 41)]);
     }
+}
+
+/// It may have been opened again in between, and have taken this computer off its desk.
+#[test]
+fn a_connection_in_place_of_a_paired_one_is_paired_once_the_other_computer_says_so_again() {
+    let (mut state, _) = started_with(vec![Placed {
+        computer: computer_with_fingerprint(8, "air"),
+        cell: Cell::new(3, 1).expect("on the board"),
+        arranger: Arranger::ThisComputer,
+    }]);
+    let accepts = |connection| Msg::Received {
+        connection: id(connection),
+        message: Message::Accepted,
+    };
+    let is_paired = |state: &State| state.snapshot().desk[1].status == ComputerStatus::Connected;
+    let _ = apply(&mut state, stands(1, 8, Direction::Accepted, 40));
+    let _ = apply(&mut state, accepts(1));
+    assert!(is_paired(&state));
+
+    let _ = apply(&mut state, stands(2, 8, Direction::Dialed, 40));
+    assert!(!is_paired(&state));
+    let _ = apply(&mut state, accepts(2));
+    assert!(is_paired(&state));
 }
 
 #[test]

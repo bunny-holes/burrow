@@ -2,8 +2,10 @@
 
 use std::net::SocketAddr;
 
-use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Message, Peer};
-use burrow_app::{Changed, Effect, Msg, State, update};
+use burrow_app::port::transport::{
+    ConnectionId, Direction, KeyExchange, Message, Peer, Trust, Typed, Verdict,
+};
+use burrow_app::{Changed, ComputerStatus, Effect, Msg, State, update};
 use burrow_domain::{Cell, Computer, Nearby, Notice, NoticeKind, WindowFocus};
 use burrow_testkit::build::{
     accepted_on, at, code_typed_there, come_home, computer, computer_with_fingerprint, fingerprint,
@@ -197,7 +199,7 @@ fn a_connected_computer_on_the_desk_that_stays_away_is_told_after_ten_seconds() 
 }
 
 #[test]
-fn a_drop_right_after_connecting_is_told_but_not_dialed_again() {
+fn a_drop_right_after_connecting_is_told_but_not_dialed_at_once() {
     let mut state = with_air_connected();
 
     let dropping = apply_at(&mut state, 15, closed(0));
@@ -297,6 +299,59 @@ fn a_computer_that_is_back_before_it_was_told_as_gone_is_no_news() {
     let _ = paired_at(&mut state, 36, 1);
 
     assert_eq!(told_by(&mut state, 120), []);
+}
+
+/// The user typed the code it shows, which is no news of its own.
+#[test]
+fn a_computer_paired_again_with_its_code_before_it_was_told_as_gone_is_no_news() {
+    let mut state = with_air_connected();
+    let _ = apply_at(&mut state, 20, closed(0));
+    let _ = apply_at(&mut state, 21, dialed(1, AIR));
+    let on = ConnectionId::new(1);
+    let Computer { id, name, os } = other(AIR);
+    let asks = Msg::Received {
+        connection: on,
+        message: Message::Pair {
+            name,
+            os,
+            cell: cell(1, 1),
+            trust: Trust::WaitsForCode,
+        },
+    };
+    let _ = apply_at(&mut state, 21, asks);
+    let _ = apply_at(
+        &mut state,
+        22,
+        Msg::EnterPairingCode {
+            computer: id,
+            code: pairing_code(0),
+            replacing: None,
+        },
+    );
+    let _ = apply_at(
+        &mut state,
+        22,
+        Msg::CodeChecked {
+            connection: on,
+            typed: Typed::Here,
+            verdict: Verdict::Right,
+        },
+    );
+    assert_eq!(state.snapshot().desk[1].status, ComputerStatus::Connected);
+
+    assert_eq!(told_by(&mut state, 60), []);
+}
+
+#[test]
+fn a_computer_placed_anew_before_it_was_told_as_connected_is_no_news() {
+    let mut state = with_air_on_the_desk();
+    let _ = apply_at(&mut state, 11, dialed(0, AIR));
+    let _ = paired_at(&mut state, 11, 0);
+
+    let _ = apply_at(&mut state, 12, Msg::UndoPlace(other(AIR).id));
+    let _ = apply_at(&mut state, 13, placed(AIR, cell(3, 1)));
+
+    assert_eq!(told_by(&mut state, 60), [], "it waits for its code");
 }
 
 #[test]

@@ -4,18 +4,19 @@ use std::time::Duration;
 
 use burrow_domain::{ComputerId, Desk, Timestamp};
 
-/// How long a computer that answered at none of its addresses is left alone before it is dialed again.
+/// How long a computer that answered at none of its addresses, or whose connection closed right after it stood, is left
+/// alone before it is dialed again.
 const PAUSE: Duration = Duration::from_secs(10);
 
 /// The computers being dialed, each at one address at a time.
 ///
-/// Two connections dialed from the same side keep "the first to stand", but two dialed at once may stand in a different
-/// order on the two computers. Each would then keep another one and close the one the other kept, and both would be
-/// lost. With one address at a time, two connections dialed from the same side never stand together.
+/// Of two connections dialed from the same side the later to stand is kept, but two dialed at once may stand in a
+/// different order on the two computers. Each would then keep another one and close the one the other kept, and both
+/// would be lost. With one address at a time, two dialed from the same side never stand together there.
 pub(crate) struct Dialing {
     dials: Vec<Dial>,
-    /// The computers that answered at none of their addresses when last dialed.
-    unanswered: Vec<Unanswered>,
+    /// The computers left alone for now.
+    paused: Vec<Paused>,
 }
 
 struct Dial {
@@ -28,7 +29,7 @@ struct Dial {
     rest: VecDeque<SocketAddr>,
 }
 
-struct Unanswered {
+struct Paused {
     computer: ComputerId,
     /// When it may be dialed again.
     again: Timestamp,
@@ -38,7 +39,7 @@ impl Dialing {
     pub(crate) fn new() -> Self {
         Self {
             dials: Vec::new(),
-            unanswered: Vec::new(),
+            paused: Vec::new(),
         }
     }
 
@@ -50,7 +51,7 @@ impl Dialing {
         computer: ComputerId,
         addresses: Vec<SocketAddr>,
     ) -> Option<SocketAddr> {
-        self.unanswered.retain(|one| one.computer != computer);
+        self.paused.retain(|one| one.computer != computer);
         if let Some(dial) = self.dials.iter_mut().find(|dial| dial.computer == computer) {
             dial.rest = addresses
                 .into_iter()
@@ -93,17 +94,23 @@ impl Dialing {
             return Some(next);
         }
         let computer = self.dials.remove(index).computer;
-        self.unanswered.push(Unanswered {
+        self.pause(computer, now);
+        None
+    }
+
+    /// Leaves `computer` alone for `PAUSE`.
+    pub(crate) fn pause(&mut self, computer: ComputerId, now: Timestamp) {
+        self.paused.retain(|one| one.computer != computer);
+        self.paused.push(Paused {
             computer,
             again: now + PAUSE,
         });
-        None
     }
 
     /// Takes the computers on `desk` whose pause is over. One that is not on the desk keeps waiting until the user
     /// places it.
     pub(crate) fn take_due(&mut self, now: Timestamp, desk: &Desk) -> Vec<ComputerId> {
-        self.unanswered
+        self.paused
             .extract_if(.., |one| one.again <= now && desk.holds(&one.computer))
             .map(|one| one.computer)
             .collect()
@@ -111,7 +118,7 @@ impl Dialing {
 
     /// When the first of the computers on `desk` may be dialed again.
     pub(crate) fn wake_at(&self, desk: &Desk) -> Option<Timestamp> {
-        self.unanswered
+        self.paused
             .iter()
             .filter(|one| desk.holds(&one.computer))
             .map(|one| one.again)
@@ -121,6 +128,6 @@ impl Dialing {
     /// The computer left: what is still on its way is not followed up.
     pub(crate) fn forget(&mut self, computer: &ComputerId) {
         self.dials.retain(|dial| &dial.computer != computer);
-        self.unanswered.retain(|one| &one.computer != computer);
+        self.paused.retain(|one| &one.computer != computer);
     }
 }

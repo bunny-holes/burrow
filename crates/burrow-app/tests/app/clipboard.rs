@@ -382,9 +382,8 @@ fn clipboards_are_taken_on_the_connection_that_replaces_a_paired_one() {
 
     // This computer is 5 and the other 8, so of the two the one this computer dialed is kept.
     let replaced = apply(&mut state, stands(2, 8, Direction::Dialed)).1;
+    assert_eq!(told(replaced), [], "not paired on it yet");
+    let paired = apply(&mut state, accepted_on(ConnectionId::new(2))).1;
 
-    assert_eq!(
-        told(replaced),
-        [Effect::TakeClipboards(ConnectionId::new(2))]
-    );
+    assert_eq!(told(paired), [Effect::TakeClipboards(ConnectionId::new(2))]);
 }

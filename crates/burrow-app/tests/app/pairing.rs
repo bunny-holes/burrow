@@ -1259,6 +1259,59 @@ fn a_trusted_computer_that_waits_for_its_code_again_asks_for_it_and_stays_on_the
     assert_eq!(status_of(&state, &air()), Some(ComputerStatus::Connected));
 }
 
+/// Air's user moved studio before air heard that its code was typed here.
+#[test]
+fn a_question_that_comes_once_its_code_was_typed_is_followed_and_not_asked_again() {
+    let mut state = following_air();
+
+    let (_, effects) = apply(&mut state, pair(1, &air(), cell(2, 0)));
+
+    assert_eq!(state.snapshot().pairing, None);
+    assert_eq!(state.snapshot().desk[1].cell, cell(2, 2), "mirrored");
+    assert!(effects.contains(&send(1, Message::Accepted)), "{effects:?}");
+}
+
+/// Air ended the pairing while the two were apart, and its user placed studio anew. Told no, it has studio on its desk no
+/// more, while studio still has it.
+#[test]
+fn a_computer_on_the_desk_from_before_hears_where_it_stands_once_its_question_is_declined() {
+    let mut state = with_desk(vec![
+        studio_placed(),
+        placed(air(), cell(1, 1), Arranger::ThisComputer),
+    ]);
+    let _ = apply(&mut state, stood(1, AIR));
+    let _ = apply(&mut state, pair(1, &air(), cell(2, 0)));
+
+    let (_, effects) = apply(&mut state, Msg::DeclinePairing(air().id));
+
+    let expected = Effect::ExpectCode(connection(1));
+    assert_eq!(
+        effects,
+        [
+            send(1, Message::Decline),
+            expected,
+            told_where(1, cell(1, 1))
+        ]
+    );
+}
+
+/// Its user gave studio's key there instead.
+#[test]
+fn a_question_is_gone_once_the_two_are_paired_without_its_answer() {
+    let mut state = with_desk(vec![
+        studio_placed(),
+        placed(air(), cell(1, 1), Arranger::ThisComputer),
+    ]);
+    let _ = apply(&mut state, stood(1, AIR));
+    let _ = apply(&mut state, pair(1, &air(), cell(2, 0)));
+    assert_eq!(state.snapshot().pairing, Some(ask(air(), 0)));
+
+    let _ = apply(&mut state, accepted_on(connection(1)));
+
+    assert_eq!(status_of(&state, &air()), Some(ComputerStatus::Connected));
+    assert_eq!(state.snapshot().pairing, None);
+}
+
 #[test]
 fn a_computer_that_asks_for_its_code_is_not_placed_from_the_shelf() {
     let mut state = started();
@@ -1300,7 +1353,7 @@ fn a_verdict_after_the_ask_ended_changes_nothing() {
     assert!(status_of(&state, &air()).is_none());
 }
 
-/// Of two connections to air the one studio dialed is kept, and a check on the other never ends.
+/// Of two connections to air the one studio dialed is kept, and a check on the other never ends. Air asks again on it.
 #[test]
 fn a_code_can_be_typed_again_when_its_connection_was_replaced_before_the_verdict() {
     let mut state = started();
@@ -1318,6 +1371,7 @@ fn a_code_can_be_typed_again_when_its_connection_was_replaced_before_the_verdict
     let _ = apply(&mut state, pair(1, &air(), cell(3, 1)));
     let _ = apply(&mut state, enter(&air(), the_code()));
     let _ = apply(&mut state, stood(2, AIR));
+    let _ = apply(&mut state, pair(2, &air(), cell(3, 1)));
 
     let (_, effects) = typed(&mut state, enter(&air(), the_code()));
 

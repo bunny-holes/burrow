@@ -377,6 +377,11 @@ fn left(state: &mut State, now: Timestamp, sender: Fingerprint, effects: &mut Ve
                 state.inputs
             );
             effects.push(Effect::ReleaseCapture);
+            // Perhaps it said so before it heard of this crossing, about the one before. Then it takes itself for driven
+            // from here now.
+            if !state.return_home.was_answered() {
+                tell(state, sender, Message::Leave, effects);
+            }
         }
         Control::Here | Control::Sending { .. } | Control::Receiving { .. } => {
             tracing::debug!(
