@@ -9,7 +9,7 @@
 | `cargo xtask check` | 코드와 테스트를 Clippy로 검사합니다 |
 | `cargo xtask test` | 테스트를 실행합니다 |
 | `cargo xtask verify` | rustfmt, cargo-deny, Clippy와 테스트를 실행합니다. 커밋 전에 하는 검사입니다 |
-| `cargo xtask clean` | 빌드한 것을 모두 지웁니다 |
+| `cargo xtask clean` | cargo가 빌드한 것을 모두 지웁니다. 다 만든 앱, 홈페이지, 그림은 남습니다 |
 | `cargo xtask dev` | 이 빌드의 Burrow를 이 컴퓨터에서 엽니다 |
 | `cargo xtask desktop` | 이 컴퓨터용 Burrow를 빌드합니다. `--install`을 붙이면 설치합니다 |
 | `cargo xtask mac` | `Burrow.app`을 빌드합니다. `--install`을 붙이면 이 Mac과 다른 Mac에 설치합니다 |

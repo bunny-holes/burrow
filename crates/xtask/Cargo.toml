@@ -14,10 +14,6 @@ jeopseon-tasks.workspace = true
 serde_json.workspace = true
 signal-hook.workspace = true
 
-# Ends a process group.
-[target.'cfg(unix)'.dependencies]
-rustix.workspace = true
-
 [dev-dependencies]
 tempfile.workspace = true
 

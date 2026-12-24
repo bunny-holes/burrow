@@ -9,7 +9,7 @@ are in Rust in `crates/xtask`.
 | `cargo xtask check` | runs Clippy on the code and its tests |
 | `cargo xtask test` | runs the tests |
 | `cargo xtask verify` | runs rustfmt, cargo-deny, Clippy and the tests: the one check before a commit |
-| `cargo xtask clean` | deletes everything that was built |
+| `cargo xtask clean` | deletes everything cargo built; the finished app, homepage and pictures stay |
 | `cargo xtask dev` | opens this build of Burrow on this computer |
 | `cargo xtask desktop` | builds Burrow for this computer, and puts it in place with `--install` |
 | `cargo xtask mac` | builds `Burrow.app`, and puts it on this Mac and others with `--install` |

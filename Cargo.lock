@@ -4591,9 +4591,10 @@ dependencies = [
 [[package]]
 name = "jeopseon-tasks"
 version = "0.2.0"
-source = "git+https://github.com/bunny-holes/jeopseon?rev=e95e8f78f8e800c98e8423e8466fb34523a8782d#e95e8f78f8e800c98e8423e8466fb34523a8782d"
+source = "git+https://github.com/bunny-holes/jeopseon?rev=ac763d14c6ebc9591b9ec97d3e637489e1e7ad13#ac763d14c6ebc9591b9ec97d3e637489e1e7ad13"
 dependencies = [
  "serde_json",
+ "signal-hook",
  "thiserror 2.0.21",
  "tracing",
 ]
@@ -10125,7 +10126,6 @@ version = "2.0.0-next.1"
 dependencies = [
  "anyhow",
  "jeopseon-tasks",
- "rustix",
  "serde_json",
  "signal-hook",
  "tempfile",

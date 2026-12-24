@@ -6,42 +6,36 @@
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command};
+use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, bail, ensure};
-use rustix::process::{Pid, Signal, kill_process, test_kill_process};
 use tempfile::TempDir;
 
 /// Long enough for any machine; a test that waits longer has hung.
 const PATIENCE: Duration = Duration::from_secs(10);
 const PAUSE: Duration = Duration::from_millis(10);
 
-/// As cargo does with rustc, it starts another program and waits for it.
-const GOES_ON: &str = "sleep 60 & echo $! > started; wait";
-
-/// `cargo xtask <word>` under way.
-struct Task {
+/// `cargo xtask desktop` under way.
+struct Desktop {
     command: Child,
     /// Where the script leaves its notes.
     notes: TempDir,
 }
 
-impl Task {
-    /// The script answers `cargo metadata` as cargo does, does `at_work` for `cargo <verb>`, and nothing for the rest.
-    /// For a build it first says that a program is there, as cargo does.
-    fn start(word: &str, verb: &str, at_work: &str) -> anyhow::Result<Self> {
+impl Desktop {
+    /// The script answers `cargo metadata` as cargo does. For `cargo build` it says that a program is there, as cargo does,
+    /// and goes on with `at_work`. The rest it lets succeed.
+    fn start(at_work: &str) -> anyhow::Result<Self> {
         let notes = tempfile::tempdir()?;
         let script = format!(
             r#"#!/bin/sh
 [ "$1" = metadata ] && exec "{cargo}" "$@"
-[ "$1" = {verb} ] || exit 0
+[ "$1" = build ] || exit 0
 cd "$(dirname "$0")"
-if [ "$1" = build ]; then
-    echo half > {program}
-    echo "{{\"reason\":\"compiler-artifact\",\"executable\":\"$PWD/{program}\"}}"
-fi
+echo half > {program}
+echo "{{\"reason\":\"compiler-artifact\",\"executable\":\"$PWD/{program}\"}}"
 {at_work}
 "#,
             cargo = env!("CARGO"),
@@ -52,7 +46,7 @@ fi
         fs::set_permissions(&cargo, fs::Permissions::from_mode(0o755))?;
         let path = std::env::var("PATH")?;
         let command = Command::new(env!("CARGO_BIN_EXE_xtask"))
-            .arg(word)
+            .arg("desktop")
             .env("PATH", format!("{}:{path}", notes.path().display()))
             // What it sweeps is not what the tests are built in.
             .env("CARGO_TARGET_DIR", notes.path().join("target"))
@@ -63,13 +57,12 @@ fi
     }
 
     /// The process the script started, once it did.
-    fn started(&self) -> anyhow::Result<Pid> {
+    fn started(&self) -> anyhow::Result<String> {
         let note = self.notes.path().join("started");
         wait_until("process of the script", || {
             fs::read_to_string(&note).is_ok_and(|text| text.ends_with('\n'))
         })?;
-        let started = fs::read_to_string(note)?.trim().parse()?;
-        Pid::from_raw(started).context("a process has a number")
+        Ok(fs::read_to_string(note)?.trim().to_owned())
     }
 
     /// The copy of the program that the command made in the folder it works in, once it did.
@@ -101,7 +94,8 @@ fi
     }
 
     fn stop(&self) -> anyhow::Result<()> {
-        Ok(kill_process(Pid::from_child(&self.command), Signal::TERM)?)
+        ensure!(kill("TERM", &self.command.id().to_string()), "it had ended");
+        Ok(())
     }
 }
 
@@ -121,47 +115,31 @@ fn wait_until(what: &str, ready: impl Fn() -> bool) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn wait_for_the_end_of(process: Pid) -> anyhow::Result<()> {
-    wait_until("end of what cargo started", || {
-        test_kill_process(process).is_err()
-    })
-}
-
-/// What a shell says of a program that this signal ended.
-const TERMINATED: Option<i32> = Some(128 + 15);
-
-#[test]
-fn a_shared_word_told_to_stop_ends_all_it_started() -> anyhow::Result<()> {
-    let mut verify = Task::start("verify", "clippy", GOES_ON)?;
-    let started = verify.started()?;
-
-    verify.stop()?;
-
-    assert_eq!(verify.code()?, TERMINATED);
-    wait_for_the_end_of(started)
+/// Whether `process` was there to get the signal. `0` is none at all.
+fn kill(signal: &str, process: &str) -> bool {
+    let mut kill = Command::new("kill");
+    let kill = kill.args(["-s", signal, process]).stderr(Stdio::null());
+    kill.status().is_ok_and(|status| status.success())
 }
 
 #[test]
-fn an_own_word_told_to_stop_ends_all_it_started_and_removes_its_folder() -> anyhow::Result<()> {
-    let mut desktop = Task::start("desktop", "build", GOES_ON)?;
+fn a_command_told_to_stop_ends_all_it_started_and_removes_its_folder() -> anyhow::Result<()> {
+    // As cargo does with rustc, the script starts another program and waits for it.
+    let mut desktop = Desktop::start("sleep 60 & echo $! > started; wait")?;
     let started = desktop.started()?;
     let copy = desktop.copy()?;
 
     desktop.stop()?;
 
-    assert_eq!(desktop.code()?, TERMINATED);
+    assert_eq!(desktop.code()?, Some(1));
     assert!(!copy.exists(), "{} is left", copy.display());
-    wait_for_the_end_of(started)
+    wait_until("end of what cargo started", || !kill("0", &started))
 }
 
 #[test]
 fn a_command_that_fails_removes_its_folder_too() -> anyhow::Result<()> {
     // It ends once the test has seen the copy.
-    let mut desktop = Task::start(
-        "desktop",
-        "build",
-        "until [ -e seen ]; do sleep 0.01; done; exit 101",
-    )?;
+    let mut desktop = Desktop::start("until [ -e seen ]; do sleep 0.01; done; exit 101")?;
     let copy = desktop.copy()?;
 
     fs::write(desktop.notes.path().join("seen"), "")?;

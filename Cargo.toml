@@ -142,11 +142,10 @@ etcetera = "0.11"
 tempfile = "3.27"
 # The words of `cargo xtask` that all our repositories have, and what keeps `target` warm and small (`crates/xtask`, #170).
 # A `rev` and not the branch the two above follow: they are the app's, and a change of the tools is not to bring new ones.
-jeopseon-tasks = { git = "https://github.com/bunny-holes/jeopseon", rev = "e95e8f78f8e800c98e8423e8466fb34523a8782d" }
-# How the developer commands hear of Ctrl-C and `kill`, and end what they started (`crates/xtask`, #154). Both are in the
-# lock already through tokio and tempfile.
+jeopseon-tasks = { git = "https://github.com/bunny-holes/jeopseon", rev = "ac763d14c6ebc9591b9ec97d3e637489e1e7ad13" }
+# How the developer commands hear of Ctrl-C and `kill`, to clean up before they end (`crates/xtask`, #154). In the lock
+# already through the one above.
 signal-hook = "0.4.6"
-rustix = { version = "1.1", features = ["process"] }
 anyhow = "1"
 # The shape of the file that keeps the desk; only `burrow-store` derives it, so the domain stays free of serde.
 serde = { version = "1", features = ["derive"] }
@@ -197,8 +196,6 @@ redundant_clone = "warn"
 # is to show variables needs `--config profile.dev.debug=2`.
 [profile.dev]
 debug = "line-tables-only"
-# Otherwise a crate that is optimised is optimised again as a whole after every edit (thin-local LTO).
-lto = "off"
 # On macOS every compilation leaves its object files behind, under new names (rust-lang/rust#161824).
 split-debuginfo = "off"
 

@@ -3,10 +3,9 @@
 
 use std::fs;
 use std::path::PathBuf;
-use std::process::Command;
 
 use anyhow::{Context as _, ensure};
-use jeopseon_tasks::{Builds, with_messages};
+use jeopseon_tasks::Builds;
 use serde_json::Value;
 
 use crate::job::Job;
@@ -42,10 +41,7 @@ pub(crate) fn burrow(job: &Job, profile: Profile) -> anyhow::Result<PathBuf> {
     let command = format!("cargo {}", words.join(" "));
     eprintln!("$ {command}");
     let mut copy = None;
-    let mut cargo = Command::new("cargo");
-    // As `jeopseon-tasks` runs it: with this set, cargo would build everything a second time.
-    cargo.env_remove("CARGO_INCREMENTAL");
-    let status = process::lines(cargo.args(with_messages(&words)), |line| {
+    let status = process::lines(&mut builds.command(&words), |line| {
         run.read(&line);
         if let Some(program) = program_in(&line) {
             let name = program.file_name().unwrap_or_default();

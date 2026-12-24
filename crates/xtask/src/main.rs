@@ -20,7 +20,6 @@ mod shell;
 mod signing;
 mod site;
 
-use std::env;
 use std::process::ExitCode;
 
 use anyhow::{Context as _, bail};
@@ -78,52 +77,27 @@ enum Task {
     Compare,
 }
 
-fn main() -> ExitCode {
-    let words: Vec<String> = env::args().skip(1).collect();
-    let word = words.first().map_or("", String::as_str);
-    let ended = if process::is_again() || OWN.iter().any(|(own, ..)| *own == word) {
-        tasks().main()
-    } else {
-        in_a_group(&words).unwrap_or_else(|error| {
-            eprintln!("{error:?}");
-            ExitCode::FAILURE
-        })
-    };
-    // As a shell says it of a program that a signal ended.
-    process::stopped_by().map_or(ended, |signal| {
-        ExitCode::from(u8::try_from(128 + signal).unwrap_or(1))
-    })
-}
-
 /// The words every repository has, and Burrow's own.
-fn tasks() -> Tasks {
-    let tasks = Tasks::new("Burrow's developer commands.")
+fn main() -> ExitCode {
+    let shared = Tasks::new("Burrow's developer commands.")
         .limit(builds::LIMIT)
         .verified_when_asked(
             "--all",
             "the tests that need an OS or a network, some of which replace the clipboard",
             |tasks| Ok(tasks.test(&["--", "--ignored"])?),
         );
-    OWN.into_iter().fold(tasks, |tasks, (name, takes, help)| {
-        tasks.task(name, takes, help, move |_, words| {
+    let all = OWN.into_iter().fold(shared, |all, (name, takes, help)| {
+        all.task(name, takes, help, move |tasks, words| {
             // `Tasks` shows an error without what led to it.
             parse(name, words)
-                .and_then(|task| perform(&task))
+                .and_then(|task| perform(tasks, &task))
                 .map_err(|error| format!("{error:?}").into())
         })
-    })
+    });
+    all.main()
 }
 
-/// Runs this program once more, so that a signal ends the cargo it starts too.
-fn in_a_group(words: &[String]) -> anyhow::Result<ExitCode> {
-    process::listen().context("cannot listen for Ctrl-C")?;
-    let mut again = process::again(words)?;
-    let status = process::status(&mut again).context("cannot run the task")?;
-    let code = status.code().and_then(|code| u8::try_from(code).ok());
-    Ok(code.map_or(ExitCode::FAILURE, ExitCode::from))
-}
-
-fn perform(task: &Task) -> anyhow::Result<()> {
+fn perform(tasks: &Tasks, task: &Task) -> anyhow::Result<()> {
     process::listen().context("cannot listen for Ctrl-C")?;
     let job = Job::begin()?;
     match task {
@@ -132,7 +106,7 @@ fn perform(task: &Task) -> anyhow::Result<()> {
         Task::Mac(options) => desktop::mac(&job, options),
         Task::Dist { tag } => dist::dist(&job, tag.as_deref()),
         Task::Site { deploy } => site::site(&job, *deploy),
-        Task::Compare => compare::compare(),
+        Task::Compare => compare::compare(tasks),
     }
 }
 
