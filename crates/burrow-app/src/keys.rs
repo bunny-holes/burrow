@@ -128,9 +128,14 @@ pub(crate) fn trust(
         pairing::replace(state, now, &computer, &old, effects);
         keep_desk(state, effects);
     }
-    if let Some(placed) = state.desk.find(&computer.id) {
+    if let Some(placed) = state.desk.find(&computer.id).cloned() {
+        if pairing::waits(state, &computer.id) {
+            tracing::info!(name = %placed.computer.name, "its key is trusted, so it needs no code here");
+            pairing::key_given(state, &computer.id, effects);
+            return Ok((placed.computer, Trusted::Placed(placed.cell)));
+        }
         tracing::info!(name = %placed.computer.name, "its key is trusted already: it is on the desk");
-        return Ok((placed.computer.clone(), Trusted::AlreadyOnDesk));
+        return Ok((placed.computer, Trusted::AlreadyOnDesk));
     }
     // Trusting a key is the user's word that they want it, even when they set it aside on the shelf.
     state.shelf.restore(&computer.id);
@@ -139,10 +144,8 @@ pub(crate) fn trust(
         .iter()
         .position(|ask| ask.fingerprint == key.fingerprint)
     {
-        let ask = state.asks.remove(asking);
-        let computer = ask.computer.clone();
-        let cell =
-            pairing::accept(state, ask, "its key is trusted", effects).ok_or(Refusal::DeskFull)?;
+        let computer = state.asks[asking].computer.clone();
+        let cell = pairing::accept_by_key(state, asking, effects).ok_or(Refusal::DeskFull)?;
         (computer, Trusted::Followed(cell))
     } else if let Some(asked) = at {
         let Some(followed) = state.desk.follow(computer.clone(), asked.mirrored()) else {
@@ -170,8 +173,7 @@ pub(crate) fn trust(
         };
         tracing::info!(name = %computer.name, column = cell.column(), row = cell.row(),
             "its key is trusted: placed beside this computer, which arranges the two");
-        keep_desk(state, effects);
-        pairing::placed(state, &computer.id, effects);
+        pairing::key_given(state, &computer.id, effects);
         (computer, Trusted::Placed(cell))
     };
     dial(state, &trusted.0.id, effects);
@@ -213,7 +215,8 @@ pub(crate) fn pasted(state: &mut State, key: Option<ComputerKey>) -> Changed {
         show(state, Toast::Refused(Refusal::OwnKey));
         return Changed::Yes;
     }
-    if let Some(placed) = state.desk.find(&key.computer().id) {
+    let id = key.computer().id;
+    if let Some(placed) = state.desk.find(&id).filter(|_| !pairing::waits(state, &id)) {
         let computer = placed.computer.clone();
         show(
             state,

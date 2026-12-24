@@ -3,7 +3,9 @@
 
 use std::net::SocketAddr;
 
-use burrow_app::port::transport::{ConnectionId, Direction, Error, KeyExchange, Message, Peer};
+use burrow_app::port::transport::{
+    ConnectionId, Direction, Error, KeyExchange, Message, Peer, Trust,
+};
 use burrow_app::{Changed, Connection, Effect, ListeningStatus, Msg, State, update};
 use burrow_domain::{Along, Arranger, Cell, Edge, Input, Os, Placed, PortNumber, PortRange};
 use burrow_testkit::build::{at, computer, computer_with_fingerprint, fingerprint, pairing_code};
@@ -388,6 +390,7 @@ fn the_one_that_stood_longest_makes_room_once_a_pairing_would_be_over_unless_it_
             name: computer("air", "air-13").name,
             os: Os::Mac,
             cell: Cell::new(3, 1).expect("on the board"),
+            trust: Trust::WaitsForCode,
         },
     };
     let _ = apply_at(&mut state, 100, asks);

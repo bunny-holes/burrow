@@ -1,6 +1,7 @@
 //! The Transport contract. A started adapter listens on a port of its own and dials others; both ends of a
-//! connection learn which fingerprint TLS proved at the other end, where it is, and which of them dialed, and read the
-//! same pairing code, made anew for each connection. Closing a connection ends it on both sides, this one included;
+//! connection learn which fingerprint TLS proved at the other end, where it is, and which of them dialed, and each has a
+//! pairing code of its own to show, made up anew for each connection. A code typed on one end is held against the one the
+//! other shows once that one expects it, and both hear whether it was right. Closing a connection ends it on both sides, this one included;
 //! closing one it does not know does nothing. A computer that stops closes its connections at once, and says nothing
 //! more itself. Stopping what never started, or stopping
 //! twice, does nothing. A message sent on a connection reaches the computer at its other end, under that end's own
@@ -15,11 +16,12 @@ use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::mpsc::Receiver;
 
 use burrow_app::port::transport::{
-    ConnectionId, Direction, Event, KeyExchange, Message, Peer, Transport, WifiCheck,
+    ConnectionId, Direction, Event, KeyExchange, Message, Peer, Transport, Trust, Typed, Verdict,
+    WifiCheck,
 };
 use burrow_domain::{
     Along, CLIPBOARD_LIMIT, Cell, ComputerName, Copied, Edge, Fingerprint, Gesture, GesturePhase,
-    Input, KeyCode, Os, PortNumber, PortRange, Press,
+    Input, KeyCode, Os, PairingCode, PortNumber, PortRange, Press,
 };
 
 use super::{ears, wait_for};
@@ -63,41 +65,201 @@ pub fn a_dialed_computer_and_the_dialer_learn_each_others_fingerprint(
     dialer.transport.stop();
 }
 
-pub fn both_ends_of_a_connection_read_the_same_pairing_code(mut join: impl FnMut() -> Joined) {
+/// A code is made up anew by each end for each connection. With six digits, a real adapter could pick one of these twice
+/// a few times in a million runs.
+pub fn each_end_of_each_connection_shows_a_code_of_its_own(mut join: impl FnMut() -> Joined) {
     let (mut listener, mut dialer) = (start(join()), start(join()));
+    let mut shown = Vec::new();
 
-    dialer.transport.connect(loopback(listener.port));
+    for _ in 0..2 {
+        dialer.transport.connect(loopback(listener.port));
+        let on_listener = wait_to_connect(&listener.ears);
+        let on_dialer = wait_to_connect(&dialer.ears);
+        shown.extend([on_listener.peer.code, on_dialer.peer.code]);
+        dialer.transport.close(on_dialer.connection);
+        wait_to_close(&listener.ears, on_listener.connection);
+        wait_to_close(&dialer.ears, on_dialer.connection);
+    }
 
-    let heard_by_listener = wait_to_connect(&listener.ears);
-    let heard_by_dialer = wait_to_connect(&dialer.ears);
-    assert_eq!(heard_by_listener.peer.code, heard_by_dialer.peer.code);
+    for (at, code) in shown.iter().enumerate() {
+        assert!(!shown[..at].contains(code), "{shown:?}");
+    }
     listener.transport.stop();
     dialer.transport.stop();
 }
 
-/// A code is made anew for each connection: the same two computers read another one after a reconnect. With six
-/// digits, a real adapter could pick the same code twice once in a million runs.
-pub fn another_connection_between_the_same_computers_has_another_code(
+/// One end of a connection, and the code it shows there.
+struct End {
+    computer: Started,
+    connection: ConnectionId,
+    shows: PairingCode,
+}
+
+impl End {
+    fn check_code(&mut self, code: PairingCode) {
+        self.computer.transport.check_code(self.connection, code);
+    }
+
+    fn expect_code(&mut self) {
+        self.computer.transport.expect_code(self.connection);
+    }
+
+    /// The next verdict heard here. Fails when it is about the other part of a check.
+    fn verdict(&self, part: Typed) -> Verdict {
+        wait_for(
+            &self.computer.ears,
+            "a verdict on a code",
+            |event| match event {
+                Event::CodeChecked {
+                    connection,
+                    typed,
+                    verdict,
+                } => {
+                    assert_eq!((connection, typed), (self.connection, part));
+                    Some(verdict)
+                }
+                _ => None,
+            },
+        )
+    }
+}
+
+/// The two ends of a new connection, the one that dialed first.
+fn two_ends(mut join: impl FnMut() -> Joined) -> [End; 2] {
+    let (mut dialer, listener) = (start(join()), start(join()));
+    dialer.transport.connect(loopback(listener.port));
+    [dialer, listener].map(|computer| {
+        let stood = wait_to_connect(&computer.ears);
+        End {
+            computer,
+            connection: stood.connection,
+            shows: stood.peer.code,
+        }
+    })
+}
+
+/// What each end hears of a code typed on the one and shown on the other.
+fn verdicts(typed_on: &End, shown_on: &End) -> [Verdict; 2] {
+    [
+        typed_on.verdict(Typed::Here),
+        shown_on.verdict(Typed::There),
+    ]
+}
+
+/// What each end hears of `code`, once it is typed on the one and expected by the other.
+fn checked(typed_on: &mut End, code: PairingCode, shown_on: &mut End) -> [Verdict; 2] {
+    shown_on.expect_code();
+    typed_on.check_code(code);
+    verdicts(typed_on, shown_on)
+}
+
+/// The code typed last on `typed_on` has no verdict yet. Some typed after it the other way round, which are expected,
+/// have theirs first, one after another: time enough for one that does not wait.
+fn assert_no_verdict_yet(typed_on: &mut End, shown_on: &mut End) {
+    for _ in 0..3 {
+        let back = checked(shown_on, typed_on.shows, typed_on);
+        assert_eq!(back, [Verdict::Right; 2]);
+    }
+}
+
+/// Either end can show the code, whichever dialed, and a wrong one before does not spoil the right one.
+pub fn both_ends_hear_whether_the_code_one_shows_was_typed_on_the_other(
     join: impl FnMut() -> Joined,
 ) {
-    with_connection(join, |dialer, first, listener, on_listener| {
-        dialer.transport.close(first);
-        wait_to_close(&dialer.ears, first);
-        wait_to_close(&listener.ears, on_listener);
-        let codes = |dialer: &Started, listener: &Started| {
-            (
-                wait_to_connect(&dialer.ears).peer.code,
-                wait_to_connect(&listener.ears).peer.code,
-            )
-        };
+    let [mut dialer, mut listener] = two_ends(join);
+    let [dialer_shows, listener_shows] = [dialer.shows, listener.shows];
 
-        dialer.transport.connect(loopback(listener.port));
-        let (again, again_on_listener) = codes(dialer, listener);
-        dialer.transport.connect(loopback(listener.port));
-        let (third, _) = codes(dialer, listener);
+    // Its own code is not the one the other shows.
+    let own = checked(&mut dialer, dialer_shows, &mut listener);
+    assert_eq!(own, [Verdict::Wrong; 2]);
+    let right = checked(&mut dialer, listener_shows, &mut listener);
+    assert_eq!(right, [Verdict::Right; 2]);
+    let back = checked(&mut listener, dialer_shows, &mut dialer);
+    assert_eq!(back, [Verdict::Right; 2]);
 
-        assert_eq!(again, again_on_listener);
-        assert_ne!(again, third);
+    listener.computer.transport.stop();
+    dialer.computer.transport.stop();
+}
+
+/// A computer that nobody placed must not learn the code by trying them all.
+pub fn a_code_has_no_verdict_until_the_end_that_shows_it_expects_one(join: impl FnMut() -> Joined) {
+    let [mut dialer, mut listener] = two_ends(join);
+
+    dialer.check_code(listener.shows);
+    assert_no_verdict_yet(&mut dialer, &mut listener);
+
+    listener.expect_code();
+    assert_eq!(verdicts(&dialer, &listener), [Verdict::Right; 2]);
+
+    listener.computer.transport.stop();
+    dialer.computer.transport.stop();
+}
+
+/// The end that shows the code counts a wrong one before the next has a verdict.
+pub fn expecting_a_code_is_good_for_one(join: impl FnMut() -> Joined) {
+    let [mut dialer, mut listener] = two_ends(join);
+    let [dialer_shows, listener_shows] = [dialer.shows, listener.shows];
+
+    // Said twice before one was typed, it is said once.
+    listener.expect_code();
+    let wrong = checked(&mut dialer, dialer_shows, &mut listener);
+    assert_eq!(wrong, [Verdict::Wrong; 2]);
+
+    dialer.check_code(listener_shows);
+    assert_no_verdict_yet(&mut dialer, &mut listener);
+
+    listener.expect_code();
+    assert_eq!(verdicts(&dialer, &listener), [Verdict::Right; 2]);
+
+    listener.computer.transport.stop();
+    dialer.computer.transport.stop();
+}
+
+/// What the end that typed the right code says next must find the other knowing it was right.
+pub fn the_end_that_shows_the_code_hears_the_verdict_before_what_the_other_says_next(
+    join: impl FnMut() -> Joined,
+) {
+    let [mut dialer, mut listener] = two_ends(join);
+
+    listener.expect_code();
+    dialer.check_code(listener.shows);
+    let _ = dialer.verdict(Typed::Here);
+    let on_dialer = dialer.connection;
+    dialer.computer.transport.send(on_dialer, Message::Accepted);
+
+    let first = wait_for(
+        &listener.computer.ears,
+        "a verdict or a message",
+        |event| match event {
+            Event::CodeChecked { .. } | Event::Received { .. } => Some(event),
+            _ => None,
+        },
+    );
+    assert!(matches!(first, Event::CodeChecked { .. }), "{first:?}");
+
+    listener.computer.transport.stop();
+    dialer.computer.transport.stop();
+}
+
+pub fn a_code_on_a_connection_it_does_not_know_is_dropped(join: impl FnMut() -> Joined) {
+    with_connection(join, |from, on_from, to, on_to| {
+        let unknown = ConnectionId::new(u64::MAX);
+        to.transport.expect_code(unknown);
+        from.transport
+            .check_code(unknown, crate::build::pairing_code(7));
+
+        from.transport.send(on_from, Message::Leave);
+        let next = wait_for(&to.ears, "a message, and no verdict", |event| match event {
+            Event::CodeChecked { .. } | Event::Received { .. } => Some(event),
+            _ => None,
+        });
+        assert_eq!(
+            next,
+            Event::Received {
+                connection: on_to,
+                message: Message::Leave
+            }
+        );
     });
 }
 
@@ -205,6 +367,7 @@ pub fn messages_reach_the_other_computer_in_the_order_sent(mut join: impl FnMut(
             name: ComputerName::from_claim("Studio Mac").expect("a name"),
             os: Os::Mac,
             cell: Cell::new(3, 1).expect("on the board"),
+            trust: Trust::WaitsForCode,
         },
         Message::Accepted,
         Message::Access(burrow_domain::InputStatus::Allowed),

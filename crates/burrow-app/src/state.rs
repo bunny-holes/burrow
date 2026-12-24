@@ -11,7 +11,7 @@ use crate::control::{self, Flood};
 use crate::dialing::Dialing;
 use crate::held::Held;
 use crate::keys::{self, Introducing};
-use crate::pairing::{self, Ask, Unsettled};
+use crate::pairing::{self, Ask, Unsettled, Waiting};
 use crate::port::remote::Host;
 use crate::snapshot::{
     ComputerStatus, DeskJoin, DiscoveryStatus, InputStatus, LastClipboard, ListeningStatus, OnDesk,
@@ -30,6 +30,8 @@ pub struct State {
     pub(crate) toast: Option<WindowToast>,
     /// Computers that placed this one and ask the user to place them too, the oldest first.
     pub(crate) asks: Vec<Ask>,
+    /// Computers the user placed whose code has not been typed there yet.
+    pub(crate) waiting: Vec<Waiting>,
     /// Paired computers whose desks and this one's disagree on where the two stand.
     pub(crate) unsettled: Vec<Unsettled>,
     /// The key the user pasted, while the window asks whether to trust it.
@@ -116,6 +118,7 @@ impl State {
             notice: None,
             toast: None,
             asks: Vec::new(),
+            waiting: Vec::new(),
             unsettled: Vec::new(),
             pasted: None,
             ssh_hosts: Vec::new(),

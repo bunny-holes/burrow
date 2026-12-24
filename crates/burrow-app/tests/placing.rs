@@ -2,14 +2,14 @@
 
 use std::net::SocketAddr;
 
-use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Message, Peer};
+use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Message, Peer, Trust};
 use burrow_app::{Changed, ComputerStatus, Effect, Msg, OnDesk, State, update};
 use burrow_domain::{
     Arranger, Cell, Edge, Nearby, Notice, NoticeKind, Placed, Toward, WindowFocus,
 };
 use burrow_testkit::build::{
-    accepted_on, at, computer, computer_with_fingerprint, fingerprint, id, nearby, pairing_code,
-    placed, port, waiting,
+    accepted_on, at, code_typed_there, computer, computer_with_fingerprint, fingerprint, id,
+    nearby, pairing_code, placed, port, waiting,
 };
 
 /// Started and listening at 1 s, so what is heard right after is in the quiet start and brings no notice.
@@ -164,10 +164,8 @@ fn a_new_computer_goes_on_the_desk_in_a_free_cell_and_stands_placed_on_the_shelf
     assert_eq!(changed, Changed::Yes);
     assert_eq!(
         effects,
-        [Effect::KeepDesk(vec![
-            this_placed(),
-            air_placed(cell(3, 1))
-        ])]
+        [],
+        "not kept: nothing proves yet which computer it is"
     );
     let snapshot = state.snapshot();
     assert_eq!(
@@ -258,7 +256,7 @@ fn this_computer_never_comes_off_its_desk() {
 }
 
 #[test]
-fn a_computer_on_the_desk_shows_the_code_until_it_places_this_one_and_then_is_connected() {
+fn a_computer_on_the_desk_shows_the_code_until_it_was_typed_there_and_then_is_connected() {
     let mut state = started();
     let dialed = socket("192.168.0.40:24801");
     let _ = apply(&mut state, heard_with_fingerprint());
@@ -273,6 +271,7 @@ fn a_computer_on_the_desk_shows_the_code_until_it_places_this_one_and_then_is_co
 
     let status = |state: &State| state.snapshot().desk[1].status;
     assert_eq!(status(&state), ComputerStatus::Waiting(pairing_code(0)));
+    let _ = apply(&mut state, code_typed_there(ConnectionId::new(0)));
     let _ = apply(&mut state, accepted(0));
     assert_eq!(status(&state), ComputerStatus::Connected);
 
@@ -334,6 +333,7 @@ fn a_placed_computer_is_dialed_again_when_a_steady_connection_closes() {
             cell: cell(3, 1),
         },
     );
+    let _ = apply(&mut state, code_typed_there(ConnectionId::new(0)));
     let _ = apply(&mut state, accepted(0));
 
     assert_eq!(
@@ -384,6 +384,7 @@ fn a_computer_placed_beside_this_one_is_joined_and_live_while_connected() {
     );
     // Connected, but not paired until the other end's user typed the code: nothing crosses yet.
     assert_eq!(joins_of(&state), [(Cell::MIDDLE, Toward::Right, false)]);
+    let _ = apply(&mut state, code_typed_there(ConnectionId::new(0)));
     let _ = apply(&mut state, accepted_on(ConnectionId::new(0)));
     assert_eq!(joins_of(&state), [(Cell::MIDDLE, Toward::Right, false)]);
     apply(
@@ -410,8 +411,11 @@ fn a_computer_placed_apart_is_not_joined() {
 
 #[test]
 fn moving_and_nudging_keep_the_new_layout_while_sharing_is_stopped() {
-    let mut state = with_air_on_the_shelf();
-    apply(&mut state, place("air", cell(3, 1)));
+    let mut state = started();
+    apply(
+        &mut state,
+        Msg::DeskRecalled(Ok(vec![this_placed(), air_placed(cell(3, 1))])),
+    );
     apply(&mut state, Msg::StopSharing);
     for (msg, destination) in [
         (
@@ -444,10 +448,15 @@ fn moving_and_nudging_keep_the_new_layout_while_sharing_is_stopped() {
 
 #[test]
 fn dropping_on_a_computer_keeps_both_swapped_cells() {
-    let mut state = with_air_on_the_shelf();
-    apply(&mut state, Msg::NearbyHeard(nearby("mini", "mini")));
-    apply(&mut state, place("air", cell(3, 1)));
-    apply(&mut state, place("mini", cell(1, 1)));
+    let mut state = started();
+    apply(
+        &mut state,
+        Msg::DeskRecalled(Ok(vec![
+            this_placed(),
+            air_placed(cell(3, 1)),
+            mini_placed(cell(1, 1)),
+        ])),
+    );
     let mut effects = Vec::new();
 
     let changed = update(
@@ -551,6 +560,7 @@ fn moving_a_connected_neighbour_changes_the_watched_edge() {
             cell: cell(3, 1),
         },
     );
+    apply(&mut state, code_typed_there(ConnectionId::new(0)));
     apply(&mut state, accepted(0));
     apply(
         &mut state,
@@ -589,6 +599,7 @@ fn moving_a_connected_neighbour_changes_the_watched_edge() {
                     name: this_placed().computer.name,
                     os: this_placed().computer.os,
                     cell: cell(1, 1),
+                    trust: Trust::Given,
                 },
             },
             Effect::WatchEdges(vec![Edge::Left]),

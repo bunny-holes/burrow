@@ -2,7 +2,7 @@ use std::net::SocketAddr;
 
 use burrow_domain::{
     Along, Cell, Computer, ComputerKey, Contents, Copied, Edge, Input, InputPermission, Notice,
-    Placed, PortNumber, PortRange,
+    PairingCode, Placed, PortNumber, PortRange,
 };
 
 use crate::port::commands::{Answer, CommandId};
@@ -53,6 +53,13 @@ pub enum Effect {
     StartClipboard,
     /// Stop watching the clipboard.
     StopClipboard,
+    /// Hold the code the user typed for the computer at the other end against the one that computer shows.
+    CheckCode {
+        connection: ConnectionId,
+        code: PairingCode,
+    },
+    /// Let one code typed on the computer at the other end be held against the one this computer shows.
+    ExpectCode(ConnectionId),
     /// Send a local copy, or its size if too big, over a standing connection.
     SendClipboard {
         connection: ConnectionId,

@@ -23,18 +23,6 @@ fn a_dialed_computer_and_the_dialer_learn_each_others_fingerprint() {
 }
 
 #[test]
-fn both_ends_of_a_connection_read_the_same_pairing_code() {
-    let wire = Wire::new();
-    transport::both_ends_of_a_connection_read_the_same_pairing_code(|| join(&wire));
-}
-
-#[test]
-fn another_connection_between_the_same_computers_has_another_code() {
-    let wire = Wire::new();
-    transport::another_connection_between_the_same_computers_has_another_code(|| join(&wire));
-}
-
-#[test]
 fn the_keys_are_agreed_post_quantum() {
     let wire = Wire::new();
     transport::the_keys_are_agreed_post_quantum(|| join(&wire));
@@ -158,4 +146,42 @@ fn no_clipboard_comes_once_they_are_refused_again() {
 fn taking_clipboards_of_a_connection_it_does_not_know_does_nothing() {
     let wire = Wire::new();
     transport::taking_clipboards_of_a_connection_it_does_not_know_does_nothing(|| join(&wire));
+}
+
+#[test]
+fn each_end_of_each_connection_shows_a_code_of_its_own() {
+    let wire = Wire::new();
+    transport::each_end_of_each_connection_shows_a_code_of_its_own(|| join(&wire));
+}
+
+#[test]
+fn both_ends_hear_whether_the_code_one_shows_was_typed_on_the_other() {
+    let wire = Wire::new();
+    transport::both_ends_hear_whether_the_code_one_shows_was_typed_on_the_other(|| join(&wire));
+}
+
+#[test]
+fn the_end_that_shows_the_code_hears_the_verdict_before_what_the_other_says_next() {
+    let wire = Wire::new();
+    transport::the_end_that_shows_the_code_hears_the_verdict_before_what_the_other_says_next(
+        || join(&wire),
+    );
+}
+
+#[test]
+fn a_code_on_a_connection_it_does_not_know_is_dropped() {
+    let wire = Wire::new();
+    transport::a_code_on_a_connection_it_does_not_know_is_dropped(|| join(&wire));
+}
+
+#[test]
+fn a_code_has_no_verdict_until_the_end_that_shows_it_expects_one() {
+    let wire = Wire::new();
+    transport::a_code_has_no_verdict_until_the_end_that_shows_it_expects_one(|| join(&wire));
+}
+
+#[test]
+fn expecting_a_code_is_good_for_one() {
+    let wire = Wire::new();
+    transport::expecting_a_code_is_good_for_one(|| join(&wire));
 }

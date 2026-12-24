@@ -93,6 +93,10 @@ rustls-webpki = { version = "0.103.17", default-features = false, features = ["s
 postcard = { version = "1.2", default-features = false, features = ["use-std"] }
 # SHA-256 of that public key; rustls already builds it.
 aws-lc-rs = { version = "1.19", default-features = false, features = ["aws-lc-sys"] }
+# Checks a pairing code without telling it: SPAKE2, a password-authenticated key exchange (`burrow-net`, #126). The
+# pre-release is the first on curve25519-dalek 5, which RUSTSEC-2026-0620 asks for. Exactly this one: two computers
+# understand each other only while what it sends stays the same.
+spake2 = { version = "=0.5.0-pre.0", features = ["getrandom"] }
 # This computer's self-signed certificate; `aws_lc_rs` so `ring` stays out.
 rcgen = { version = "0.14.12", default-features = false, features = ["crypto", "aws_lc_rs"] }
 

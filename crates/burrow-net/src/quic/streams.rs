@@ -282,7 +282,7 @@ async fn read_whole(
     }
 }
 
-fn unspoken(connection: &Connection, reason: impl fmt::Display) {
+pub(super) fn unspoken(connection: &Connection, reason: impl fmt::Display) {
     tracing::warn!(
         "{} sent an invalid stream ({reason}), so its connection is closed",
         connection.remote_address()

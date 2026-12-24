@@ -9,7 +9,9 @@ use burrow_domain::{
 use crate::port::airdrop::{self, Visibility};
 use crate::port::commands::{self, Command, CommandId};
 use crate::port::remote::{self, Host};
-use crate::port::transport::{self, ConnectionId, Direction, Message, Peer, WifiCheck};
+use crate::port::transport::{
+    self, ConnectionId, Direction, Message, Peer, Typed, Verdict, WifiCheck,
+};
 use crate::port::{clipboard, discovery, input_capture, store};
 
 /// Everything that happens to the app.
@@ -42,6 +44,12 @@ pub enum Msg {
     RoundTrip {
         connection: ConnectionId,
         round_trip: Duration,
+    },
+    /// A code typed on one end of this connection was held against the one the other shows.
+    CodeChecked {
+        connection: ConnectionId,
+        typed: Typed,
+        verdict: Verdict,
     },
     /// What was copied on the other computer, received on its clipboard stream.
     ClipboardReceived {
@@ -200,6 +208,15 @@ impl From<transport::Event> for Msg {
             transport::Event::WifiChecked { check, over_wifi } => {
                 Self::WifiChecked { check, over_wifi }
             }
+            transport::Event::CodeChecked {
+                connection,
+                typed,
+                verdict,
+            } => Self::CodeChecked {
+                connection,
+                typed,
+                verdict,
+            },
             transport::Event::ClipboardReceived { connection, copied } => {
                 Self::ClipboardReceived { connection, copied }
             }

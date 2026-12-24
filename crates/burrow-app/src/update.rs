@@ -87,8 +87,13 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
             computer,
             code,
             replacing,
-        } => pairing::code_entered(state, now, &computer, code, replacing.as_ref(), effects),
+        } => pairing::code_entered(state, &computer, code, replacing, effects),
         Msg::DeclinePairing(computer) => pairing::declined_by_user(state, &computer, effects),
+        Msg::CodeChecked {
+            connection,
+            typed,
+            verdict,
+        } => pairing::code_checked(state, now, connection, typed, verdict, effects),
         Msg::CopyKey => keys::copy_key(state, effects),
         Msg::KeyPasted(key) => keys::pasted(state, key),
         Msg::TrustPastedKey => keys::trust_pasted(state, now, effects),
@@ -246,6 +251,7 @@ fn is_told_by_a_port(msg: &Msg) -> bool {
             | Msg::Unreachable { .. }
             | Msg::ConnectionClosed(_)
             | Msg::RoundTrip { .. }
+            | Msg::CodeChecked { .. }
             | Msg::ClipboardReceived { .. }
             | Msg::Received { .. }
             | Msg::Crossed { .. }
@@ -629,7 +635,17 @@ fn received(
     effects: &mut Vec<Effect>,
 ) -> Changed {
     let said = match message {
-        Message::Pair { name, os, cell } => pairing::Said::Pair { name, os, cell },
+        Message::Pair {
+            name,
+            os,
+            cell,
+            trust,
+        } => pairing::Said::Pair {
+            name,
+            os,
+            cell,
+            trust,
+        },
         Message::Accepted => pairing::Said::Accepted,
         Message::Taken { cell, by } => pairing::Said::Taken { cell, by },
         Message::Decline => pairing::Said::Decline,
@@ -691,6 +707,10 @@ fn place(state: &mut State, id: &ComputerId, cell: Cell, effects: &mut Vec<Effec
             return Changed::No;
         }
     }
+    if state.asks.iter().any(|ask| &ask.computer.id == id) {
+        tracing::info!(name = %on_shelf.nearby.computer.name, "not placed: it placed this computer first, and its question stands");
+        return Changed::No;
+    }
     if !state.desk.place(on_shelf.nearby.computer, cell) {
         tracing::info!(id = %short_id(id), "not placed: the cell is taken");
         return Changed::No;
@@ -701,7 +721,6 @@ fn place(state: &mut State, id: &ComputerId, cell: Cell, effects: &mut Vec<Effec
         row = cell.row(),
         "placed on the desk"
     );
-    keep_desk(state, effects);
     pairing::placed(state, id, effects);
     Changed::Yes
 }
@@ -786,9 +805,17 @@ fn take_off(
     Changed::Yes
 }
 
-/// A trusted computer is one the user placed, so the desk is what has to outlive this start.
+/// The desk is what the next start trusts, so it has to outlive this one. A computer that still waits for its code is not
+/// trusted, and is left out.
 pub(crate) fn keep_desk(state: &State, effects: &mut Vec<Effect>) {
-    effects.push(Effect::KeepDesk(state.desk.placed().to_vec()));
+    let trusted = state
+        .desk
+        .placed()
+        .iter()
+        .filter(|placed| !pairing::waits(state, &placed.computer.id))
+        .cloned()
+        .collect();
+    effects.push(Effect::KeepDesk(trusted));
 }
 
 /// A computer on the desk that answered at none of its addresses is dialed again after a pause, as long as it is heard

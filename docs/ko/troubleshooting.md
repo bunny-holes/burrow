@@ -8,7 +8,7 @@
 
 ## 컴퓨터가 보이지만 연결되지 않을 때 <!-- The computers appear but cannot connect -->
 
-양쪽에서 같은 빌드를 실행하세요. 개발 빌드의 통신 규약은 `burrow/10`입니다.
+양쪽에서 같은 빌드를 실행하세요. 개발 빌드의 통신 규약은 `burrow/11`입니다.
 통신 규약 버전이 다르면 연결되지 않습니다. 거절 메시지와 함께 카드가 선반으로 돌아오면 [다시 놓고](pairing.md) 2분 안에 새 코드를 입력하세요.
 
 ## 포인터가 이 화면에 머물 때 <!-- The pointer stays on this screen -->

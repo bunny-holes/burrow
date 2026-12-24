@@ -4,7 +4,7 @@ use std::net::{Ipv4Addr, SocketAddr};
 use std::time::Duration;
 
 use burrow_app::Msg;
-use burrow_app::port::transport::{ConnectionId, Message};
+use burrow_app::port::transport::{ConnectionId, Message, Typed, Verdict};
 use burrow_domain::{
     Computer, ComputerId, ComputerName, Fingerprint, Nearby, OnShelf, Os, PairingCode, PortNumber,
     Standing, Timestamp,
@@ -77,13 +77,21 @@ pub fn fingerprint(n: u8) -> Fingerprint {
 
 /// The code `number` stands for, below a million: what both ends of a test connection read.
 pub fn pairing_code(number: u32) -> PairingCode {
-    let mut digest = [0; 32];
-    digest[..4].copy_from_slice(&number.to_be_bytes());
-    PairingCode::from_digest(&digest)
+    PairingCode::from_random(number.to_be_bytes())
 }
 
-/// What a computer this one placed answers on `connection` once it holds this computer on its desk too: from then on
-/// the two are paired there.
+/// The code this computer shows was typed on the computer at the other end of `connection`, which is trusted from then
+/// on.
+pub fn code_typed_there(connection: ConnectionId) -> Msg {
+    Msg::CodeChecked {
+        connection,
+        typed: Typed::There,
+        verdict: Verdict::Right,
+    }
+}
+
+/// What a computer on this desk answers on `connection` once it trusts this one: from then on the two are paired there,
+/// when this one trusts it too.
 pub fn accepted_on(connection: ConnectionId) -> Msg {
     Msg::Received {
         connection,

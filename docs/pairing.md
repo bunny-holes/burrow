@@ -11,9 +11,14 @@ Say the laptop is to the left of the desktop. Start Burrow on both and open **De
 3. Look at both desks. The desktop now appears to the right on the laptop. On the desktop,
    the laptop appears to the left. [Move across the shared edge](desk.md) to try it.
 
-Each end derives the code after establishing TLS. The code stays off the network.
-A connection awaiting approval can carry pairing messages only. Three wrong entries,
-two minutes, **Decline** or Escape end the request. The card returns to the shelf.
+The laptop makes up the code for this connection alone, and it never crosses the network. When you type it on
+the desktop, both computers find out whether it was right, and until then neither trusts the other. So a
+computer that only goes by the name of yours is not paired, whatever it answers: no request of its appears
+on the screen in front of you. A connection that waits for its code carries pairing messages only.
+
+Three wrong entries, two minutes, **Decline** or Escape end the request. The card returns to the shelf.
+A computer whose code was not typed yet is back on the shelf when Burrow starts again. If each of you placed
+the other, one of the two asks for the code.
 
 ## Pair without the code
 

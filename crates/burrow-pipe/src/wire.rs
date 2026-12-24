@@ -132,6 +132,7 @@ impl FromWindow {
             | Msg::Unreachable { .. }
             | Msg::ConnectionClosed(_)
             | Msg::RoundTrip { .. }
+            | Msg::CodeChecked { .. }
             | Msg::ClipboardReceived { .. }
             | Msg::Received { .. }
             | Msg::Crossed { .. }

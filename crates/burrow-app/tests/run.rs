@@ -370,6 +370,7 @@ fn a_computer_that_dials_twice_is_kept_on_one_connection() {
             Event::Unreachable { .. } => panic!("the studio listens"),
             Event::RoundTrip { .. }
             | Event::Received { .. }
+            | Event::CodeChecked { .. }
             | Event::ClipboardReceived { .. }
             | Event::WifiChecked { .. } => {}
         }

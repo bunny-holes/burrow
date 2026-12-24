@@ -5,7 +5,7 @@
 //! The types here are this crate's own, so the port's and the domain's carry no serde, and the bytes change only when
 //! this file does. What comes in is a claim: the length is read before the body, and the values after it.
 
-use burrow_app::port::transport::Message;
+use burrow_app::port::transport::{Message, Trust};
 use burrow_domain::{
     Along, Button, CLIPBOARD_LIMIT, Cell, ClipboardImage, ComputerName, Contents, Copied, Edge,
     Gesture, GesturePhase, IMAGE_LIMIT, Input, InputStatus, KeyCode, Os, Press, SystemMotion,
@@ -166,6 +166,7 @@ enum Wire<'a> {
         name: &'a str,
         os: WireOs,
         cell: WireCell,
+        trust: WireTrust,
     },
     Accepted,
     Decline,
@@ -195,6 +196,12 @@ enum WireAccess {
 struct WireCell {
     column: u8,
     row: u8,
+}
+
+#[derive(Serialize, Deserialize)]
+enum WireTrust {
+    WaitsForCode,
+    Given,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -325,10 +332,19 @@ impl<'a> From<&'a Message> for Wire<'a> {
                 InputStatus::MissingBoth => WireAccess::MissingBoth,
                 InputStatus::Unavailable => WireAccess::Unavailable,
             }),
-            Message::Pair { name, os, cell } => Self::Pair {
+            Message::Pair {
+                name,
+                os,
+                cell,
+                trust,
+            } => Self::Pair {
                 name: name.as_str(),
                 os: (*os).into(),
                 cell: (*cell).into(),
+                trust: match trust {
+                    Trust::WaitsForCode => WireTrust::WaitsForCode,
+                    Trust::Given => WireTrust::Given,
+                },
             },
             Message::Accepted => Self::Accepted,
             Message::Decline => Self::Decline,
@@ -486,10 +502,19 @@ impl Wire<'_> {
                 WireAccess::Unavailable => InputStatus::Unavailable,
             }),
             // The name is what the other computer says it is called, cleaned like one heard nearby.
-            Self::Pair { name, os, cell } => Message::Pair {
+            Self::Pair {
+                name,
+                os,
+                cell,
+                trust,
+            } => Message::Pair {
                 name: ComputerName::from_claim(name).ok_or(WireError::Value("a computer name"))?,
                 os: os.into(),
                 cell: cell.checked()?,
+                trust: match trust {
+                    WireTrust::WaitsForCode => Trust::WaitsForCode,
+                    WireTrust::Given => Trust::Given,
+                },
             },
             Self::Accepted => Message::Accepted,
             Self::Decline => Message::Decline,
@@ -671,6 +696,16 @@ mod tests {
                     name: ComputerName::from_claim("Studio Mac").expect("a name"),
                     os: Os::Mac,
                     cell: Cell::new(3, 1).expect("on the board"),
+                    trust: Trust::WaitsForCode,
+                },
+            ),
+            (
+                "pair_trusted",
+                Message::Pair {
+                    name: ComputerName::from_claim("Studio Mac").expect("a name"),
+                    os: Os::Mac,
+                    cell: Cell::new(3, 1).expect("on the board"),
+                    trust: Trust::Given,
                 },
             ),
             ("accepted", Message::Accepted),
@@ -692,6 +727,7 @@ mod tests {
             name: ComputerName::from_claim(&"🐇".repeat(ComputerName::MAX_CHARS)).expect("a name"),
             os: Os::Other,
             cell: Cell::new(4, 2).expect("on the board"),
+            trust: Trust::Given,
         }
     }
 
@@ -894,6 +930,7 @@ mod tests {
                 name,
                 os: WireOs::Linux,
                 cell: WireCell { column: 3, row: 1 },
+                trust: WireTrust::Given,
             })
             .expect("written");
 
@@ -935,6 +972,7 @@ mod tests {
                 name: "Studio Mac",
                 os: WireOs::Mac,
                 cell: WireCell { column, row },
+                trust: WireTrust::Given,
             })
             .expect("written");
 

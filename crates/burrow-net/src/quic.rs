@@ -1,4 +1,4 @@
-mod exchange;
+mod codes;
 mod streams;
 
 use std::collections::HashMap;
@@ -9,9 +9,9 @@ use std::time::Duration;
 
 use burrow_app::port::Sink;
 use burrow_app::port::transport::{
-    ConnectionId, Direction, Error, Event, Message, Peer, Transport, WifiCheck,
+    ConnectionId, Direction, Error, Event, Message, Peer, Transport, Typed, WifiCheck,
 };
-use burrow_domain::{Copied, Fingerprint, PortNumber, PortRange};
+use burrow_domain::{Copied, Fingerprint, PairingCode, PortNumber, PortRange};
 use quinn::crypto::rustls::{HandshakeData, QuicClientConfig, QuicServerConfig};
 use quinn::{
     ClientConfig, Connection, Endpoint, EndpointConfig, IdleTimeout, ServerConfig, TokioRuntime,
@@ -19,11 +19,11 @@ use quinn::{
 };
 use rustls::pki_types::CertificateDer;
 use tokio::runtime::Handle;
-use tokio::sync::Semaphore;
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
-use tokio::sync::watch;
+use tokio::sync::{Notify, Semaphore, watch};
 
 use crate::identity::Identity;
+use crate::pairing;
 use crate::peer::{PeerError, Proved, peer_from};
 use crate::socket;
 use crate::tls::{TlsError, client_config, server_config};
@@ -52,9 +52,8 @@ const CLOSE_UNREADABLE: VarInt = VarInt::from_u32(1);
 const CLOSE_LET_GO: VarInt = VarInt::from_u32(2);
 /// The code for a connection whose other end sent a frame that is no message.
 const CLOSE_UNSPOKEN: VarInt = VarInt::from_u32(3);
-/// The code for a connection whose dialer showed a number that does not keep the promise it made (`crate::pairing`).
-const CLOSE_BROKEN_PROMISE: VarInt = VarInt::from_u32(4);
-/// The one stream both ways a connection has is the dialer's, for its pairing code; the rest go one way each.
+/// How many streams both ways the other end may have open at once: it checks one pairing code at a time (`codes`). The
+/// rest go one way each.
 const BOTH_WAY_STREAMS: u32 = 1;
 /// One for the messages, one for the clipboard on its way, and room for the next while the one it replaces ends.
 const ONE_WAY_STREAMS: u32 = 4;
@@ -151,8 +150,11 @@ impl Transport for QuicTransport {
             Arc::clone(&self.next_connection),
             self.identity.fingerprint(),
         ));
-        self.runtime
-            .spawn(accept(endpoint.clone(), Arc::clone(&shared)));
+        self.runtime.spawn(accept(
+            endpoint.clone(),
+            Arc::clone(&shared),
+            Arc::new(Semaphore::new(HANDSHAKES)),
+        ));
         self.running = Some(Running { endpoint, shared });
         Ok(port)
     }
@@ -182,6 +184,40 @@ impl Transport for QuicTransport {
 
     fn send(&mut self, connection: ConnectionId, message: Message) {
         self.queue(connection, |standing| standing.outbox.send(message).is_ok());
+    }
+
+    fn check_code(&mut self, connection: ConnectionId, code: PairingCode) {
+        let Some(running) = &self.running else {
+            return;
+        };
+        let shared = Arc::clone(&running.shared);
+        let Some((standing, other)) = shared.standing_with(connection) else {
+            tracing::trace!("a code for {connection:?}, which does not stand, was dropped");
+            return;
+        };
+        self.runtime.spawn(async move {
+            match codes::check(&standing, code, shared.this, other).await {
+                Ok(verdict) => shared.outlet.send(Event::CodeChecked {
+                    connection,
+                    typed: Typed::Here,
+                    verdict,
+                }),
+                Err(error) => {
+                    tracing::info!(
+                        "the connection to {} is closed, as a code could not be checked on it: {error}",
+                        standing.remote_address()
+                    );
+                    standing.close(CLOSE_UNREADABLE, b"code");
+                }
+            }
+        });
+    }
+
+    fn expect_code(&mut self, connection: ConnectionId) {
+        self.queue(connection, |standing| {
+            standing.expected.notify_one();
+            true
+        });
     }
 
     fn send_clipboard(&mut self, connection: ConnectionId, copied: Copied) {
@@ -284,7 +320,7 @@ fn failed<T>(result: Result<T, TlsError>) -> Result<T, Error> {
 }
 
 /// What the tasks of one start share: where events go, the numbers of the connections, the connections that stand, and
-/// this computer's fingerprint, which each pairing code is made from.
+/// this computer's fingerprint, which goes into each check of a pairing code.
 struct Shared {
     outlet: Outlet,
     next_connection: Arc<AtomicU64>,
@@ -295,8 +331,12 @@ struct Shared {
 /// Each has one writer, which keeps messages in the order they were sent.
 struct Standing {
     connection: Connection,
+    /// Who TLS proved at the other end.
+    other: Fingerprint,
     outbox: UnboundedSender<Message>,
     clipboards: Arc<streams::Newest>,
+    /// Told once for each code the core expects to be typed on the other end. It keeps one that is not used yet.
+    expected: Arc<Notify>,
     /// Whether the core takes the clipboards of the other end, which the readers of its streams follow.
     takes: watch::Sender<bool>,
 }
@@ -336,11 +376,16 @@ impl Shared {
     }
 
     fn standing(&self, id: ConnectionId) -> Option<Connection> {
+        self.standing_with(id).map(|(connection, _)| connection)
+    }
+
+    /// A connection that stands, and who is at its other end.
+    fn standing_with(&self, id: ConnectionId) -> Option<(Connection, Fingerprint)> {
         self.standing
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .get(&id)
-            .map(|standing| standing.connection.clone())
+            .map(|standing| (standing.connection.clone(), standing.other))
     }
 
     fn next_connection(&self) -> ConnectionId {
@@ -385,8 +430,8 @@ impl Side {
     }
 }
 
-async fn accept(endpoint: Endpoint, shared: Arc<Shared>) {
-    let handshakes = Arc::new(Semaphore::new(HANDSHAKES));
+/// Takes the connections others dial, as many at once on their way to standing as `handshakes` has places.
+async fn accept(endpoint: Endpoint, shared: Arc<Shared>, handshakes: Arc<Semaphore>) {
     while let Some(incoming) = endpoint.accept().await {
         let Ok(handshake) = Arc::clone(&handshakes).try_acquire_owned() else {
             tracing::debug!(
@@ -400,7 +445,7 @@ async fn accept(endpoint: Endpoint, shared: Arc<Shared>) {
         tokio::spawn(async move {
             match incoming.await {
                 Ok(connection) => {
-                    let Some(peer) = prove(&connection, &Side::Accepted, &shared).await else {
+                    let Some(peer) = prove(&connection, &Side::Accepted, &shared) else {
                         return;
                     };
                     drop(handshake);
@@ -421,7 +466,7 @@ async fn dial(endpoint: Endpoint, address: SocketAddr, shared: Arc<Shared>) {
     match tokio::time::timeout(DIAL_PATIENCE, connecting).await {
         Ok(Ok(connection)) => {
             let side = Side::Dialed(address);
-            if let Some(peer) = prove(&connection, &side, &shared).await {
+            if let Some(peer) = prove(&connection, &side, &shared) {
                 hold(connection, peer, side, &shared).await;
             }
         }
@@ -441,39 +486,21 @@ fn unreachable(shared: &Shared, address: SocketAddr, error: &dyn std::fmt::Displ
     });
 }
 
-/// Who is at the other end of a connection whose handshake ended, with the pairing code the two ends work out. `None`
+/// Who is at the other end of a connection whose handshake ended, with a new code for this computer to show there. `None`
 /// when that failed, and then the connection is closed.
-async fn prove(connection: &Connection, side: &Side, shared: &Shared) -> Option<Peer> {
-    let proved = match peer_of(connection) {
-        Ok(proved) => proved,
-        Err(error) => {
-            tracing::info!(
-                "a connection from {} was dropped: {error}",
-                connection.remote_address()
-            );
-            drop_connection(connection, side, shared, CLOSE_UNREADABLE, &error);
-            return None;
-        }
+fn prove(connection: &Connection, side: &Side, shared: &Shared) -> Option<Peer> {
+    let dropped = |error: &dyn std::fmt::Display| {
+        tracing::info!(
+            "a connection from {} was dropped: {error}",
+            connection.remote_address()
+        );
+        drop_connection(connection, side, shared, CLOSE_UNREADABLE, error);
     };
-    match exchange::exchange(connection, side, shared.this, proved.fingerprint).await {
-        Ok(code) => Some(proved.with_code(code)),
-        Err(error @ exchange::ExchangeError::BrokenPromise) => {
-            tracing::warn!(
-                "a connection from {} was dropped: {error}",
-                connection.remote_address()
-            );
-            drop_connection(connection, side, shared, CLOSE_BROKEN_PROMISE, &error);
-            None
-        }
-        Err(error) => {
-            tracing::info!(
-                "a connection from {} was dropped: {error}",
-                connection.remote_address()
-            );
-            drop_connection(connection, side, shared, CLOSE_UNREADABLE, &error);
-            None
-        }
-    }
+    let proved = peer_of(connection).map_err(|error| dropped(&error)).ok()?;
+    let code = pairing::fresh_code()
+        .map_err(|error| dropped(&error))
+        .ok()?;
+    Some(proved.with_code(code))
 }
 
 /// Tells the core about a connection that stood, keeps its handle until it ends (quinn closes a connection whose handles
@@ -489,6 +516,7 @@ async fn hold(connection: Connection, peer: Peer, side: Side, shared: &Arc<Share
     );
     let (outbox, messages) = unbounded_channel();
     let clipboards = Arc::new(streams::Newest::default());
+    let expected = Arc::new(Notify::new());
     let (takes, readers_follow) = watch::channel(false);
     shared.stand(
         id,
@@ -496,7 +524,9 @@ async fn hold(connection: Connection, peer: Peer, side: Side, shared: &Arc<Share
             connection: connection.clone(),
             outbox,
             clipboards: Arc::clone(&clipboards),
+            expected: Arc::clone(&expected),
             takes,
+            other: peer.fingerprint,
         },
     );
     shared.outlet.send(Event::Connected {
@@ -513,6 +543,14 @@ async fn hold(connection: Connection, peer: Peer, side: Side, shared: &Arc<Share
         id,
         Arc::clone(shared),
         readers_follow,
+    ));
+    tokio::spawn(codes::answer_checks(
+        connection.clone(),
+        id,
+        peer.code,
+        peer.fingerprint,
+        expected,
+        Arc::clone(shared),
     ));
     // One task does all of it in turn, so a round trip is never told after the close.
     while tokio::time::timeout(ROUND_TRIP_EVERY, connection.closed())
@@ -585,10 +623,10 @@ fn canonical(address: SocketAddr) -> SocketAddr {
 mod tests {
     use std::net::{Ipv4Addr, Ipv6Addr};
 
+    use burrow_app::port::transport::Verdict;
     use tokio::sync::mpsc::UnboundedReceiver;
 
     use super::*;
-    use crate::pairing::{self, Nonce};
     use crate::wire;
 
     #[test]
@@ -662,7 +700,7 @@ mod tests {
             (Arc::new(shared), events)
         }
 
-        /// A connection that stands, with its pairing code worked out.
+        /// A connection that stands.
         async fn stand(&self) -> Raw {
             let connecting = self.dial();
             let incoming = self.listener.accept().await.expect("incoming");
@@ -671,24 +709,24 @@ mod tests {
                 let shared = Arc::clone(&shared);
                 async move {
                     let connection = incoming.await.expect("handshake");
-                    let peer = prove(&connection, &Side::Accepted, &shared)
-                        .await
-                        .expect("proved");
+                    let peer = prove(&connection, &Side::Accepted, &shared).expect("proved");
                     hold(connection, peer, Side::Accepted, &shared).await;
                 }
             });
             let connection = connecting.await.expect("handshake");
-            let dialed = Side::Dialed(connection.remote_address());
-            exchange::exchange(&connection, &dialed, self.this, self.this)
-                .await
-                .expect("a pairing code");
-            let Some(Event::Connected { connection: id, .. }) = events.recv().await else {
+            let Some(Event::Connected {
+                connection: id,
+                peer,
+                ..
+            }) = events.recv().await
+            else {
                 panic!("the connection stands first");
             };
             Raw {
                 connection,
                 shared,
                 id,
+                shown: peer.code,
                 events,
                 holding,
             }
@@ -699,6 +737,8 @@ mod tests {
         connection: Connection,
         shared: Arc<Shared>,
         id: ConnectionId,
+        /// The code the listener shows on it.
+        shown: PairingCode,
         events: UnboundedReceiver<Event>,
         holding: tokio::task::JoinHandle<()>,
     }
@@ -708,6 +748,13 @@ mod tests {
         fn set_takes(&self, takes: bool) {
             let standing = self.shared.standing.lock().expect("no test panicked");
             standing.get(&self.id).expect("it stands").set_takes(takes);
+        }
+
+        /// What the core says when it shows the code, and after each wrong one it counted.
+        fn expect_code(&self) {
+            let standing = self.shared.standing.lock().expect("no test panicked");
+            let standing = standing.get(&self.id).expect("it stands");
+            standing.expected.notify_one();
         }
 
         /// What was told until the connection ended, without the round trips.
@@ -860,74 +907,122 @@ mod tests {
 
     #[test]
     #[ignore = "needs UDP sockets on loopback"]
-    fn only_so_many_connections_are_on_their_way_to_standing_at_once() {
+    fn a_connection_that_finds_no_place_on_its_way_to_standing_is_refused() {
         on_loopback(async {
             let loopback = Loopback::new();
             let (shared, _events) = loopback.shared();
-            let accepting = tokio::spawn(accept(loopback.listener.clone(), shared));
-            // Each ends its handshake and then never works out the code.
-            let mut idle = Vec::new();
-            for _ in 0..HANDSHAKES {
-                idle.push(loopback.dial().await.expect("handshake"));
-            }
+            let places = Arc::new(Semaphore::new(1));
+            let accepting = tokio::spawn(accept(
+                loopback.listener.clone(),
+                shared,
+                Arc::clone(&places),
+            ));
 
-            let refused = loopback.dial().await.expect_err("one too many");
+            let taken = places.try_acquire().expect("the only place");
+            let refused = loopback.dial().await.expect_err("no place");
             assert!(
                 matches!(refused, quinn::ConnectionError::ConnectionClosed(ref close) if close.error_code == quinn::TransportErrorCode::CONNECTION_REFUSED),
                 "{refused}"
             );
 
-            // One that ends makes room.
-            idle.pop().expect("one of them").close(CLOSE_STOPPED, b"");
-            let again = async {
-                while loopback.dial().await.is_err() {
-                    tokio::task::yield_now().await;
-                }
-            };
-            tokio::time::timeout(PATIENCE, again)
-                .await
-                .expect("there is room again");
+            drop(taken);
+            loopback.dial().await.expect("there is a place again");
+            // It gives the place back once it stands.
+            let place = tokio::time::timeout(PATIENCE, places.acquire()).await;
+            assert!(place.expect("it stands").is_ok());
             accepting.abort();
+        });
+    }
+
+    /// The next verdict on the code shown on `raw`, or none when a while passes without.
+    async fn verdict(raw: &mut Raw) -> Option<Verdict> {
+        let told = async {
+            loop {
+                if let Event::CodeChecked { typed, verdict, .. } = raw.events.recv().await? {
+                    assert_eq!(typed, Typed::There);
+                    return Some(verdict);
+                }
+            }
+        };
+        tokio::time::timeout(Duration::from_millis(500), told)
+            .await
+            .ok()
+            .flatten()
+    }
+
+    /// A program with a connection to each of two computers, and a key of its own, passes on what one sends the other.
+    /// It is the other end of both, so both put its fingerprint in, and the right code is wrong on both.
+    #[test]
+    #[ignore = "needs UDP sockets on loopback"]
+    fn the_right_code_passed_on_by_a_computer_in_the_middle_is_wrong_on_both_ends() {
+        on_loopback(async {
+            // The middle dialed the computer that shows the code, with the key this loopback dials with. The code is typed on
+            // another, whose connection leads to the middle too.
+            let mut shows = Loopback::new().stand().await;
+            shows.expect_code();
+            let middle = shows.shared.this;
+            let typed_on = Fingerprint::from_sha256([7; 32]);
+            let (opened, opening) = pairing::open(shows.shown, typed_on, middle);
+
+            let (mut send, mut receive) = shows.connection.open_bi().await.expect("open");
+            send.write_all(&opening).await.expect("passed on");
+            let mut answer = [0; pairing::ANSWER];
+            receive.read_exact(&mut answer).await.expect("an answer");
+            let proofs = opened.proofs(&answer).expect("proofs");
+            send.write_all(proofs.typed().as_ref())
+                .await
+                .expect("passed on");
+            send.finish().expect("finish stream");
+
+            assert_eq!(verdict(&mut shows).await, Some(Verdict::Wrong));
+            let more = receive.read_to_end(1).await.expect("it ends");
+            assert_eq!(more, [], "and it proves nothing about itself");
         });
     }
 
     #[test]
     #[ignore = "needs UDP sockets on loopback"]
-    fn a_dialer_whose_number_breaks_its_promise_is_closed_and_never_stands() {
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .expect("runtime");
-        runtime.block_on(async {
-            let transport = QuicTransport::new(Identity::generate().expect("identity"), Handle::current());
-            let (server, client) = transport.configs().expect("QUIC settings");
-            let local = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
-            let listener = Endpoint::server(server, local).expect("listen on loopback");
-            let mut sender = Endpoint::client(local).expect("bind on loopback");
-            sender.set_default_client_config(client);
-            let connecting = sender.connect(listener.local_addr().expect("bound"), SERVER_NAME).expect("dial");
-            let (heard, ears) = std::sync::mpsc::channel();
-            let sink = Sink::new(move |event| heard.send(event).expect("the test listens"));
-            let shared = Arc::new(Shared::new(sink, Arc::new(AtomicU64::new(0)), transport.identity.fingerprint()));
-            let incoming = listener.accept().await.expect("incoming");
-            let proving = tokio::spawn(async move {
-                let connection = incoming.await.expect("handshake");
-                prove(&connection, &Side::Accepted, &shared).await
-            });
-            let connection = connecting.await.expect("handshake");
+    fn a_check_that_is_left_off_has_no_verdict_and_the_next_one_goes_on() {
+        on_loopback(async {
+            let mut raw = Loopback::new().stand().await;
+            let this = raw.shared.this;
+            for sent in [0, 1, pairing::OPENING] {
+                raw.expect_code();
+                let (_, opening) = pairing::open(raw.shown, this, this);
+                let (mut send, _receive) = raw.connection.open_bi().await.expect("open");
+                send.write_all(&opening[..sent]).await.expect("a part");
+                send.finish().expect("finish stream");
+                assert_eq!(verdict(&mut raw).await, None, "after {sent} bytes");
+            }
 
-            let (mut send, mut receive) = connection.open_bi().await.expect("open");
-            let promised = Nonce::fresh().expect("random");
-            send.write_all(promised.promise().as_bytes()).await.expect("promise");
-            let mut theirs = [0; pairing::LENGTH];
-            receive.read_exact(&mut theirs).await.expect("their number");
-            send.write_all(Nonce::fresh().expect("random").as_bytes()).await.expect("another number");
-            send.finish().expect("finish stream");
+            raw.expect_code();
+            let checked = codes::check(&raw.connection, raw.shown, this, this).await;
 
-            let closed = tokio::time::timeout(Duration::from_secs(5), connection.closed()).await.expect("a broken promise closes the connection");
-            assert!(matches!(closed, quinn::ConnectionError::ApplicationClosed(ref close) if close.error_code == CLOSE_BROKEN_PROMISE), "{closed}");
-            assert_eq!(proving.await.expect("proving ended"), None);
-            assert!(ears.try_iter().all(|event| !matches!(event, Event::Connected { .. })), "the core never hears of it");
+            assert_eq!(checked.expect("checked"), Verdict::Right);
+            assert_eq!(verdict(&mut raw).await, Some(Verdict::Right));
+        });
+    }
+
+    #[test]
+    #[ignore = "needs UDP sockets on loopback"]
+    fn what_is_no_check_closes_the_connection() {
+        on_loopback(async {
+            let raw = Loopback::new().stand().await;
+            raw.expect_code();
+            let (mut send, _receive) = raw.connection.open_bi().await.expect("open");
+            send.write_all(&[0xff; pairing::OPENING])
+                .await
+                .expect("sent");
+
+            let closed = tokio::time::timeout(PATIENCE, raw.connection.closed())
+                .await
+                .expect("it closes");
+
+            assert!(
+                matches!(closed, quinn::ConnectionError::ApplicationClosed(ref close) if close.error_code == CLOSE_UNSPOKEN),
+                "{closed}"
+            );
+            raw.holding.await.expect("reader ended");
         });
     }
 }

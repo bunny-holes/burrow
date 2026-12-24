@@ -127,7 +127,9 @@ mod tests {
 
     use burrow_app::port::notifier::Notifier;
     use burrow_app::port::presenter::Presenter;
-    use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Message, Peer};
+    use burrow_app::port::transport::{
+        ConnectionId, Direction, KeyExchange, Message, Peer, Trust, Typed, Verdict,
+    };
     use burrow_app::{
         ComputerStatus, Connection, DiscoveryStatus, Inbox, ListeningStatus, OnDesk, Ports,
         Sharing, Snapshot, State, WindowNotice, mailbox, run,
@@ -3511,6 +3513,7 @@ mod tests {
                 name: air().name,
                 os: air().os,
                 cell: Cell::new(3, 1).expect("a test cell is on the desk"),
+                trust: Trust::WaitsForCode,
             },
         });
         let asked = core
@@ -3567,6 +3570,12 @@ mod tests {
         press_keys(cx, &mut window, "4 8 2");
         assert_eq!(code_typed(&mut window).as_deref(), Some("482"));
         press_keys(cx, &mut window, "9 1 3");
+        // The transport held it against the code air shows.
+        to_core.send(Msg::CodeChecked {
+            connection: ConnectionId::new(1),
+            typed: Typed::Here,
+            verdict: Verdict::Right,
+        });
 
         let paired = core
             .presenter
