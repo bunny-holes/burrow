@@ -89,6 +89,17 @@ struct Listening {
 struct Link {
     dialer: End,
     acceptor: End,
+    for_dialer: Clipboards,
+    for_acceptor: Clipboards,
+}
+
+/// The clipboards on their way to one end of a connection.
+#[derive(Default)]
+struct Clipboards {
+    /// Whether that end takes them.
+    taken: bool,
+    /// The newest one, until it does.
+    waiting: Option<Copied>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -128,10 +139,37 @@ impl Transport for FakeTransport {
     }
 
     fn send_clipboard(&mut self, connection: ConnectionId, copied: Copied) {
-        self.deliver_to_other_end(connection, |connection| Event::ClipboardReceived {
-            connection,
-            copied,
-        });
+        let mut network = lock(&self.network);
+        let Some(to) = network.other_end(self.end(connection)) else {
+            return;
+        };
+        let Some(clipboards) = network.clipboards_for(to) else {
+            return;
+        };
+        if clipboards.taken {
+            network.deliver_clipboard(to, copied);
+        } else {
+            clipboards.waiting = Some(copied);
+        }
+    }
+
+    fn take_clipboards(&mut self, connection: ConnectionId) {
+        let here = self.end(connection);
+        let mut network = lock(&self.network);
+        let Some(clipboards) = network.clipboards_for(here) else {
+            return;
+        };
+        clipboards.taken = true;
+        if let Some(copied) = clipboards.waiting.take() {
+            network.deliver_clipboard(here, copied);
+        }
+    }
+
+    fn refuse_clipboards(&mut self, connection: ConnectionId) {
+        let here = self.end(connection);
+        if let Some(clipboards) = lock(&self.network).clipboards_for(here) {
+            clipboards.taken = false;
+        }
     }
 
     /// Answers on the calling thread: every connection asked about that stands goes over Wi-Fi when this computer was
@@ -164,6 +202,13 @@ impl FakeTransport {
     pub fn over_wifi(mut self) -> Self {
         self.over_wifi = true;
         self
+    }
+
+    fn end(&self, connection: ConnectionId) -> End {
+        End {
+            computer: self.index,
+            connection,
+        }
     }
 
     fn deliver_to_other_end(
@@ -223,7 +268,12 @@ impl Network {
         };
         let dialer = self.new_end(from);
         let acceptor = self.new_end(to);
-        self.links.push(Link { dialer, acceptor });
+        self.links.push(Link {
+            dialer,
+            acceptor,
+            for_dialer: Clipboards::default(),
+            for_acceptor: Clipboards::default(),
+        });
         self.links_made += 1;
         let code = self.code(from, to);
         self.deliver(
@@ -268,6 +318,28 @@ impl Network {
                 None
             }
         })
+    }
+
+    fn clipboards_for(&mut self, end: End) -> Option<&mut Clipboards> {
+        self.links.iter_mut().find_map(|link| {
+            if link.dialer == end {
+                Some(&mut link.for_dialer)
+            } else if link.acceptor == end {
+                Some(&mut link.for_acceptor)
+            } else {
+                None
+            }
+        })
+    }
+
+    fn deliver_clipboard(&self, to: End, copied: Copied) {
+        self.deliver(
+            to.computer,
+            Event::ClipboardReceived {
+                connection: to.connection,
+                copied,
+            },
+        );
     }
 
     fn stop(&mut self, computer: usize) {

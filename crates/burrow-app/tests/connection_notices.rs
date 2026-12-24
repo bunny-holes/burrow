@@ -37,7 +37,8 @@ fn is_pairing(effect: &Effect) -> bool {
                 | Message::Decline
                 | Message::Unpair,
             ..
-        }
+        } | Effect::TakeClipboards(_)
+            | Effect::RefuseClipboards(_)
     )
 }
 

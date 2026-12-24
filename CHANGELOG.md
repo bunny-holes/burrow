@@ -7,6 +7,13 @@ to move.
 
 ## [Unreleased]
 
+### Security
+
+- A computer that is not paired can no longer fill this one's memory. Burrow used to read a whole clipboard, up to
+  32 MiB, before it looked at who sent it, up to four at once on each of any number of connections; nothing leaked and
+  nothing was pasted. Now a clipboard waits on the computer it was copied on until the two are paired, one on its way
+  is let go of when the pairing ends, and at most 64 computers that are not on the desk are connected at once. (#143)
+
 ## 2.0.0-next.1 - 2026-12-24
 
 The first Burrow 2.0 [preview](docs/install.md) is a ZIP for Macs with Apple silicon. Check it against `sums.txt`

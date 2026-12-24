@@ -3,8 +3,8 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use burrow_domain::{
-    Cell, ComputerId, Delivery, Desk, Edge, Fingerprint, Heard, Nearby, Notice, NoticeKind, Placed,
-    PortNumber, PortRange, Timestamp, is_startup_burst,
+    Cell, ComputerId, Delivery, Desk, Edge, Fingerprint, Heard, Nearby, Notice, NoticeKind,
+    PAIRING_PATIENCE, Placed, PortNumber, PortRange, SHELF_CAPACITY, Timestamp, is_startup_burst,
 };
 
 use crate::connections::{Arrival, Connections, Standing};
@@ -21,6 +21,10 @@ use crate::{airdrop, clipboard, control, keys, pairing};
 /// A connection is steady once it has stood this long. Only a steady one is dialed again when it closes: a computer that
 /// closes every connection at once would otherwise make this one dial it in a loop.
 const STEADY: Duration = Duration::from_secs(5);
+
+/// How many connections to computers that are not on the desk stand at once: as many as the shelf holds. Pairing runs over
+/// them, so any program on the network can open them, and each keeps some of this computer's memory (#143).
+const STRANGERS: usize = SHELF_CAPACITY;
 
 /// How often the mouse and keyboard are started again while the OS has not allowed them, so allowing them in System
 /// Settings is enough: the app need not be started again.
@@ -45,6 +49,7 @@ pub fn update(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Eff
     retry_input(state, now, effects);
     let expired = pairing::expire(state, now, effects);
     let settled = pairing::settle(state, effects);
+    clipboard::tell_whose_to_take(state, effects);
     control::watch_edges(state, effects);
     control::watch_own_input(state, effects);
     let went = if state.control == control {
@@ -133,6 +138,7 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
                 round_trips: VecDeque::new(),
                 paired: false,
                 input: InputStatus::Checking,
+                takes_clipboards: false,
             },
             effects,
         ),
@@ -395,6 +401,27 @@ fn listening_failed(state: &mut State, error: transport::Error) -> Changed {
     Changed::Yes
 }
 
+/// The connection that has to go so that no more than `STRANGERS` stand to computers that are not on the desk. The one
+/// that stood longest makes room, once it had the time a pairing may take and asks for none, so that nobody keeps
+/// every place for good. When there is none, it is the one that came last: as it closes at once, its computer does not
+/// dial it again.
+fn one_stranger_too_many(state: &State, now: Timestamp) -> Option<(ConnectionId, Fingerprint)> {
+    let strangers = || {
+        state
+            .connections
+            .iter()
+            .filter(|kept| state.computer_on_desk(kept.peer.fingerprint).is_none())
+    };
+    if strangers().count() <= STRANGERS {
+        return None;
+    }
+    let asks = |fingerprint| state.asks.iter().any(|ask| ask.fingerprint == fingerprint);
+    strangers()
+        .find(|kept| now.since(kept.since) >= PAIRING_PATIENCE && !asks(kept.peer.fingerprint))
+        .or_else(|| strangers().last())
+        .map(|kept| (kept.id, kept.peer.fingerprint))
+}
+
 fn connected(state: &mut State, standing: Standing, effects: &mut Vec<Effect>) -> Changed {
     let (id, peer, direction, address, now) = (
         standing.id,
@@ -408,6 +435,18 @@ fn connected(state: &mut State, standing: Standing, effects: &mut Vec<Effect>) -
     }
     match state.connections.arrive(state.this_fingerprint, standing) {
         Arrival::Kept => {
+            if let Some((surplus, stranger)) = one_stranger_too_many(state, now) {
+                tracing::info!(
+                    name = %name_of(state, stranger),
+                    fingerprint = %Short(stranger),
+                    "closed: {STRANGERS} computers that are not on the desk are connected already"
+                );
+                let _ = state.connections.close(surplus);
+                effects.push(Effect::CloseConnection(surplus));
+                if surplus == id {
+                    return Changed::No;
+                }
+            }
             record_key_exchange(state, peer, direction, address);
             if state.computer_on_desk(peer.fingerprint).is_none() {
                 tracing::info!(

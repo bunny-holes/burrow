@@ -319,3 +319,63 @@ fn stopping_sharing_keeps_the_last_clipboard() {
     let _ = apply(&mut state, Msg::StopSharing);
     assert_eq!(state.snapshot().last_clipboard, Some(previous));
 }
+
+/// What the transport is told of whose clipboards to take.
+fn told(effects: Vec<Effect>) -> Vec<Effect> {
+    effects
+        .into_iter()
+        .filter(|effect| {
+            matches!(
+                effect,
+                Effect::TakeClipboards(_) | Effect::RefuseClipboards(_)
+            )
+        })
+        .collect()
+}
+
+fn stands(number: u64, peer: u8, direction: Direction) -> Msg {
+    Msg::Connected {
+        connection: ConnectionId::new(number),
+        peer: Peer {
+            fingerprint: fingerprint(peer),
+            key_exchange: KeyExchange::PostQuantum,
+            code: pairing_code(0),
+        },
+        address: ([192, 168, 0, peer], 24800).into(),
+        direction,
+    }
+}
+
+#[test]
+fn clipboards_are_taken_from_a_computer_only_while_it_is_paired() {
+    let mut state = desk(&[8], &[]);
+    let one = ConnectionId::new(1);
+
+    let connected = apply(&mut state, stands(1, 8, Direction::Dialed)).1;
+    assert_eq!(told(connected), [], "on the desk, but not paired yet");
+    let paired = apply(&mut state, accepted_on(one)).1;
+    assert_eq!(told(paired), [Effect::TakeClipboards(one)]);
+    let again = apply(&mut state, accepted_on(one)).1;
+    assert_eq!(told(again), [], "said once");
+
+    let ended = apply(
+        &mut state,
+        Msg::UndoPlace(computer_with_fingerprint(8, "other").id),
+    );
+    assert_eq!(told(ended.1), [Effect::RefuseClipboards(one)]);
+}
+
+#[test]
+fn clipboards_are_taken_on_the_connection_that_replaces_a_paired_one() {
+    let mut state = desk(&[8], &[]);
+    let _ = apply(&mut state, stands(1, 8, Direction::Accepted));
+    let _ = apply(&mut state, accepted_on(ConnectionId::new(1)));
+
+    // This computer is 5 and the other 8, so of the two the one this computer dialed is kept.
+    let replaced = apply(&mut state, stands(2, 8, Direction::Dialed)).1;
+
+    assert_eq!(
+        told(replaced),
+        [Effect::TakeClipboards(ConnectionId::new(2))]
+    );
+}

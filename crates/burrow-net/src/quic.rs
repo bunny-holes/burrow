@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use burrow_app::port::Sink;
 use burrow_app::port::transport::{
-    ConnectionId, Direction, Error, Event, Message, Transport, WifiCheck,
+    ConnectionId, Direction, Error, Event, Message, Peer, Transport, WifiCheck,
 };
 use burrow_domain::{Copied, Fingerprint, PortNumber, PortRange};
 use quinn::crypto::rustls::{HandshakeData, QuicClientConfig, QuicServerConfig};
@@ -19,7 +19,9 @@ use quinn::{
 };
 use rustls::pki_types::CertificateDer;
 use tokio::runtime::Handle;
+use tokio::sync::Semaphore;
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
+use tokio::sync::watch;
 
 use crate::identity::Identity;
 use crate::peer::{PeerError, Proved, peer_from};
@@ -52,6 +54,13 @@ const CLOSE_BROKEN_PROMISE: VarInt = VarInt::from_u32(4);
 const BOTH_WAY_STREAMS: u32 = 1;
 /// One for the messages, one for the clipboard on its way, and room for the next while the one it replaces ends.
 const ONE_WAY_STREAMS: u32 = 4;
+/// What the other end may open until the core takes its clipboards (#143): the stream of its messages, which pairing
+/// needs, and one more. A clipboard sent at the moment the two pair can open its stream first, and must not keep the
+/// messages out. Either way it is left unread until then.
+const BEFORE_TAKEN: u32 = 2;
+/// How many connections that others dialed may be on their way to standing at once. The core hears of none of them yet,
+/// and each keeps some memory. Nearby it takes milliseconds, so more than this at once is no crowd of computers.
+const HANDSHAKES: usize = 32;
 /// How much of one stream may be on its way at once, since a key or a pointer movement waits behind what is. Between two
 /// computers on Wi-Fi, 4 ms apart there and back, a 30 MB picture added up to 4 ms to that with this much, and up to
 /// 30 ms with quinn's usual 1.25 MB. The picture took 1.1 to 1.3 s instead of 0.7 to 1.1 s; a screenshot of 5 MB takes
@@ -178,6 +187,20 @@ impl Transport for QuicTransport {
         });
     }
 
+    fn take_clipboards(&mut self, connection: ConnectionId) {
+        self.queue(connection, |standing| {
+            standing.set_takes(true);
+            true
+        });
+    }
+
+    fn refuse_clipboards(&mut self, connection: ConnectionId) {
+        self.queue(connection, |standing| {
+            standing.set_takes(false);
+            true
+        });
+    }
+
     fn check_wifi(&mut self, check: WifiCheck, connections: Vec<ConnectionId>) {
         let Some(running) = &self.running else {
             return;
@@ -245,8 +268,10 @@ fn transport_config() -> TransportConfig {
         .keep_alive_interval(Some(KEEP_ALIVE))
         .max_idle_timeout(Some(IdleTimeout::from(VarInt::from_u32(QUIET_LIMIT_MS))))
         .max_concurrent_bidi_streams(VarInt::from_u32(BOTH_WAY_STREAMS))
-        .max_concurrent_uni_streams(VarInt::from_u32(ONE_WAY_STREAMS))
-        .stream_receive_window(VarInt::from_u32(UNDER_WAY));
+        .max_concurrent_uni_streams(VarInt::from_u32(BEFORE_TAKEN))
+        .stream_receive_window(VarInt::from_u32(UNDER_WAY))
+        // Nothing of ours goes in datagrams, and quinn would keep over a megabyte of them for each connection.
+        .datagram_receive_buffer_size(None);
     config
 }
 
@@ -268,6 +293,18 @@ struct Standing {
     connection: Connection,
     outbox: UnboundedSender<Message>,
     clipboards: Arc<streams::Newest>,
+    /// Whether the core takes the clipboards of the other end, which the readers of its streams follow.
+    takes: watch::Sender<bool>,
+}
+
+impl Standing {
+    fn set_takes(&self, takes: bool) {
+        // Streams the other end was allowed before it was refused can still come. Their readers leave them unread.
+        let streams = if takes { ONE_WAY_STREAMS } else { BEFORE_TAKEN };
+        self.connection
+            .set_max_concurrent_uni_streams(VarInt::from_u32(streams));
+        self.takes.send_replace(takes);
+    }
 }
 
 impl Shared {
@@ -345,11 +382,26 @@ impl Side {
 }
 
 async fn accept(endpoint: Endpoint, shared: Arc<Shared>) {
+    let handshakes = Arc::new(Semaphore::new(HANDSHAKES));
     while let Some(incoming) = endpoint.accept().await {
+        let Ok(handshake) = Arc::clone(&handshakes).try_acquire_owned() else {
+            tracing::debug!(
+                "a connection from {} was refused: {HANDSHAKES} others are on their way to standing",
+                incoming.remote_address()
+            );
+            incoming.refuse();
+            continue;
+        };
         let shared = Arc::clone(&shared);
         tokio::spawn(async move {
             match incoming.await {
-                Ok(connection) => hold(connection, Side::Accepted, &shared).await,
+                Ok(connection) => {
+                    let Some(peer) = prove(&connection, &Side::Accepted, &shared).await else {
+                        return;
+                    };
+                    drop(handshake);
+                    hold(connection, peer, Side::Accepted, &shared).await;
+                }
                 // A handshake that fails is the other computer's trouble, not something the core acts on.
                 Err(error) => tracing::info!("an incoming connection failed: {error}"),
             }
@@ -363,7 +415,12 @@ async fn dial(endpoint: Endpoint, address: SocketAddr, shared: Arc<Shared>) {
         Err(error) => return unreachable(&shared, address, &error),
     };
     match connecting.await {
-        Ok(connection) => hold(connection, Side::Dialed(address), &shared).await,
+        Ok(connection) => {
+            let side = Side::Dialed(address);
+            if let Some(peer) = prove(&connection, &side, &shared).await {
+                hold(connection, peer, side, &shared).await;
+            }
+        }
         Err(error) => unreachable(&shared, address, &error),
     }
 }
@@ -375,38 +432,46 @@ fn unreachable(shared: &Shared, address: SocketAddr, error: &dyn std::fmt::Displ
     });
 }
 
-/// Works out the connection's pairing code, tells the core about a connection that stood, keeps its handle until it
-/// ends (quinn closes a connection whose handles are all dropped) and in `Shared::standing` for `close`, tells the core
-/// how long it takes there and back every `ROUND_TRIP_EVERY`, and tells the core when it ended. Each direction has one
-/// stream for its messages and one for each clipboard.
-async fn hold(connection: Connection, side: Side, shared: &Arc<Shared>) {
-    let proved = match peer_of(&connection) {
+/// Who is at the other end of a connection whose handshake ended, with the pairing code the two ends work out. `None`
+/// when that failed, and then the connection is closed.
+async fn prove(connection: &Connection, side: &Side, shared: &Shared) -> Option<Peer> {
+    let proved = match peer_of(connection) {
         Ok(proved) => proved,
         Err(error) => {
             tracing::info!(
                 "a connection from {} was dropped: {error}",
                 connection.remote_address()
             );
-            return drop_connection(&connection, &side, shared, CLOSE_UNREADABLE, &error);
+            drop_connection(connection, side, shared, CLOSE_UNREADABLE, &error);
+            return None;
         }
     };
-    let peer = match exchange::exchange(&connection, &side, shared.this, proved.fingerprint).await {
-        Ok(code) => proved.with_code(code),
+    match exchange::exchange(connection, side, shared.this, proved.fingerprint).await {
+        Ok(code) => Some(proved.with_code(code)),
         Err(error @ exchange::ExchangeError::BrokenPromise) => {
             tracing::warn!(
                 "a connection from {} was dropped: {error}",
                 connection.remote_address()
             );
-            return drop_connection(&connection, &side, shared, CLOSE_BROKEN_PROMISE, &error);
+            drop_connection(connection, side, shared, CLOSE_BROKEN_PROMISE, &error);
+            None
         }
         Err(error) => {
             tracing::info!(
                 "a connection from {} was dropped: {error}",
                 connection.remote_address()
             );
-            return drop_connection(&connection, &side, shared, CLOSE_UNREADABLE, &error);
+            drop_connection(connection, side, shared, CLOSE_UNREADABLE, &error);
+            None
         }
-    };
+    }
+}
+
+/// Tells the core about a connection that stood, keeps its handle until it ends (quinn closes a connection whose handles
+/// are all dropped) and in `Shared::standing` for `close`, tells the core how long it takes there and back every
+/// `ROUND_TRIP_EVERY`, and tells the core when it ended. Each direction has one stream for its messages and one for each
+/// clipboard.
+async fn hold(connection: Connection, peer: Peer, side: Side, shared: &Arc<Shared>) {
     let id = shared.next_connection();
     let address = canonical(connection.remote_address());
     tracing::debug!(
@@ -415,12 +480,14 @@ async fn hold(connection: Connection, side: Side, shared: &Arc<Shared>) {
     );
     let (outbox, messages) = unbounded_channel();
     let clipboards = Arc::new(streams::Newest::default());
+    let (takes, readers_follow) = watch::channel(false);
     shared.stand(
         id,
         Standing {
             connection: connection.clone(),
             outbox,
             clipboards: Arc::clone(&clipboards),
+            takes,
         },
     );
     shared.outlet.send(Event::Connected {
@@ -436,6 +503,7 @@ async fn hold(connection: Connection, side: Side, shared: &Arc<Shared>) {
         connection.clone(),
         id,
         Arc::clone(shared),
+        readers_follow,
     ));
     // One task does all of it in turn, so a round trip is never told after the close.
     while tokio::time::timeout(ROUND_TRIP_EVERY, connection.closed())
@@ -508,8 +576,11 @@ fn canonical(address: SocketAddr) -> SocketAddr {
 mod tests {
     use std::net::{Ipv4Addr, Ipv6Addr};
 
+    use tokio::sync::mpsc::UnboundedReceiver;
+
     use super::*;
     use crate::pairing::{self, Nonce};
+    use crate::wire;
 
     #[test]
     fn an_ipv4_address_seen_through_ipv6_is_written_as_ipv4() {
@@ -540,40 +611,274 @@ mod tests {
         assert!(QuicClientConfig::try_from(Arc::new(client)).is_ok());
     }
 
-    #[test]
-    #[ignore = "needs UDP sockets on loopback"]
-    fn unknown_duplicate_and_unfinished_streams_close_the_connection() {
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .expect("runtime");
-        runtime.block_on(async {
-            let transport = QuicTransport::new(Identity::generate().expect("identity"), Handle::current());
+    /// Long enough for loopback on any machine CI runs on.
+    const PATIENCE: Duration = Duration::from_secs(5);
+
+    /// A listener as the transport makes it, and an endpoint to dial it from by hand: a program on the network that is no
+    /// Burrow, and sends what it likes.
+    struct Loopback {
+        listener: Endpoint,
+        dialer: Endpoint,
+        this: Fingerprint,
+    }
+
+    impl Loopback {
+        fn new() -> Self {
+            let transport =
+                QuicTransport::new(Identity::generate().expect("identity"), Handle::current());
             let (server, client) = transport.configs().expect("QUIC settings");
             let local = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
             let listener = Endpoint::server(server, local).expect("listen on loopback");
-            let mut sender = Endpoint::client(local).expect("bind on loopback");
-            sender.set_default_client_config(client);
-            let this = transport.identity.fingerprint();
+            let mut dialer = Endpoint::client(local).expect("bind on loopback");
+            dialer.set_default_client_config(client);
+            Self {
+                listener,
+                dialer,
+                this: transport.identity.fingerprint(),
+            }
+        }
+
+        fn dial(&self) -> quinn::Connecting {
+            let address = self.listener.local_addr().expect("bound");
+            self.dialer.connect(address, SERVER_NAME).expect("dial")
+        }
+
+        fn shared(&self) -> (Arc<Shared>, UnboundedReceiver<Event>) {
+            let (heard, events) = unbounded_channel();
+            let sink = Sink::new(move |event| {
+                // The test may have ended.
+                let _ = heard.send(event);
+            });
+            let shared = Shared::new(sink, Arc::new(AtomicU64::new(0)), self.this);
+            (Arc::new(shared), events)
+        }
+
+        /// A connection that stands, with its pairing code worked out.
+        async fn stand(&self) -> Raw {
+            let connecting = self.dial();
+            let incoming = self.listener.accept().await.expect("incoming");
+            let (shared, mut events) = self.shared();
+            let holding = tokio::spawn({
+                let shared = Arc::clone(&shared);
+                async move {
+                    let connection = incoming.await.expect("handshake");
+                    let peer = prove(&connection, &Side::Accepted, &shared)
+                        .await
+                        .expect("proved");
+                    hold(connection, peer, Side::Accepted, &shared).await;
+                }
+            });
+            let connection = connecting.await.expect("handshake");
+            let dialed = Side::Dialed(connection.remote_address());
+            exchange::exchange(&connection, &dialed, self.this, self.this)
+                .await
+                .expect("a pairing code");
+            let Some(Event::Connected { connection: id, .. }) = events.recv().await else {
+                panic!("the connection stands first");
+            };
+            Raw {
+                connection,
+                shared,
+                id,
+                events,
+                holding,
+            }
+        }
+    }
+
+    struct Raw {
+        connection: Connection,
+        shared: Arc<Shared>,
+        id: ConnectionId,
+        events: UnboundedReceiver<Event>,
+        holding: tokio::task::JoinHandle<()>,
+    }
+
+    impl Raw {
+        /// What the core says once the two are paired, or are no longer.
+        fn set_takes(&self, takes: bool) {
+            let standing = self.shared.standing.lock().expect("no test panicked");
+            standing.get(&self.id).expect("it stands").set_takes(takes);
+        }
+
+        /// What was told until the connection ended, without the round trips.
+        async fn told_until_closed(mut self) -> Vec<Event> {
+            self.connection.close(CLOSE_STOPPED, b"done");
+            let mut told = Vec::new();
+            while let Some(event) = self.events.recv().await {
+                match event {
+                    Event::Closed { .. } => break,
+                    Event::RoundTrip { .. } => {}
+                    event => told.push(event),
+                }
+            }
+            told
+        }
+    }
+
+    fn on_loopback(test: impl Future<Output = ()>) {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("runtime")
+            .block_on(test);
+    }
+
+    /// Writes `bytes` until all of it went or nothing more goes. How much went.
+    async fn write_until_held_up(stream: &mut quinn::SendStream, bytes: &[u8]) -> usize {
+        let mut written = 0;
+        while written < bytes.len() {
+            let more = stream.write(&bytes[written..]);
+            match tokio::time::timeout(Duration::from_millis(500), more).await {
+                Ok(count) => written += count.expect("the stream stands"),
+                Err(_) => break,
+            }
+        }
+        written
+    }
+
+    /// The bytes of a clipboard's stream, for one far larger than what may be on its way at once.
+    fn large_clipboard() -> (Copied, Vec<u8>) {
+        let copied = Copied::from_text("x".repeat(burrow_domain::CLIPBOARD_LIMIT));
+        let (header, body) = wire::clipboard_parts(&copied);
+        let mut bytes = vec![wire::CLIPBOARDS];
+        bytes.extend_from_slice(&header);
+        bytes.extend_from_slice(&body);
+        assert!(bytes.len() > 3 * UNDER_WAY as usize);
+        (copied, bytes)
+    }
+
+    #[test]
+    #[ignore = "needs UDP sockets on loopback"]
+    fn unknown_duplicate_and_unfinished_streams_close_the_connection() {
+        on_loopback(async {
+            let loopback = Loopback::new();
             for tags in [&[2][..], &[0, 0], &[1], &[0, 1]] {
-                let address = listener.local_addr().expect("bound");
-                let connecting = sender.connect(address, SERVER_NAME).expect("dial");
-                let shared = Arc::new(Shared::new(Sink::new(|_| {}), Arc::new(AtomicU64::new(0)), this));
-                let incoming = listener.accept().await.expect("incoming");
-                let holding = tokio::spawn(async move {
-                    hold(incoming.await.expect("handshake"), Side::Accepted, &shared).await;
-                });
-                let connection = connecting.await.expect("handshake");
-                exchange::exchange(&connection, &Side::Dialed(address), this, this).await.expect("a pairing code");
+                let raw = loopback.stand().await;
+                raw.set_takes(true);
                 for tag in tags {
-                    let mut stream = connection.open_uni().await.expect("open");
+                    let mut stream = raw.connection.open_uni().await.expect("open");
                     stream.write_all(&[*tag]).await.expect("write tag");
                     stream.finish().expect("finish stream");
                 }
-                let closed = tokio::time::timeout(Duration::from_secs(5), connection.closed()).await.expect("protocol error closes the connection");
-                assert!(matches!(closed, quinn::ConnectionError::ApplicationClosed(ref close) if close.error_code == CLOSE_UNSPOKEN), "tags {tags:?}: {closed}");
-                holding.await.expect("reader ended");
+                let closed = tokio::time::timeout(PATIENCE, raw.connection.closed())
+                    .await
+                    .expect("protocol error closes the connection");
+                assert!(
+                    matches!(closed, quinn::ConnectionError::ApplicationClosed(ref close) if close.error_code == CLOSE_UNSPOKEN),
+                    "tags {tags:?}: {closed}"
+                );
+                raw.holding.await.expect("reader ended");
             }
+        });
+    }
+
+    #[test]
+    #[ignore = "needs UDP sockets on loopback"]
+    fn before_the_two_are_paired_a_clipboard_is_left_unread_and_keeps_no_message_out() {
+        on_loopback(async {
+            let mut raw = Loopback::new().stand().await;
+            let (copied, bytes) = large_clipboard();
+
+            // Its stream opens first, as when something is copied at the moment the two pair.
+            let mut stream = raw.connection.open_uni().await.expect("open");
+            let written = write_until_held_up(&mut stream, &bytes).await;
+            assert!(written <= UNDER_WAY as usize, "{written} bytes came");
+
+            let opened = tokio::time::timeout(PATIENCE, raw.connection.open_uni()).await;
+            let mut messages = opened
+                .expect("there is room for the messages")
+                .expect("open");
+            let mut said = vec![wire::MESSAGES];
+            said.extend(wire::frame(&Message::Accepted));
+            messages.write_all(&said).await.expect("a message");
+            let heard = tokio::time::timeout(PATIENCE, async {
+                while !matches!(
+                    raw.events.recv().await,
+                    Some(Event::Received {
+                        message: Message::Accepted,
+                        ..
+                    })
+                ) {}
+            });
+            heard.await.expect("the message is told");
+
+            // That is all there is room for.
+            assert_eq!(raw.connection.max_datagram_size(), None, "no datagrams");
+            let another =
+                tokio::time::timeout(Duration::from_millis(200), raw.connection.open_uni());
+            assert!(another.await.is_err(), "no third stream one way");
+
+            // Once the two are paired the rest comes.
+            raw.set_takes(true);
+            stream.write_all(&bytes[written..]).await.expect("the rest");
+            stream.finish().expect("finish stream");
+            let told = tokio::time::timeout(PATIENCE, async {
+                loop {
+                    if let Some(Event::ClipboardReceived { copied, .. }) = raw.events.recv().await {
+                        break copied;
+                    }
+                }
+            });
+            assert_eq!(told.await.expect("the clipboard is told"), copied);
+        });
+    }
+
+    #[test]
+    #[ignore = "needs UDP sockets on loopback"]
+    fn a_clipboard_on_its_way_when_the_pairing_ends_is_let_go_of() {
+        on_loopback(async {
+            let raw = Loopback::new().stand().await;
+            raw.set_takes(true);
+            let (_, bytes) = large_clipboard();
+            let half = bytes.len() / 2;
+            let mut stream = raw.connection.open_uni().await.expect("open");
+            // More than may be on its way, so this much was read when it is all written.
+            stream.write_all(&bytes[..half]).await.expect("half of it");
+
+            raw.set_takes(false);
+
+            let stopped = tokio::time::timeout(PATIENCE, stream.stopped()).await;
+            assert_eq!(
+                stopped
+                    .expect("it is stopped")
+                    .expect("the connection stands"),
+                Some(streams::NOT_TAKEN)
+            );
+            assert_eq!(raw.told_until_closed().await, []);
+        });
+    }
+
+    #[test]
+    #[ignore = "needs UDP sockets on loopback"]
+    fn only_so_many_connections_are_on_their_way_to_standing_at_once() {
+        on_loopback(async {
+            let loopback = Loopback::new();
+            let (shared, _events) = loopback.shared();
+            let accepting = tokio::spawn(accept(loopback.listener.clone(), shared));
+            // Each ends its handshake and then never works out the code.
+            let mut idle = Vec::new();
+            for _ in 0..HANDSHAKES {
+                idle.push(loopback.dial().await.expect("handshake"));
+            }
+
+            let refused = loopback.dial().await.expect_err("one too many");
+            assert!(
+                matches!(refused, quinn::ConnectionError::ConnectionClosed(ref close) if close.error_code == quinn::TransportErrorCode::CONNECTION_REFUSED),
+                "{refused}"
+            );
+
+            // One that ends makes room.
+            idle.pop().expect("one of them").close(CLOSE_STOPPED, b"");
+            let again = async {
+                while loopback.dial().await.is_err() {
+                    tokio::task::yield_now().await;
+                }
+            };
+            tokio::time::timeout(PATIENCE, again)
+                .await
+                .expect("there is room again");
+            accepting.abort();
         });
     }
 
@@ -596,8 +901,9 @@ mod tests {
             let sink = Sink::new(move |event| heard.send(event).expect("the test listens"));
             let shared = Arc::new(Shared::new(sink, Arc::new(AtomicU64::new(0)), transport.identity.fingerprint()));
             let incoming = listener.accept().await.expect("incoming");
-            let holding = tokio::spawn(async move {
-                hold(incoming.await.expect("handshake"), Side::Accepted, &shared).await;
+            let proving = tokio::spawn(async move {
+                let connection = incoming.await.expect("handshake");
+                prove(&connection, &Side::Accepted, &shared).await
             });
             let connection = connecting.await.expect("handshake");
 
@@ -611,7 +917,7 @@ mod tests {
 
             let closed = tokio::time::timeout(Duration::from_secs(5), connection.closed()).await.expect("a broken promise closes the connection");
             assert!(matches!(closed, quinn::ConnectionError::ApplicationClosed(ref close) if close.error_code == CLOSE_BROKEN_PROMISE), "{closed}");
-            holding.await.expect("holding ended");
+            assert_eq!(proving.await.expect("proving ended"), None);
             assert!(ears.try_iter().all(|event| !matches!(event, Event::Connected { .. })), "the core never hears of it");
         });
     }
