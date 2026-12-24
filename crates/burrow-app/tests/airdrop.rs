@@ -132,6 +132,19 @@ fn airdrop_is_not_read_again_before_the_last_reading_is_there() {
     );
 }
 
+/// The answer that comes meanwhile is not taken, and yet that reading is over.
+#[test]
+fn airdrop_is_read_again_after_sharing_stopped_during_a_reading() {
+    let mut state = mac();
+    assert!(step(&mut state, 1, connected(2)).contains(&Effect::CheckAirDrop));
+    step(&mut state, 2, Msg::StopSharing);
+    let late = Msg::AirDropChecked(Visibility::Discoverable);
+    assert_eq!(step(&mut state, 2, late), []);
+
+    step(&mut state, 3, Msg::StartSharing);
+    assert!(step(&mut state, 4, connected(3)).contains(&Effect::CheckAirDrop));
+}
+
 #[test]
 fn the_way_out_is_looked_at_only_while_airdrop_is_discoverable() {
     let mut state = mac();
