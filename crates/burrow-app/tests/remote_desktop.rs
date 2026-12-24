@@ -4,8 +4,10 @@
 use std::net::{Ipv4Addr, SocketAddr};
 
 use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Message, Peer};
-use burrow_app::{Changed, Effect, Msg, RemoteDesktopThere, State, Toast, update};
-use burrow_domain::{Cell, ComputerId, Nearby, RemoteDesktopStatus};
+use burrow_app::{
+    CertificateThere, Changed, Effect, Msg, RemoteDesktopThere, State, Toast, update,
+};
+use burrow_domain::{Cell, CertificateDigest, ComputerId, Nearby, RemoteDesktopStatus};
 use burrow_testkit::build::{
     accepted_on, at, code_typed_there, computer, computer_with_fingerprint, fingerprint,
     pairing_code,
@@ -399,4 +401,118 @@ fn stopping_ends_the_reading_and_forgets_who_asked() {
         []
     );
     assert_eq!(step(&mut state, 60, Msg::Woke), []);
+}
+
+const CERTIFICATE: CertificateDigest = CertificateDigest::from_sha256([0xc5; 32]);
+
+fn certificate_there(state: &State, number: u8) -> CertificateThere {
+    state
+        .snapshot()
+        .connections
+        .iter()
+        .find(|standing| standing.peer.fingerprint == fingerprint(number))
+        .expect("the connection stands")
+        .remote_desktop_certificate
+}
+
+#[test]
+fn opening_asks_what_it_shows_each_time() {
+    let mut state = mac();
+    paired(&mut state, 1, 2, 3);
+    let on = Message::RemoteDesktop(RemoteDesktopStatus::On);
+    step(&mut state, 1, said(2, on));
+    let open = Msg::OpenRemoteDesktop(id(2));
+
+    assert_eq!(
+        step(&mut state, 2, open.clone()),
+        [send(2, Message::OpenRemoteDesktop)]
+    );
+    assert_eq!(certificate_there(&state, 2), CertificateThere::Asked);
+    assert_eq!(
+        step(&mut state, 2, open.clone()),
+        [],
+        "one answer is enough"
+    );
+
+    for shown in [Some(CERTIFICATE), None] {
+        step(&mut state, 3, said(2, Message::RemoteDesktopShows(shown)));
+        assert_eq!(certificate_there(&state, 2), CertificateThere::Said(shown));
+
+        // Its system makes a new one now and then.
+        assert_eq!(
+            step(&mut state, 4, open.clone()),
+            [send(2, Message::OpenRemoteDesktop)]
+        );
+        assert_eq!(certificate_there(&state, 2), CertificateThere::Asked);
+    }
+}
+
+#[test]
+fn opening_needs_it_to_be_on() {
+    let mut state = mac();
+    paired(&mut state, 1, 2, 3);
+    let open = Msg::OpenRemoteDesktop(id(2));
+    assert_eq!(step(&mut state, 1, open.clone()), [], "it said nothing yet");
+
+    for status in [
+        RemoteDesktopStatus::Off,
+        RemoteDesktopStatus::HeldOff,
+        RemoteDesktopStatus::NoHost,
+        RemoteDesktopStatus::Unreadable,
+    ] {
+        step(&mut state, 2, said(2, Message::RemoteDesktop(status)));
+
+        assert_eq!(step(&mut state, 2, open.clone()), [], "{status:?}");
+        assert_eq!(certificate_there(&state, 2), CertificateThere::NotAsked);
+    }
+}
+
+#[test]
+fn a_certificate_nobody_asked_for_is_not_taken() {
+    let mut state = mac();
+    placed(&mut state, 1, 2, 3);
+    let shown = said(2, Message::RemoteDesktopShows(Some(CERTIFICATE)));
+    assert_eq!(changed(&mut state, 1, shown), Changed::No);
+
+    paired(&mut state, 2, 3, 1);
+    let shown_by_a_paired_one = said(3, Message::RemoteDesktopShows(Some(CERTIFICATE)));
+    assert_eq!(changed(&mut state, 2, shown_by_a_paired_one), Changed::No);
+
+    assert_eq!(certificate_there(&state, 2), CertificateThere::NotAsked);
+    assert_eq!(certificate_there(&state, 3), CertificateThere::NotAsked);
+}
+
+#[test]
+fn whoever_opens_it_is_told_what_it_shows_and_it_is_read_once() {
+    let mut state = windows();
+    paired(&mut state, 1, 2, 3);
+    paired(&mut state, 1, 3, 1);
+    placed(&mut state, 1, 4, 0);
+
+    let opens = |number| said(number, Message::OpenRemoteDesktop);
+    assert_eq!(step(&mut state, 2, opens(4)), [], "it is not paired");
+    assert_eq!(
+        step(&mut state, 2, opens(2)),
+        [Effect::ReadRemoteDesktopCertificate]
+    );
+    assert_eq!(step(&mut state, 2, opens(3)), []);
+
+    let shows = Message::RemoteDesktopShows(Some(CERTIFICATE));
+    assert_eq!(
+        step(&mut state, 3, Msg::RemoteDesktopShows(Some(CERTIFICATE))),
+        [send(2, shows.clone()), send(3, shows)]
+    );
+    assert_eq!(
+        step(&mut state, 4, Msg::RemoteDesktopShows(Some(CERTIFICATE))),
+        [],
+        "nobody waits any more"
+    );
+}
+
+#[test]
+fn a_system_without_it_reads_no_certificate() {
+    let mut state = mac();
+    paired(&mut state, 1, 2, 3);
+
+    assert_eq!(step(&mut state, 2, said(2, Message::OpenRemoteDesktop)), []);
 }

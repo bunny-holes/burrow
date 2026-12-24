@@ -27,7 +27,9 @@ pub(crate) use board_card_view::{BoardCardState, CardLook};
 #[cfg(debug_assertions)]
 pub(crate) use board_view::{BoardPicking, BoardView};
 pub(crate) use board_view::{BoardState, JoinLook, JoinState};
-pub(crate) use desk_screen::{DeskScreen, RemoteDesktopAsk, RemoveAsk, SshAsk, TrustAsk};
+pub(crate) use desk_screen::{
+    DeskScreen, OpenRemoteDesktop, RemoteDesktopAsk, RemoveAsk, SshAsk, TrustAsk,
+};
 #[cfg(debug_assertions)]
 pub(crate) use inspector_view::InspectorView;
 pub(crate) use inspector_view::{InspectorState, SshOffer};

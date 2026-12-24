@@ -7,7 +7,8 @@ mod ui;
 #[cfg(test)]
 pub(crate) use ui::NOTICE_FADE;
 pub(crate) use ui::{
-    DeskScreen, NoticeScreen, PAIRING_DIALOG_KEYS, PairingScreen, ShowDesk, ShowShelf,
+    DeskScreen, NoticeScreen, OpenRemoteDesktop, PAIRING_DIALOG_KEYS, PairingScreen, ShowDesk,
+    ShowShelf,
 };
 // For the Library, which draws the shelf in every state it can be in.
 #[cfg(debug_assertions)]

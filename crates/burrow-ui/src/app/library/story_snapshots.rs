@@ -227,9 +227,11 @@ fn structure(cx: &mut TestAppContext, story: &'static Story, look: ThemeMode) ->
     )
 }
 
-/// The desk window's controls follow the OS. Their side changes the drawing and the reading order.
+/// A window's controls follow the OS. Their side changes the drawing and the reading order.
 fn snapshot_key(story: &Story) -> String {
-    if matches!(story.frame, StoryFrame::Window) && !cfg!(target_os = "macos") {
+    let has_controls =
+        matches!(story.frame, StoryFrame::Window) || story.key.starts_with("remote-strip");
+    if has_controls && !cfg!(target_os = "macos") {
         format!("{}-controls-right", story.key)
     } else {
         story.key.to_owned()

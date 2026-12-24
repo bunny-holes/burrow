@@ -1,11 +1,11 @@
-//! Remote Desktop to the computers on the desk (#133): each computer that can have it says whether it is on, and turns
-//! it on when a paired one asks. Burrow never turns it on by itself.
+//! Remote Desktop to the computers on the desk (#133): each computer that can have it says whether it is on, turns it on
+//! when a paired one asks, and says how to know it when a paired one connects (#130). Burrow never turns it on by itself.
 //!
 //! While a paired connection stands, a computer reads its own settings every `EVERY` and says so when they changed.
 
 use std::time::Duration;
 
-use burrow_domain::{ComputerId, RemoteDesktopStatus, Timestamp};
+use burrow_domain::{CertificateDigest, ComputerId, RemoteDesktopStatus, Timestamp};
 
 use crate::logged::{name_of, name_of_id, short_id};
 use crate::pairing;
@@ -27,6 +27,9 @@ pub(crate) struct RemoteDesktopWatch {
     status: Option<RemoteDesktopStatus>,
     /// The computers that asked to turn it on and wait for the answer. While there is one, it is being turned on.
     asked_by: Vec<ConnectionId>,
+    /// The computers that connect next and wait to hear what certificate they will be shown. While there is one, it is
+    /// being read.
+    opened_by: Vec<ConnectionId>,
 }
 
 impl RemoteDesktopWatch {
@@ -36,6 +39,7 @@ impl RemoteDesktopWatch {
             due: None,
             status: None,
             asked_by: Vec::new(),
+            opened_by: Vec::new(),
         }
     }
 
@@ -59,6 +63,7 @@ pub(crate) fn watch(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>
         state.remote_desktop.due = None;
         state.remote_desktop.status = None;
         state.remote_desktop.asked_by.clear();
+        state.remote_desktop.opened_by.clear();
         return;
     }
     if state.remote_desktop.due.is_none_or(|due| now >= due) {
@@ -91,22 +96,51 @@ pub(crate) fn tell(state: &State, connection: ConnectionId, effects: &mut Vec<Ef
 
 /// A computer asks this one to turn Remote Desktop on. Only a paired one is heard.
 pub(crate) fn asked(state: &mut State, connection: ConnectionId, effects: &mut Vec<Effect>) {
-    let Some(sender) = state.connections.fingerprint_on(connection) else {
-        return;
-    };
+    if let Some(name) = may_ask(state, connection) {
+        tracing::info!(%name, "turning on Remote Desktop to this computer, as it asked");
+        let waiting = &mut state.remote_desktop.asked_by;
+        wait(waiting, connection, Effect::TurnOnRemoteDesktop, effects);
+    }
+}
+
+/// A computer connects to this one's Remote Desktop next, and asks how to know it. Only a paired one is heard.
+pub(crate) fn asked_to_open(
+    state: &mut State,
+    connection: ConnectionId,
+    effects: &mut Vec<Effect>,
+) {
+    if let Some(name) = may_ask(state, connection) {
+        tracing::info!(%name, "it opens Remote Desktop to this computer");
+        let waiting = &mut state.remote_desktop.opened_by;
+        let read = Effect::ReadRemoteDesktopCertificate;
+        wait(waiting, connection, read, effects);
+    }
+}
+
+/// The name of the computer at the other end, when it may ask something of Remote Desktop to this one.
+fn may_ask(state: &State, connection: ConnectionId) -> Option<String> {
+    let sender = state.connections.fingerprint_on(connection)?;
     let name = name_of(state, sender).to_owned();
     if !pairing::is_paired(state, sender) {
-        tracing::warn!(%name, "a computer not paired with this one asked to turn on Remote Desktop: left out");
-        return;
+        tracing::warn!(%name, "a computer not paired with this one asked for Remote Desktop: left out");
+        return None;
     }
     if !state.remote_desktop.exists {
-        tracing::warn!(%name, "asked to turn on Remote Desktop, which this system does not have: left out");
-        return;
+        tracing::warn!(%name, "asked for Remote Desktop, which this system does not have: left out");
+        return None;
     }
-    tracing::info!(%name, "turning on Remote Desktop to this computer, as it asked");
-    let waiting = &mut state.remote_desktop.asked_by;
+    Some(name)
+}
+
+/// Adds `connection` to those who wait for what `work` finds. The first starts it.
+fn wait(
+    waiting: &mut Vec<ConnectionId>,
+    connection: ConnectionId,
+    work: Effect,
+    effects: &mut Vec<Effect>,
+) {
     if waiting.is_empty() {
-        effects.push(Effect::TurnOnRemoteDesktop);
+        effects.push(work);
     }
     if !waiting.contains(&connection) {
         waiting.push(connection);
@@ -117,14 +151,35 @@ pub(crate) fn asked(state: &mut State, connection: ConnectionId, effects: &mut V
 pub(crate) fn tried(state: &mut State, status: RemoteDesktopStatus, effects: &mut Vec<Effect>) {
     checked(state, status, effects);
     let asked_by = std::mem::take(&mut state.remote_desktop.asked_by);
-    for connection in paired(state) {
-        if asked_by.contains(&connection) {
-            effects.push(Effect::Send {
-                connection,
-                message: Message::TriedRemoteDesktop(status),
-            });
-        }
+    answer(
+        state,
+        &asked_by,
+        &Message::TriedRemoteDesktop(status),
+        effects,
+    );
+}
+
+/// The certificate that Remote Desktop to this computer shows: the answer to whoever connects next.
+pub(crate) fn shows(
+    state: &mut State,
+    certificate: Option<CertificateDigest>,
+    effects: &mut Vec<Effect>,
+) {
+    if certificate.is_none() {
+        tracing::warn!("Remote Desktop to this computer shows no certificate");
     }
+    let opened_by = std::mem::take(&mut state.remote_desktop.opened_by);
+    let answered = Message::RemoteDesktopShows(certificate);
+    answer(state, &opened_by, &answered, effects);
+}
+
+/// Sends `message` to those who `waited` for it and are still there and paired.
+fn answer(state: &State, waited: &[ConnectionId], message: &Message, effects: &mut Vec<Effect>) {
+    let still_there = paired(state).filter(|connection| waited.contains(connection));
+    effects.extend(still_there.map(|connection| Effect::Send {
+        connection,
+        message: message.clone(),
+    }));
 }
 
 /// The user asked to turn on Remote Desktop to `computer`: only where it said it is off.
@@ -143,6 +198,39 @@ pub(crate) fn turn_on(
         connection,
         message: Message::TurnOnRemoteDesktop,
     });
+    Changed::Yes
+}
+
+/// The user opens Remote Desktop to `computer`, which said it is on. It is asked each time, since its system makes a new
+/// certificate now and then.
+pub(crate) fn open(state: &mut State, computer: &ComputerId, effects: &mut Vec<Effect>) -> Changed {
+    let name = name_of_id(state, computer).to_owned();
+    let Some(connection) = state.connections.open_remote_desktop(computer) else {
+        tracing::info!(%name, id = %short_id(computer), "Remote Desktop is not opened there: it is not known to be on, or is being asked");
+        return Changed::No;
+    };
+    tracing::info!(%name, "opening Remote Desktop to it: asking what it shows");
+    effects.push(Effect::Send {
+        connection,
+        message: Message::OpenRemoteDesktop,
+    });
+    Changed::Yes
+}
+
+/// The other computer's answer to `open`.
+pub(crate) fn shown(
+    state: &mut State,
+    connection: ConnectionId,
+    certificate: Option<CertificateDigest>,
+) -> Changed {
+    let Some(fingerprint) = state
+        .connections
+        .remote_desktop_shown(connection, certificate)
+    else {
+        return Changed::No;
+    };
+    let is_read = certificate.is_some();
+    tracing::info!(name = %name_of(state, fingerprint), is_read, "it said what its Remote Desktop shows");
     Changed::Yes
 }
 

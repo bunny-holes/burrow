@@ -110,7 +110,8 @@ impl RenderOnce for PermissionsView {
                 let granted = Granted::of(input, permission);
                 let (shown, read) = granted.words();
                 let open = Rc::clone(&self.open);
-                let button = Button::new(button_id, format!("Open {name}"))
+                let button = Button::new(button_id)
+                    .label(format!("Open {name}"))
                     .on_click(move |_, window, cx| open(&permission, window, cx));
                 let line = div()
                     .flex()

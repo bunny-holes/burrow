@@ -2,8 +2,8 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use burrow_domain::{
-    Along, Cell, ComputerId, ComputerKey, Copied, Edge, Input, InputPermission, InputStatus,
-    Nearby, PairingCode, Placed, PortNumber, RemoteDesktopStatus, WindowFocus,
+    Along, Cell, CertificateDigest, ComputerId, ComputerKey, Copied, Edge, Input, InputPermission,
+    InputStatus, Nearby, PairingCode, Placed, PortNumber, RemoteDesktopStatus, WindowFocus,
 };
 
 use crate::port::airdrop::{self, Visibility};
@@ -12,7 +12,7 @@ use crate::port::remote::{self, Host};
 use crate::port::transport::{
     self, ConnectionId, Direction, Message, Peer, Typed, Verdict, WifiCheck,
 };
-use crate::port::{clipboard, discovery, input_capture, remote_desktop, store};
+use crate::port::{clipboard, discovery, input_capture, remote_desktop, shown_certificate, store};
 
 /// Everything that happens to the app.
 #[derive(Clone, PartialEq, Debug)]
@@ -93,8 +93,13 @@ pub enum Msg {
     RemoteDesktopChecked(RemoteDesktopStatus),
     /// The same, read after this computer tried to turn it on.
     RemoteDesktopTried(RemoteDesktopStatus),
+    /// The certificate that Remote Desktop to this computer shows, as one reading found it.
+    RemoteDesktopShows(Option<CertificateDigest>),
     /// The user said yes to turning on Remote Desktop to a connected computer.
     TurnOnRemoteDesktop(ComputerId),
+    /// The user opens Remote Desktop to a connected computer. The window that shows it runs on its own
+    /// (`remote_screen`); from here it needs the certificate to know that computer by.
+    OpenRemoteDesktop(ComputerId),
     ProgressRead {
         connection: ConnectionId,
         probe: u64,
@@ -249,6 +254,12 @@ impl From<remote_desktop::Event> for Msg {
             remote_desktop::Event::Checked(status) => Self::RemoteDesktopChecked(status),
             remote_desktop::Event::Tried(status) => Self::RemoteDesktopTried(status),
         }
+    }
+}
+
+impl From<shown_certificate::Event> for Msg {
+    fn from(shown_certificate::Event::Read(certificate): shown_certificate::Event) -> Self {
+        Self::RemoteDesktopShows(certificate)
     }
 }
 

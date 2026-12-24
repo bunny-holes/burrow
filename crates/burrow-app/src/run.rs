@@ -15,6 +15,7 @@ use crate::port::notifier::Notifier;
 use crate::port::presenter::Presenter;
 use crate::port::remote::Remote;
 use crate::port::remote_desktop::RemoteDesktop;
+use crate::port::shown_certificate::ShownCertificate;
 use crate::port::store::Store;
 use crate::port::transport::Transport;
 use crate::state::State;
@@ -32,6 +33,7 @@ pub struct Ports {
     pub clipboard: Box<dyn Clipboard>,
     pub airdrop: Box<dyn AirDrop>,
     pub remote_desktop: Box<dyn RemoteDesktop>,
+    pub shown_certificate: Box<dyn ShownCertificate>,
     pub commands: Box<dyn Commands>,
     pub remote: Box<dyn Remote>,
     pub clock: Box<dyn Clock>,
@@ -132,6 +134,9 @@ fn perform(effect: Effect, ports: &mut Ports, outbox: &Outbox, replies: &mut Vec
         Effect::CheckAirDrop => ports.airdrop.check(sink_to_core(outbox)),
         Effect::CheckRemoteDesktop => ports.remote_desktop.check(sink_to_core(outbox)),
         Effect::TurnOnRemoteDesktop => ports.remote_desktop.turn_on(sink_to_core(outbox)),
+        Effect::ReadRemoteDesktopCertificate => {
+            ports.shown_certificate.read(sink_to_core(outbox));
+        }
         Effect::CheckWifi { check, connections } => ports.transport.check_wifi(check, connections),
         Effect::ReadProgress { connection, probe } => replies.push_back(Msg::ProgressRead {
             connection,

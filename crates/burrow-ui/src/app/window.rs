@@ -7,6 +7,7 @@ mod debug_window;
 mod hold_cursor_view;
 mod no_desk_view;
 mod no_desk_window;
+mod remote_window;
 mod run_button_view;
 mod tabs_view;
 mod title_bar_view;
@@ -37,6 +38,8 @@ pub(crate) use no_desk_view::NoDeskView;
 #[cfg(debug_assertions)]
 pub(crate) use no_desk_window::NO_DESK_WIDTH;
 pub use no_desk_window::open_no_desk;
+pub(crate) use remote_window::RemoteWindows;
+pub use remote_window::{StartRemoteScreen, UiScreenPresenter};
 pub(crate) use run_button_view::{
     HINT_FOR, HOLD, Held, HeldFrom, LettingGo, RunActions, RunLook, held_share,
 };
@@ -70,8 +73,9 @@ fn desk_window_options(cx: &App) -> WindowOptions {
 /// the core leaves to the OS goes out as a banner, with or without the window. The window tells the core
 /// through `to_core` whenever it gains or loses the OS focus, so the core can choose where a notice shows. The window
 /// has no system frame: it draws saseon's, the title bar and the cut-corner plate. Pressing a banner brings the window
-/// forward and puts the keyboard focus where the news is (`notifier::answer_presses`).
-pub fn open_desk(cx: &mut App, to_core: Outbox) -> UiAdapters {
+/// forward and puts the keyboard focus where the news is (`notifier::answer_presses`). `remote_screens` starts what is
+/// behind each window with the screen of another computer.
+pub fn open_desk(cx: &mut App, to_core: Outbox, remote_screens: StartRemoteScreen) -> UiAdapters {
     saseon::init(cx);
     let keys_outbox = to_core.clone();
     keymap::bind(cx, move |msg| keys_outbox.send(msg));
@@ -86,7 +90,7 @@ pub fn open_desk(cx: &mut App, to_core: Outbox) -> UiAdapters {
         let root = cx.new(|cx| {
             report_focus(window, &to_core, cx);
             motion::follow_reduced_motion(window, cx);
-            Root::new(desk, notice, pairing, to_core, window, cx)
+            Root::new(desk, notice, pairing, remote_screens, to_core, window, cx)
         });
         notifier::deliver(from_core, root.downgrade(), cx);
         notifier::answer_presses(window.window_handle(), root.downgrade(), cx);
@@ -122,7 +126,8 @@ fn focus(active: bool) -> WindowFocus {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
+    use std::rc::Rc;
     use std::thread::{self, JoinHandle};
 
     use burrow_app::port::notifier::Notifier;
@@ -179,6 +184,7 @@ mod tests {
             clipboard: Box::new(burrow_testkit::FakeClipboard::default()),
             airdrop: Box::new(burrow_testkit::FakeAirDrop::default()),
             remote_desktop: Box::new(burrow_testkit::FakeRemoteDesktop::default()),
+            shown_certificate: Box::new(burrow_testkit::FakeShownCertificate::default()),
             input_emulation: Box::new(FakeInputEmulation::new()),
 
             commands: Box::new(burrow_testkit::FakeCommands::default()),
@@ -284,10 +290,17 @@ mod tests {
         }
     }
 
+    /// For a test that opens none: what the window is told goes nowhere.
+    pub(crate) fn no_remote_screens() -> StartRemoteScreen {
+        Rc::new(|_, _| mailbox().0)
+    }
+
     /// The desk with no core behind it: the test is the core and presents each snapshot itself.
     fn the_desk(cx: &mut TestAppContext) -> (UiPresenter, VisualTestContext) {
         let (to_core, _inbox) = mailbox();
-        let presenter = cx.update(|cx| open_desk(cx, to_core)).presenter;
+        let presenter = cx
+            .update(|cx| open_desk(cx, to_core, no_remote_screens()))
+            .presenter;
         cx.run_until_parked();
         let window = VisualTestContext::from_window(the_desk_window(cx), cx);
         (presenter, window)
@@ -298,7 +311,7 @@ mod tests {
         let (to_core, _inbox) = mailbox();
         let adapters = cx.update(|cx| {
             cx.set_app_identity("io.github.bunny-holes.burrow", "Burrow");
-            open_desk(cx, to_core)
+            open_desk(cx, to_core, no_remote_screens())
         });
         cx.run_until_parked();
         adapters
@@ -568,6 +581,7 @@ mod tests {
             if *status == ComputerStatus::Connected {
                 connections.push(Connection {
                     remote_desktop: burrow_app::RemoteDesktopThere::NotSaid,
+                    remote_desktop_certificate: burrow_app::CertificateThere::NotAsked,
                     input: burrow_app::InputStatus::Allowed,
                     peer: Peer {
                         fingerprint: fingerprint(n),
@@ -880,7 +894,7 @@ mod tests {
     ) -> (Outbox, RunningCore, UiPresenter, VisualTestContext) {
         let (to_core, inbox) = mailbox();
         let core = start_core(inbox);
-        let mut ui = cx.update(|cx| open_desk(cx, to_core.clone()));
+        let mut ui = cx.update(|cx| open_desk(cx, to_core.clone(), no_remote_screens()));
         cx.run_until_parked();
         let window = VisualTestContext::from_window(the_desk_window(cx), cx);
         let first = core.presenter.wait_for("the core sharing", |snapshot| {
@@ -1381,7 +1395,7 @@ mod tests {
     fn pressing_close_ends_the_core(cx: &mut TestAppContext) {
         let (to_core, inbox) = mailbox();
         let core = start_core(inbox);
-        let _ui = cx.update(|cx| open_desk(cx, to_core));
+        let _ui = cx.update(|cx| open_desk(cx, to_core, no_remote_screens()));
         cx.run_until_parked();
         let mut window = VisualTestContext::from_window(the_desk_window(cx), cx);
         let close = row_bounds(&mut window, "window-bar-close");
@@ -1404,7 +1418,7 @@ mod tests {
         let (to_core, inbox) = mailbox();
         let core = start_core(inbox);
         let _ui = cx.update(|cx| {
-            let ui = open_desk(cx, to_core.clone());
+            let ui = open_desk(cx, to_core.clone(), no_remote_screens());
             close_puts_away(cx, |cx| cx.set_global(PutAway));
             ui
         });
@@ -1595,7 +1609,9 @@ mod tests {
     #[gpui::test]
     fn opening_the_desk_shows_what_the_core_presents(cx: &mut TestAppContext) {
         let (to_core, _inbox) = mailbox();
-        let mut presenter = cx.update(|cx| open_desk(cx, to_core)).presenter;
+        let mut presenter = cx
+            .update(|cx| open_desk(cx, to_core, no_remote_screens()))
+            .presenter;
         cx.run_until_parked();
         assert_eq!(card_names(cx), Vec::<String>::new());
 
@@ -1614,7 +1630,9 @@ mod tests {
     #[gpui::test]
     fn only_the_latest_snapshot_is_shown(cx: &mut TestAppContext) {
         let (to_core, _inbox) = mailbox();
-        let mut presenter = cx.update(|cx| open_desk(cx, to_core)).presenter;
+        let mut presenter = cx
+            .update(|cx| open_desk(cx, to_core, no_remote_screens()))
+            .presenter;
         cx.run_until_parked();
 
         presenter.present(snapshot_with(vec![waiting("air", "air-13")]));
@@ -1631,7 +1649,9 @@ mod tests {
     #[gpui::test]
     fn a_closed_window_does_not_stop_the_core(cx: &mut TestAppContext) {
         let (to_core, _inbox) = mailbox();
-        let mut presenter = cx.update(|cx| open_desk(cx, to_core)).presenter;
+        let mut presenter = cx
+            .update(|cx| open_desk(cx, to_core, no_remote_screens()))
+            .presenter;
         cx.run_until_parked();
         the_desk_window(cx)
             .update(cx, |_, window, _| window.remove_window())
@@ -1698,7 +1718,7 @@ mod tests {
         let (to_core, inbox) = mailbox();
         let ui = cx.update(|cx| {
             cx.set_app_identity("io.github.bunny-holes.burrow", "Burrow");
-            open_desk(cx, to_core.clone())
+            open_desk(cx, to_core.clone(), no_remote_screens())
         });
         cx.run_until_parked();
         // The core thread wakes the window's task through the channel, which the test scheduler takes for chaos unless
@@ -1724,7 +1744,7 @@ mod tests {
     ) {
         let (to_core, inbox) = mailbox();
         let core = start_core(inbox);
-        let _ui = cx.update(|cx| open_desk(cx, to_core.clone()));
+        let _ui = cx.update(|cx| open_desk(cx, to_core.clone(), no_remote_screens()));
         cx.run_until_parked();
         activate(cx);
 
@@ -1742,7 +1762,7 @@ mod tests {
     fn a_closed_window_leaves_notices_to_the_os(cx: &mut TestAppContext) {
         let (to_core, inbox) = mailbox();
         let core = start_core(inbox);
-        let _ui = cx.update(|cx| open_desk(cx, to_core.clone()));
+        let _ui = cx.update(|cx| open_desk(cx, to_core.clone(), no_remote_screens()));
         cx.run_until_parked();
         activate(cx);
         the_desk_window(cx)
@@ -2820,7 +2840,7 @@ mod tests {
     ) -> (Outbox, RunningCore, UiPresenter, VisualTestContext) {
         let (to_core, inbox) = mailbox();
         let core = start_core(inbox);
-        let mut ui = cx.update(|cx| open_desk(cx, to_core.clone()));
+        let mut ui = cx.update(|cx| open_desk(cx, to_core.clone(), no_remote_screens()));
         cx.run_until_parked();
         let window = VisualTestContext::from_window(the_desk_window(cx), cx);
         core.network.hear(&nearby("pi", "pi-zero"));
@@ -3127,7 +3147,9 @@ mod tests {
     #[gpui::test]
     fn the_key_buttons_tell_the_core_and_only_a_key_leaves_the_clipboard(cx: &mut TestAppContext) {
         let (to_core, inbox) = mailbox();
-        let mut presenter = cx.update(|cx| open_desk(cx, to_core.clone())).presenter;
+        let mut presenter = cx
+            .update(|cx| open_desk(cx, to_core.clone(), no_remote_screens()))
+            .presenter;
         presenter.present(snapshot_with(Vec::new()));
         cx.run_until_parked();
         let mut window = VisualTestContext::from_window(the_desk_window(cx), cx);
@@ -3232,7 +3254,7 @@ mod tests {
     fn quit_ends_the_core(cx: &mut TestAppContext) {
         let (to_core, inbox) = mailbox();
         let core = start_core(inbox);
-        let _ui = cx.update(|cx| open_desk(cx, to_core));
+        let _ui = cx.update(|cx| open_desk(cx, to_core, no_remote_screens()));
         cx.run_until_parked();
 
         cx.dispatch_action(the_desk_window(cx), keymap::Quit);
@@ -3248,7 +3270,7 @@ mod tests {
     fn cmd_q_ends_the_core(cx: &mut TestAppContext) {
         let (to_core, inbox) = mailbox();
         let core = start_core(inbox);
-        let _ui = cx.update(|cx| open_desk(cx, to_core));
+        let _ui = cx.update(|cx| open_desk(cx, to_core, no_remote_screens()));
         cx.run_until_parked();
         let mut window = VisualTestContext::from_window(the_desk_window(cx), cx);
 
@@ -3491,7 +3513,7 @@ mod tests {
     ) -> (Outbox, RunningCore, UiPresenter, VisualTestContext) {
         let (to_core, inbox) = mailbox();
         let core = start_core(inbox);
-        let mut ui = cx.update(|cx| open_desk(cx, to_core.clone()));
+        let mut ui = cx.update(|cx| open_desk(cx, to_core.clone(), no_remote_screens()));
         cx.run_until_parked();
         let window = VisualTestContext::from_window(the_desk_window(cx), cx);
         // The keys go to the window the user is in.

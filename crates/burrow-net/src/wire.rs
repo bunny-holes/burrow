@@ -7,9 +7,9 @@
 
 use burrow_app::port::transport::{Message, Trust};
 use burrow_domain::{
-    Along, Button, CLIPBOARD_LIMIT, Cell, ClipboardImage, ComputerName, Contents, Copied, Edge,
-    Gesture, GesturePhase, IMAGE_LIMIT, Input, InputStatus, KeyCode, Os, Press,
-    RemoteDesktopStatus, SystemMotion,
+    Along, Button, CLIPBOARD_LIMIT, Cell, CertificateDigest, ClipboardImage, ComputerName,
+    Contents, Copied, Edge, Gesture, GesturePhase, IMAGE_LIMIT, Input, InputStatus, KeyCode, Os,
+    Press, RemoteDesktopStatus, SystemMotion,
 };
 use bytes::Bytes;
 use serde::{Deserialize, Serialize};
@@ -184,6 +184,8 @@ enum Wire<'a> {
     RemoteDesktop(WireRemoteDesktop),
     TurnOnRemoteDesktop,
     TriedRemoteDesktop(WireRemoteDesktop),
+    OpenRemoteDesktop,
+    RemoteDesktopShows(Option<[u8; 32]>),
 }
 
 #[derive(Serialize, Deserialize)]
@@ -348,6 +350,10 @@ impl<'a> From<&'a Message> for Wire<'a> {
             Message::RemoteDesktop(status) => Self::RemoteDesktop((*status).into()),
             Message::TurnOnRemoteDesktop => Self::TurnOnRemoteDesktop,
             Message::TriedRemoteDesktop(status) => Self::TriedRemoteDesktop((*status).into()),
+            Message::OpenRemoteDesktop => Self::OpenRemoteDesktop,
+            Message::RemoteDesktopShows(certificate) => {
+                Self::RemoteDesktopShows(certificate.map(|digest| *digest.as_bytes()))
+            }
             Message::Pair {
                 name,
                 os,
@@ -544,6 +550,10 @@ impl Wire<'_> {
             Self::RemoteDesktop(status) => Message::RemoteDesktop(status.into()),
             Self::TurnOnRemoteDesktop => Message::TurnOnRemoteDesktop,
             Self::TriedRemoteDesktop(status) => Message::TriedRemoteDesktop(status.into()),
+            Self::OpenRemoteDesktop => Message::OpenRemoteDesktop,
+            Self::RemoteDesktopShows(certificate) => {
+                Message::RemoteDesktopShows(certificate.map(CertificateDigest::from_sha256))
+            }
             // The name is what the other computer says it is called, cleaned like one heard nearby.
             Self::Pair {
                 name,
@@ -741,6 +751,11 @@ mod tests {
             (
                 "tried_remote_desktop",
                 Message::TriedRemoteDesktop(RemoteDesktopStatus::On),
+            ),
+            ("open_remote_desktop", Message::OpenRemoteDesktop),
+            (
+                "remote_desktop_shows",
+                Message::RemoteDesktopShows(Some(CertificateDigest::from_sha256([0xc5; 32]))),
             ),
             (
                 "pair",

@@ -2,10 +2,12 @@ use std::collections::VecDeque;
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use burrow_domain::{ComputerId, Fingerprint, InputStatus, RemoteDesktopStatus, Timestamp};
+use burrow_domain::{
+    CertificateDigest, ComputerId, Fingerprint, InputStatus, RemoteDesktopStatus, Timestamp,
+};
 
 use crate::port::transport::{ConnectionId, Direction, KeyExchange, Peer};
-use crate::snapshot::{Connection, RemoteDesktopThere};
+use crate::snapshot::{CertificateThere, Connection, RemoteDesktopThere};
 
 /// How many round trips a connection keeps: the draft's graph has this many columns.
 const ROUND_TRIPS_KEPT: usize = 40;
@@ -33,6 +35,8 @@ pub(crate) struct Standing {
     pub(crate) input: InputStatus,
     /// Nor is this: the other computer says it again.
     pub(crate) remote_desktop: RemoteDesktopThere,
+    /// Nor this, which is asked for again.
+    pub(crate) remote_desktop_certificate: CertificateThere,
     /// The transport was told to take the clipboards of the other end.
     pub(crate) takes_clipboards: bool,
 }
@@ -189,6 +193,32 @@ impl Connections {
         Some(kept.peer.fingerprint)
     }
 
+    /// Notes that `computer` is asked for the certificate of its Remote Desktop, which only a paired one that said it is
+    /// on can be. The connection to ask it on; none while an answer is still to come.
+    pub(crate) fn open_remote_desktop(&mut self, computer: &ComputerId) -> Option<ConnectionId> {
+        let kept = self.standing.iter_mut().find(|kept| {
+            kept.paired
+                && computer.is_fingerprint(kept.peer.fingerprint)
+                && kept.remote_desktop == RemoteDesktopThere::Said(RemoteDesktopStatus::On)
+                && kept.remote_desktop_certificate != CertificateThere::Asked
+        })?;
+        kept.remote_desktop_certificate = CertificateThere::Asked;
+        Some(kept.id)
+    }
+
+    /// Notes the answer to `open_remote_desktop`, and who gave it; none for an answer nobody waits for.
+    pub(crate) fn remote_desktop_shown(
+        &mut self,
+        connection: ConnectionId,
+        certificate: Option<CertificateDigest>,
+    ) -> Option<Fingerprint> {
+        let kept = self
+            .paired_on(connection)
+            .filter(|kept| kept.remote_desktop_certificate == CertificateThere::Asked)?;
+        kept.remote_desktop_certificate = CertificateThere::Said(certificate);
+        Some(kept.peer.fingerprint)
+    }
+
     /// The connection, when the two are paired on it: only then is what the other computer says of itself taken.
     fn paired_on(&mut self, connection: ConnectionId) -> Option<&mut Standing> {
         self.standing
@@ -222,6 +252,7 @@ impl Connections {
             kept.paired = false;
             kept.input = InputStatus::Checking;
             kept.remote_desktop = RemoteDesktopThere::NotSaid;
+            kept.remote_desktop_certificate = CertificateThere::NotAsked;
         }
     }
 
@@ -281,6 +312,7 @@ impl Connections {
                 address: kept.address,
                 input: kept.input,
                 remote_desktop: kept.remote_desktop,
+                remote_desktop_certificate: kept.remote_desktop_certificate,
             })
             .collect()
     }

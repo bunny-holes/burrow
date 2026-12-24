@@ -144,7 +144,8 @@ impl RenderOnce for PairingDialogView {
             code = code.track_focus(&focus.clone().tab_stop(true));
         }
         // The draft's ghost `.cmd`, saseon's button.
-        let mut decline = Button::new("pairing-decline", "Decline")
+        let mut decline = Button::new("pairing-decline")
+            .label("Decline")
             .ghost()
             .icon(IconName::Close)
             .on_click(move |event, window, cx| on_decline(event, window, cx));

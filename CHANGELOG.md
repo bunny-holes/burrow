@@ -26,7 +26,14 @@ to move.
   Remote Desktop** turns it on from there, after asking. The Burrow on that computer reads and changes Windows's own
   settings: connections allowed, the firewall's Remote Desktop rules on, and signing in before a session starts
   required. Only a paired computer can ask, and Burrow never turns it on by itself. Where a policy holds it off, or
-  on Windows Home, it says why. Opening the session from Burrow comes later (#130). (#133)
+  on Windows Home, it says why. (#133)
+- **Open Remote Desktop** shows the screen of a connected Windows computer in a window of its own, and your keyboard and
+  mouse go there while it has the focus. Burrow connects itself, from a Mac, Windows or Linux; no other Remote Desktop app
+  is needed. Burrow on that computer says which certificate its Remote Desktop shows, so Burrow signs you in to that
+  computer and no other, and never asks you to judge a certificate. The password goes to that computer alone and is not
+  kept. The screen follows the size of the window, the title strip sends Ctrl+Alt+Del, and the four left modifiers
+  together give the keyboard back. The clipboard, sound, files and several displays are not carried into the window yet.
+  (#130)
 - The interactive draft opens a place panel from the Windows tray or Mac menu bar. Try sharing, Remote
   Desktop and returning the pointer without opening the desk. (#140)
 - In the interactive draft, each place has its own mark. Several networks can open the same desk.
@@ -39,14 +46,14 @@ to move.
   and `scripts/site.sh` is `cargo site`. `cargo desktop --install` builds and installs the Windows service, and
   `cargo dist` makes the files of a preview. Each builds in a folder of its own and removes it, so `target` no longer
   grows by gigabytes; delete an old `target` once. The [build guide](docs/build.md) lists them. (#154)
-- **Burrow now connects with `burrow/12` and advertises `v=12` nearby. 2.0.0-next.1 and earlier builds cannot
+- **Burrow now connects with `burrow/13` and advertises `v=13` nearby. 2.0.0-next.1 and earlier builds cannot
   connect.** Install the same new build on every computer; on Windows run `burrow service install` from it. Your desk
   and pairings are kept. A computer you placed with an earlier build is trusted even if its code was never typed there,
-  so take any you do not know off the desk. (#126, #133)
+  so take any you do not know off the desk. (#126, #130, #133)
 - A computer whose code was not typed yet is back on the shelf when Burrow starts again. When each of two computers
   placed the other, one of them asks for the code; before, they were paired without one. (#126)
-- **On Windows, the window and Burrow's service speak pipe protocol 5, and refuse a build that speaks another.** Run
-  `burrow service install` from the new build, as after every build. (#146, #133)
+- **On Windows, the window and Burrow's service speak pipe protocol 7, and refuse a build that speaks another.** Run
+  `burrow service install` from the new build, as after every build. (#130, #133, #146)
 
 ### Fixed
 

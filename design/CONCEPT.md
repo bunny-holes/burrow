@@ -141,6 +141,10 @@ same button turns it on. It asks first, because every device on that network can
 sign in. An administrator's policy or Windows Home leaves nothing to press, so the inspector
 says why. A computer that does not answer has no button either.
 
+The window first asks who signs in, with an account of that computer. The password goes there
+alone and is typed each time. The Burrow there says how to know its computer, so nobody is asked
+to judge a certificate.
+
 Its screen gets a window of its own. Everything of Burrow's sits in the title strip: closing,
 the size (fitted or 1:1) and Ctrl+Alt+Del, which the systems keep from every app. Nothing lies
 over the other screen, except once: the first window says how to get the keyboard back, with

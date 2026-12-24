@@ -2,8 +2,8 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use burrow_domain::{
-    Arranger, Cell, Computer, ComputerKey, ComputerName, Fingerprint, Join, Notice, OnShelf,
-    PairingCode, PortNumber, RemoteDesktopStatus,
+    Arranger, Cell, CertificateDigest, Computer, ComputerKey, ComputerName, Fingerprint, Join,
+    Notice, OnShelf, PairingCode, PortNumber, RemoteDesktopStatus,
 };
 use serde::{Deserialize, Serialize};
 
@@ -270,6 +270,7 @@ pub struct Connection {
     pub address: SocketAddr,
     pub input: InputStatus,
     pub remote_desktop: RemoteDesktopThere,
+    pub remote_desktop_certificate: CertificateThere,
 }
 
 /// Remote Desktop to the computer at the other end of a connection, as far as that computer said.
@@ -280,4 +281,15 @@ pub enum RemoteDesktopThere {
     Said(RemoteDesktopStatus),
     /// The user asked for it, and the answer has not come.
     TurningOn,
+}
+
+/// How to know Remote Desktop to the computer at the other end of a connection from another's: by the certificate that
+/// its own Burrow says it shows. Asked for each time the user opens it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum CertificateThere {
+    NotAsked,
+    /// The answer has not come.
+    Asked,
+    /// None when that computer could not read it.
+    Said(Option<CertificateDigest>),
 }

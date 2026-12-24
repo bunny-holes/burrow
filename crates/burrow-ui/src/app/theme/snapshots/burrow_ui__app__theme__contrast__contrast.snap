@@ -7,7 +7,8 @@ ink on panel: names, titles, values, the log's lines, a typed code              
 ink on panel2: the debug window's head, the desk window's title on hover                                           #0d0d0f    on #ebebe9  16.29  text >= 4.5   ok
 muted on panel: details, micro lines, a log line's time, a name offline, placed or ignored, a code to type         #5a5a5f    on #f5f5f3   6.27  text >= 4.5   ok
 muted on panel2: a number field's unit, a join's latency                                                           #5a5a5f    on #ebebe9   5.74  text >= 4.5   ok
-accent text on panel, 700 in light: the log's count of warnings                                                    #b13c16    on #f5f5f3   5.45  text >= 4.5   ok
+accent text on panel, 700 in light: the log's count of warnings, why there is no screen                            #b13c16    on #f5f5f3   5.45  text >= 4.5   ok
+accent text on panel2: not reachable, on the strip under the pointer                                               #b13c16    on #ebebe9   4.98  text >= 4.5   ok
 onaccent on accent: this computer's card, the Place button pressed, a notice's icon                                #1a0b06    on #ed5f1e   5.72  text >= 4.5   ok
 onplate on plate: a notice's name, the chosen port                                                                 #f5f5f3    on #0d0d0f  17.81  text >= 4.5   ok
 onplate at 70% on plate: a notice's line                                                                           #f5f5f3b3  on #0d0d0f   8.90  text >= 4.5   ok
@@ -31,7 +32,8 @@ ink on panel: names, titles, values, the log's lines, a typed code              
 ink on panel2: the debug window's head, the desk window's title on hover                                           #f5f5f3    on #26262a  13.84  text >= 4.5   ok
 muted on panel: details, micro lines, a log line's time, a name offline, placed or ignored, a code to type         #a1a1a1    on #1a1a1e   6.73  text >= 4.5   ok
 muted on panel2: a number field's unit, a join's latency                                                           #a1a1a1    on #26262a   5.86  text >= 4.5   ok
-accent text on panel, 700 in light: the log's count of warnings                                                    #fd7f44    on #1a1a1e   6.82  text >= 4.5   ok
+accent text on panel, 700 in light: the log's count of warnings, why there is no screen                            #fd7f44    on #1a1a1e   6.82  text >= 4.5   ok
+accent text on panel2: not reachable, on the strip under the pointer                                               #fd7f44    on #26262a   5.94  text >= 4.5   ok
 onaccent on accent: this computer's card, the Place button pressed, a notice's icon                                #1a0b06    on #fd7f44   7.56  text >= 4.5   ok
 onplate on plate: a notice's name, the chosen port                                                                 #0d0d0f    on #f5f5f3  17.81  text >= 4.5   ok
 onplate at 70% on plate: a notice's line                                                                           #0d0d0fb3  on #f5f5f3   7.09  text >= 4.5   ok

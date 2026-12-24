@@ -1,3 +1,5 @@
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
@@ -17,7 +19,7 @@ use gpui::{
 use saseon::theme::{Scheme, Theme, ThemeMode};
 
 use super::super::toast_screen::ToastNews;
-use super::{Asking, DeskScreen, SshAsk};
+use super::{Asking, DeskScreen, OpenRemoteDesktop, SshAsk};
 
 fn cell(column: u8, row: u8) -> Cell {
     Cell::new(column, row).expect("the test cell is on the board")
@@ -664,6 +666,7 @@ fn show_windows(
             address: "192.168.0.40:24800".parse().expect("an address"),
             input: InputStatus::Allowed,
             remote_desktop: there,
+            remote_desktop_certificate: burrow_app::CertificateThere::NotAsked,
         }];
         desk.show(&snapshot, cx);
     });
@@ -687,7 +690,7 @@ fn turning_on_remote_desktop_asks_first_and_waits_for_the_other_computer(cx: &mu
     screen.update(window, |desk, cx| desk.choose(&able_tei, cx));
     window.run_until_parked();
 
-    let turn_on = bounds(window, "turn-on-remote-desktop").center();
+    let turn_on = bounds(window, "remote-desktop-button").center();
     window.simulate_click(turn_on, Modifiers::none());
     assert_eq!(
         asked(&screen, window).as_deref(),
@@ -704,7 +707,7 @@ fn turning_on_remote_desktop_asks_first_and_waits_for_the_other_computer(cx: &mu
     );
 
     show_windows(&screen, window, RemoteDesktopThere::TurningOn);
-    let turning_on = bounds(window, "turn-on-remote-desktop").center();
+    let turning_on = bounds(window, "remote-desktop-button").center();
     window.simulate_click(turning_on, Modifiers::none());
     assert_eq!(asked(&screen, window), None, "it is under way already");
 
@@ -713,8 +716,18 @@ fn turning_on_remote_desktop_asks_first_and_waits_for_the_other_computer(cx: &mu
         window,
         RemoteDesktopThere::Said(RemoteDesktopStatus::On),
     );
-    assert!(window.debug_bounds("remote-desktop").is_some());
-    assert_eq!(window.debug_bounds("turn-on-remote-desktop"), None);
+    let opened = Rc::new(RefCell::new(Vec::new()));
+    let heard = Rc::clone(&opened);
+    window.update(|_, cx| {
+        cx.subscribe(&screen, move |_, open: &OpenRemoteDesktop, _| {
+            heard.borrow_mut().push(open.computer.name.to_string());
+        })
+        .detach();
+    });
+    let open = bounds(window, "remote-desktop-button").center();
+    window.simulate_click(open, Modifiers::none());
+    assert_eq!(*opened.borrow(), ["able-tei"]);
+    assert_eq!(asked(&screen, window), None, "opening asks nothing");
 }
 
 #[gpui::test]

@@ -15,6 +15,7 @@ mod notice;
 mod pairing;
 mod port_number;
 mod remote_desktop;
+mod remote_screen;
 mod return_home;
 mod shelf;
 mod time;
@@ -34,6 +35,7 @@ pub use notice::{Delivery, Notice, NoticeKind, STARTUP_QUIET, WindowFocus, is_st
 pub use pairing::{PAIRING_PATIENCE, PAIRING_TRIES, PairingCode};
 pub use port_number::{PortNumber, PortRange};
 pub use remote_desktop::RemoteDesktopStatus;
+pub use remote_screen::{CertificateDigest, ScreenSize};
 pub use return_home::ReturnHome;
 pub use shelf::{Heard, OnShelf, SHELF_CAPACITY, Shelf, Standing};
 pub use time::Timestamp;

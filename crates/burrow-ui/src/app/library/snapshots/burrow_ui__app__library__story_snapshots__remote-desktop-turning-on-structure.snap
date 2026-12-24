@@ -7,6 +7,5 @@ Window
   Label  value="able-tei is turning it on."
   Button "Turning on…"
 
-story                   0,0 260x102
-remote-desktop          0,0 260x102
-turn-on-remote-desktop  0,66 260x36
+story           0,0 260x102
+remote-desktop  0,0 260x102

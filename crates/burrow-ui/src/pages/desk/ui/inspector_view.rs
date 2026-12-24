@@ -11,7 +11,8 @@ use saseon::draw::{Corner, Cut, marks_inside_plate, plate};
 use saseon::text::NO_VALUE;
 use saseon::theme::{DISPLAY, MONO, Theme};
 
-use crate::pages::desk::lib::{os_icon, os_name};
+use crate::entities::computer::os_icon;
+use crate::pages::desk::lib::os_name;
 
 #[derive(Clone, PartialEq, Debug)]
 pub(crate) struct InspectorState {
@@ -322,7 +323,7 @@ fn ssh_button(offer: &SshOffer, on_pair: Option<Callback<ClickEvent>>) -> Button
 fn with_action(button: Button, action: Option<Callback<ClickEvent>>) -> Button {
     match action {
         Some(action) => button.on_click(move |event, window, cx| action(event, window, cx)),
-        None => button,
+        None => button.disabled(true),
     }
 }
 
@@ -354,7 +355,7 @@ fn remove_button(
     .disabled(!removable);
     match on_remove {
         Some(on_remove) => button.on_click(move |event, window, cx| on_remove(event, window, cx)),
-        None => button,
+        None => button.disabled(true),
     }
 }
 

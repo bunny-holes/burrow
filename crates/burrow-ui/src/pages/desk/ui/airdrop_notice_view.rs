@@ -33,7 +33,9 @@ impl<F: Fn(&ClickEvent, &mut Window, &mut App) + 'static> RenderOnce for AirDrop
                 div().font_family(SANS).child(HELP),
             ))
             .child(
-                Button::new("open-airdrop-settings", "Open AirDrop & Handoff").on_click(self.open),
+                Button::new("open-airdrop-settings")
+                    .label("Open AirDrop & Handoff")
+                    .on_click(self.open),
             )
     }
 }

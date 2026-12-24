@@ -5,14 +5,18 @@ use std::thread;
 use async_channel::Receiver;
 use burrow_app::{Msg, Outbox, mailbox, run};
 use gpui::{App, AsyncApp};
+use tokio::runtime::Handle;
 
 use crate::core::Core;
+use crate::remote_screens;
 
-/// Opens the desk window and starts the core on its own thread. When the core ends, this ends GPUI.
-pub(crate) fn open(cx: &mut App, core: Core) {
+/// Opens the desk window and starts the core on its own thread. When the core ends, this ends GPUI. The screens of other
+/// computers connect on `runtime`.
+pub(crate) fn open(cx: &mut App, core: Core, runtime: Handle) {
     cx.set_app_identity(crate::APP_ID, crate::APP_NAME);
     let (to_core, inbox) = mailbox();
-    let ui = burrow_ui::open_desk(cx, to_core.clone());
+    let remote_screens = remote_screens::starter(runtime, to_core.clone());
+    let ui = burrow_ui::open_desk(cx, to_core.clone(), remote_screens);
     #[cfg(target_os = "macos")]
     if let Err(error) = burrow_ui::show_tray(cx, to_core.clone()) {
         tracing::warn!(%error, "no icon in the menu bar, so Close ends Burrow");

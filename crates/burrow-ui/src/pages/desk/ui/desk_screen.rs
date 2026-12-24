@@ -1,10 +1,11 @@
 use std::rc::Rc;
 
+use burrow_app::remote_screen::There;
 use burrow_app::{Msg, Snapshot};
-use burrow_domain::{Cell, ComputerId, ComputerKey, InputPermission};
+use burrow_domain::{Cell, Computer, ComputerId, ComputerKey, InputPermission};
 use gpui::{
-    AppContext as _, ClickEvent, Context, Entity, FocusHandle, IntoElement, Render, SharedString,
-    Subscription, Window, div, prelude::*, px,
+    AppContext as _, ClickEvent, Context, Entity, EventEmitter, FocusHandle, IntoElement, Render,
+    SharedString, Subscription, Window, div, prelude::*, px,
 };
 use saseon::IconName;
 use saseon::WindowExt as _;
@@ -67,6 +68,15 @@ pub(crate) struct RemoteDesktopAsk {
     pub(crate) detail: SharedString,
     pub(crate) yes: SharedString,
 }
+
+/// The user opens the screen of a computer, which gets a window of its own: the window's root opens it.
+#[derive(Clone, PartialEq, Debug)]
+pub(crate) struct OpenRemoteDesktop {
+    pub(crate) computer: Computer,
+    pub(crate) there: There,
+}
+
+impl EventEmitter<OpenRemoteDesktop> for DeskScreen {}
 
 /// What the user is asked about a pasted key before it is trusted. The core holds the key, so the question stands as
 /// long as the snapshot has it.
@@ -267,6 +277,21 @@ impl DeskScreen {
         cx.notify();
     }
 
+    /// The Remote Desktop button: opens the chosen computer's screen in a window of its own, or asks to turn it on there
+    /// first. It does nothing while that is under way.
+    fn press_remote_desktop(&mut self, cx: &mut Context<Self>) {
+        let Some(snapshot) = &self.snapshot else {
+            return;
+        };
+        let opened = self
+            .shown()
+            .and_then(|computer| api::open_remote_desktop(snapshot, &computer));
+        match opened {
+            Some(open) => cx.emit(open),
+            None => self.ask_to_turn_on_remote_desktop(cx),
+        }
+    }
+
     /// Turn on Remote Desktop: asks first, since it opens the chosen computer to its network.
     fn ask_to_turn_on_remote_desktop(&mut self, cx: &mut Context<Self>) {
         let Some(snapshot) = &self.snapshot else {
@@ -338,14 +363,17 @@ impl DeskScreen {
                     .title(asked.title.clone())
                     .description(asked.detail.clone())
                     .ok_text(asked.yes.clone())
+                    .show_cancel(true)
                     .when(asked.destroys, |dialog| {
                         dialog.ok_variant(ButtonVariant::Danger)
                     })
                     .on_ok(move |_, _, cx| {
                         yes.update(cx, |desk, cx| desk.answered(true, cx)).ok();
+                        true
                     })
                     .on_cancel(move |_, _, cx| {
                         no.update(cx, |desk, cx| desk.answered(false, cx)).ok();
+                        true
                     })
             });
             (question, Some(open))
@@ -671,8 +699,8 @@ impl Render for DeskScreen {
                                     })
                                     .map(|state| RemoteDesktopView {
                                         state,
-                                        turn_on: cx.listener(|desk, _: &ClickEvent, _, cx| {
-                                            desk.ask_to_turn_on_remote_desktop(cx);
+                                        press: cx.listener(|desk, _: &ClickEvent, _, cx| {
+                                            desk.press_remote_desktop(cx);
                                         }),
                                     }),
                             )

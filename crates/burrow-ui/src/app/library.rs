@@ -4,14 +4,16 @@
 use burrow_domain::{Cell, ComputerId, InputStatus, NoticeKind, Os, PairingCode, Toward};
 use gpui::{
     AnyElement, App, AppContext, Bounds, Context, InteractiveElement, IntoElement, ParentElement,
-    Pixels, Render, SharedString, Size, StatefulInteractiveElement, Styled, Window, WindowBounds,
-    WindowOptions, div, px, size,
+    Pixels, Render, RenderOnce, SharedString, Size, StatefulInteractiveElement, Styled, Window,
+    WindowBounds, WindowOptions, div, px, size,
 };
 use saseon::Disableable as _;
 use saseon::IconName;
 use saseon::WindowBorder;
 use saseon::button::ButtonVariant;
 use saseon::dialog::AlertDialog;
+use saseon::input::InputState;
+use saseon::live_picture::{LivePicture, LivePictureState, Picture, Tile};
 use saseon::notification::Notification;
 use saseon::switch::Switch;
 use saseon::theme::Theme;
@@ -37,6 +39,9 @@ use crate::pages::desk::{
     ShelfCardState, ShelfState, ShelfView, SshOffer, ToastNews, toast as answer,
 };
 use crate::pages::log::{LogLevel, LogLine, LogState, LogView};
+use crate::pages::remote_screen::{
+    SignInActions, SignInState, SignInView, StripActions, StripState, StripView, told,
+};
 use crate::pages::settings::{PortLook, SettingsState, SettingsView};
 use crate::shared::logo::logo;
 
@@ -53,6 +58,9 @@ const DRAFT_TOOLBAR_WIDTH: f32 = 1310.;
 /// The width of the draft's Settings and Log pages on a 1600-pixel-wide page: the window's panel, 1246px, less 24px of
 /// padding on each side.
 const DRAFT_PAGE_WIDTH: f32 = 1198.;
+
+/// The width of the draft's Remote Desktop window: 1120px less its two 1px sides.
+const DRAFT_REMOTE_WIDTH: f32 = 1118.;
 
 /// The height of the draft's panel row, which the tab strip runs down.
 const DRAFT_PANEL_HEIGHT: f32 = 682.;
@@ -84,7 +92,7 @@ struct Story {
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 85] = [
+const STORIES: [Story; 93] = [
     Story {
         key: "window",
         title: "Window: the frame and its rows, with the toolbar sharing and an empty panel",
@@ -407,6 +415,62 @@ const STORIES: [Story; 85] = [
         frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
         pointer: None,
         view: remote_desktop_unreadable,
+    },
+    Story {
+        key: "remote-screen",
+        title: "Remote screen: what the other computer shows, whole",
+        frame: StoryFrame::Draft(DRAFT_REMOTE_WIDTH),
+        pointer: None,
+        view: remote_screen,
+    },
+    Story {
+        key: "remote-strip",
+        title: "Remote screen: the strip",
+        frame: StoryFrame::Draft(DRAFT_REMOTE_WIDTH),
+        pointer: None,
+        view: remote_strip,
+    },
+    Story {
+        key: "remote-strip-sent",
+        title: "Remote screen: Ctrl+Alt+Del sent, at its actual size",
+        frame: StoryFrame::Draft(DRAFT_REMOTE_WIDTH),
+        pointer: None,
+        view: remote_strip_sent,
+    },
+    Story {
+        key: "remote-strip-away",
+        title: "Remote screen: not reachable, before anybody signed in",
+        frame: StoryFrame::Draft(DRAFT_REMOTE_WIDTH),
+        pointer: None,
+        view: remote_strip_away,
+    },
+    Story {
+        key: "remote-sign-in",
+        title: "Remote screen: who signs in",
+        frame: StoryFrame::Draft(DRAFT_REMOTE_WIDTH),
+        pointer: None,
+        view: remote_sign_in,
+    },
+    Story {
+        key: "remote-sign-in-refused",
+        title: "Remote screen: the password was wrong",
+        frame: StoryFrame::Draft(DRAFT_REMOTE_WIDTH),
+        pointer: None,
+        view: remote_sign_in_refused,
+    },
+    Story {
+        key: "remote-signing-in",
+        title: "Remote screen: signing in",
+        frame: StoryFrame::Draft(DRAFT_REMOTE_WIDTH),
+        pointer: None,
+        view: remote_signing_in,
+    },
+    Story {
+        key: "remote-told",
+        title: "Remote screen: how to get the keyboard back",
+        frame: StoryFrame::Draft(DRAFT_REMOTE_WIDTH),
+        pointer: None,
+        view: remote_told,
     },
     Story {
         key: "remote-desktop-not-connected",
@@ -1441,25 +1505,41 @@ fn toast(_: &Theme) -> AnyElement {
         .into_any_element()
 }
 
+/// A question as the window asks it. A dialog is made with the app at hand, which a story has only while it is drawn.
+#[derive(IntoElement)]
+struct Question(fn(AlertDialog) -> AlertDialog);
+
+impl RenderOnce for Question {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        (self.0)(AlertDialog::new(cx).show_cancel(true))
+    }
+}
+
+fn question(asks: fn(AlertDialog) -> AlertDialog) -> AnyElement {
+    Question(asks).into_any_element()
+}
+
 /// The question the draft asks before it changes the port.
 fn ask(_: &Theme) -> AnyElement {
-    AlertDialog::new()
-        .icon(IconName::Port)
-        .title("Change the port?")
-        .description("Connected computers drop for a moment and come back on the new port.")
-        .ok_text("Change")
-        .into_any_element()
+    question(|dialog| {
+        dialog
+            .icon(IconName::Port)
+            .title("Change the port?")
+            .description("Connected computers drop for a moment and come back on the new port.")
+            .ok_text("Change")
+    })
 }
 
 /// The question the draft asks before it takes a computer off the board, in the danger look as the desk asks it.
 fn ask_remove(_: &Theme) -> AnyElement {
-    AlertDialog::new()
-        .icon(IconName::Trash)
-        .title("Remove desk-pc?")
-        .description("It goes back to the shelf, where it can be placed again.")
-        .ok_text("Remove")
-        .ok_variant(ButtonVariant::Danger)
-        .into_any_element()
+    question(|dialog| {
+        dialog
+            .icon(IconName::Trash)
+            .title("Remove desk-pc?")
+            .description("It goes back to the shelf, where it can be placed again.")
+            .ok_text("Remove")
+            .ok_variant(ButtonVariant::Danger)
+    })
 }
 
 fn logos(theme: &Theme) -> AnyElement {
@@ -1612,13 +1692,14 @@ fn inspector_unheard(_: &Theme) -> AnyElement {
 
 /// What Remove asks of a computer nothing answers for: it is not on the shelf to go back to. In the danger look.
 fn ask_remove_unheard(_: &Theme) -> AnyElement {
-    AlertDialog::new()
-        .icon(IconName::Trash)
-        .title("End pairing with macpro-xiyo?")
-        .description("It is not heard nearby, so it leaves the desk and is trusted no more.")
-        .ok_text("End pairing")
-        .ok_variant(ButtonVariant::Danger)
-        .into_any_element()
+    question(|dialog| {
+        dialog
+            .icon(IconName::Trash)
+            .title("End pairing with macpro-xiyo?")
+            .description("It is not heard nearby, so it leaves the desk and is trusted no more.")
+            .ok_text("End pairing")
+            .ok_variant(ButtonVariant::Danger)
+    })
 }
 
 /// thinkpad placed this computer on its desk, so it arranges the two: its line says so and Remove ends the pairing.
@@ -1669,7 +1750,7 @@ fn remote_desktop(
             help: help.into(),
             switch,
         },
-        turn_on: |_: &gpui::ClickEvent, _: &mut Window, _: &mut App| {},
+        press: |_: &gpui::ClickEvent, _: &mut Window, _: &mut App| {},
     }
     .into_any_element()
 }
@@ -1694,7 +1775,7 @@ fn remote_desktop_on(_: &Theme) -> AnyElement {
     remote_desktop(
         "Remote Desktop is on",
         "able-tei takes Remote Desktop connections. Sign in with an account of able-tei that has a password.",
-        None,
+        Some(RemoteDesktopSwitch::Open),
     )
 }
 
@@ -1730,9 +1811,144 @@ fn remote_desktop_not_connected(_: &Theme) -> AnyElement {
     )
 }
 
+/// A picture of four tiles, each a quarter of the screen in a colour of its own: orange, green, blue and white.
+#[derive(IntoElement)]
+struct OtherScreen;
+
+impl RenderOnce for OtherScreen {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let picture = window.use_keyed_state("story-screen", cx, |window, cx| {
+            let quarters = [
+                (0, 0, [0x00, 0x80, 0xff, 0xff]),
+                (320, 0, [0x40, 0xa0, 0x20, 0xff]),
+                (0, 180, [0xe0, 0x60, 0x20, 0xff]),
+                (320, 180, [0xff; 4]),
+            ];
+            let tiles = quarters.map(|(left, top, bgra)| {
+                Tile::new(left, top, 320, 180, &bgra.repeat(320 * 180))
+                    .expect("as many pixels as it says")
+            });
+            let mut state = LivePictureState::new(window, cx);
+            state.show(Picture::new(640, 360, tiles.to_vec()), cx);
+            state
+        });
+        div()
+            .w_full()
+            .h(px(400.))
+            .child(LivePicture::new("story-picture", &picture).size_full())
+    }
+}
+
+fn remote_screen(_: &Theme) -> AnyElement {
+    OtherScreen.into_any_element()
+}
+
+fn remote_strip_as(
+    way: &'static str,
+    is_reachable: bool,
+    is_shown: bool,
+    sent: bool,
+) -> AnyElement {
+    StripView {
+        state: StripState {
+            name: "able-tei".into(),
+            os: Os::Windows,
+            way: way.into(),
+            is_reachable,
+            is_shown,
+        },
+        fit: !sent,
+        sent,
+        focus: None,
+        actions: StripActions {
+            close: Box::new(|_, _, _| {}),
+            set_fit: Box::new(|_, _, _| {}),
+            send_ctrl_alt_del: Box::new(|_, _, _| {}),
+        },
+    }
+    .into_any_element()
+}
+
+fn remote_strip(_: &Theme) -> AnyElement {
+    remote_strip_as("Nearby · 3 ms", true, true, false)
+}
+
+fn remote_strip_sent(_: &Theme) -> AnyElement {
+    remote_strip_as("Nearby · 3 ms", true, true, true)
+}
+
+fn remote_strip_away(_: &Theme) -> AnyElement {
+    remote_strip_as("Not reachable", false, false, false)
+}
+
+/// Who signs in, with the two fields a window keeps for it.
+#[derive(IntoElement)]
+struct SignIn {
+    trouble: Option<&'static str>,
+    is_signing_in: bool,
+}
+
+impl RenderOnce for SignIn {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let user = window.use_keyed_state("story-user", cx, |window, cx| {
+            InputState::new(window, cx).placeholder("name or e-mail address")
+        });
+        let password = window.use_keyed_state("story-password", cx, |window, cx| {
+            InputState::new(window, cx).masked(true)
+        });
+        div().w_full().h(px(420.)).child(SignInView {
+            state: SignInState {
+                heading: "Sign in to able-tei".into(),
+                note: "With an account of able-tei that has a password. The password goes to able-tei alone and is not \
+                       kept."
+                    .into(),
+                trouble: self.trouble.map(Into::into),
+                is_signing_in: self.is_signing_in,
+            },
+            user,
+            password,
+            actions: SignInActions {
+                on_sign_in: Box::new(|_, _, _| {}),
+            },
+        })
+    }
+}
+
+fn remote_sign_in(_: &Theme) -> AnyElement {
+    SignIn {
+        trouble: None,
+        is_signing_in: false,
+    }
+    .into_any_element()
+}
+
+fn remote_sign_in_refused(_: &Theme) -> AnyElement {
+    SignIn {
+        trouble: Some("The user name or the password is wrong."),
+        is_signing_in: false,
+    }
+    .into_any_element()
+}
+
+fn remote_signing_in(_: &Theme) -> AnyElement {
+    SignIn {
+        trouble: None,
+        is_signing_in: true,
+    }
+    .into_any_element()
+}
+
+fn remote_told(_: &Theme) -> AnyElement {
+    div()
+        .flex()
+        .child(told("able-tei", ["Control", "Shift", "Option", "Command"]))
+        .into_any_element()
+}
+
 /// What Turn on Remote Desktop asks first: who can then try to sign in, and with what.
 fn ask_turn_on_remote_desktop(_: &Theme) -> AnyElement {
-    AlertDialog::new()
+    question(|dialog| {
+        dialog
         .icon(IconName::Power)
         .title("Turn on Remote Desktop to able-tei?")
         .description(
@@ -1740,7 +1956,7 @@ fn ask_turn_on_remote_desktop(_: &Theme) -> AnyElement {
              password. Turn it off again in Windows Settings there.",
         )
         .ok_text("Turn on")
-        .into_any_element()
+    })
 }
 
 fn toast_remote_desktop_not_on(_: &Theme) -> AnyElement {
@@ -1765,24 +1981,26 @@ fn sample_key(first: &'static str) -> [SharedString; 4] {
 
 /// What Pair over SSH asks first.
 fn ask_pair_over_ssh(_: &Theme) -> AnyElement {
-    AlertDialog::new()
+    question(|dialog| {
+        dialog
         .icon(IconName::Link)
         .title("Pair with able-tei over SSH?")
         .description("Burrow runs ssh able-tei with your SSH config and keys, and the two Burrows swap keys. SSH asks \
              nothing here, so sign in to able-tei once in a terminal first.")
         .ok_text("Pair")
-    .into_any_element()
+    })
 }
 
 /// What a pasted key asks before it is trusted: the key whole, to compare with what that computer shows.
 fn ask_trust_key(_: &Theme) -> AnyElement {
-    AlertDialog::new()
+    question(|dialog| {
+        dialog
         .icon(IconName::Lock)
         .title("Trust able-tei?")
         .description("Key 9c3e 0a71 f25b 84d6 a5d1 7e3c 08f9 b264 3b7a c90e 51d8 f612 e04f 8a2d 6c95 17b3. Trust it only \
              if able-tei shows the same key.")
         .ok_text("Trust")
-    .into_any_element()
+    })
 }
 
 fn toast_paired_over_ssh(_: &Theme) -> AnyElement {
