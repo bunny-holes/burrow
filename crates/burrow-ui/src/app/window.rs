@@ -373,7 +373,14 @@ pub(crate) mod tests {
             open_desk(cx, to_core, no_remote_screens())
         });
         cx.run_until_parked();
+        put_the_desk_behind(cx);
         adapters
+    }
+
+    /// Where a banner is told and pressed from. On Windows saseon opens a window in front of the others, elsewhere the
+    /// system decides, and none does in a test.
+    fn put_the_desk_behind(cx: &mut TestAppContext) {
+        VisualTestContext::from_window(the_desk_window(cx), cx).deactivate_window();
     }
 
     fn banner_for_found(id: &str, name: &str) -> SystemNotification {
@@ -1781,6 +1788,7 @@ pub(crate) mod tests {
             open_desk(cx, to_core.clone(), no_remote_screens())
         });
         cx.run_until_parked();
+        put_the_desk_behind(cx);
         // The core thread wakes the window's task through the channel, which the test scheduler takes for chaos unless
         // told that threads other than the test's take part.
         cx.executor().allow_parking();

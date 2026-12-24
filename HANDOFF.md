@@ -345,7 +345,7 @@
 - gpui의 `debug_selector`는 테스트(debug + `test-support`)에서만 기록된다. `aria_label`은 `.id(...)`가 있는 요소에만 붙는다.
 - CI에는 macOS가 없다. 푸시 전에 이 Mac에서 `cargo xtask verify --all`을 돌린다. 건너뛰면 macOS는 아무도 확인하지 않는다.
 - `gh run list` 같은 명령에는 늘 `-R bunny-holes/burrow`를 붙인다.
-- CI는 꺼 두었다(2026-12-10, GitHub에서 워크플로 `CI`를 disable). 지금은 빌드·배포 준비보다 개발이 먼저라, 커밋마다 이 Mac에서 `cargo xtask verify`만 돌린다. 어댑터나 코어 루프를 건드렸으면 ignore 테스트도 돌린다. Windows는 3d에서 Windows PC로 직접 본다. 푸시는 백업으로 계속한다.
+- CI(`ci.yml`)는 PR과 `main`마다 Linux와 Windows에서 `cargo xtask verify --all`을 돌린다. `burrow`와 `burrow-net`의 Windows 코드를 컴파일하는 곳은 거기뿐이다: 이 Mac은 aws-lc-sys를 Windows용으로 빌드하지 못한다.
 - mDNS로 들은 IPv6 링크 로컬 주소는 jeopseon이 들은 인터페이스를 범위(scope id)로 붙여 넘기고, Burrow는 그것을 다른 주소 뒤에 건다(#24). 범위 없이 들은 것은 걸 수 없어 뺀다. 다만 jeopseon의 `Advertiser`는 이 컴퓨터의 링크 로컬 IPv6를 알리지 않는다(mdns-sd 0.22가 그것을 제 인터페이스만이 아니라 모든 인터페이스에 알려서). 그래서 링크 로컬 IPv6로만 답하는 Burrow는 다른 Burrow에게 아직 들리지 않고, Burrow끼리는 IPv4나 링크 로컬이 아닌 IPv6로 만난다. 그것이 필요해지면 jeopseon이 인터페이스마다 제 링크 로컬 주소만 알리게 고친다. Burrow에서 우회하지 않는다.
 - 아키텍처 픽스처를 새로 만들 때는 깨끗한 domain·app·`burrow-ui`를 함께 둔다. 빠지면 그것을 읽는 규칙이 "읽은 것 없음"으로 끼어들어, 픽스처가 제 규칙 하나로만 깨지지 않는다.
 - UI 규칙은 문법이 아니라 글자를 줄마다 훑는다. 코드 뒤 주석이나 문자열 속 `crate::app`·`rgb(`도 위반으로 잡히고, `super::` 경로는 보지 않는다. 오탐이 나면 코드를 돌려 쓰지 말고 `ui_rules.rs`를 고친다.
