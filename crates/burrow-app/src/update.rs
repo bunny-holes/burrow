@@ -47,6 +47,7 @@ pub fn update(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Eff
     let airdrop = airdrop::watch(state, now, effects);
     control::probe(state, now, effects);
     retry_input(state, now, effects);
+    dial_again(state, now, effects);
     let expired = pairing::expire(state, now, effects);
     let settled = pairing::settle(state, effects);
     clipboard::tell_whose_to_take(state, effects);
@@ -147,7 +148,7 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
             connection,
             round_trip,
         } => round_trip_measured(state, connection, round_trip),
-        Msg::Unreachable { address, reason } => unreachable(state, address, &reason, effects),
+        Msg::Unreachable { address, reason } => unreachable(state, now, address, &reason, effects),
         Msg::ClipboardReceived { connection, copied } => {
             clipboard::received(state, connection, copied, effects)
         }
@@ -564,6 +565,7 @@ fn round_trip_measured(
 
 fn unreachable(
     state: &mut State,
+    now: Timestamp,
     address: SocketAddr,
     reason: &str,
     effects: &mut Vec<Effect>,
@@ -574,7 +576,7 @@ fn unreachable(
         .map_or(NOT_HEARD, |id| name_of_id(state, id))
         .to_owned();
     tracing::info!(name = %name, %address, reason, "dialing reached no Burrow");
-    match state.dialing.missed(address) {
+    match state.dialing.missed(address, now) {
         Some(next) => {
             tracing::info!(name = %name, address = %next, "trying the next address");
             effects.push(Effect::Connect(next));
@@ -789,8 +791,19 @@ pub(crate) fn keep_desk(state: &State, effects: &mut Vec<Effect>) {
     effects.push(Effect::KeepDesk(state.desk.placed().to_vec()));
 }
 
-/// Every computer on the shelf the user has not ignored is dialed, placed or not. Not when a connection to it stands
-/// or it is being dialed already.
+/// A computer on the desk that answered at none of its addresses is dialed again after a pause, as long as it is heard
+/// nearby: what kept the two apart may be over, and nothing else would tell.
+fn dial_again(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>) {
+    if !matches!(state.phase, Phase::Sharing { .. }) {
+        return;
+    }
+    for computer in state.dialing.take_due(now, &state.desk) {
+        dial(state, &computer, effects);
+    }
+}
+
+/// Every computer on the shelf the user has not ignored is dialed, placed or not. Not when a connection to it stands.
+/// One being dialed already goes on, with the addresses it is heard at now.
 pub(crate) fn dial(state: &mut State, computer: &ComputerId, effects: &mut Vec<Effect>) {
     if state.connections.is_connected_to(computer) {
         tracing::debug!(id = %short_id(computer), "not dialing: a connection stands to it");

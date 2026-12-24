@@ -154,6 +154,7 @@ impl State {
             control::wake_at(self),
             self.input_retry_at,
             self.airdrop.wake_at(),
+            self.dialing.wake_at(&self.desk),
         ]
         .into_iter()
         .flatten()

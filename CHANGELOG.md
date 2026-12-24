@@ -14,6 +14,14 @@ to move.
   nothing was pasted. Now a clipboard waits on the computer it was copied on until the two are paired, one on its way
   is let go of when the pairing ends, and at most 64 computers that are not on the desk are connected at once. (#143)
 
+### Fixed
+
+- Two computers no longer stay apart when the addresses heard first do not answer, as when a VPN or a Tailscale subnet
+  route covers the local network's IPv6. An address heard while a computer is being dialed is tried too, one that does
+  not answer takes two seconds instead of five, and a computer on the desk that answered nowhere is dialed again every
+  ten seconds while it is heard nearby. Before, it stayed offline until it was heard anew or Burrow was opened again.
+  (#144)
+
 ## 2.0.0-next.1 - 2026-12-24
 
 The first Burrow 2.0 [preview](docs/install.md) is a ZIP for Macs with Apple silicon. Check it against `sums.txt`

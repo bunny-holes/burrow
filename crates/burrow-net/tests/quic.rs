@@ -213,6 +213,31 @@ fn a_range_whose_every_port_is_held_has_no_free_port() {
 }
 
 /// What `connection` told about its round trip until `until`.
+/// The next address of the computer waits behind one that does not answer (#144), so a dial ends well before the five
+/// seconds after which a connection that stood is taken for gone.
+#[test]
+#[ignore = "needs UDP sockets on loopback"]
+fn a_dial_nobody_answers_ends_before_a_connection_would_be_taken_for_gone() {
+    // Held and never read, so what is sent there gets no answer of any kind.
+    let (_silent, port) = hold_a_port();
+    let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+    let mut dialer = transport();
+    let (sink, ears) = ears();
+    dialer
+        .start(range(port + 1, port + 10), sink)
+        .expect("a port above the held one is free");
+
+    let since = Instant::now();
+    dialer.connect(address);
+
+    match ears.recv_timeout(PATIENCE) {
+        Ok(Event::Unreachable { address: at, .. }) => assert_eq!(at, address),
+        other => panic!("nobody answers there, but this was heard: {other:?}"),
+    }
+    let took = since.elapsed();
+    assert!(took < Duration::from_secs(4), "it took {took:?}");
+}
+
 fn round_trips_until(
     ears: &Receiver<Event>,
     connection: ConnectionId,

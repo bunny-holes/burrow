@@ -5,7 +5,7 @@ use std::net::SocketAddr;
 
 use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Peer};
 use burrow_app::{Effect, Msg, State, update};
-use burrow_domain::{Computer, Nearby};
+use burrow_domain::{Cell, Computer, Nearby};
 use burrow_testkit::build::{
     at, computer, computer_with_fingerprint, fingerprint, id, pairing_code, port,
 };
@@ -289,4 +289,152 @@ fn a_computer_that_left_is_not_dialed_at_its_next_address() {
     let _ = apply(&mut state, Msg::NearbyGone(id("air")));
 
     assert_eq!(apply(&mut state, unreachable(first)), []);
+}
+
+/// Places a computer heard nearby on the desk, beside this one.
+fn place(state: &mut State, computer: &Computer) -> Vec<Effect> {
+    apply(
+        state,
+        Msg::Place {
+            computer: computer.id.clone(),
+            cell: Cell::new(3, 1).expect("on the board"),
+        },
+    )
+}
+
+fn dials(effects: &[Effect]) -> Vec<SocketAddr> {
+    effects
+        .iter()
+        .filter_map(|effect| match effect {
+            Effect::Connect(address) => Some(*address),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn an_address_heard_while_a_computer_is_dialed_is_tried_in_its_turn() {
+    let mut state = started();
+    let (first, second) = (
+        socket("[2001:db8::40]:24801"),
+        socket("[2001:db8::41]:24801"),
+    );
+    let v4 = socket("192.168.0.40:24801");
+    let v6 = ["[2001:db8::40]:24801", "[2001:db8::41]:24801"];
+    assert_eq!(
+        apply(&mut state, heard("air", "air-13", &v6)),
+        [Effect::Connect(first)]
+    );
+
+    let effects = apply(
+        &mut state,
+        heard("air", "air-13", &[v6[0], v6[1], "192.168.0.40:24801"]),
+    );
+
+    assert_eq!(effects, [], "one address at a time");
+    assert_eq!(apply(&mut state, unreachable(first)), [Effect::Connect(v4)]);
+    assert_eq!(
+        apply(&mut state, unreachable(v4)),
+        [Effect::Connect(second)]
+    );
+    assert_eq!(apply(&mut state, unreachable(second)), []);
+}
+
+#[test]
+fn an_address_that_did_not_answer_is_not_tried_twice_in_a_row() {
+    let mut state = started();
+    let (v4, v6) = (socket("192.168.0.40:24801"), socket("[2001:db8::40]:24801"));
+    let both = ["192.168.0.40:24801", "[2001:db8::40]:24801"];
+    let _ = apply(&mut state, heard("air", "air-13", &both));
+    assert_eq!(apply(&mut state, unreachable(v4)), [Effect::Connect(v6)]);
+
+    let _ = apply(&mut state, heard("air", "air-15", &both));
+
+    assert_eq!(apply(&mut state, unreachable(v6)), []);
+}
+
+#[test]
+fn a_computer_on_the_desk_that_answered_nowhere_is_dialed_again_after_a_pause() {
+    let mut state = started();
+    let a = socket("192.168.0.40:24801");
+    let air = computer_with_fingerprint(8, "air");
+    let _ = apply(&mut state, heard_as(air.clone(), &["192.168.0.40:24801"]));
+    let _ = place(&mut state, &air);
+    assert_eq!(dials(&apply_at(&mut state, 3, unreachable(a))), []);
+
+    assert_eq!(state.wake_at(), Some(at(13)));
+    assert_eq!(dials(&apply_at(&mut state, 12, Msg::Woke)), []);
+    assert_eq!(dials(&apply_at(&mut state, 13, Msg::Woke)), [a]);
+    assert_eq!(state.wake_at(), None, "it is being dialed");
+
+    let _ = apply_at(&mut state, 15, unreachable(a));
+    assert_eq!(dials(&apply_at(&mut state, 25, Msg::Woke)), [a]);
+}
+
+#[test]
+fn a_computer_not_on_the_desk_is_dialed_again_only_once_it_is_placed() {
+    let mut state = started();
+    let a = socket("192.168.0.40:24801");
+    let air = computer_with_fingerprint(8, "air");
+    let _ = apply(&mut state, heard_as(air.clone(), &["192.168.0.40:24801"]));
+    let _ = apply(&mut state, unreachable(a));
+
+    assert_eq!(state.wake_at(), None);
+    assert_eq!(dials(&apply_at(&mut state, 60, Msg::Woke)), []);
+
+    let effects = apply_at(
+        &mut state,
+        61,
+        Msg::Place {
+            computer: air.id,
+            cell: Cell::new(3, 1).expect("on the board"),
+        },
+    );
+    assert_eq!(dials(&effects), [a]);
+}
+
+#[test]
+fn a_computer_that_left_or_connected_meanwhile_is_not_dialed_again() {
+    let a = socket("192.168.0.40:24801");
+    let air = computer_with_fingerprint(8, "air");
+    let connected = Msg::Connected {
+        connection: ConnectionId::new(0),
+        peer: Peer {
+            fingerprint: fingerprint(8),
+            key_exchange: KeyExchange::PostQuantum,
+            code: pairing_code(0),
+        },
+        direction: Direction::Accepted,
+        address: socket("192.168.0.40:50000"),
+    };
+    for meanwhile in [Msg::NearbyGone(air.id.clone()), connected] {
+        let mut state = started();
+        let _ = apply(&mut state, heard_as(air.clone(), &["192.168.0.40:24801"]));
+        let _ = place(&mut state, &air);
+        let _ = apply_at(&mut state, 3, unreachable(a));
+
+        let _ = apply_at(&mut state, 4, meanwhile.clone());
+
+        assert_eq!(
+            dials(&apply_at(&mut state, 13, Msg::Woke)),
+            [],
+            "{meanwhile:?}"
+        );
+        assert_eq!(state.wake_at(), None, "{meanwhile:?}");
+    }
+}
+
+#[test]
+fn nothing_is_dialed_again_once_sharing_stopped() {
+    let mut state = started();
+    let a = socket("192.168.0.40:24801");
+    let air = computer_with_fingerprint(8, "air");
+    let _ = apply(&mut state, heard_as(air.clone(), &["192.168.0.40:24801"]));
+    let _ = place(&mut state, &air);
+    let _ = apply_at(&mut state, 3, unreachable(a));
+
+    let _ = apply_at(&mut state, 4, Msg::StopSharing);
+
+    assert_eq!(state.wake_at(), None);
+    assert_eq!(dials(&apply_at(&mut state, 60, Msg::Woke)), []);
 }

@@ -35,8 +35,12 @@ const KEEP_ALIVE: Duration = Duration::from_secs(1);
 /// keep-alive, which is as often, so no message of ours is sent for it.
 const ROUND_TRIP_EVERY: Duration = Duration::from_secs(1);
 /// How long a connection may hear nothing before it is over. With a keep-alive every second, five lost in a row means
-/// the other computer is gone. A dial to an address nobody listens on ends as `Unreachable` after this time.
+/// the other computer is gone.
 const QUIET_LIMIT_MS: u32 = 5_000;
+/// How long a dial may take before it ends as `Unreachable`. The next address of that computer waits behind it, so it is
+/// far shorter than `QUIET_LIMIT_MS`. A computer nearby answers within milliseconds, and quinn sends its first packet
+/// again after a second, so one that was lost does not end the dial.
+const DIAL_PATIENCE: Duration = Duration::from_secs(2);
 /// How long dropping the transport waits for the closes `stop` sent to reach the other computers. Past it they learn of
 /// the close when the connection goes quiet.
 const FAREWELL: Duration = Duration::from_secs(1);
@@ -414,14 +418,19 @@ async fn dial(endpoint: Endpoint, address: SocketAddr, shared: Arc<Shared>) {
         Ok(connecting) => connecting,
         Err(error) => return unreachable(&shared, address, &error),
     };
-    match connecting.await {
-        Ok(connection) => {
+    match tokio::time::timeout(DIAL_PATIENCE, connecting).await {
+        Ok(Ok(connection)) => {
             let side = Side::Dialed(address);
             if let Some(peer) = prove(&connection, &side, &shared).await {
                 hold(connection, peer, side, &shared).await;
             }
         }
-        Err(error) => unreachable(&shared, address, &error),
+        Ok(Err(error)) => unreachable(&shared, address, &error),
+        Err(_) => unreachable(
+            &shared,
+            address,
+            &format_args!("no answer within {DIAL_PATIENCE:?}"),
+        ),
     }
 }
 
