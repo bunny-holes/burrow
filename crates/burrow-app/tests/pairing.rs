@@ -16,7 +16,8 @@ use burrow_domain::{
     NoticeKind, PAIRING_PATIENCE, PairingCode, Placed, WindowFocus,
 };
 use burrow_testkit::build::{
-    accepted_on, at, code_typed_there, computer_with_fingerprint, fingerprint, pairing_code, port,
+    accepted_on, at, code_typed_there, come_home, computer_with_fingerprint, fingerprint, keeps,
+    pairing_code, port,
 };
 
 const STUDIO: u8 = 5;
@@ -94,8 +95,10 @@ fn apply(state: &mut State, msg: Msg) -> (Changed, Vec<Effect>) {
 fn with_desk(desk: Vec<Placed>) -> State {
     let mut state = State::new(studio(), fingerprint(STUDIO));
     let _ = apply_at(&mut state, 0, Msg::Started);
+    for msg in come_home(desk) {
+        let _ = apply_at(&mut state, 0, msg);
+    }
     let _ = apply_at(&mut state, 0, Msg::Listening(port(24800)));
-    let _ = apply_at(&mut state, 0, Msg::DeskRecalled(Ok(desk)));
     state
 }
 
@@ -366,10 +369,7 @@ fn the_right_code_shows_it_in_the_mirrored_cell_arranged_by_it_and_pairs() {
     assert_eq!(
         effects,
         [
-            Effect::KeepDesk(vec![
-                studio_placed(),
-                placed(air(), cell(1, 1), Arranger::Other)
-            ]),
+            keeps(vec![placed(air(), cell(1, 1), Arranger::Other)]),
             send(1, Message::Accepted),
             Effect::TakeClipboards(connection(1)),
         ]
@@ -397,8 +397,7 @@ fn with_the_mirrored_cell_taken_it_stands_elsewhere_and_both_are_told_the_desks_
     assert_eq!(
         effects,
         [
-            Effect::KeepDesk(vec![
-                studio_placed(),
+            keeps(vec![
                 placed(mini(), cell(1, 1), Arranger::ThisComputer),
                 placed(air(), cell(1, 0), Arranger::Other),
             ]),
@@ -436,14 +435,8 @@ fn once_the_computer_in_the_way_is_taken_off_the_one_kept_out_moves_in_and_the_d
     assert_eq!(
         effects,
         [
-            Effect::KeepDesk(vec![
-                studio_placed(),
-                placed(air(), cell(1, 0), Arranger::Other)
-            ]),
-            Effect::KeepDesk(vec![
-                studio_placed(),
-                placed(air(), cell(1, 1), Arranger::Other)
-            ]),
+            keeps(vec![placed(air(), cell(1, 0), Arranger::Other)]),
+            keeps(vec![placed(air(), cell(1, 1), Arranger::Other)]),
             send(1, Message::Accepted),
         ]
     );
@@ -613,8 +606,7 @@ fn the_right_code_replacing_the_old_key_takes_it_off_and_puts_the_new_one_where_
     assert_eq!(
         effects,
         [
-            Effect::KeepDesk(vec![
-                studio_placed(),
+            keeps(vec![
                 placed(mini(), cell(0, 0), Arranger::ThisComputer),
                 placed(air(), cell(1, 1), Arranger::Other),
             ]),
@@ -749,7 +741,7 @@ fn a_decline_takes_the_card_back_to_the_shelf_with_a_toast() {
     let (changed, effects) = apply(&mut state, received(1, Message::Decline));
 
     assert_eq!(changed, Changed::Yes);
-    assert_eq!(effects, [Effect::KeepDesk(vec![studio_placed()])]);
+    assert_eq!(effects, [keeps(Vec::new())]);
     let snapshot = state.snapshot();
     assert!(status_of(&state, &air()).is_none());
     assert_eq!(
@@ -784,10 +776,7 @@ fn moving_a_computer_this_one_arranges_tells_it_the_new_cell() {
     assert_eq!(
         effects,
         [
-            Effect::KeepDesk(vec![
-                studio_placed(),
-                placed(air(), cell(2, 0), Arranger::ThisComputer)
-            ]),
+            keeps(vec![placed(air(), cell(2, 0), Arranger::ThisComputer)]),
             told_where(1, cell(2, 0)),
         ]
     );
@@ -803,10 +792,7 @@ fn a_computer_that_arranges_the_two_moves_and_this_desk_mirrors_it() {
     assert_eq!(
         effects,
         [
-            Effect::KeepDesk(vec![
-                studio_placed(),
-                placed(air(), cell(2, 2), Arranger::Other)
-            ]),
+            keeps(vec![placed(air(), cell(2, 2), Arranger::Other)]),
             send(1, Message::Accepted),
         ]
     );
@@ -870,7 +856,7 @@ fn ending_the_pairing_here_takes_it_off_and_tells_it() {
             effects,
             [
                 send(1, Message::Unpair),
-                Effect::KeepDesk(vec![studio_placed()]),
+                keeps(Vec::new()),
                 Effect::RefuseClipboards(connection(1)),
             ]
         );
@@ -892,7 +878,7 @@ fn a_pairing_ended_there_takes_it_off_here_with_a_notice() {
                 kind: NoticeKind::PairingEnded,
                 computer: air(),
             }),
-            Effect::KeepDesk(vec![studio_placed()]),
+            keeps(Vec::new()),
             Effect::RefuseClipboards(connection(1)),
         ]
     );
@@ -981,10 +967,7 @@ fn when_both_arrange_the_larger_fingerprint_follows_the_smaller() {
     assert_eq!(
         effects,
         [
-            Effect::KeepDesk(vec![
-                studio_placed(),
-                placed(mini(), cell(2, 2), Arranger::Other)
-            ]),
+            keeps(vec![placed(mini(), cell(2, 2), Arranger::Other)]),
             send(1, Message::Accepted),
             Effect::Notify(Notice {
                 kind: NoticeKind::Connected,
@@ -1010,10 +993,7 @@ fn when_both_follow_the_smaller_fingerprint_arranges() {
     assert_eq!(
         effects,
         [
-            Effect::KeepDesk(vec![
-                studio_placed(),
-                placed(air(), cell(1, 1), Arranger::ThisComputer)
-            ]),
+            keeps(vec![placed(air(), cell(1, 1), Arranger::ThisComputer)]),
             Effect::ExpectCode(connection(1)),
             told_where(1, cell(1, 1)),
         ]
@@ -1098,10 +1078,7 @@ fn the_code_typed_there_makes_it_trusted_and_its_answer_pairs_the_two() {
 
     let (_, typed_there) = apply(&mut state, code_typed_there(connection(1)));
 
-    let kept = Effect::KeepDesk(vec![
-        studio_placed(),
-        placed(air(), cell(3, 1), Arranger::ThisComputer),
-    ]);
+    let kept = keeps(vec![placed(air(), cell(3, 1), Arranger::ThisComputer)]);
     assert_eq!(typed_there, [kept]);
     let (changed, _) = apply(&mut state, accepted_on(connection(1)));
     assert_eq!(changed, Changed::Yes);
@@ -1125,13 +1102,7 @@ fn a_wrong_code_typed_there_changes_nothing_until_the_last_try_takes_it_off() {
     let (changed, effects) = apply(&mut state, wrong(2));
 
     assert_eq!(changed, Changed::Yes);
-    assert_eq!(
-        effects,
-        [
-            send(2, Message::Unpair),
-            Effect::KeepDesk(vec![studio_placed()])
-        ]
-    );
+    assert_eq!(effects, [send(2, Message::Unpair), keeps(Vec::new())]);
     assert!(status_of(&state, &air()).is_none());
     assert_eq!(
         state.snapshot().toast.map(|shown| shown.toast),
@@ -1234,11 +1205,8 @@ fn a_computer_that_waits_for_its_code_is_left_out_of_the_desk_that_is_kept() {
         },
     );
 
-    let kept = vec![
-        studio_placed(),
-        placed(mini(), cell(1, 0), Arranger::ThisComputer),
-    ];
-    assert_eq!(effects, [Effect::KeepDesk(kept)]);
+    let moved = placed(mini(), cell(1, 0), Arranger::ThisComputer);
+    assert_eq!(effects, [keeps(vec![moved])]);
 }
 
 /// Studio is 5 and air 8: air's user is asked there, as studio says the same to air.

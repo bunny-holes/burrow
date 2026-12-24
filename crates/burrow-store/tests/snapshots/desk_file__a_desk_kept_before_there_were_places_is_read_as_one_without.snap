@@ -1,9 +1,10 @@
 ---
 source: crates/burrow-store/tests/desk_file.rs
-expression: text
+expression: "keep(&folder, &recalled)"
 ---
-# The computers on this desk and their cells, kept by Burrow. A computer here is trusted: it is known by its id, the
-# fingerprint of its key. Burrow writes this file whole each time the desk changes.
+# The places of this computer, each with its desk: the other computers and their cells. A computer here is trusted: it is
+# known by its id, the fingerprint of its key. A network is known by a hash only this computer can make. Burrow writes
+# this file whole each time a desk or a place changes.
 
 [[computer]]
 id = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"

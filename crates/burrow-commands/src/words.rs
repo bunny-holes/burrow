@@ -50,6 +50,10 @@ fn refusal_words(refusal: &Refusal) -> String {
         Refusal::OwnKey => {
             "That is this computer's own key. Trust it on the other computer.".to_owned()
         }
+        Refusal::Outside => {
+            "This computer is at no place, so it has no desk to put another on. Open Burrow and make this network a place."
+                .to_owned()
+        }
         Refusal::DeskFull => "The desk is full. Take a computer off it first.".to_owned(),
         Refusal::Busy { host } => {
             format!("Burrow is pairing over SSH with {host} already. Try again when that ends.")

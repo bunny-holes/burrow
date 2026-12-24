@@ -5,7 +5,9 @@ use burrow_app::{Changed, ComputerStatus, DiscoveryStatus, Effect, Msg, OnDesk, 
 use burrow_domain::{
     Arranger, Cell, Notice, NoticeKind, PortRange, SHELF_CAPACITY, Timestamp, WindowFocus,
 };
-use burrow_testkit::build::{at, computer, fingerprint, id, ignored, nearby, port, waiting};
+use burrow_testkit::build::{
+    at, come_home, computer, fingerprint, id, ignored, nearby, port, waiting,
+};
 
 /// This computer, started at 0 s and listening; returns the state and what starting and listening asked for.
 fn started() -> (State, Vec<Effect>) {
@@ -15,12 +17,15 @@ fn started() -> (State, Vec<Effect>) {
     (state, effects)
 }
 
-/// This computer, started at 0 s and not yet listening; returns the state and what starting asked for.
+/// This computer, started at home at 0 s and not yet listening; returns the state and what starting asked for.
 fn just_started() -> (State, Vec<Effect>) {
     let mut state = State::new(computer("studio", "studio-mac"), fingerprint(5));
     let mut effects = Vec::new();
-    let changed = update(&mut state, at(0), Msg::Started, &mut effects);
-    assert_eq!(changed, Changed::Yes);
+    let [places, network] = come_home(Vec::new());
+    for msg in [Msg::Started, places, network] {
+        let changed = update(&mut state, at(0), msg, &mut effects);
+        assert_eq!(changed, Changed::Yes);
+    }
     (state, effects)
 }
 
@@ -66,11 +71,12 @@ fn this_computer_is_told_nearby_only_once_it_listens() {
     assert_eq!(
         effects,
         [
-            Effect::RecallDesk,
+            Effect::RecallPlaces,
             Effect::StartCommands,
             Effect::ReadSshHosts,
-            Effect::Listen(PortRange::AUTO),
             Effect::StartInput,
+            Effect::WatchNetwork,
+            Effect::Listen(PortRange::AUTO),
             Effect::StartClipboard
         ]
     );
@@ -369,6 +375,7 @@ fn quitting_takes_this_computer_off_the_network_and_then_nothing_happens() {
     assert_eq!(
         effects,
         [
+            Effect::StopNetwork,
             Effect::StopDiscovery,
             Effect::StopListening,
             Effect::StopInput,

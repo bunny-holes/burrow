@@ -8,6 +8,7 @@ pub mod commands;
 pub mod discovery;
 pub mod input_capture;
 pub mod input_emulation;
+pub mod network;
 pub mod notifier;
 pub mod presenter;
 pub mod remote;

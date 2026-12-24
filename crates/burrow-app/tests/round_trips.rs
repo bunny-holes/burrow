@@ -7,7 +7,7 @@ use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Message,
 use burrow_app::{Changed, ComputerStatus, Effect, ListeningStatus, Msg, Sharing, State, update};
 use burrow_domain::{Cell, ComputerId, Nearby};
 use burrow_testkit::build::{
-    accepted_on, at, code_typed_there, computer, computer_with_fingerprint, fingerprint,
+    accepted_on, at, code_typed_there, come_home, computer, computer_with_fingerprint, fingerprint,
     pairing_code, port,
 };
 
@@ -19,6 +19,9 @@ fn started() -> State {
         &mut state,
         Msg::InputChecked(burrow_app::InputStatus::Allowed),
     );
+    for msg in come_home(Vec::new()) {
+        let _ = apply(&mut state, msg);
+    }
     let _ = apply(&mut state, Msg::Listening(port(24800)));
     state
 }

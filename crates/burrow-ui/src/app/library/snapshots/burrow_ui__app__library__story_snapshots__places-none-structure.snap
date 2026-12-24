@@ -1,0 +1,13 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Heading "Places"  level=2
+  Label  value="The desk follows this computer’s network."
+  Label  value="Burrow cannot tell this network from others, so it cannot be a place."
+  List "Your places"
+    Label  value="No saved places."
+
+story   0,0 388x174
+places  0,0 388x174

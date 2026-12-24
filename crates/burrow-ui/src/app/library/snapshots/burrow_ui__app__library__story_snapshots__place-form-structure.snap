@@ -1,0 +1,25 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Label  value="Only add a network you trust. Paired computers here can share your keyboard, mouse and clipboard whenever you return."
+  RadioGroup "Add this network to"  orientation=Horizontal size_of_set=2
+    RadioButton "New place"  on_action=Click,Focus position_in_set=0 selected=true toggled=True
+    RadioButton "Existing place"  on_action=Click,Focus position_in_set=1 selected=false toggled=False
+  TextInput "Name"  on_action=Focus,SetValue placeholder=Studio value=""
+    TextRun  value=""
+  Button "Mark Peak"  on_action=Click,Focus selected=true
+  Button "Mark Clover"  on_action=Click,Focus selected=false
+  Button "Mark Fort"  on_action=Click,Focus selected=false
+  Button "Mark Spruce"  on_action=Click,Focus selected=false
+  Button "Mark Mushroom"  on_action=Click,Focus selected=false
+  Button "Mark Kite"  on_action=Click,Focus selected=false
+  Button "Mark Wing"  on_action=Click,Focus selected=false
+  Button "Mark Crown"  on_action=Click,Focus selected=false
+  Button "Mark Plus"  on_action=Click,Focus selected=false
+  Button "Mark Moon"  on_action=Click,Focus selected=false
+
+story       0,0 438x306
+place-form  0,0 438x306
+place-name  0,156 438x36

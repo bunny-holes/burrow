@@ -8,18 +8,26 @@ use burrow_domain::{
     Arranger, Cell, Edge, Nearby, Notice, NoticeKind, Placed, Toward, WindowFocus,
 };
 use burrow_testkit::build::{
-    accepted_on, at, code_typed_there, computer, computer_with_fingerprint, fingerprint, id,
-    nearby, pairing_code, placed, port, waiting,
+    accepted_on, at, code_typed_there, come_home, computer, computer_with_fingerprint, fingerprint,
+    id, keeps, nearby, pairing_code, placed, port, waiting,
 };
 
 /// Started and listening at 1 s, so what is heard right after is in the quiet start and brings no notice.
 fn started() -> State {
+    started_with(Vec::new())
+}
+
+/// Like `started`, with `computers` on the desk from an earlier start.
+fn started_with(computers: Vec<Placed>) -> State {
     let mut state = State::new(computer("studio", "studio-mac"), fingerprint(5));
     apply(&mut state, Msg::Started);
     apply(
         &mut state,
         Msg::InputChecked(burrow_app::InputStatus::Allowed),
     );
+    for msg in come_home(computers) {
+        apply(&mut state, msg);
+    }
     apply(&mut state, Msg::Listening(port(24800)));
     state
 }
@@ -239,7 +247,7 @@ fn undoing_a_placing_takes_the_computer_off_the_desk_and_it_waits_again() {
     let (changed, effects) = apply_changing_at(&mut state, 1, Msg::UndoPlace(id("air")));
 
     assert_eq!(changed, Changed::Yes);
-    assert_eq!(effects, [Effect::KeepDesk(vec![this_placed()])]);
+    assert_eq!(effects, [keeps(Vec::new())]);
     let snapshot = state.snapshot();
     assert_eq!(snapshot.desk, [this_computer_on_desk()]);
     assert_eq!(snapshot.shelf, [waiting("air", "air-13")]);
@@ -411,11 +419,7 @@ fn a_computer_placed_apart_is_not_joined() {
 
 #[test]
 fn moving_and_nudging_keep_the_new_layout_while_sharing_is_stopped() {
-    let mut state = started();
-    apply(
-        &mut state,
-        Msg::DeskRecalled(Ok(vec![this_placed(), air_placed(cell(3, 1))])),
-    );
+    let mut state = started_with(vec![air_placed(cell(3, 1))]);
     apply(&mut state, Msg::StopSharing);
     for (msg, destination) in [
         (
@@ -435,28 +439,14 @@ fn moving_and_nudging_keep_the_new_layout_while_sharing_is_stopped() {
     ] {
         let mut effects = Vec::new();
         assert_eq!(update(&mut state, at(2), msg, &mut effects), Changed::Yes);
-        assert_eq!(
-            effects,
-            [Effect::KeepDesk(vec![
-                this_placed(),
-                air_placed(destination)
-            ])]
-        );
+        assert_eq!(effects, [keeps(vec![air_placed(destination)])]);
         assert_eq!(state.snapshot().desk[1].cell, destination);
     }
 }
 
 #[test]
 fn dropping_on_a_computer_keeps_both_swapped_cells() {
-    let mut state = started();
-    apply(
-        &mut state,
-        Msg::DeskRecalled(Ok(vec![
-            this_placed(),
-            air_placed(cell(3, 1)),
-            mini_placed(cell(1, 1)),
-        ])),
-    );
+    let mut state = started_with(vec![air_placed(cell(3, 1)), mini_placed(cell(1, 1))]);
     let mut effects = Vec::new();
 
     let changed = update(
@@ -472,11 +462,9 @@ fn dropping_on_a_computer_keeps_both_swapped_cells() {
     assert_eq!(changed, Changed::Yes);
     assert_eq!(
         effects,
-        [Effect::KeepDesk(vec![
-            this_placed(),
-            air_placed(cell(1, 1)),
-            mini_placed(cell(3, 1)),
-        ])]
+        [keeps(
+            vec![air_placed(cell(1, 1)), mini_placed(cell(3, 1)),]
+        )]
     );
 }
 
@@ -585,14 +573,11 @@ fn moving_a_connected_neighbour_changes_the_watched_edge() {
     assert_eq!(
         effects,
         [
-            Effect::KeepDesk(vec![
-                this_placed(),
-                Placed {
-                    computer: computer_with_fingerprint(8, "air"),
-                    cell: cell(1, 1),
-                    arranger: Arranger::ThisComputer,
-                }
-            ]),
+            keeps(vec![Placed {
+                computer: computer_with_fingerprint(8, "air"),
+                cell: cell(1, 1),
+                arranger: Arranger::ThisComputer,
+            }]),
             Effect::Send {
                 connection: ConnectionId::new(0),
                 message: Message::Pair {

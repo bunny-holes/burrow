@@ -131,6 +131,10 @@ mod tests {
         Snapshot {
             this_computer: computer("this", "this-mac"),
             this_fingerprint: Fingerprint::from_sha256(std::array::from_fn(|at| at as u8)),
+            whereabouts: burrow_testkit::build::at_home(),
+            places: vec![burrow_testkit::build::home()],
+            suggested_mark: burrow_domain::Mark::Ears,
+            elsewhere: Vec::new(),
             // The idle snapshot is a stopped computer; one that listens, or tried to, shares.
             sharing: match listening {
                 ListeningStatus::Off => Sharing::Stopped,

@@ -16,7 +16,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use burrow_app::port::store::{Error, IdentityKey, Store};
-use burrow_domain::Placed;
+use burrow_domain::KeptPlaces;
 use etcetera::app_strategy::{AppStrategy, AppStrategyArgs, choose_native_strategy};
 use tempfile::NamedTempFile;
 
@@ -126,18 +126,18 @@ impl Store for FileStore {
             .map_err(|error| translate(&path, &error))
     }
 
-    fn desk(&mut self) -> Result<Vec<Placed>, Error> {
+    fn places(&mut self) -> Result<KeptPlaces, Error> {
         let path = self.desk_path();
         match fs::read_to_string(&path) {
             Ok(text) => desk_file::read(&text, &path),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(KeptPlaces::default()),
             Err(error) => Err(translate(&path, &error)),
         }
     }
 
-    fn keep_desk(&mut self, desk: &[Placed]) -> Result<(), Error> {
+    fn keep_places(&mut self, places: &KeptPlaces) -> Result<(), Error> {
         let path = self.desk_path();
-        let text = desk_file::write(desk, &path)?;
+        let text = desk_file::write(places, &path)?;
         self.write_whole(&path, text.as_bytes())
             .map_err(|error| translate(&path, &error))
     }
@@ -207,7 +207,9 @@ mod tests {
         let folder = root.path().join("burrow");
         let mut store = FileStore::at(folder.clone());
 
-        store.keep_desk(&[]).expect("the folder takes a desk");
+        store
+            .keep_places(&KeptPlaces::default())
+            .expect("the folder takes the places");
 
         assert_eq!(mode_of(&folder.join(DESK_FILE)), 0o600);
     }

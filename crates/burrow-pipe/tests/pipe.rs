@@ -137,11 +137,12 @@ impl Computer {
         let end = serve(self.runtime.handle(), listen, outbox.clone());
         let (discovery, _network) = fake_discovery();
         let ports = Ports {
+            network: Box::new(burrow_testkit::FakeNetwork::default()),
             discovery: Box::new(discovery),
             transport: Box::new(Wire::new().join(fingerprint(1))),
             presenter: Box::new(end.presenter),
             notifier: Box::new(end.notifier),
-            store: Box::new(MemoryFolder::new().open()),
+            store: Box::new(MemoryFolder::at_home().open()),
             input_capture: Box::new(FakeInputCapture::new()),
             clipboard: Box::new(FakeClipboard::default()),
             airdrop: Box::new(burrow_testkit::FakeAirDrop::default()),

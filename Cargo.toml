@@ -21,6 +21,7 @@ burrow-commands = { path = "crates/burrow-commands" }
 burrow-discovery = { path = "crates/burrow-discovery" }
 burrow-input = { path = "crates/burrow-input" }
 burrow-net = { path = "crates/burrow-net" }
+burrow-network = { path = "crates/burrow-network" }
 burrow-store = { path = "crates/burrow-store" }
 burrow-pipe = { path = "crates/burrow-pipe" }
 burrow-rdp = { path = "crates/burrow-rdp" }
@@ -64,6 +65,9 @@ tracing = { version = "0.1", default-features = false, features = ["std"] }
 # connections, and turns that on) for `burrow-remote-desktop`. It follows jeopseon's main branch; Cargo.lock holds the
 # commit. mdns-sd writes `log` lines, which the bin routes into tracing.
 jeopseon = { git = "https://github.com/bunny-holes/jeopseon", branch = "main" }
+# Which network this computer is on, by its router, on macOS and Windows: `burrow-network`. A crate of its own beside the
+# one above.
+jeopseon-network = { git = "https://github.com/bunny-holes/jeopseon", branch = "main" }
 # Core Foundation on macOS, for `burrow-input` to read whether Universal Control is on and `burrow-airdrop` whether
 # AirDrop is. The version jeopseon builds; `-sys` for the preference calls it does not wrap.
 core-foundation = "=0.10.1"
@@ -94,8 +98,9 @@ rustls = { version = "0.23.48", default-features = false, features = ["aws_lc_rs
 rustls-webpki = { version = "0.103.17", default-features = false, features = ["std"] }
 # The bytes of a message between computers: small, fast, and `default-features = false` keeps heapless out.
 postcard = { version = "1.2", default-features = false, features = ["use-std"] }
-# SHA-256 of that public key; rustls already builds it.
-aws-lc-rs = { version = "1.19", default-features = false, features = ["aws-lc-sys"] }
+# SHA-256 of that public key, and the hash a network is known by; rustls already builds it. `prebuilt-nasm` here too, so that
+# a crate that has it without rustls builds alone on Windows.
+aws-lc-rs = { version = "1.19", default-features = false, features = ["aws-lc-sys", "prebuilt-nasm"] }
 # Checks a pairing code without telling it: SPAKE2, a password-authenticated key exchange (`burrow-net`, #126). The
 # pre-release is the first on curve25519-dalek 5, which RUSTSEC-2026-0620 asks for. Exactly this one: two computers
 # understand each other only while what it sends stays the same.

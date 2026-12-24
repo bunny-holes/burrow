@@ -69,6 +69,8 @@ pub enum Trusted {
 pub enum Refusal {
     /// The key is this computer's own.
     OwnKey,
+    /// This computer is at no place, so it has no desk to put another on.
+    Outside,
     /// No cell of the desk is free.
     DeskFull,
     /// A pairing over SSH runs already, with this host.

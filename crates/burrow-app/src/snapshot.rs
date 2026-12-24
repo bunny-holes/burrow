@@ -3,7 +3,8 @@ use std::time::Duration;
 
 use burrow_domain::{
     Arranger, Cell, CertificateDigest, Computer, ComputerKey, ComputerName, Fingerprint, Join,
-    Notice, OnShelf, PairingCode, PortNumber, RemoteDesktopStatus,
+    Mark, Notice, OnShelf, PairingCode, PlaceId, PlaceName, PortNumber, RemoteDesktopStatus,
+    Whereabouts,
 };
 use serde::{Deserialize, Serialize};
 
@@ -21,7 +22,16 @@ pub struct Snapshot {
     pub this_fingerprint: Fingerprint,
     /// Whether this computer shares. On from the start; the user stops and starts it with the run button.
     pub sharing: Sharing,
-    /// The computers on the desk, this computer among them, and whether each can be reached.
+    /// Where this computer is, by the network it is on. Only at a place does it share.
+    pub whereabouts: Whereabouts,
+    /// The places the user named, in the order they were made.
+    pub places: Vec<NamedPlace>,
+    /// The mark to offer for one more place.
+    pub suggested_mark: Mark,
+    /// The paired computers that are not on the desk in sight, in the order of their places.
+    pub elsewhere: Vec<Far>,
+    /// The computers on the desk in sight, this computer among them, and whether each can be reached. It is the desk of
+    /// the place this computer is at, or was at until its network changed; outside, this computer is alone on it.
     pub desk: Vec<OnDesk>,
     /// The computers on the desk that are side by side, in the desk's order.
     pub joins: Vec<DeskJoin>,
@@ -57,12 +67,17 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
-    /// What still holds of it once the core that gave it is gone: this computer, and the desk as it was arranged.
-    /// Nobody is connected, nothing is heard and nobody is asked anything, until the next core gives its own.
+    /// What still holds of it once the core that gave it is gone: this computer, its places, and the desk as it was
+    /// arranged. Which network this computer is on is not known, nobody is connected, nothing is heard and nobody is asked
+    /// anything, until the next core gives its own.
     #[must_use]
     pub fn without_core(self) -> Self {
         Self {
             sharing: Sharing::Stopped,
+            whereabouts: Whereabouts::Between {
+                last: self.whereabouts.place(),
+            },
+            elsewhere: self.elsewhere.into_iter().map(Far::out_of_reach).collect(),
             joins: self
                 .joins
                 .into_iter()
@@ -89,6 +104,45 @@ impl Snapshot {
             ..self
         }
     }
+}
+
+/// A place as the screen lists it.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct NamedPlace {
+    pub id: PlaceId,
+    pub name: PlaceName,
+    pub mark: Mark,
+    /// How many networks open it.
+    pub networks: usize,
+    /// The other computers on its desk. One that waits for its code is not among them yet.
+    pub computers: Vec<Computer>,
+}
+
+/// A paired computer that is not on the desk in sight.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct Far {
+    pub computer: Computer,
+    /// The first place it stands at. None when it stands on no desk, since its place was forgotten.
+    pub place: Option<PlaceId>,
+    pub reach: Reach,
+}
+
+impl Far {
+    fn out_of_reach(self) -> Self {
+        Self {
+            reach: Reach::OutOfReach,
+            ..self
+        }
+    }
+}
+
+/// Whether a paired computer that is not on the desk in sight can be reached.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum Reach {
+    /// It is on this network too, and a connection to it stands: the user can put it on this desk from the shelf.
+    Nearby,
+    /// There is no way to it from here.
+    OutOfReach,
 }
 
 /// Whose mouse and keyboard drive which computer, by the other computer's name.

@@ -11,6 +11,7 @@ use crate::port::commands::Commands;
 use crate::port::discovery::Discovery;
 use crate::port::input_capture::InputCapture;
 use crate::port::input_emulation::InputEmulation;
+use crate::port::network::Network;
 use crate::port::notifier::Notifier;
 use crate::port::presenter::Presenter;
 use crate::port::remote::Remote;
@@ -23,6 +24,7 @@ use crate::update::{Changed, update};
 
 /// The adapters the loop drives: the real ones in the bin, fakes in the tests.
 pub struct Ports {
+    pub network: Box<dyn Network>,
     pub discovery: Box<dyn Discovery>,
     pub transport: Box<dyn Transport>,
     pub presenter: Box<dyn Presenter>,
@@ -77,6 +79,14 @@ pub fn run(mut state: State, mut ports: Ports, inbox: &Inbox) {
 /// answers twice.
 fn perform(effect: Effect, ports: &mut Ports, outbox: &Outbox, replies: &mut VecDeque<Msg>) {
     match effect {
+        Effect::WatchNetwork => replies.extend(
+            ports
+                .network
+                .start(sink_to_core(outbox))
+                .err()
+                .map(Msg::NetworkFailed),
+        ),
+        Effect::StopNetwork => ports.network.stop(),
         Effect::StartDiscovery {
             this_computer,
             port,
@@ -161,9 +171,15 @@ fn perform(effect: Effect, ports: &mut Ports, outbox: &Outbox, replies: &mut Vec
         Effect::ReleaseEmulated => ports.input_emulation.release_all(),
         Effect::BringForward => ports.presenter.bring_forward(),
         Effect::Notify(notice) => ports.notifier.notify(&notice),
-        Effect::RecallDesk => replies.push_back(Msg::DeskRecalled(ports.store.desk())),
-        Effect::KeepDesk(placed) => {
-            replies.extend(ports.store.keep_desk(&placed).err().map(Msg::DeskNotKept));
+        Effect::RecallPlaces => replies.push_back(Msg::PlacesRecalled(ports.store.places())),
+        Effect::KeepPlaces(places) => {
+            replies.extend(
+                ports
+                    .store
+                    .keep_places(&places)
+                    .err()
+                    .map(Msg::PlacesNotKept),
+            );
         }
         Effect::StartCommands => replies.extend(
             ports

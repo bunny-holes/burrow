@@ -13,8 +13,8 @@ use burrow_domain::{
     Cell, Copied, Nearby, Notice, NoticeKind, PortRange, STARTUP_QUIET, WindowFocus,
 };
 use burrow_testkit::build::{
-    accepted_on, at, code_typed_there, computer, computer_with_fingerprint, fingerprint, id,
-    ignored, nearby, pairing_code, port,
+    accepted_on, at, code_typed_there, come_home, computer, computer_with_fingerprint, fingerprint,
+    id, ignored, keeps, nearby, pairing_code, port,
 };
 
 fn new_state() -> State {
@@ -31,6 +31,9 @@ fn apply_at(state: &mut State, secs: u64, msg: Msg) -> (Changed, Vec<Effect>) {
 fn started() -> State {
     let mut state = new_state();
     let _ = apply_at(&mut state, 0, Msg::Started);
+    for msg in come_home(Vec::new()) {
+        let _ = apply_at(&mut state, 0, msg);
+    }
     let _ = apply_at(&mut state, 0, Msg::Listening(port(24800)));
     state
 }
@@ -103,8 +106,8 @@ fn stopping_stops_listening_and_looking_nearby() {
         [
             Effect::StopDiscovery,
             Effect::StopListening,
-            Effect::StopInput,
-            Effect::StopClipboard
+            Effect::StopClipboard,
+            Effect::StopInput
         ]
     );
     let snapshot = state.snapshot();
@@ -216,8 +219,8 @@ fn starting_again_listens_and_then_tells_nearby() {
         effects,
         [
             Effect::Listen(PortRange::AUTO),
-            Effect::StartInput,
-            Effect::StartClipboard
+            Effect::StartClipboard,
+            Effect::StartInput
         ]
     );
     assert_eq!(state.snapshot().sharing, Sharing::On);
@@ -300,10 +303,7 @@ fn the_desk_can_still_be_changed_while_stopped() {
     let (changed, effects) = apply_at(&mut state, 3, Msg::UndoPlace(id("air")));
 
     assert_eq!(changed, Changed::Yes);
-    assert!(
-        matches!(effects.as_slice(), [Effect::KeepDesk(placed)] if placed.len() == 1),
-        "{effects:?}"
-    );
+    assert_eq!(effects, [keeps(Vec::new())]);
     assert_eq!(state.snapshot().desk.len(), 1);
 }
 
@@ -362,6 +362,7 @@ fn quitting_while_stopped_still_stops_the_ports() {
     assert_eq!(
         effects,
         [
+            Effect::StopNetwork,
             Effect::StopDiscovery,
             Effect::StopListening,
             Effect::StopInput,

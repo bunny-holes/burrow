@@ -22,9 +22,9 @@ pub(crate) struct InspectorState {
     pub(crate) address: Option<SharedString>,
     /// How the link to it is protected; none when there is no secured link.
     pub(crate) encryption: Option<SharedString>,
-    /// The computer that arranges the two, when that is the other one: the card does not move here, and Remove ends
-    /// the pairing instead.
-    pub(crate) arranged_on: Option<SharedString>,
+    /// What stands in the way of moving its card here: the computer that arranges the two, or that its card is on other
+    /// desks. Then Remove ends the pairing instead.
+    pub(crate) note: Option<SharedString>,
     /// Whether it can be taken off the desk. The draft dims Remove for this computer.
     pub(crate) removable: bool,
     /// Its key, as four lines of four groups of four hex digits: the same lines the other computer shows for itself,
@@ -123,12 +123,12 @@ impl RenderOnce for InspectorView {
             os,
             address,
             encryption,
-            arranged_on,
+            note,
             removable,
             key,
             ssh,
         } = self.state;
-        let ends_pairing = arranged_on.is_some();
+        let ends_pairing = note.is_some();
         div()
             .debug_selector(|| "inspector".into())
             .relative()
@@ -156,7 +156,7 @@ impl RenderOnce for InspectorView {
                     .child(address_line(os, address, &theme))
                     .child(encryption_line(encryption, &theme))
                     .child(key_lines(key, &theme))
-                    .child(arranged_line(arranged_on, &theme)),
+                    .child(note_line(note, &theme)),
             )
             .child(
                 div()
@@ -277,26 +277,21 @@ fn key_lines(key: [SharedString; 4], theme: &Theme) -> impl IntoElement {
         .child(div().flex().flex_col().children(key))
 }
 
-/// Why the card does not move here: the other computer arranges the two. The line is kept for every computer, hidden
-/// when none arranges it elsewhere, so choosing another moves nothing.
-fn arranged_line(arranged_on: Option<SharedString>, theme: &Theme) -> impl IntoElement {
-    let shown = arranged_on.is_some();
-    let on = arranged_on.unwrap_or_default();
-    line(
-        IconName::Layout,
-        SharedString::from(format!("Arranged on {on}")),
-        theme.muted(),
-    )
-    .id("inspector-arranged")
-    .debug_selector(|| "inspector-arranged".into())
-    .map(|line| {
-        if shown {
-            line.role(Role::Label)
-                .aria_label(SharedString::from(format!("Arranged on {on}")))
-        } else {
-            line.invisible()
-        }
-    })
+/// Why the card does not move here. The line is kept for every computer, hidden when there is nothing to say, so choosing
+/// another moves nothing.
+fn note_line(note: Option<SharedString>, theme: &Theme) -> impl IntoElement {
+    let shown = note.is_some();
+    let note = note.unwrap_or_default();
+    line(IconName::Layout, note.clone(), theme.muted())
+        .id("inspector-arranged")
+        .debug_selector(|| "inspector-arranged".into())
+        .map(|line| {
+            if shown {
+                line.role(Role::Label).aria_label(note)
+            } else {
+                line.invisible()
+            }
+        })
 }
 
 const COPY_KEY: &str = "Copy this computer's key";

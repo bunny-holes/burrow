@@ -7,7 +7,7 @@ use burrow_domain::{ComputerId, Edge, Fingerprint};
 
 use crate::state::State;
 
-/// What a computer is called that is neither on the desk nor on the shelf.
+/// What a computer is called that is neither on a desk nor on the shelf.
 pub(crate) const NOT_HEARD: &str = "a computer not heard nearby";
 
 /// The first four bytes of a fingerprint, as eight lowercase hex digits.
@@ -29,40 +29,30 @@ pub(crate) fn short_id(id: &ComputerId) -> &str {
     id.get(..8).unwrap_or(id)
 }
 
-/// The name of the computer with this fingerprint: on the desk, else on the shelf, else none is known.
+/// The name of the computer with this fingerprint: on the desk in sight, else on the shelf, else paired at another
+/// place, else none is known.
 pub(crate) fn name_of(state: &State, fingerprint: Fingerprint) -> &str {
-    let on_desk = state
-        .desk
-        .placed()
-        .iter()
-        .map(|placed| &placed.computer)
-        .find(|computer| computer.id.is_fingerprint(fingerprint));
-    let on_shelf = || {
-        state
-            .shelf
-            .heard()
-            .iter()
-            .map(|nearby| &nearby.computer)
-            .find(|computer| computer.id.is_fingerprint(fingerprint))
-    };
-    on_desk
-        .or_else(on_shelf)
-        .map_or(NOT_HEARD, |computer| computer.name.as_str())
+    name_where(state, |id| id.is_fingerprint(fingerprint))
 }
 
 /// The name of the computer with this id, as `name_of` finds it.
 pub(crate) fn name_of_id<'a>(state: &'a State, id: &ComputerId) -> &'a str {
-    let on_desk = state.desk.find(id).map(|placed| &placed.computer);
-    let on_shelf = || {
-        state
-            .shelf
-            .heard()
-            .iter()
-            .map(|nearby| &nearby.computer)
-            .find(|computer| &computer.id == id)
-    };
+    name_where(state, |other| other == id)
+}
+
+fn name_where(state: &State, is_it: impl Fn(&ComputerId) -> bool) -> &str {
+    let on_desk = state.places.desk().placed().iter();
+    let on_shelf = state.shelf.heard().iter();
     on_desk
-        .or_else(on_shelf)
+        .map(|placed| &placed.computer)
+        .chain(on_shelf.map(|nearby| &nearby.computer))
+        .find(|computer| is_it(&computer.id))
+        .or_else(|| {
+            let mut elsewhere = state.places.elsewhere().into_iter();
+            elsewhere
+                .find(|(computer, _)| is_it(&computer.id))
+                .map(|(computer, _)| computer)
+        })
         .map_or(NOT_HEARD, |computer| computer.name.as_str())
 }
 
@@ -86,7 +76,8 @@ impl fmt::Display for Beyond<'_> {
         for (n, edge) in self.edges.iter().enumerate() {
             let name = self
                 .state
-                .desk
+                .places
+                .desk()
                 .neighbour(&self.state.this_computer.id, *edge)
                 .map_or(NOT_HEARD, |placed| placed.computer.name.as_str());
             let separator = if n == 0 { "" } else { ", " };
@@ -98,7 +89,10 @@ impl fmt::Display for Beyond<'_> {
 
 #[cfg(test)]
 mod tests {
-    use burrow_domain::{Cell, Computer, ComputerName, Nearby, Os};
+    use burrow_domain::{
+        Arranger, Cell, Computer, ComputerName, KeptPlace, KeptPlaces, Mark, Nearby, NetworkId, Os,
+        PlaceName, Placed, Places,
+    };
 
     use super::*;
 
@@ -111,16 +105,30 @@ mod tests {
     }
 
     #[test]
-    fn a_computer_is_named_from_the_desk_then_the_shelf_and_otherwise_not_heard() {
-        let (this, on_desk, on_shelf, stranger) = (
-            Fingerprint::from_sha256([1; 32]),
-            Fingerprint::from_sha256([2; 32]),
-            Fingerprint::from_sha256([3; 32]),
-            Fingerprint::from_sha256([4; 32]),
-        );
+    fn a_computer_is_named_from_the_desk_the_shelf_or_another_place_and_otherwise_not_heard() {
+        let [this, on_desk, on_shelf, elsewhere, stranger] =
+            [1, 2, 3, 4, 5].map(|n| Fingerprint::from_sha256([n; 32]));
+        let network = NetworkId::from_hash([1; NetworkId::LENGTH]);
+        let place = |name: &str, mark, networks, there| KeptPlace {
+            name: PlaceName::from_typed(name).expect("a test name has letters"),
+            mark,
+            networks,
+            computers: vec![Placed {
+                computer: there,
+                cell: Cell::new(3, 1).expect("a cell on the board"),
+                arranger: Arranger::ThisComputer,
+            }],
+        };
         let mut state = State::new(computer(this, "studio"), this);
-        let cell = Cell::new(3, 1).expect("a cell on the board");
-        assert!(state.desk.place(computer(on_desk, "air"), cell));
+        let kept = KeptPlaces {
+            places: vec![
+                place("Home", Mark::Ears, vec![network], computer(on_desk, "air")),
+                place("Office", Mark::Steps, vec![], computer(elsewhere, "pc")),
+            ],
+            ..KeptPlaces::default()
+        };
+        state.places = Places::restore(state.this_computer.clone(), kept);
+        state.places.arrive(Some(network));
         let nearby = |computer| Nearby {
             computer,
             addresses: Vec::new(),
@@ -129,6 +137,7 @@ mod tests {
 
         assert_eq!(name_of(&state, on_desk), "air");
         assert_eq!(name_of(&state, on_shelf), "pi");
+        assert_eq!(name_of(&state, elsewhere), "pc");
         assert_eq!(name_of(&state, stranger), NOT_HEARD);
         assert_eq!(
             name_of_id(&state, &ComputerId::from_fingerprint(on_shelf)),

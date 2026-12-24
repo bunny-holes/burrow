@@ -4,6 +4,27 @@ The left tabs open **Desk**, **Settings** and **Log**. On Desk the orange card i
 is this computer. The shelf below the board holds computers found nearby. [Place and pair](pairing.md)
 a computer before trying to cross to it.
 
+## Keep a desk for each place
+
+Computers stand in one order at home and in another at work, so each place has a desk of its own. Burrow knows a place by
+the network: when the router changes, the desk changes by itself. The button beside the page's name in the toolbar says
+where you are, on every page.
+
+- **On a new network** the button says **Outside**, and Burrow shares nothing there: it keeps itself off the network, so no
+  other computer finds it. Choose **Make this a place**, give the place a name and a mark, and place your computers. Only
+  add a network you trust. If the network belongs to a place you have, as a cable and Wi-Fi at home may, choose
+  **Existing place** instead.
+- **Wrong place?** Open the button and choose **Forget this network**. Sharing here stops at once; the place keeps its desk.
+- The same list renames a place, and deletes one after asking. Your computers stay paired, whatever you do to a place.
+
+A pairing holds everywhere. A laptop you paired at home needs no new code at work: it waits on the shelf there, and shares
+once you place it. Choosing a computer under **Elsewhere** says on which desks it stands and can end its pairing at every
+place at once.
+
+After updating from a build without places, the desk you had becomes a place named **Main** on the network you are on
+then. Burrow reads the router's addresses to tell networks apart. No permission is needed, and it keeps only a hash of
+them that means nothing on another computer. On Linux the system is not asked: one place holds for every network there.
+
 ## Move to another screen
 
 Put the two cards side by side or directly above and below each other. A join between the cards

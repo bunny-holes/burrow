@@ -12,7 +12,8 @@ does not mean clipboard sharing is off**.
 
 ## What survives a restart
 
-Burrow keeps the desk in `desk.toml` and its private identity in `identity.key` in the app data folder.
+Burrow keeps your [places](desk.md) with their desks in `desk.toml` and its private identity in `identity.key` in the app
+data folder.
 The startup log shows the folder. Debug and release builds share it, so switching between them
 keeps the same desk and fingerprint.
 

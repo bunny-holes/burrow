@@ -42,6 +42,8 @@ pub(crate) struct WindowActions {
 pub(crate) struct WindowView {
     actions: WindowActions,
     toolbar: ToolbarState,
+    /// Where this computer is, in the toolbar.
+    place: Option<AnyElement>,
     panel: AnyElement,
     /// What floats over the panel's top right whichever page is open; nothing by default.
     notice: Option<AnyElement>,
@@ -64,6 +66,7 @@ impl WindowView {
         Self {
             actions,
             toolbar,
+            place: None,
             panel: panel.into_any_element(),
             notice: None,
             toast: None,
@@ -71,6 +74,12 @@ impl WindowView {
             shelf_waiting: false,
             debug_open: false,
         }
+    }
+
+    /// Puts `place` beside the page's name in the toolbar.
+    pub(crate) fn place(mut self, place: impl IntoElement) -> Self {
+        self.place = Some(place.into_any_element());
+        self
     }
 
     /// Floats `notice` over the panel's top right. It is drawn after the page, so the Tab key reaches it after the
@@ -122,7 +131,7 @@ impl RenderOnce for WindowView {
             .flex()
             .flex_col()
             .child(TitleBarView::new(on_close))
-            .child(ToolbarView::new(self.toolbar, run))
+            .child(ToolbarView::new(self.toolbar, run).when_some(self.place, ToolbarView::place))
             .child(
                 div()
                     .flex()

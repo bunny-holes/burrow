@@ -17,23 +17,24 @@ use burrow_app::{
     RemoteDesktopThere, Sharing, Snapshot, State, Toast, mailbox, run,
 };
 use burrow_domain::{
-    Along, Arranger, Button, Cell, ComputerId, Copied, Edge, Gesture, GesturePhase, Input, KeyCode,
-    Nearby, Notice, NoticeKind, Placed, PortNumber, PortRange, Press, RemoteDesktopStatus,
-    Timestamp,
+    Along, Arranger, Button, Cell, ComputerId, Copied, Edge, Gesture, GesturePhase, Input,
+    KeptPlaces, KeyCode, Nearby, Notice, NoticeKind, Placed, PortNumber, PortRange, Press,
+    RemoteDesktopStatus, Timestamp,
 };
 use burrow_testkit::build::{
-    at, computer, computer_with_fingerprint, fingerprint, id, nearby, port, waiting,
+    at, computer, computer_with_fingerprint, fingerprint, id, nearby, network, port, waiting,
 };
 use burrow_testkit::{
     FakeAirDrop, FakeClipboard, FakeCommands, FakeDiscovery, FakeInputCapture, FakeInputEmulation,
-    FakeRemoteDesktop, FakeTransport, ManualClock, MemoryFolder, NearbyNetwork, RecordingNotifier,
-    RecordingPresenter, SshNetwork, Wire, fake_discovery,
+    FakeNetwork, FakeRemoteDesktop, FakeTransport, ManualClock, MemoryFolder, NearbyNetwork,
+    RecordingNotifier, RecordingPresenter, SshNetwork, Wire, fake_discovery,
 };
 
 /// Long enough for any machine; a test that waits longer has hung.
 const PATIENCE: Duration = Duration::from_secs(10);
 
 struct Fakes {
+    network: FakeNetwork,
     /// The terminal of this computer: `burrow key`, `burrow trust`, `burrow pair --ssh`, and what SSH relays.
     commands: FakeCommands,
     clipboard: FakeClipboard,
@@ -45,7 +46,7 @@ struct Fakes {
 }
 
 fn ports(discovery: FakeDiscovery, transport: FakeTransport) -> (Ports, Fakes) {
-    ports_kept_in(discovery, transport, &MemoryFolder::new())
+    ports_kept_in(discovery, transport, &MemoryFolder::at_home())
 }
 
 fn ports_kept_in(
@@ -64,6 +65,7 @@ fn ports_reaching(
     ssh: &SshNetwork,
 ) -> (Ports, Fakes) {
     let fakes = Fakes {
+        network: FakeNetwork::default(),
         commands: FakeCommands::default(),
         clipboard: FakeClipboard::default(),
         presenter: RecordingPresenter::default(),
@@ -73,6 +75,7 @@ fn ports_reaching(
         clock: ManualClock::default(),
     };
     let ports = Ports {
+        network: Box::new(fakes.network.clone()),
         discovery: Box::new(discovery),
         transport: Box::new(transport),
         presenter: Box::new(fakes.presenter.clone()),
@@ -109,10 +112,17 @@ fn run_on_network(
     key: &str,
     fingerprint_number: u8,
 ) -> Running {
-    run_kept_in(wire, network, key, fingerprint_number, &MemoryFolder::new())
+    run_kept_in(
+        wire,
+        network,
+        key,
+        fingerprint_number,
+        &MemoryFolder::at_home(),
+    )
 }
 
-/// Like `run_on_network`, with `desk` kept by an earlier start: whoever is on it is trusted.
+/// Like `run_on_network`, with `desk` kept by an earlier start: whoever is on it is trusted. It is a desk of before there
+/// were places, so it opens on the first network.
 fn run_with_desk(
     wire: &Wire,
     network: &NearbyNetwork,
@@ -120,12 +130,21 @@ fn run_with_desk(
     fingerprint_number: u8,
     desk: &[Placed],
 ) -> Running {
+    run_kept_in(wire, network, key, fingerprint_number, &kept(desk))
+}
+
+/// A folder in which an earlier start kept `desk`.
+fn kept(desk: &[Placed]) -> MemoryFolder {
     let folder = MemoryFolder::new();
+    let places = KeptPlaces {
+        desk_without_a_place: desk.to_vec(),
+        ..KeptPlaces::default()
+    };
     folder
         .open()
-        .keep_desk(desk)
+        .keep_places(&places)
         .expect("the folder takes a desk");
-    run_kept_in(wire, network, key, fingerprint_number, &folder)
+    folder
 }
 
 fn run_kept_in(
@@ -234,6 +253,7 @@ fn a_refused_start_reaches_the_screen_before_anything_else() {
         Wire::new().join(fingerprint(5)),
     );
     let (outbox, inbox) = mailbox();
+    outbox.send(Msg::NetworkSettled(Some(network(1))));
     outbox.send(Msg::Quit);
     run(
         State::new(computer("studio", "studio-mac"), fingerprint(5)),
@@ -396,23 +416,19 @@ fn a_computer_that_dials_twice_is_kept_on_one_connection() {
 
 #[test]
 fn a_desk_kept_by_an_earlier_start_is_on_the_screen() {
-    let folder = MemoryFolder::new();
     let air = computer("air", "air-13");
-    folder
-        .open()
-        .keep_desk(&[
-            Placed {
-                computer: computer("studio", "studio-mac"),
-                cell: Cell::MIDDLE,
-                arranger: Arranger::ThisComputer,
-            },
-            Placed {
-                computer: air.clone(),
-                cell: Cell::new(3, 1).expect("a test cell is on the board"),
-                arranger: Arranger::ThisComputer,
-            },
-        ])
-        .expect("the folder takes a desk");
+    let folder = kept(&[
+        Placed {
+            computer: computer("studio", "studio-mac"),
+            cell: Cell::MIDDLE,
+            arranger: Arranger::ThisComputer,
+        },
+        Placed {
+            computer: air.clone(),
+            cell: Cell::new(3, 1).expect("a test cell is on the board"),
+            arranger: Arranger::ThisComputer,
+        },
+    ]);
     let (discovery, _network) = fake_discovery();
     let (ports, fakes) = ports_kept_in(discovery, Wire::new().join(fingerprint(5)), &folder);
     let (outbox, inbox) = mailbox();
@@ -439,23 +455,19 @@ fn a_desk_kept_by_an_earlier_start_is_on_the_screen() {
 
 #[test]
 fn a_measured_round_trip_reaches_the_screen() {
-    let folder = MemoryFolder::new();
     let air = computer_with_fingerprint(8, "air");
-    folder
-        .open()
-        .keep_desk(&[
-            Placed {
-                computer: computer("studio", "studio-mac"),
-                cell: Cell::MIDDLE,
-                arranger: Arranger::ThisComputer,
-            },
-            Placed {
-                computer: air.clone(),
-                cell: Cell::new(3, 1).expect("a test cell is on the board"),
-                arranger: Arranger::ThisComputer,
-            },
-        ])
-        .expect("the folder takes a desk");
+    let folder = kept(&[
+        Placed {
+            computer: computer("studio", "studio-mac"),
+            cell: Cell::MIDDLE,
+            arranger: Arranger::ThisComputer,
+        },
+        Placed {
+            computer: air.clone(),
+            cell: Cell::new(3, 1).expect("a test cell is on the board"),
+            arranger: Arranger::ThisComputer,
+        },
+    ]);
     let wire = Wire::new();
     let (discovery, _network) = fake_discovery();
     let (ports, fakes) = ports_kept_in(discovery, wire.join(fingerprint(5)), &folder);
@@ -602,11 +614,7 @@ fn remote_desktop_is_turned_on_from_the_other_desk() {
         1,
         &[placed_at(1, "studio", 2, 1), placed_at(2, "pc", 3, 1)],
     );
-    let folder = MemoryFolder::new();
-    folder
-        .open()
-        .keep_desk(&[placed_at(2, "pc", 2, 1), placed_at(1, "studio", 1, 1)])
-        .expect("the folder takes a desk");
+    let folder = kept(&[placed_at(2, "pc", 2, 1), placed_at(1, "studio", 1, 1)]);
     let (mut ports, _pc) = ports_kept_in(network.join(), wire.join(fingerprint(2)), &folder);
     let remote_desktop = FakeRemoteDesktop::set_to(RemoteDesktopStatus::Off);
     ports.remote_desktop = Box::new(remote_desktop.clone());
@@ -1420,7 +1428,7 @@ fn studio_reaching_air_over_ssh() -> (Running, Running) {
     let air = run_on_network(&wire, &network, "air", 8);
     let ssh = SshNetwork::new();
     ssh.add("air", &air.fakes.commands);
-    let studio = run_reaching(&wire, &network, "studio", 5, &MemoryFolder::new(), &ssh);
+    let studio = run_reaching(&wire, &network, "studio", 5, &MemoryFolder::at_home(), &ssh);
     let _ = studio
         .fakes
         .presenter

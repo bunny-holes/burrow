@@ -19,7 +19,7 @@ use gpui::{
 use saseon::theme::{Scheme, Theme, ThemeMode};
 
 use super::super::toast_screen::ToastNews;
-use super::{Asking, DeskScreen, OpenRemoteDesktop, SshAsk};
+use super::{Asking, DeskScreen, MakeThisAPlace, OpenRemoteDesktop, Snapshot, SshAsk};
 
 fn cell(column: u8, row: u8) -> Cell {
     Cell::new(column, row).expect("the test cell is on the board")
@@ -34,7 +34,17 @@ fn desk(cx: &mut TestAppContext) -> (&mut VisualTestContext, Receiver<Msg>) {
 
 /// The desk of [`desk`], with the screen itself.
 fn opened(cx: &mut TestAppContext) -> (Entity<DeskScreen>, &mut VisualTestContext, Receiver<Msg>) {
+    opened_with(cx, |_| {})
+}
+
+/// The same, with the snapshot it shows changed first.
+fn opened_with(
+    cx: &mut TestAppContext,
+    change: impl FnOnce(&mut Snapshot),
+) -> (Entity<DeskScreen>, &mut VisualTestContext, Receiver<Msg>) {
     let mut snapshot = State::new(computer("studio", "studio-mac"), fingerprint(1)).snapshot();
+    snapshot.whereabouts = burrow_testkit::build::at_home();
+    snapshot.places = vec![burrow_testkit::build::home()];
     snapshot.desk.push(OnDesk {
         computer: computer("pc", "desk-pc"),
         cell: cell(3, 1),
@@ -60,6 +70,7 @@ fn opened(cx: &mut TestAppContext) -> (Entity<DeskScreen>, &mut VisualTestContex
         ignored("pi", "pi-zero"),
         placed("pc", "desk-pc"),
     ];
+    change(&mut snapshot);
     let (sent, messages) = mpsc::channel();
     cx.update(|cx| cx.set_global(Theme::new(&Scheme::SASEON, ThemeMode::Light)));
     let (screen, window) = cx.add_window_view(|window, cx| {
@@ -72,6 +83,12 @@ fn opened(cx: &mut TestAppContext) -> (Entity<DeskScreen>, &mut VisualTestContex
         screen
     });
     (screen, window, messages)
+}
+
+fn press(window: &mut VisualTestContext, key: &'static str) {
+    let at = bounds(window, key).center();
+    window.simulate_click(at, Modifiers::none());
+    window.run_until_parked();
 }
 
 fn bounds(window: &mut VisualTestContext, key: &'static str) -> Bounds<Pixels> {
@@ -749,4 +766,103 @@ fn the_question_goes_when_it_was_turned_on_meanwhile(cx: &mut TestAppContext) {
     );
 
     assert_eq!(asked(&screen, window), None);
+}
+
+/// Mini stands on the desk at home alone, and this computer is at the office.
+fn with_mini_elsewhere(snapshot: &mut Snapshot) {
+    let mini = computer("mini", "mini-mac");
+    let mut home = burrow_testkit::build::home();
+    home.id = burrow_domain::PlaceId::new(2);
+    home.computers = vec![mini.clone()];
+    let place = Some(home.id);
+    snapshot.places.push(home);
+    snapshot.elsewhere = vec![burrow_app::Far {
+        computer: mini,
+        place,
+        reach: burrow_app::Reach::OutOfReach,
+    }];
+}
+
+#[gpui::test]
+fn a_computer_of_another_place_is_described_and_its_pairing_ended_everywhere(
+    cx: &mut TestAppContext,
+) {
+    let (screen, window, messages) = opened_with(cx, with_mini_elsewhere);
+    press(window, "far-0-0");
+
+    let tree = saseon::test::a11y_tree(window);
+    assert!(tree.contains("Heading \"mini-mac\""), "{tree}");
+    assert!(tree.contains("On the Home desk"), "{tree}");
+    screen.read_with(window, |screen, _| {
+        assert!(
+            screen.board.cards.iter().all(|card| !card.selected),
+            "no card on the board is the one described"
+        );
+    });
+
+    press(window, "inspector-remove");
+    screen.update(window, |screen, cx| {
+        let asking = screen.asking.as_ref().map(Asking::title).cloned();
+        assert_eq!(asking, Some("End pairing with mini-mac?".into()));
+        screen.answer(true, cx);
+    });
+
+    assert_eq!(
+        messages.try_iter().collect::<Vec<_>>(),
+        [Msg::EndPairing(computer("mini", "mini-mac").id)]
+    );
+}
+
+#[gpui::test]
+fn outside_there_is_no_desk_and_the_network_can_be_made_a_place(cx: &mut TestAppContext) {
+    let (screen, window, messages) = opened_with(cx, |snapshot| {
+        with_mini_elsewhere(snapshot);
+        snapshot.whereabouts = burrow_domain::Whereabouts::Outside {
+            network: Some(burrow_testkit::build::network(9)),
+        };
+    });
+    assert_eq!(window.debug_bounds("board"), None);
+    assert_eq!(window.debug_bounds("shelf"), None);
+    assert!(window.debug_bounds("outside").is_some());
+    let asked = std::rc::Rc::new(std::cell::Cell::new(0));
+    let heard = std::rc::Rc::clone(&asked);
+    let _subscription = window.update(|_, cx| {
+        cx.subscribe(&screen, move |_, _: &MakeThisAPlace, _| {
+            heard.set(heard.get() + 1);
+        })
+    });
+
+    press(window, "make-a-place");
+
+    assert_eq!(asked.get(), 1, "the window asks what the network is");
+    assert_eq!(messages.try_iter().count(), 0);
+}
+
+/// Nothing tells such a network from another, so it cannot be a place.
+#[gpui::test]
+fn a_network_that_cannot_be_told_is_not_offered(cx: &mut TestAppContext) {
+    let (screen, window, _messages) = opened_with(cx, |snapshot| {
+        snapshot.whereabouts = burrow_domain::Whereabouts::Outside { network: None };
+    });
+    let asked = std::rc::Rc::new(std::cell::Cell::new(false));
+    let heard = std::rc::Rc::clone(&asked);
+    let _subscription = window
+        .update(|_, cx| cx.subscribe(&screen, move |_, _: &MakeThisAPlace, _| heard.set(true)));
+
+    press(window, "make-a-place");
+
+    assert!(!asked.get());
+}
+
+/// The desk of the last place stays in sight until the next network is known, so a short loss moves nothing.
+#[gpui::test]
+fn the_desk_stays_while_the_network_is_found_out(cx: &mut TestAppContext) {
+    let (_screen, window, _messages) = opened_with(cx, |snapshot| {
+        snapshot.whereabouts = burrow_domain::Whereabouts::Between {
+            last: Some(burrow_testkit::build::home().id),
+        };
+    });
+
+    assert!(window.debug_bounds("board").is_some());
+    assert_eq!(window.debug_bounds("outside"), None);
 }

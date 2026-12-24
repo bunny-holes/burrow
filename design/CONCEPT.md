@@ -119,7 +119,7 @@ Burrow needs no Wi-Fi name or location permission.
 A dashed, crossed entrance means Outside. Sharing stays off until you add this
 network to an existing place or create one. If the match is wrong, forget this
 network from the toolbar. Deleting a place asks first and keeps the computers
-paired. Places are in the draft only.
+paired.
 
 ### Elsewhere
 
@@ -131,7 +131,8 @@ somewhere else now keeps its cell, hatched as any that is offline. While Tailsca
 it, the panel lists it too. A laptop you carry can stand on the desks of several places.
 Burrow uses the Tailscale already on this computer and only says how it is. Outside, the two
 change sides. The room of the board goes to the computers elsewhere, and the panel holds this
-computer, alone.
+computer, alone. The links over Tailscale are in the draft only: until then the app lists the
+computers of other places and says that they are not reachable.
 
 ### Remote Desktop
 

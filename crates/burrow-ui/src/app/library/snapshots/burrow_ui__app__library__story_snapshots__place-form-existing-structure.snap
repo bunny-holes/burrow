@@ -1,0 +1,15 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Label  value="Only add a network you trust. Paired computers here can share your keyboard, mouse and clipboard whenever you return."
+  RadioGroup "Add this network to"  orientation=Horizontal size_of_set=2
+    RadioButton "New place"  on_action=Click,Focus position_in_set=0 selected=false toggled=False
+    RadioButton "Existing place"  on_action=Click,Focus position_in_set=1 selected=true toggled=True
+  RadioGroup "Choose a desk"  orientation=Vertical size_of_set=2
+    RadioButton "Office · 2 networks"  on_action=Click,Focus position_in_set=0 selected=false toggled=False
+    RadioButton "Home · 1 network"  on_action=Click,Focus position_in_set=1 selected=false toggled=False
+
+story       0,0 438x306
+place-form  0,0 438x306
