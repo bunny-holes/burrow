@@ -13,7 +13,6 @@ burrow-app.workspace = true
 burrow-domain.workspace = true
 saseon.workspace = true
 async-channel.workspace = true
-accesskit.workspace = true
 thiserror.workspace = true
 
 # `app::tray` makes the menu bar's icon.

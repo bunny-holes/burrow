@@ -9,7 +9,7 @@ use burrow_app::remote_screen::Trouble;
 use burrow_domain::{Computer, KeyCode, Os};
 use burrow_testkit::build::computer;
 use saseon::test::a11y_tree;
-use saseon::theme::{Scheme, ThemeMode};
+use saseon::theme::{Scheme, Theme, ThemeMode};
 use saseon::{
     Keystroke, Modifiers, MouseButton, ScrollDelta, TestAppContext, TouchPhase, VisualTestContext,
     point, size,

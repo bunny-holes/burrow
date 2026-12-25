@@ -5,15 +5,20 @@ expression: light
 Window
   Label  value="This computer can’t be controlled"
   Label  value="In System Settings → Privacy & Security, turn on Burrow under Input Monitoring."
-  Label  value="Accessibility: on"
-  Button "Open Accessibility"  on_action=Click,Focus
-  Label  value="Input Monitoring: off"
-  Button "Open Input Monitoring"  on_action=Click,Focus
+  Group "Permissions on this computer"
+    Group "Accessibility: on"
+      Label  value=Accessibility
+      Label  value=On
+      Button "Open Accessibility"  on_action=Click,Focus
+    Group "Input Monitoring: off"
+      Label  value="Input Monitoring"
+      Label  value=Off
+      Button "Open Input Monitoring"  on_action=Click,Focus
   Label  value="macOS counts Input Monitoring once Burrow starts again."
   Button "Restart Burrow"  on_action=Click,Focus
 
-story                  0,0 260x386
-permissions            0,0 260x386
-open-accessibility     0,198 186x36
-open-input-monitoring  0,272 260x36
-start-again            0,350 152x36
+story                  0,0 260x334
+permissions            0,0 260x334
+open-accessibility     197,169 51x28
+open-input-monitoring  197,224 51x28
+start-again            0,298 152x36

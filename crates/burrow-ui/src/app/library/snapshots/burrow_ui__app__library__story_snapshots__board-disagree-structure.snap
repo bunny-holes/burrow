@@ -3,11 +3,11 @@ source: crates/burrow-ui/src/app/library/story_snapshots.rs
 expression: light
 ---
 Window
-  Button "butterbook, column C, row 2, this computer"  toggled=True
-  Button "macpro-xiyo, column B, row 2, offline, arranged on macpro-xiyo"  toggled=False
-  Button "macpro-xiyo, column B, row 1, connected, arranged on macpro-xiyo, desks disagree"  toggled=False
+  Button "butterbook, column C, row 2, this computer"  on_action=Click,Focus toggled=True
+  Button "macpro-xiyo, column B, row 2, offline, arranged on macpro-xiyo"  on_action=Click,Focus toggled=False
+  Button "macpro-xiyo, column B, row 1, connected, arranged on macpro-xiyo, desks disagree"  on_action=Click,Focus toggled=False
     Image "Desks disagree: macpro-xiyo belongs where another macpro-xiyo stands"
-  Button "air, column A, row 1, offline"  toggled=False
+  Button "air, column A, row 1, offline"  on_action=Click,Focus toggled=False
 
 story                  0,0 914x411.5
 board                  0,0 914x411.5

@@ -9,7 +9,6 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use saseon::assets::Assets;
 use saseon::theme::Theme;
 use saseon::{
     AppContext as _, Bounds, Context, HeadlessAppContext, IntoElement, Modifiers, MouseMoveEvent,
@@ -19,6 +18,7 @@ use saseon::{
 
 use super::{STORIES, Story, framed};
 use crate::app::theme::SCHEME;
+use crate::shared::assets::assets;
 
 /// The test platform's window scale. The draft's pictures are taken at the same scale.
 const SCALE: u32 = 2;
@@ -65,7 +65,7 @@ impl Render for StoryPicture {
 fn context_for(appearance: WindowAppearance) -> HeadlessAppContext {
     let mut cx = HeadlessAppContext::with_platform(
         Arc::new(saseon::platform::AppleTextSystem::new()),
-        Arc::new(Assets),
+        Arc::new(assets()),
         saseon::platform::current_headless_renderer,
     );
     cx.update(|cx| {

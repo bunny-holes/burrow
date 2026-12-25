@@ -20,3 +20,5 @@ window-bar-handle    20,0 932x39
 window-bar-close     1031,9 30x22
 window-bar-minimize  969,9 30x22
 window-bar-zoom      1000,9 30x22
+remote-name          20,7.5 111x24
+remote-way           139,11.5 94x16

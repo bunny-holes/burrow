@@ -6,5 +6,5 @@ Window
   Label  value="Remote Desktop is off"
   Label  value="An administrator’s policy on able-tei holds it off, so Burrow can’t turn it on."
 
-story           0,0 260x110
-remote-desktop  0,0 260x110
+story           0,0 260x92
+remote-desktop  0,0 260x92

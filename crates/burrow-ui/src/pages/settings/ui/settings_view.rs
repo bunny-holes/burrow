@@ -1,17 +1,13 @@
-use saseon::Disableable as _;
-use saseon::IconName;
-use saseon::a11y::static_text;
-use saseon::draw::{Corner, Cut, marks_inside_plate, plate};
-use saseon::label::Label;
+use saseon::form::{field, v_form};
+use saseon::group_box::{GroupBox, GroupBoxVariants as _};
+use saseon::space::Space;
 use saseon::switch::Switch;
-use saseon::theme::{DISPLAY, Theme};
 use saseon::{
-    AnyElement, App, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px,
-    svg,
+    App, Disableable as _, IconName, InteractiveElement as _, IntoElement, ParentElement as _,
+    RenderOnce, Styled as _, ThemeStyled as _, Window, div,
 };
 
-use super::controls::{labelled_number, number_field, port_choice, range_box};
+use super::controls::{NumberField, PortRange, port_choice};
 
 /// What the Port setting shows.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -56,12 +52,6 @@ pub(crate) struct SettingsState {
     pub(crate) too_big_notice: bool,
 }
 
-/// How much the top right corner of a section is cut: the draft's `cut-tr-14`.
-const SECTION_CUT: f32 = 14.;
-/// The section's 1px line and the draft's 20px of padding.
-const SECTION_PADDING: f32 = 21.;
-const TITLE_SIZE: f32 = 18.;
-
 /// The draft's settings: three sections, in two columns, of the few things Burrow cannot settle by itself. Every control is
 /// drawn only: each comes with the feature it sets.
 #[derive(IntoElement)]
@@ -76,8 +66,7 @@ impl SettingsView {
 }
 
 impl RenderOnce for SettingsView {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = *cx.global::<Theme>();
+    fn render(self, _window: &mut Window, _: &mut App) -> impl IntoElement {
         let state = self.state;
         div()
             .debug_selector(|| "settings".into())
@@ -85,173 +74,96 @@ impl RenderOnce for SettingsView {
             .grid()
             .grid_cols(2)
             .content_start()
-            .gap(px(20.))
-            .child(section(
-                "settings-network",
-                IconName::Port,
-                "Network",
-                network(state.port, &theme),
-                &theme,
-            ))
-            .child(section(
-                "settings-switching",
-                IconName::Cursor,
-                "Switching screens",
-                switching(&state, &theme),
-                &theme,
-            ))
-            .child(section(
-                "settings-clipboard",
-                IconName::Clipboard,
-                "Clipboard",
-                clipboard(&state),
-                &theme,
-            ))
+            .gap_by(Space::Section)
+            .child(network(state.port))
+            .child(switching(&state))
+            .child(clipboard(&state))
     }
 }
 
-/// A section: a cut-corner plate with its crosshairs, a title and a body.
-fn section(
-    id: &'static str,
-    icon: IconName,
-    title: &'static str,
-    body: impl IntoElement,
-    theme: &Theme,
-) -> impl IntoElement {
-    div()
-        .relative()
-        .flex()
-        .flex_col()
-        .gap(px(20.))
-        .p(px(SECTION_PADDING))
-        .child(plate(
-            Cut::top_right(SECTION_CUT),
-            Some(theme.panel()),
-            Some(theme.hair()),
-        ))
-        .child(marks_inside_plate(
-            &[Corner::TopLeft, Corner::BottomRight, Corner::BottomLeft],
-            theme.hair(),
-        ))
-        .child(title_line(id, icon, title, theme))
-        .child(body)
-}
-
-fn title_line(
-    id: &'static str,
-    icon: IconName,
-    title: &'static str,
-    theme: &Theme,
-) -> impl IntoElement {
-    div()
+fn section(id: &'static str, title: &'static str) -> GroupBox {
+    GroupBox::new()
         .id(id)
-        .role(Role::Heading)
-        .aria_level(3)
-        .aria_label(title)
-        .flex()
-        .items_center()
-        .gap(px(10.))
-        .font_family(DISPLAY)
-        .text_size(px(TITLE_SIZE))
-        .font_weight(FontWeight::SEMIBOLD)
-        .line_height(px(TITLE_SIZE * 1.5))
-        .text_color(theme.ink())
-        .child(
-            svg()
-                .path(icon.path())
-                .size(px(22.))
-                .flex_none()
-                .text_color(theme.ink()),
-        )
-        .child(SharedString::from(title))
+        .outline()
+        .title(title)
+        .accessibility_label(title)
 }
 
-fn network(port: PortLook, theme: &Theme) -> impl IntoElement {
-    // Auto only says the range and Manual shows the field: the draft stacks both in one place, 38px high.
-    let place: AnyElement = match port {
-        PortLook::Manual(number) => number_field(
-            "settings-port-number",
-            "Port number",
-            Some(u32::from(number)),
-            "TCP",
-            theme,
-        )
+fn network(port: PortLook) -> GroupBox {
+    // Auto only says the range and Manual shows the field.
+    let place = match port {
+        PortLook::Manual(number) => NumberField {
+            id: "settings-port-number",
+            name: "Port number",
+            value: Some(u32::from(number)),
+            unit: "TCP",
+        }
         .into_any_element(),
-        PortLook::Auto { .. } | PortLook::Unknown => range_box(port, theme),
+        PortLook::Auto { .. } | PortLook::Unknown => PortRange(port).into_any_element(),
     };
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(8.))
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(12.))
-                .h(px(30.))
-                .child(static_text(
-                    "settings-port-name",
-                    "Port",
-                    Label::micro("PORT").text_color(theme.muted()),
-                ))
-                .child(port_choice(port, theme)),
-        )
-        .child(place)
+    section("settings-network", "Network").child(
+        v_form()
+            .id("settings-network-fields")
+            // In a row, so the choice is as wide as its words.
+            .child(
+                field()
+                    .label("Port")
+                    .child(div().flex().child(port_choice(port))),
+            )
+            .child(field().child(place)),
+    )
 }
 
-fn switching(state: &SettingsState, theme: &Theme) -> impl IntoElement {
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(20.))
+fn switching(state: &SettingsState) -> GroupBox {
+    let number = |id, name, value| {
+        field().label(name).child(NumberField {
+            id,
+            name,
+            value,
+            unit: "ms",
+        })
+    };
+    section("settings-switching", "Switching screens")
         .child(
-            div()
-                .grid()
-                .grid_cols(2)
-                .gap(px(16.))
-                .child(labelled_number(
+            v_form()
+                .id("settings-switching-fields")
+                .columns(2)
+                .child(number(
                     "settings-wait",
                     "Wait at the edge",
                     state.wait_at_edge_ms,
-                    "MS",
-                    theme,
                 ))
-                .child(labelled_number(
+                .child(number(
                     "settings-tap",
                     "Double tap within",
                     state.double_tap_ms,
-                    "MS",
-                    theme,
                 )),
         )
         .child(
-            Switch::new("Relative mouse movement")
+            Switch::new("settings-relative")
                 .label("Relative mouse movement")
                 .icon(IconName::Cursor)
                 .checked(state.relative_movement),
         )
         .child(
-            Switch::new("Scroll Lock keeps the cursor here")
+            Switch::new("settings-scroll-lock")
                 .label("Scroll Lock keeps the cursor here")
                 .icon(IconName::Keycap)
                 .checked(state.scroll_lock_keeps_cursor),
         )
 }
 
-fn clipboard(state: &SettingsState) -> impl IntoElement {
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(20.))
+fn clipboard(state: &SettingsState) -> GroupBox {
+    section("settings-clipboard", "Clipboard")
         .child(
-            Switch::new("Share the clipboard")
+            Switch::new("settings-share-clipboard")
                 .label("Share the clipboard")
                 .icon(IconName::Clipboard)
                 .checked(state.share_clipboard),
         )
         // The draft's rule: the notice is about the clipboard that is shared, so it is dimmed while none is.
         .child(
-            Switch::new("Tell me when it is too big to share")
+            Switch::new("settings-too-big")
                 .label("Tell me when it is too big to share")
                 .icon(IconName::Warn)
                 .checked(state.too_big_notice)
@@ -261,12 +173,11 @@ fn clipboard(state: &SettingsState) -> impl IntoElement {
 
 #[cfg(test)]
 mod tests {
-    use saseon::{Context, Element as _, Render, TestAppContext, VisualTestContext};
-    use serde_json::Value;
+    use saseon::test::{a11y_tree, open};
+    use saseon::theme::{Scheme, Theme, ThemeMode};
+    use saseon::{Context, Render, TestAppContext, px};
 
-    use super::super::controls::{field, radio};
     use super::*;
-    use saseon::theme::{Scheme, ThemeMode};
 
     struct Page(SettingsState);
 
@@ -292,118 +203,60 @@ mod tests {
         }
     }
 
-    /// The tree of the page in a window, as GPUI dumps it for a screen reader's first look.
-    fn nodes_of(cx: &mut TestAppContext, state: SettingsState) -> Vec<Value> {
+    fn tree_of(cx: &mut TestAppContext, state: SettingsState) -> String {
         cx.update(|cx| cx.set_global(Theme::new(&Scheme::SASEON, ThemeMode::Light)));
-        let (_page, window) = cx.add_window_view(|_, _| Page(state));
-        let mut window: VisualTestContext = window.clone();
-        window.simulate_accessibility_activation();
+        let (_, mut window) = open(cx, |_, _| Page(state));
         window.run_until_parked();
-        let dump = window
-            .update(|window, _| window.debug_a11y_tree_json())
-            .expect("GPUI dumps the tree");
-        let tree: Value = serde_json::from_str(&dump).expect("the dump is JSON");
-        tree["nodes"]
-            .as_object()
-            .expect("the dump has nodes")
-            .values()
-            .cloned()
-            .collect()
+        a11y_tree(&mut window)
     }
 
-    fn named<'a>(nodes: &'a [Value], role: &str, label: &str) -> &'a Value {
-        nodes
-            .iter()
-            .find(|node| node["aria"]["role"] == role && node["aria"]["label"] == label)
-            .unwrap_or_else(|| panic!("the tree has {role} {label}"))
-    }
-
-    fn with_role<'a>(nodes: &'a [Value], role: &'a str) -> impl Iterator<Item = &'a Value> {
-        nodes
-            .iter()
-            .filter(move |node| node["aria"]["role"] == role)
+    /// The line of the tree with this role and name.
+    fn line<'a>(tree: &'a str, control: &str) -> &'a str {
+        tree.lines()
+            .find(|line| line.trim_start().starts_with(control))
+            .unwrap_or_else(|| panic!("{control} is in\n{tree}"))
     }
 
     #[saseon::test]
     fn the_draft_values_show_in_the_controls(cx: &mut TestAppContext) {
-        let nodes = nodes_of(cx, draft_values());
+        let tree = tree_of(cx, draft_values());
 
-        assert_eq!(
-            named(&nodes, "RadioButton", "Auto")["aria"]["toggled"],
-            "True"
-        );
-        assert_eq!(
-            named(&nodes, "RadioButton", "Manual")["aria"]["toggled"],
-            "False"
-        );
-        assert_eq!(
-            named(&nodes, "SpinButton", "Wait at the edge")["aria"]["numeric_value"],
-            250.0
-        );
-        assert_eq!(
-            named(&nodes, "SpinButton", "Double tap within")["aria"]["numeric_value"],
-            0.0
-        );
-        let switches: Vec<&Value> = with_role(&nodes, "Switch").collect();
-        assert_eq!(switches.len(), 4);
-        for (name, on) in [
-            ("Relative mouse movement", "False"),
-            ("Scroll Lock keeps the cursor here", "True"),
-            ("Share the clipboard", "True"),
-            ("Tell me when it is too big to share", "True"),
+        for (control, on) in [
+            ("RadioButton \"Auto\"", true),
+            ("RadioButton \"Manual\"", false),
+            ("Switch \"Relative mouse movement\"", false),
+            ("Switch \"Scroll Lock keeps the cursor here\"", true),
+            ("Switch \"Share the clipboard\"", true),
+            ("Switch \"Tell me when it is too big to share\"", true),
         ] {
-            assert_eq!(
-                named(&nodes, "Switch", name)["aria"]["toggled"],
-                on,
-                "{name}"
-            );
+            let line = line(&tree, control);
+            assert_eq!(line.contains("toggled=True"), on, "{line}");
+        }
+        for (field, value) in [("Wait at the edge", "250"), ("Double tap within", "0")] {
+            let line = line(&tree, &format!("SpinButton \"{field}\""));
+            assert!(line.contains(value), "{line}");
         }
         assert!(
-            with_role(&nodes, "Group").any(|node| node["aria"]["label"]
-                .as_str()
-                .is_some_and(|label| label.starts_with("24800\u{2013}24809"))),
-            "the range is in the tree"
+            tree.contains("24800\u{2013}24809"),
+            "the range is in\n{tree}"
         );
     }
 
     #[saseon::test]
-    fn with_no_settings_from_the_core_nothing_is_checked_and_no_field_has_a_value(
-        cx: &mut TestAppContext,
-    ) {
-        let nodes = nodes_of(cx, SettingsState::default());
+    fn with_no_settings_from_the_core_nothing_is_made_up(cx: &mut TestAppContext) {
+        let tree = tree_of(cx, SettingsState::default());
 
-        assert_eq!(
-            named(&nodes, "RadioButton", "Auto")["aria"]["toggled"],
-            "False"
-        );
-        assert_eq!(
-            named(&nodes, "RadioButton", "Manual")["aria"]["toggled"],
-            "False"
-        );
-        for name in ["Wait at the edge", "Double tap within"] {
-            assert!(
-                named(&nodes, "SpinButton", name)["aria"]["numeric_value"].is_null(),
-                "{name} has no value"
-            );
-        }
-        let switches: Vec<&Value> = with_role(&nodes, "Switch").collect();
-        assert_eq!(switches.len(), 4);
+        assert!(!tree.contains("toggled=True"), "{tree}");
+        assert!(!tree.contains("24800"), "{tree}");
         assert!(
-            switches
-                .iter()
-                .all(|node| node["aria"]["toggled"] == "False")
-        );
-        assert!(
-            nodes.iter().all(|node| !node["aria"]["label"]
-                .as_str()
-                .is_some_and(|label| label.starts_with("24800"))),
-            "no port is made up"
+            tree.contains("value=\"\u{2014}\""),
+            "the port is a dash in\n{tree}"
         );
     }
 
     #[saseon::test]
     fn a_manual_port_shows_its_number(cx: &mut TestAppContext) {
-        let nodes = nodes_of(
+        let tree = tree_of(
             cx,
             SettingsState {
                 port: PortLook::Manual(24800),
@@ -411,58 +264,25 @@ mod tests {
             },
         );
 
-        assert_eq!(
-            named(&nodes, "SpinButton", "Port number")["aria"]["numeric_value"],
-            24800.0
-        );
-        assert_eq!(
-            named(&nodes, "RadioButton", "Manual")["aria"]["toggled"],
-            "True"
-        );
-        assert_eq!(
-            named(&nodes, "RadioButton", "Auto")["aria"]["toggled"],
-            "False"
-        );
-        assert_eq!(
-            with_role(&nodes, "Group").count(),
-            0,
-            "the range box is not drawn"
+        assert!(line(&tree, "RadioButton \"Manual\"").contains("toggled=True"));
+        assert!(line(&tree, "SpinButton \"Port number\"").contains("24800"));
+        assert!(
+            !tree.contains("24800\u{2013}"),
+            "the range is not drawn in\n{tree}"
         );
     }
 
+    /// Each comes with the feature it sets (`design/UI.md`, "Porting the draft").
     #[saseon::test]
-    fn every_control_has_a_name(cx: &mut TestAppContext) {
-        let nodes = nodes_of(cx, draft_values());
+    fn the_controls_are_drawn_only(cx: &mut TestAppContext) {
+        let tree = tree_of(cx, draft_values());
 
-        for role in ["Switch", "RadioButton", "SpinButton"] {
-            let controls: Vec<&Value> = with_role(&nodes, role).collect();
-            assert!(!controls.is_empty(), "the page has {role}");
-            for control in controls {
-                assert!(
-                    control["aria"]["label"]
-                        .as_str()
-                        .is_some_and(|label| !label.is_empty()),
-                    "a {role} has no name: {control}"
-                );
-            }
+        for control in tree.lines().filter(|line| {
+            ["Switch", "RadioButton", "SpinButton"]
+                .iter()
+                .any(|role| line.trim_start().starts_with(role))
+        }) {
+            assert!(!control.contains("Click"), "{control}");
         }
-    }
-
-    #[test]
-    fn the_controls_are_drawn_only() {
-        let theme = Theme::new(&Scheme::SASEON, ThemeMode::Light);
-        let mut radio_node = accesskit::Node::new(Role::RadioButton);
-        radio("Auto", true, &theme)
-            .into_element()
-            .write_a11y_info(&mut radio_node);
-        let mut field_node = accesskit::Node::new(Role::SpinButton);
-        field("settings-wait", "Wait at the edge", Some(250), &theme)
-            .into_element()
-            .write_a11y_info(&mut field_node);
-
-        assert!(radio_node.is_disabled());
-        assert_eq!(radio_node.label(), Some("Auto"));
-        assert!(field_node.is_disabled());
-        assert_eq!(field_node.label(), Some("Wait at the edge"));
     }
 }

@@ -3,9 +3,15 @@ source: crates/burrow-ui/src/app/library/story_snapshots.rs
 expression: light
 ---
 Window
-  Label  value="Remote Desktop"
-  Button "Open Remote Desktop to able-tei"  on_action=Click,Focus
-  Button "Turn on Remote Desktop to desk-pc"  on_action=Click,Focus
+  Group "Remote Desktop"
+    Group "able-tei"
+      Label  value=able-tei
+      Button "Open Remote Desktop to able-tei"  on_action=Click,Focus
+    Group "desk-pc"
+      Label  value=desk-pc
+      Button "Turn on Remote Desktop to desk-pc"  on_action=Click,Focus
 
-story            0,0 260x102
-remote-desktops  0,0 260x102
+story                   0,0 260x136
+remote-desktops         0,0 260x136
+remote-desktop-offer-0  197,43.5 51x28
+remote-desktop-offer-1  168,95.5 80x28

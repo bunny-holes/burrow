@@ -905,17 +905,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "bstr"
-version = "1.14.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a680398c10c7bc0488067c4612226ea905a85f607134b69f3068d505d58c4214"
-dependencies = [
- "memchr",
- "regex-automata",
- "serde_core",
-]
-
-[[package]]
 name = "built"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1189,7 +1178,6 @@ dependencies = [
 name = "burrow-ui"
 version = "2.0.0-next.1"
 dependencies = [
- "accesskit 0.24.1",
  "async-channel",
  "burrow-app",
  "burrow-domain",
@@ -7370,7 +7358,7 @@ dependencies = [
 [[package]]
 name = "saseon"
 version = "0.6.0"
-source = "git+https://github.com/bunny-holes/saseon?branch=main#a46da41aa105c90e43d7caf2322c7dc1453cd450"
+source = "git+https://github.com/bunny-holes/saseon?branch=XIYO%2Fburrow-64-integration#59aea04d90624b08e69d0fb6b9e8909e4de5f7ca"
 dependencies = [
  "accesskit 0.24.1",
  "gpui",
@@ -7383,12 +7371,13 @@ dependencies = [
  "saseon-test",
  "saseon-theme",
  "serde",
+ "web-time",
 ]
 
 [[package]]
 name = "saseon-assets"
 version = "0.6.0"
-source = "git+https://github.com/bunny-holes/saseon?branch=main#a46da41aa105c90e43d7caf2322c7dc1453cd450"
+source = "git+https://github.com/bunny-holes/saseon?branch=XIYO%2Fburrow-64-integration#59aea04d90624b08e69d0fb6b9e8909e4de5f7ca"
 dependencies = [
  "gpui",
 ]
@@ -7396,7 +7385,7 @@ dependencies = [
 [[package]]
 name = "saseon-core"
 version = "0.6.0"
-source = "git+https://github.com/bunny-holes/saseon?branch=main#a46da41aa105c90e43d7caf2322c7dc1453cd450"
+source = "git+https://github.com/bunny-holes/saseon?branch=XIYO%2Fburrow-64-integration#59aea04d90624b08e69d0fb6b9e8909e4de5f7ca"
 dependencies = [
  "accesskit 0.24.1",
  "futures",
@@ -7419,24 +7408,17 @@ dependencies = [
 [[package]]
 name = "saseon-kit"
 version = "0.6.0"
-source = "git+https://github.com/bunny-holes/saseon?branch=main#a46da41aa105c90e43d7caf2322c7dc1453cd450"
+source = "git+https://github.com/bunny-holes/saseon?branch=XIYO%2Fburrow-64-integration#59aea04d90624b08e69d0fb6b9e8909e4de5f7ca"
 dependencies = [
- "anyhow",
  "gpui",
  "gpui-base",
  "serde",
- "similar",
- "smallvec",
- "unicode-bidi",
- "unicode-segmentation",
- "unicode-width",
- "web-time",
 ]
 
 [[package]]
 name = "saseon-kit-macros"
 version = "0.6.0"
-source = "git+https://github.com/bunny-holes/saseon?branch=main#a46da41aa105c90e43d7caf2322c7dc1453cd450"
+source = "git+https://github.com/bunny-holes/saseon?branch=XIYO%2Fburrow-64-integration#59aea04d90624b08e69d0fb6b9e8909e4de5f7ca"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -7447,7 +7429,7 @@ dependencies = [
 [[package]]
 name = "saseon-os"
 version = "0.6.0"
-source = "git+https://github.com/bunny-holes/saseon?branch=main#a46da41aa105c90e43d7caf2322c7dc1453cd450"
+source = "git+https://github.com/bunny-holes/saseon?branch=XIYO%2Fburrow-64-integration#59aea04d90624b08e69d0fb6b9e8909e4de5f7ca"
 dependencies = [
  "block2 0.6.2",
  "objc2 0.6.5",
@@ -7460,7 +7442,7 @@ dependencies = [
 [[package]]
 name = "saseon-test"
 version = "0.6.0"
-source = "git+https://github.com/bunny-holes/saseon?branch=main#a46da41aa105c90e43d7caf2322c7dc1453cd450"
+source = "git+https://github.com/bunny-holes/saseon?branch=XIYO%2Fburrow-64-integration#59aea04d90624b08e69d0fb6b9e8909e4de5f7ca"
 dependencies = [
  "accesskit 0.24.1",
  "gpui",
@@ -7474,7 +7456,7 @@ dependencies = [
 [[package]]
 name = "saseon-theme"
 version = "0.6.0"
-source = "git+https://github.com/bunny-holes/saseon?branch=main#a46da41aa105c90e43d7caf2322c7dc1453cd450"
+source = "git+https://github.com/bunny-holes/saseon?branch=XIYO%2Fburrow-64-integration#59aea04d90624b08e69d0fb6b9e8909e4de5f7ca"
 dependencies = [
  "gpui",
 ]
@@ -7826,10 +7808,6 @@ name = "similar"
 version = "2.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bbbb5d9659141646ae647b42fe094daf6c6192d1620870b449d9557f748b2daa"
-dependencies = [
- "bstr",
- "unicode-segmentation",
-]
 
 [[package]]
 name = "simplecss"

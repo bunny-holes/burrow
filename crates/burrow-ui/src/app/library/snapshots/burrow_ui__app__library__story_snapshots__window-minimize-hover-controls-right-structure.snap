@@ -15,44 +15,41 @@ Window
   Label "Port"  value=24801
   Label "Key exchange"  value=ML-KEM
   Button "Stop"  description="Hold to stop" on_action=Focus
-  TabList "Sections"  orientation=Vertical
-    Tab "Desk"  on_action=Click,Focus position_in_set=1 selected=true size_of_set=3
-    Tab "Settings"  on_action=Click,Focus position_in_set=2 selected=false size_of_set=3
-    Tab "Log"  on_action=Click,Focus position_in_set=3 selected=false size_of_set=3
+    Status
+  TabList "Sections"  orientation=Vertical size_of_set=3
+    Tab "Desk"  on_action=Click,Focus position_in_set=0 selected=true
+    Tab "Settings"  on_action=Click,Focus position_in_set=1 selected=false
+    Tab "Log"  on_action=Click,Focus position_in_set=2 selected=false
   TabPanel "Desk"
-  Button "Debug window"  on_action=Click,Focus toggled=False
+  Button "Debug window"  on_action=Click,Focus selected=false toggled=False
   Label  value="2.0.0-next.1"
   Tooltip
     Label  value=Minimize
 
-story                0,0 1312x841
-window-panel         65,122 1246x682
-window-footer        1,804 1310x36
-app-version          1188.5,815.5 102.5x14
-debug-window         41,808.5 28x28
-title-bar-logo       21,10.5 20x20
-window-bar           1,1 1310x40
-window-bar-strip     1,1 1310x39
-window-bar-handle    21,1 1124x39
-window-bar-close     1224,10 30x22
-window-bar-minimize  1162,10 30x22
-window-bar-zoom      1193,10 30x22
-window-toolbar       1,41 1310x81
-toolbar-title-icon   21,67 28x28
-toolbar-title-name   61,68 63x26
-toolbar-run          1243,57 48x48
-toolbar-run-icon     1256,70 22x22
-toolbar-fact-0       807,71 61x19.5
-toolbar-fact-1       884,71 100x19.5
-toolbar-fact-2       1000,71 61x19.5
-toolbar-fact-3       1077,71 61x19.5
-toolbar-fact-4       1154,71 69x19.5
-window-tabs          1,122 64x682
-tab-desk             1,138 64x48
-tab-desk-icon        22,151 22x22
-tab-settings         1,190 64x48
-tab-settings-icon    22,203 22x22
-tab-log              1,242 64x48
-tab-log-icon         22,255 22x22
-tab-bar              1,146 3x32
-tip                  1138.5,38 76.5x21
+story                   0,0 1312x841
+window-panel            65,102 1246x701
+window-footer           1,803 1310x37
+app-version             1204,814 87x16
+debug-window            39,808 28x28
+title-bar-logo          21,10.5 20x20
+window-bar              1,1 1310x40
+window-bar-strip        1,1 1310x39
+window-bar-handle       21,1 1124x39
+window-bar-close        1224,10 30x22
+window-bar-minimize     1162,10 30x22
+window-bar-zoom         1193,10 30x22
+window-toolbar          1,41 1310x61
+toolbar-title-icon      21,59 24x24
+toolbar-title-name      57,54 63x34
+toolbar-run             1255,53 36x36
+toolbar-fact-0          848,63 56x16
+toolbar-fact-1          920,63 92x16
+toolbar-fact-2          1028,63 56x16
+toolbar-fact-3          1100,63 56x16
+toolbar-fact-4          1172,63 63x16
+window-tabs             1,102 64x701
+window-tabs-tab-0       9,118 48x48
+window-tabs-tab-0-mark  9,126 3x32
+window-tabs-tab-1       9,170 48x48
+window-tabs-tab-2       9,222 48x48
+tip                     1138.5,38 76.5x21

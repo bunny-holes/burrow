@@ -1,0 +1,58 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Button "Close"  on_action=Click
+  List "Computers"
+    ListItem "desk-pc —"
+    ListItem "thinkpad —"
+  DescriptionList
+    Term
+      Label  value=tls
+    Definition
+      Label  value="1.3 · X25519MLKEM768"
+    Term
+      Label  value=port
+    Definition
+      Label  value="24801 auto"
+    Term
+      Label  value=mdns
+    Definition
+      Label  value="_burrow._tcp"
+    Term
+      Label  value=rev
+    Definition
+      Label  value="14 · same on all"
+    Term
+      Label  value=ctl
+    Definition
+      Label  value=studio-mac
+    Term
+      Label  value=clip
+    Definition
+      Label  value="studio-mac · 12 KB"
+    Term
+      Label  value=fp
+    Definition
+      Label  value="3F:A1:0C:77:5D:92:E4:18"
+      Button "Copy fingerprint"
+
+story              0,0 340x307
+window-bar         1,1 338x40
+window-bar-strip   1,1 338x39
+window-bar-handle  21,1 214x39
+window-bar-close   252,10 30x22
+debug              1,41 338x265
+debug-computer     13,81 314x20
+debug-name         37,81 130x20
+debug-graph        175,81 96x20
+debug-latency      279,83 48x16
+debug-fact-tls     61,126 266x20
+debug-fact-port    61,150 266x20
+debug-fact-mdns    61,174 266x20
+debug-fact-rev     61,198 266x20
+debug-fact-ctl     61,222 266x20
+debug-fact-clip    61,246 266x20
+debug-fact-fp      61,272 234x20
+debug-copy         303,270 24x24

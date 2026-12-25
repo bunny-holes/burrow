@@ -7,16 +7,20 @@ Window
   Label  value="The desk follows this computer’s network."
   Label  value="Wrong place?"
   Button "Forget this network"  on_action=Click,Focus
-  List "Your places"
-    ListItem "Office, mark Steps, Here · 2 networks, desk-pc, thinkpad"
+  Group "Your places"
+    Group "Office, mark Steps, Here · 2 networks, desk-pc, thinkpad"  selected=true
+      Label  value=Office
+      Label  value="Here · 2 networks · desk-pc, thinkpad"
       Button "Rename Office"  on_action=Click,Focus
       Button "Delete Office"  on_action=Click,Focus
-    ListItem "Home, mark Ears, 1 network, surface-7, kiosk, thinkpad"
+    Group "Home, mark Ears, 1 network, surface-7, kiosk, thinkpad"
+      Label  value=Home
+      Label  value="1 network · surface-7, kiosk, thinkpad"
       Button "Rename Home"  on_action=Click,Focus
       Button "Delete Home"  on_action=Click,Focus
 
-story                 0,0 388x318
-places                0,0 388x318
-place-row-0           8,138 372x84
-place-row-1           8,226 372x84
-place-forget-network  178,77 194x36
+story                 0,0 388x231
+places                0,0 388x231
+place-row-0           0,121 388x55
+place-row-1           0,176 388x55
+place-forget-network  213,76 159x28

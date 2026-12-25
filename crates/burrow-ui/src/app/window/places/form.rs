@@ -3,26 +3,27 @@ use std::rc::Rc;
 use burrow_app::Msg;
 use burrow_domain::{Mark, NetworkId, PlaceId, PlaceName};
 use saseon::a11y::static_text;
+use saseon::alert::Alert;
 use saseon::button::{Button, ButtonVariants as _, Toggle, ToggleGroup};
+use saseon::component::Size;
+use saseon::form::{Field, field, v_form};
 use saseon::input::{Input, InputEvent, InputState};
-use saseon::label::Label;
 use saseon::radio::{Radio, RadioGroup};
-use saseon::theme::{SANS, Theme};
+use saseon::space::Space;
+use saseon::text::Step;
 use saseon::{
-    AnyElement, App, AppContext as _, Context, Entity, Focusable as _, InteractiveElement as _,
-    IntoElement, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _,
-    Styled as _, Subscription, Window, div, prelude::FluentBuilder as _, px,
+    AnyElement, App, AppContext as _, Context, Disableable as _, Entity, Focusable as _,
+    InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString, Sizable as _,
+    StatefulInteractiveElement as _, Styled as _, StyledExt as _, Subscription, ThemeStyled as _,
+    Window, WindowExt as _, div, prelude::FluentBuilder as _, px,
 };
-use saseon::{Disableable as _, Selectable as _, WindowExt as _};
 
 use super::list_view::{At, PlacesState};
-use crate::entities::place::{PlaceMark, networks_text};
-use crate::shared::theme::accent_text;
+use crate::entities::place::{mark_icon, networks_text};
 
-/// The draft's `w-[480px]`, and the height its fields keep whatever they are.
+/// The draft's `w-[480px]`, and the height its fields keep whatever they are, so the dialog does not jump.
 const WIDTH: f32 = 480.;
-const FIELDS_HEIGHT: f32 = 172.;
-const MARK_CELL: f32 = 36.;
+const FIELDS_HEIGHT: f32 = 160.;
 
 /// What the form is asked for.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -257,64 +258,65 @@ impl PlaceForm {
             .into_any_element()
     }
 
-    fn name_and_mark(&self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+    fn name_and_mark(&self, cx: &mut Context<Self>) -> AnyElement {
+        let taken = self
+            .taken(cx)
+            .map(|name| SharedString::from(format!("There is already a place named {name}.")));
+        let name = field()
+            .label("Name")
+            .child(
+                Input::new(&self.name)
+                    .id("place-name")
+                    .accessibility_label("Name"),
+            )
+            .when_some(taken, Field::error);
+        v_form()
+            .id("place-fields")
+            .child(name)
+            .child(
+                field()
+                    .label(format!("Mark \u{b7} {}", self.mark))
+                    .child(self.marks(cx)),
+            )
+            .into_any_element()
+    }
+
+    /// The marks to choose from, one of them chosen.
+    fn marks(&self, cx: &mut Context<Self>) -> ToggleGroup {
         let own = match self.purpose {
             Purpose::Rename(place) => self.state.row(place).map(|row| row.mark),
             Purpose::AddNetwork(_) => None,
         };
-        let taken = self
-            .taken(cx)
-            .map(|name| SharedString::from(format!("There is already a place named {name}.")));
-        div()
-            .flex()
-            .flex_col()
-            .child(Label::micro("NAME").text_color(theme.muted()))
-            .child(
-                div().mt(px(8.)).child(
-                    Input::new(&self.name)
-                        .id("place-name")
-                        .accessibility_label("Name"),
-                ),
-            )
-            // Kept while empty, so a name that is taken moves nothing.
-            .child(
-                div()
-                    .mt(px(4.))
-                    .h(px(20.))
-                    .text_size(px(13.))
-                    .line_height(px(20.))
-                    .text_color(accent_text(theme))
-                    .children(taken.map(|taken| {
-                        static_text("place-taken", taken.clone(), div().truncate().child(taken))
-                    })),
-            )
-            .child(
-                Label::micro(format!("MARK \u{b7} {}", self.mark).to_uppercase())
-                    .text_color(theme.muted()),
-            )
-            .child(div().mt(px(8.)).flex().gap(px(1.)).children(
-                self.state.marks(own).into_iter().map(|mark| {
-                    Button::new(SharedString::from(format!("place-mark-{mark}")))
-                        .ghost()
-                        .accessibility_label(SharedString::from(format!("Mark {mark}")))
-                        .selected(mark == self.mark)
-                        .size(px(MARK_CELL))
-                        .p_0()
-                        .child(PlaceMark::new(Some(mark), 24.))
-                        .on_click(cx.listener(move |form, _, _, cx| {
-                            form.mark = mark;
-                            cx.notify();
-                        }))
-                }),
-            ))
-            .into_any_element()
+        let marks = self.state.marks(own);
+        let cells: Vec<Toggle> = marks
+            .iter()
+            .map(|&mark| {
+                let cell = Toggle::new(SharedString::from(format!("place-mark-{mark}")))
+                    .accessibility_label(SharedString::from(format!("Mark {mark}")))
+                    .checked(mark == self.mark);
+                match mark_icon(Some(mark)) {
+                    Some(icon) => cell.icon(icon),
+                    None => cell.label(mark.to_string()),
+                }
+            })
+            .collect();
+        ToggleGroup::new("place-marks")
+            .accessibility_label("Mark")
+            .single()
+            .with_size(Size::Small)
+            .children(cells)
+            .on_click(cx.listener(move |form, on: &Vec<bool>, _, cx| {
+                let chosen = on.iter().position(|on| *on);
+                if let Some(mark) = chosen.and_then(|at| marks.get(at)) {
+                    form.mark = *mark;
+                    cx.notify();
+                }
+            }))
     }
 }
 
 impl Render for PlaceForm {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = *cx.global::<Theme>();
-        let is_past = self.is_past();
         let detail = matches!(self.purpose, Purpose::AddNetwork(_)).then_some(
             "Only add a network you trust. Paired computers here can share your keyboard, mouse and clipboard \
              whenever you return.",
@@ -322,26 +324,21 @@ impl Render for PlaceForm {
         let fields = if self.existing {
             self.existing_places(cx)
         } else {
-            self.name_and_mark(&theme, cx)
+            self.name_and_mark(cx)
         };
         div()
             .debug_selector(|| "place-form".to_owned())
-            .flex()
-            .flex_col()
-            .gap(px(16.))
-            .font_family(SANS)
-            .text_size(px(15.))
-            .line_height(px(22.))
-            .text_color(theme.ink())
+            .v_flex()
+            .gap_by(Space::Inset)
+            .step(Step::Body)
             .children(detail.map(|detail| static_text("place-detail", detail, div().child(detail))))
-            .children(self.which(cx))
+            // In a row, so the choice is as wide as its words.
+            .children(self.which(cx).map(|which| div().flex().child(which)))
             .child(div().h(px(FIELDS_HEIGHT)).child(fields))
-            .when(is_past, |form| {
-                let past = "The network changed. Close this window and check the place again.";
-                form.child(static_text(
+            .when(self.is_past(), |form| {
+                form.child(Alert::warning(
                     "place-past",
-                    past,
-                    div().text_color(accent_text(&theme)).child(past),
+                    "The network changed. Close this window and check the place again.",
                 ))
             })
     }

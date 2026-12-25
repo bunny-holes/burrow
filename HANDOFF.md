@@ -25,6 +25,11 @@
 
 ## 끝난 것
 
+- (#64) 화면이 모두 saseon을 거친다. 이 저장소의 크레이트는 GPUI를 의존에 두지 않고, `burrow-ui`가 스스로 그리는 것은 로고(`shared/logo.rs`)뿐이다. 판·카드·선반은 새로 만든 `saseon::board`(saseon#165), 알림·토스트·대화상자는 saseon의 창 층(`WindowExt`), 탭·발밑 줄·목록·양식·설정·디버그 창은 saseon의 부품이다. 장소의 표지 그림은 `crates/burrow-ui/assets/marks`에 SVG로 두고 `shared::assets`가 saseon의 그림과 함께 준다. 아키텍처 테스트에 규칙 넷이 늘었다: `GPUI_OUTSIDE_SASEON`, `LOOK_OUTSIDE_SASEON`, `DRAWING_OUTSIDE_SASEON`, `CONTROL_OUTSIDE_SASEON`. 바꾸기 전 소스에 뒤의 셋을 돌리면 552건이 나왔고 지금은 없다.
+  - 정한 것: saseon에 부품이 있으면 시안과 달라도 saseon의 모양을 쓴다. 그래서 켜기 단추는 48px이 아니라 36px, 알림과 토스트는 5초, 옆 탭은 화살표로 포커스만 옮기고 Space·Return으로 연다. 자리(알림은 패널 오른쪽 위, 토스트는 아래에서 56px)와 말, 상태, 동작은 시안대로다.
+  - 옮기며 saseon에서 찾아 고친 것: 알림에 키보드가 닿지 않던 것(saseon#166), 양식 칸의 오류와 설명 목록이 읽히지 않던 것(#167), 대화상자의 긴 제목이 넘치던 것(#168), 단추의 화살표 색(#170). 흐린 그림의 이름 `faint`(#169)도 거기서 만들었다.
+  - 이야기 스냅숏은 창의 키가 있는 것을 Mac과 그 밖의 시스템 둘로 어디서나 남긴다(`saseon::test::system`). `controls-right`가 Mac에서 뒤처지던 일이 없어졌다.
+  - 확인하지 못한 것: 실제 창에서 손으로 써 보기(그림은 창 없이 그려서 봤다), Windows와 Linux에서 보이는 모습.
 - (#83) Windows에서 터미널의 명령이 서비스의 코어에 닿는다. `Endpoint::of_this_computer`(`…burrow.commands`)는 코어가 만들고 로그인한 사람(`IU`, SSH로 들어온 `NU`, 관리자)이 말만 할 수 있는 파이프다. `burrow pair --ssh`의 결정은 전과 같이 코어의 `keys`가 하고, `ssh`는 그 명령을 친 터미널이 돌린다(`burrow-commands::terminals`, `SshRemote::through`, 줄 `pass-on`과 `came-back`). 설치는 `burrow.exe` 옆에 콘솔용으로 표시만 바꾼 `burrow.com`을 두고 그 폴더를 시스템 `Path`에 넣는다(`terminal_program`, `search_path`). 이유는 `ARCHITECTURE.md` §1. `ssh`는 상대가 Windows이면 `C:\PROGRA~1\Burrow\burrow.com`도 찾는다: sshd는 다시 시작할 때까지 바뀐 `Path`를 모른다. 창의 **Pair over SSH…**는 Windows에서 여전히 나오지 않는다. 확인한 것: 실제 Windows 11에서 파이프의 권한(로그인한 사람은 말하고 자리를 더하지는 못함)과 소유자 확인, 터미널이 `ssh`를 맡는 대화, 레지스트리 값의 형식, 도는 프로그램 바꿔 놓기. 확인하지 못한 것: 설치한 서비스와 함께(SYSTEM이 만든 파이프, 새 터미널의 `burrow`, 다른 컴퓨터에서 `burrow pair --ssh`).
 - (#72, Windows) 둘째로 연 Burrow가 열려 있던 창을 앞으로 가져온다. `only_one`이 Windows에서도 그 사용자의 데이터 폴더를 잠그고, 이미 잠겼으면 코어에 `Command::Show`를 보낸다. 코어의 `PipePresenter`가 창에 `ToWindow::BringForward`를 보낸다(파이프 10). 서비스의 코어는 창이 없어도 답하므로 Windows에서는 잠금만 보고 정한다. 다른 사용자의 창이 열려 있으면 전처럼 `Busy`를 창으로 말한다.
 - (#63) 표준 메뉴와 단축키는 saseon의 `app::install`이 갖고, `keymap::commands`가 Burrow의 몫만 준다: 끝내기는 `Msg::Quit`, 닫기는 `keymap::close`(책상이면 `closing`, 다른 창이면 그 창만), 설정 ⌘,, 애플리케이션 메뉴의 포인터 되찾기와 두 권한 화면, 보기 메뉴의 책상과 기록. 책상 창의 `on_window_should_close`도 같은 닫기로 간다(작업 표시줄에서 닫기). Burrow가 스스로 묶던 Escape와 ⌘Q, `set_menus`는 뺐다. 짝 맺기 코드 칸은 saseon의 `Input`이다(숫자만, `999 999` 마스크): 붙여넣기·되돌리기·모두 선택이 되고, 시안의 글자 사이 0.2em은 그 칸에 없어 사라졌으며, 테두리는 포커스가 없을 때 `hair`다. 디버그 창은 떠 있는 패널이라 macOS가 ⌘`로 돌아보는 창에 들지 않는다.
@@ -288,10 +293,9 @@
 
 - 고르는 중 배치판의 찬 칸(`pages::desk` `BoardView`의 `taken_cell`): 시안은 누르면 토스트 "<칸> is taken by <이름>."를 띄운다. 시안처럼 비활성으로 보고하고 Tab에 닿지 않으며, 포인터가 오면 어두운 막과 X는 보인다. "미룬 것"의 배치판 동작에서 토스트와 함께 잇는다.
 - 디버그 창의 지문 복사 단추(`pages::debug` `DebugView`): 시안은 이 컴퓨터의 지문을 클립보드에 넣고 체크 아이콘을 1.5초 보인다. 지문은 2h1부터 코어가 준다. 4c에서 `Effect::WriteClipboard`가 생겼으니 `Msg` → `WriteClipboard`로 잇는다. 어댑터는 자기가 쓴 것을 알리지 않으므로 복사한 지문은 다른 컴퓨터로 가지 않는다. 그것이 맞는지 이을 때 정한다. 지금 지문은 95글자라 320px 창에서 잘려 보이니, 복사로 맞춰 본다.
-- 묻는 창(`saseon::ui::ask_dialog`): 빼기는 이었다(#66: 창의 dialog 자리, Escape는 Cancel). 포트 바꾸기는 아직이다. 처음 포커스를 Cancel에 두고 Tab을 창 안에 가두는 것은 saseon이 묻는 창의 포커스를 열어 줄 때 잇는다(`Root::move_focus`). saseon에 막 토큰이 생기면 `window-veil`을 그것으로 바꾼다.
-- 토스트(`saseon::ui::toast`): 창 안쪽 아래에서 56px 위 가운데에 자리가 생겼고(`WindowView::toast`, `ToastScreen`) 2.6초 뒤 사라지며 누를 수 없다. "<이름> declined."와 따르는 쪽 카드의 "Arranged on"이 쓴다. 시안의 200ms 스며들기는 아직 없어 바로 나타난다. 찬 칸 토스트(위)를 이을 때 함께 넣는다.
+- 묻는 창(saseon `AlertDialog`, `open_alert_dialog`): 빼기, 짝 끊기, 열쇠 믿기, SSH, 원격 데스크톱 켜기, 장소 지우기는 이었다. 포트 바꾸기는 아직이다.
 - Log의 복사 단추(`pages::log` `LogView`): 시안은 기록을 클립보드에 넣고 체크 아이콘과 "Copied"를 1.5초 보인다. 왼쪽 툴팁(`Tip at="left"`, 아직 `TipAt`에 없다)도 단다. 코어가 기록을 내보낼 때 잇는다(`PLAN.md`의 로그 파일과 함께). 그때 Log 패널의 줄도 코어에서 받고, 줄이 많아질 때 패널을 어떻게 미는지 정하고, 시안 spec "copying the log keeps the log still"을 옮긴다.
-- Settings의 컨트롤(`pages::settings` `SettingsView`, `saseon::ui::toggle::Toggle`):
+- Settings의 컨트롤(`pages::settings` `SettingsView`):
   - 포트 라디오와 포트 칸은 2단계에서 잇는다. 시안은 바꾸기 전에 묻는다.
   - 숫자 칸 둘과 스위치 넷은 그것을 쓰는 기능과 `Store`가 올 때 잇는다.
   - 그때 할 일:

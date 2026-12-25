@@ -5,6 +5,6 @@ expression: light
 Window
   Status "Desks disagree: macpro-xiyo belongs where another macpro-xiyo stands. Move or remove the other macpro-xiyo, or move the two on macpro-xiyo."
 
-story         0,0 914x42
-desk-hint     0,0 914x42
-pairing-hint  0,0 914x42
+story         0,0 914x40
+desk-hint     0,0 914x40
+pairing-hint  0,0 914x40

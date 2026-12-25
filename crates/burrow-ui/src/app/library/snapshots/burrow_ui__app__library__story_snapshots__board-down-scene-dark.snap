@@ -1,6 +1,6 @@
 ---
 source: crates/burrow-ui/src/app/library/story_snapshots.rs
-expression: "scene.draw(size(px(width), px(height)), |_, cx| cx.new(|_| Alone(story)))"
+expression: frame
 ---
 window 1600x1200
 quad  #1a1a1e    0,0 914x411.5
@@ -14,7 +14,7 @@ quad  #fd7f44    380,371.5 1.5x9
 quad  #fd7f44    532.5,371.5 1.5x9
 quad  #fd7f44    380,379 9x1.5
 quad  #fd7f44    525,379 9x1.5
-quad  #f5f5f3    442,382.5 30x1
+quad  #f5f5f3    442,383.5 30x1
 path  #88888e    1,1 4x0.5             corners -3,0.5 5,0.5 5,1.5 -3,1.5
 path  #88888e    1,1 0.5x4             corners 0.5,-3 1.5,-3 1.5,5 0.5,5
 path  #88888e    179.4,1 8x0.5         corners 179.4,0.5 187.4,0.5 187.4,1.5 179.4,1.5
@@ -77,15 +77,15 @@ path  #88888e    361.8,410 8x0.5       corners 361.8,410 369.8,410 369.8,411 361
 path  #88888e    544.2,410 8x0.5       corners 544.2,410 552.2,410 552.2,411 544.2,411
 path  #88888e    726.6,410 8x0.5       corners 726.6,410 734.6,410 734.6,411 726.6,411
 path  #88888e    909,410 4x0.5         corners 909,410 917,410 917,411 909,411
-icon  #1a0b06cc  395,163.5 14x14
-icon  #1a0b06cc  505,163.5 14x14
-text  #1a0b06    406,202.5 101.5x11.5  glyphs 10
-text  #a1a1a1    471,269.5 26x7.5      glyphs 4
-icon  #f5f5f3cc  395,300 14x14
-text  #f5f5f3    421,339 71x11.5       glyphs 7
+icon  #1a0b06    395,163.5 16x16
+icon  #1a0b06    503,163.5 16x16
+text  #1a0b06    402.5,202.5 108x12.5  glyphs 10
+text  #a1a1a1    471,269.5 28.5x8.5    glyphs 4
+icon  #f5f5f3    395,300 16x16
+text  #f5f5f3    419,339 75.5x12.5     glyphs 7
 quad  #88888e    0,0 914x1
 quad  #88888e    0,1 1x409.5
-quad  #f5f5f3    457,237.5 1x9
-quad  #f5f5f3    442,246.5 30x1
-quad  #f5f5f3    457,373.5 1x9
+quad  #f5f5f3    457,238.5 1x9
+quad  #f5f5f3    442,247.5 30x1
+quad  #f5f5f3    457,374.5 1x9
 quad  #88888e    0,410.5 914x1

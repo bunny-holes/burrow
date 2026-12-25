@@ -1,17 +1,20 @@
+use std::rc::Rc;
+
 use burrow_domain::{ComputerId, Mark};
-use saseon::Disableable as _;
-use saseon::a11y::static_text;
 use saseon::button::Button;
 use saseon::draw::{live_ring, offline_ring};
-use saseon::label::Label;
-use saseon::theme::{DISPLAY, MONO, SANS, Theme};
+use saseon::group_box::GroupBox;
+use saseon::list::ListItem;
+use saseon::space::Space;
+use saseon::text::Step;
+use saseon::theme::{Theme, Tone};
 use saseon::{
-    App, ClickEvent, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
-    prelude::FluentBuilder as _, px,
+    ActiveTheme as _, AnyElement, App, ClickEvent, Disableable as _, IntoElement,
+    ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
+    Styled as _, StyledExt as _, ThemeStyled as _, Window, div,
 };
+use saseon::{InteractiveElement as _, a11y::static_text};
 
-use super::card_face::brackets;
 use crate::entities::place::PlaceMark;
 use crate::shared::callback::Callback;
 
@@ -48,6 +51,9 @@ pub(crate) struct ElsewhereActions {
     pub(crate) make_a_place: Callback<ClickEvent>,
 }
 
+const MARK_SIZE: f32 = 16.;
+const RING_SIZE: f32 = 20.;
+
 #[derive(IntoElement)]
 pub(crate) struct ElsewhereView {
     pub(crate) state: ElsewhereState,
@@ -56,7 +62,7 @@ pub(crate) struct ElsewhereView {
 
 impl RenderOnce for ElsewhereView {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = *cx.global::<Theme>();
+        let theme = *cx.theme();
         let ElsewhereActions {
             select,
             make_a_place,
@@ -65,29 +71,20 @@ impl RenderOnce for ElsewhereView {
             ElsewhereState::Computers(groups) => ("Elsewhere", groups_of(groups, select, &theme)),
             ElsewhereState::Outside { can_ask } => ("Here", here(can_ask, make_a_place)),
         };
-        div()
-            .debug_selector(|| "elsewhere".to_owned())
-            .flex()
-            .flex_col()
+        GroupBox::new()
+            .id("elsewhere")
+            .title(title)
+            .accessibility_label(title)
             .flex_none()
-            .gap(px(8.))
-            .font_family(SANS)
-            .text_color(theme.ink())
-            .child(static_text(
-                "elsewhere-title",
-                title,
-                Label::micro(title.to_uppercase()).text_color(theme.ink()),
-            ))
             .child(body)
     }
 }
 
-fn here(can_ask: bool, make_a_place: Callback<ClickEvent>) -> saseon::AnyElement {
+fn here(can_ask: bool, make_a_place: Callback<ClickEvent>) -> AnyElement {
     let help = "Sharing is off. Add this network to a new or existing place.";
     div()
-        .flex()
-        .flex_col()
-        .gap(px(8.))
+        .v_flex()
+        .gap_by(Space::Near)
         .child(static_text("elsewhere-help", help, div().child(help)))
         .child(
             Button::new("make-a-place")
@@ -98,55 +95,47 @@ fn here(can_ask: bool, make_a_place: Callback<ClickEvent>) -> saseon::AnyElement
         .into_any_element()
 }
 
-fn groups_of(
-    groups: Vec<FarGroup>,
-    select: Callback<ComputerId>,
-    theme: &Theme,
-) -> saseon::AnyElement {
-    let select = std::rc::Rc::new(select);
-    let theme = *theme;
+fn groups_of(groups: Vec<FarGroup>, select: Callback<ComputerId>, theme: &Theme) -> AnyElement {
+    let select = Rc::new(select);
     div()
-        .flex()
-        .flex_col()
+        .v_flex()
+        .gap_by(Space::Gap)
         .children(groups.into_iter().enumerate().map(|(group, far)| {
-            let select = std::rc::Rc::clone(&select);
-            let has_no_heading = far.place.is_none() && group > 0;
+            let rows = far
+                .computers
+                .into_iter()
+                .enumerate()
+                .map(|(index, far)| far_row((group, index), far, Rc::clone(&select), theme));
             div()
-                .flex()
-                .flex_col()
-                .when(has_no_heading, |far| {
-                    far.mt(px(8.))
-                        .pt(px(8.))
-                        .border_t_1()
-                        .border_color(theme.hair())
-                })
-                .children(far.place.map(|(name, mark)| {
-                    div()
-                        .id(("elsewhere-place", group))
-                        .role(Role::Heading)
-                        .aria_level(4)
-                        .aria_label(name.clone())
-                        .flex()
-                        .items_center()
-                        .gap(px(8.))
-                        .pt(px(8.))
-                        .pb(px(4.))
-                        .text_size(px(13.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(PlaceMark::new(Some(mark), 18.))
-                        .child(div().truncate().child(name))
-                }))
-                .children(far.computers.into_iter().enumerate().map(|(index, far)| {
-                    far_row((group, index), far, std::rc::Rc::clone(&select), &theme)
-                }))
+                .v_flex()
+                .children(
+                    far.place
+                        .map(|(name, mark)| place_heading(group, name, mark)),
+                )
+                .children(rows)
         }))
         .into_any_element()
+}
+
+fn place_heading(group: usize, name: SharedString, mark: Mark) -> impl IntoElement {
+    div()
+        .id(("elsewhere-place", group))
+        .role(Role::Heading)
+        .aria_level(4)
+        .aria_label(name.clone())
+        .flex()
+        .items_center()
+        .gap_by(Space::Near)
+        .pad_y(Space::Tight)
+        .step(Step::Label)
+        .child(PlaceMark::new(Some(mark), MARK_SIZE))
+        .child(div().truncate().child(name))
 }
 
 fn far_row(
     (group, index): (usize, usize),
     far: FarState,
-    select: std::rc::Rc<Callback<ComputerId>>,
+    select: Rc<Callback<ComputerId>>,
     theme: &Theme,
 ) -> impl IntoElement {
     let FarState {
@@ -155,72 +144,19 @@ fn far_row(
         is_nearby,
         is_selected,
     } = far;
-    let reach = if is_nearby {
-        "Nearby, on the shelf"
+    let (reach, ring) = if is_nearby {
+        let ring = live_ring(RING_SIZE, theme.tone(Tone::Ink));
+        ("Nearby, on the shelf", ring.into_any_element())
     } else {
-        "Not reachable"
+        let ring = offline_ring(RING_SIZE, theme.tone(Tone::Muted));
+        ("Not reachable", ring.into_any_element())
     };
-    let tone = if is_nearby {
-        theme.ink()
-    } else {
-        theme.muted()
-    };
-    let ring = if is_nearby {
-        live_ring(20., theme.ink()).into_any_element()
-    } else {
-        offline_ring(20., theme.muted()).into_any_element()
-    };
-    let hover = theme.panel2();
-    div()
-        .relative()
-        .child(
-            div()
-                .id(SharedString::from(format!("far-{group}-{index}")))
-                .debug_selector(move || format!("far-{group}-{index}"))
-                .role(Role::Button)
-                .aria_label(SharedString::from(format!("{name}, {reach}")))
-                .aria_selected(is_selected)
-                .tab_index(0)
-                .flex()
-                .items_center()
-                .gap(px(12.))
-                .h(px(48.))
-                .px(px(8.))
-                .cursor_pointer()
-                .hover(move |row| row.bg(hover))
-                .on_click(move |_, window, cx| select(&id, window, cx))
-                .child(ring)
-                .child(
-                    div()
-                        .min_w_0()
-                        .child(
-                            div()
-                                .truncate()
-                                .font_family(DISPLAY)
-                                .text_size(px(16.))
-                                .line_height(px(20.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(tone)
-                                .child(name),
-                        )
-                        .child(
-                            div()
-                                .truncate()
-                                .font_family(MONO)
-                                .text_size(px(11.5))
-                                .line_height(px(16.))
-                                .text_color(theme.muted())
-                                .child(reach),
-                        ),
-                ),
-        )
-        .when(is_selected, |row| {
-            // The brackets stand 6px outside of what they are around, and the list is clipped at its sides.
-            row.child(
-                div()
-                    .absolute()
-                    .inset(px(7.))
-                    .child(brackets(theme.accent())),
-            )
-        })
+    ListItem::new(SharedString::from(format!("far-{group}-{index}")))
+        .title(name.clone())
+        .meta(reach)
+        .accessibility_label(format!("{name}, {reach}"))
+        .leading(ring)
+        .offline(!is_nearby)
+        .selected(is_selected)
+        .on_click(move |_, window, cx| select(&id, window, cx))
 }

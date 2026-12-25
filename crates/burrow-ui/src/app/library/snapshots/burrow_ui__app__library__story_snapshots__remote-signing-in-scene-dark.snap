@@ -5,26 +5,26 @@ expression: frame
 window 1600x1200
 quad  #1a1a1e    0,0 1118x420
 quad  #1a1a1e    0,0 1118x420
-quad  #1a1a1e    369,203.5 380x36
-quad  #88888e    369,203.5 380x1
-quad  #88888e    369,204.5 1x34
-quad  #88888e    748,204.5 1x34
-quad  #88888e    369,238.5 380x1
-quad  #1a1a1e    369,275.5 380x36
-quad  #88888e    369,275.5 380x1
-quad  #88888e    369,276.5 1x34
-quad  #88888e    748,276.5 1x34
-quad  #88888e    369,310.5 380x1
-quad  #fd7f4473  622,327.5 127x36
-quad  #fd7f4473  622,327.5 127x1
-quad  #fd7f4473  622,328.5 1x34
-quad  #fd7f4473  748,328.5 1x34
-quad  #fd7f4473  622,362.5 127x1
-text  #f5f5f3    369,71 296x18       glyphs 19
-text  #a1a1a1    369,114 327.5x10    glyphs 39
-text  #a1a1a1    369,135 336x10      glyphs 40
-text  #a1a1a1    369,156 184.5x10    glyphs 22
-text  #a1a1a1    369,190 75x8        glyphs 9
-text  #a1a1a180  382,220.5 184.5x10  glyphs 22
-text  #a1a1a1    369,262 66.5x8      glyphs 8
-text  #1a0b0673  639,344.5 92.5x10   glyphs 11
+quad  #1a1a1e    369,211 380x36
+quad  #88888e    369,211 380x1
+quad  #88888e    369,212 1x34
+quad  #88888e    748,212 1x34
+quad  #88888e    369,246 380x1
+quad  #1a1a1e    369,273 380x36
+quad  #88888e    369,273 380x1
+quad  #88888e    369,274 1x34
+quad  #88888e    748,274 1x34
+quad  #88888e    369,308 380x1
+quad  #fd7f4473  622,317 127x36
+quad  #fd7f4473  622,317 127x1
+quad  #fd7f4473  622,318 1x34
+quad  #fd7f4473  748,318 1x34
+quad  #fd7f4473  622,352 127x1
+text  #f5f5f3    369,83 296x18       glyphs 19
+text  #a1a1a1    369,126 327.5x10    glyphs 39
+text  #a1a1a1    369,146 336x10      glyphs 40
+text  #a1a1a1    369,166 184.5x10    glyphs 22
+text  #f5f5f3    369,200.5 64.5x8.5  glyphs 9
+text  #a1a1a180  382,228 184.5x10    glyphs 22
+text  #f5f5f3    369,262.5 57x8.5    glyphs 8
+text  #1a0b0673  639,334 92.5x10     glyphs 11

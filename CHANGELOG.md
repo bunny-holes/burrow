@@ -55,6 +55,11 @@ to move.
 
 ### Changed
 
+- The whole window is made of [saseon](https://github.com/bunny-holes/saseon)'s parts now, the design system Burrow shares
+  with its sibling apps, and only the logo is drawn by Burrow itself. Buttons, fields, lists, dialogs and what is told
+  look and work the same everywhere in it. What you may notice: a notice and a toast both stay for five seconds, Tab
+  reaches them last in the window, and Escape or their close button closes them. Up and Down go along the tabs at the
+  side, and Space or Return opens the page. The power button is a little smaller. (#64)
 - On a Mac, Burrow has the menus and keys of a Mac app: Settings… ⌘, and Hide in the application menu, Close ⌘W, the Edit
   menu, Desk, Log and Enter Full Screen under View, and Minimize ⌘M, Zoom and Cycle Through Windows ⌘` under Window.
   Close, from the menu, a key or the system, does to the desk what its own Close does, and ends any other window alone.

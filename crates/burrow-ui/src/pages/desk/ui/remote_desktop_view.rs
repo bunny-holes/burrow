@@ -1,16 +1,16 @@
 use std::rc::Rc;
 
 use burrow_domain::ComputerId;
-use saseon::Disableable as _;
-use saseon::a11y::static_text;
 use saseon::button::Button;
-use saseon::label::Label;
-use saseon::theme::{DISPLAY, SANS, Theme};
+use saseon::component::Size;
+use saseon::group_box::GroupBox;
+use saseon::list::ListItem;
 use saseon::{
-    App, ClickEvent, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce,
-    SharedString, Styled, Window, div, px,
+    ActiveTheme as _, App, ClickEvent, Disableable as _, IntoElement, ParentElement as _,
+    RenderOnce, SharedString, Sizable as _, Styled as _, Window, div,
 };
 
+use super::told::told;
 use crate::shared::callback::Callback;
 
 /// Whether Remote Desktop to the chosen Windows computer is on, in words, and whether it can be turned on from here.
@@ -69,51 +69,33 @@ pub(crate) struct RemoteDesktopOffersView {
 }
 
 impl RenderOnce for RemoteDesktopOffersView {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = *cx.global::<Theme>();
+    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         let press = Rc::new(self.press);
         let title = "Remote Desktop";
-        div()
-            .debug_selector(|| "remote-desktops".into())
-            .flex()
-            .flex_col()
+        let offers = self.offers.into_iter().enumerate().map(|(index, offer)| {
+            let RemoteDesktopOffer {
+                computer,
+                name,
+                switch,
+            } = offer;
+            let press = Rc::clone(&press);
+            ListItem::new(("remote-desktop-computer", index))
+                .title(name.clone())
+                .action(
+                    Button::new(("remote-desktop-offer", index))
+                        .label(switch.short_label())
+                        .accessibility_label(switch.says(&name))
+                        .with_size(Size::Small)
+                        .disabled(switch == RemoteDesktopSwitch::TurningOn)
+                        .on_click(move |_, window, cx| press(&computer, window, cx)),
+                )
+        });
+        GroupBox::new()
+            .id("remote-desktops")
+            .title(title)
+            .accessibility_label(title)
             .flex_none()
-            .gap(px(8.))
-            .text_color(theme.ink())
-            .child(static_text(
-                "remote-desktops-title",
-                title,
-                Label::micro(title.to_uppercase()),
-            ))
-            .children(self.offers.into_iter().enumerate().map(|(index, offer)| {
-                let RemoteDesktopOffer {
-                    computer,
-                    name,
-                    switch,
-                } = offer;
-                let press = Rc::clone(&press);
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(8.))
-                    .child(
-                        div()
-                            .min_w_0()
-                            .truncate()
-                            .font_family(DISPLAY)
-                            .text_size(px(16.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(name.clone()),
-                    )
-                    .child(
-                        Button::new(("remote-desktop-offer", index))
-                            .label(switch.short_label())
-                            .accessibility_label(switch.says(&name))
-                            .disabled(switch == RemoteDesktopSwitch::TurningOn)
-                            .on_click(move |_, window, cx| press(&computer, window, cx)),
-                    )
-            }))
+            .child(div().children(offers))
     }
 }
 
@@ -132,33 +114,22 @@ impl<F: Fn(&ClickEvent, &mut Window, &mut App) + 'static> RenderOnce for RemoteD
             switch,
         } = self.state;
         let press = self.press;
-        div()
-            .debug_selector(|| "remote-desktop".into())
-            .flex()
-            .flex_col()
-            .flex_none()
-            .gap(px(8.))
-            .text_color(cx.global::<Theme>().ink())
-            .child(static_text(
-                "remote-desktop-heading",
-                heading.clone(),
-                Label::title(heading),
-            ))
-            .child(static_text(
-                "remote-desktop-help",
-                help.clone(),
-                div().font_family(SANS).child(help),
-            ))
-            .children(switch.map(|switch| {
-                let (label, waiting) = match switch {
-                    RemoteDesktopSwitch::Open => ("Open Remote Desktop", false),
-                    RemoteDesktopSwitch::TurnOn => ("Turn on Remote Desktop", false),
-                    RemoteDesktopSwitch::TurningOn => (TURNING_ON, true),
-                };
-                Button::new("remote-desktop-button")
-                    .label(label)
-                    .disabled(waiting)
-                    .on_click(press)
-            }))
+        told(
+            "remote-desktop",
+            ("remote-desktop-heading", heading),
+            ("remote-desktop-help", help),
+            cx.theme(),
+        )
+        .children(switch.map(|switch| {
+            let (label, waiting) = match switch {
+                RemoteDesktopSwitch::Open => ("Open Remote Desktop", false),
+                RemoteDesktopSwitch::TurnOn => ("Turn on Remote Desktop", false),
+                RemoteDesktopSwitch::TurningOn => (TURNING_ON, true),
+            };
+            Button::new("remote-desktop-button")
+                .label(label)
+                .disabled(waiting)
+                .on_click(press)
+        }))
     }
 }
