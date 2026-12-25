@@ -281,7 +281,7 @@ fn end(state: &mut State, now: Timestamp, ending: Ending, effects: &mut Vec<Effe
 
 /// What a port tells that runs while sharing is on. Once it is stopped, what it told before is still in the mailbox, and
 /// none of it stands any more. Which network this computer is on, and how its Tailscale is, is told whether it shares or
-/// not.
+/// not, and the answer to a reading of `AirDrop` ends that reading whenever it comes (`airdrop::checked`).
 fn is_told_by_a_port(msg: &Msg) -> bool {
     is_told_nearby(msg)
         || is_told_by_the_transport(msg)
@@ -293,7 +293,6 @@ fn is_told_by_a_port(msg: &Msg) -> bool {
                 | Msg::CaptureReleased
                 | Msg::OwnInput
                 | Msg::InputChecked(_)
-                | Msg::AirDropChecked(_)
                 | Msg::RemoteDesktopChecked(_)
                 | Msg::RemoteDesktopTried(_)
                 | Msg::ProgressRead { .. }
