@@ -4,9 +4,10 @@ expression: frame
 ---
 window 1600x1200
 quad  #1a1a1e  0,0 64x682
+quad  #1a1a1e  0,0 64x682
 quad  #88888e  63,0 1x682
-quad  #26262a  0,16 64x48
-quad  #fd7f44  0,24 3x32
+quad  #26262a  8,16 48x48
+quad  #fd7f44  8,24 3x32
 icon  #f5f5f3  21,29 22x22
 icon  #a1a1a1  21,81 22x22
 icon  #a1a1a1  21,133 22x22

@@ -3,10 +3,10 @@ source: crates/burrow-ui/src/app/library/story_snapshots.rs
 expression: light
 ---
 Window
-  Label  value=Here
-  Label  value="Sharing is off. Add this network to a new or existing place."
-  Button "Make this a place"  on_action=Click,Focus
+  Group "Here"
+    Label  value="Sharing is off. Add this network to a new or existing place."
+    Button "Make this a place"  on_action=Click,Focus
 
-story         0,0 260x144
-elsewhere     0,0 260x144
-make-a-place  0,108 260x36
+story         0,0 260x136
+elsewhere     0,0 260x136
+make-a-place  0,100 260x36

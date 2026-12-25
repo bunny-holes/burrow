@@ -19,4 +19,4 @@ pub use app::notifier::{UiAdapters, UiNotifier, UiPresenter, bring_desk_forward}
 pub use app::tray::{TrayError, show_tray};
 pub use app::window::{StartRemoteScreen, UiScreenPresenter, open_desk, open_no_desk};
 /// The asset source of the app: the bin gives it to `Application::with_assets`.
-pub use saseon::assets::Assets;
+pub use shared::assets::assets;

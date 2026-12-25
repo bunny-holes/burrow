@@ -6,24 +6,24 @@ Window
   Region "Found nearby"  description="6 waiting"
     Group "studio-mac, macOS, waiting"
       Button "Ignore studio-mac"  on_action=Click,Focus
-      Button "Place studio-mac"  on_action=Click,Focus toggled=False
+      Button "Place studio-mac"  on_action=Click,Focus selected=false toggled=False
     Group "air-13, macOS, waiting"
       Button "Ignore air-13"  on_action=Click,Focus
-      Button "Place air-13"  on_action=Click,Focus toggled=False
+      Button "Place air-13"  on_action=Click,Focus selected=false toggled=False
     Group "desk-pc, Windows, waiting"
       Button "Ignore desk-pc"  on_action=Click,Focus
-      Button "Place desk-pc"  on_action=Click,Focus toggled=False
+      Button "Place desk-pc"  on_action=Click,Focus selected=false toggled=False
     Group "thinkpad, Linux, waiting"
       Button "Ignore thinkpad"  on_action=Click,Focus
-      Button "Place thinkpad"  on_action=Click,Focus toggled=False
+      Button "Place thinkpad"  on_action=Click,Focus selected=false toggled=False
     Group "pi-zero, Linux, waiting"
       Button "Ignore pi-zero"  on_action=Click,Focus
-      Button "Place pi-zero"  on_action=Click,Focus toggled=False
+      Button "Place pi-zero"  on_action=Click,Focus selected=false toggled=False
     Group "loft-pc, Windows, ignored"
       Button "Restore loft-pc"  on_action=Click,Focus
     Group "den-mac, macOS, waiting"
       Button "Ignore den-mac"  on_action=Click,Focus
-      Button "Place den-mac"  on_action=Click,Focus toggled=False
+      Button "Place den-mac"  on_action=Click,Focus selected=false toggled=False
 
 story                        0,0 914x151
 shelf                        0,0 914x151

@@ -68,6 +68,11 @@ to move.
 
 ### Changed
 
+- The whole window is made of [saseon](https://github.com/bunny-holes/saseon)'s parts now, the design system Burrow shares
+  with its sibling apps, and only the logo is drawn by Burrow itself. Buttons, fields, lists, dialogs and what is told
+  look and work the same everywhere in it. What you may notice: a notice and a toast both stay for five seconds, Tab
+  reaches them last in the window, and Escape or their close button closes them. Up and Down go along the tabs at the
+  side, and Space or Return opens the page. The power button is a little smaller. (#64)
 - On Windows, a Mac's trackpad gestures now do what the same gesture does on a Windows touchpad. They went in as touch
   before, which Windows takes only with its touch gestures turned on, and in use did nothing. A swipe between Spaces
   switches the virtual desktop when the fingers lift, Mission Control opens Task View and a swipe down closes it, show

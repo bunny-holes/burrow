@@ -3,15 +3,17 @@ source: crates/burrow-ui/src/app/library/story_snapshots.rs
 expression: light
 ---
 Window
-  Heading "desk-pc"  level=3
-  Label "Windows, —"
-  Label "Encryption: —"
-  Label "Key: 4f1c 9a20 77de 03b5 a5d1 7e3c 08f9 b264 3b7a c90e 51d8 f612 e04f 8a2d 6c95 17b3"
-  Label "Only whoever is at this computer can use the lock screen, the sign-in screen and elevation prompts."
-  Button "Copy this computer's key"
-  Button "Paste a key…"
-  Button "Remove from layout"
+  Group "Chosen computer"
+    Heading "desk-pc"  level=3
+    Label "Windows, —"
+    Label "Encryption: —"
+    Label "Key: 4f1c 9a20 77de 03b5 a5d1 7e3c 08f9 b264 3b7a c90e 51d8 f612 e04f 8a2d 6c95 17b3"
+    Label "Only whoever is at this computer can use the lock screen, the sign-in screen and elevation prompts."
+    Button "Copy this computer's key"
+    Button "Paste a key…"
+    Button "Remove from layout"
 
-story             0,0 260x280.5
-inspector         0,0 260x280.5
-inspector-remove  203,219.5 36x36
+story             0,0 260x248
+inspector         0,0 260x248
+inspector-key     17,95 226x64
+inspector-remove  207,195 36x36

@@ -6,8 +6,7 @@
 use std::sync::LazyLock;
 use std::time::Duration;
 
-use burrow_domain::{Cell, DESK_COLUMNS, DESK_ROWS};
-use saseon::assets::Assets;
+use burrow_domain::{DESK_COLUMNS, DESK_ROWS};
 use saseon::test::{self, SceneTest};
 use saseon::theme::{Theme, ThemeMode};
 use saseon::{
@@ -18,6 +17,7 @@ use saseon::{
 
 use super::{PLACED, SEVEN, STORIES, Story, StoryFrame, THREE, framed};
 use crate::app::theme::SCHEME;
+use crate::shared::assets::assets;
 
 const LOOKS: [(ThemeMode, &str); 2] = [(ThemeMode::Light, "light"), (ThemeMode::Dark, "dark")];
 
@@ -62,7 +62,6 @@ fn selectors() -> Vec<String> {
     add(&[
         "window-panel",
         "window-footer",
-        "window-veil",
         "app-version",
         "debug-window",
         "title-bar-logo",
@@ -73,62 +72,45 @@ fn selectors() -> Vec<String> {
         "window-bar-minimize",
         "window-bar-zoom",
         "no-desk",
-        "no-desk-title",
-        "no-desk-why",
     ]);
     add(&[
         "window-toolbar",
         "toolbar-title-icon",
         "toolbar-title-name",
         "toolbar-run",
-        "toolbar-run-icon",
         "toolbar-fact-0",
         "toolbar-fact-1",
         "toolbar-fact-2",
         "toolbar-fact-3",
         "toolbar-fact-4",
     ]);
-    add(&[
-        "window-tabs",
-        "tab-desk",
-        "tab-desk-icon",
-        "tab-settings",
-        "tab-settings-icon",
-        "tab-log",
-        "tab-log-icon",
-        "tab-bar",
-        "tab-dot",
-        "hold-cursor",
-    ]);
+    add(&["window-tabs"]);
+    for tab in 0..3 {
+        all.extend(["", "-mark", "-dot"].map(|part| format!("window-tabs-tab-{tab}{part}")));
+    }
+    let mut add = |names: &[&str]| all.extend(names.iter().map(|name| (*name).to_owned()));
     add(&["board"]);
     add(&[
         "board-card-studio",
         "board-card-desk",
         "board-card-thinkpad",
         "board-card-air",
-        "board-card-code",
         "board-card-butterbook",
         "board-card-old-macpro",
         "board-card-macpro",
-        "board-card-disagrees-macpro",
     ]);
-    let cells: Vec<String> = (0..DESK_ROWS)
-        .flat_map(|row| (0..DESK_COLUMNS).map(move |column| (column, row)))
-        .map(|(column, row)| {
-            let cell = Cell::new(column, row).expect("the cell is on the board");
-            format!("{}{}", char::from(b'A' + cell.column()), cell.row() + 1)
-        })
-        .collect();
-    all.extend(cells.iter().map(|cell| format!("board-put-{cell}")));
-    all.extend(cells.iter().map(|cell| format!("board-taken-{cell}")));
-    all.push("board-over".to_owned());
-    for cell in &cells {
-        all.extend(["right", "down"].map(|toward| format!("board-latency-{cell}-{toward}")));
+    for row in 0..DESK_ROWS {
+        for column in 0..DESK_COLUMNS {
+            let called = format!("{}{}", char::from(b'A' + column), row + 1);
+            all.extend(["put", "taken"].map(|kind| format!("board-{kind}-{called}")));
+            all.extend(["right", "below"].map(|to| format!("board-join-{column}-{row}-{to}")));
+        }
     }
     all.extend(
         [
             "inspector",
             "inspector-arranged",
+            "inspector-key",
             "inspector-remove",
             "airdrop-notice",
             "open-airdrop-settings",
@@ -139,7 +121,9 @@ fn selectors() -> Vec<String> {
             "input-access",
             "remote-desktop",
             "remote-desktops",
-            "turn-on-remote-desktop",
+            "remote-desktop-button",
+            "remote-desktop-offer-0",
+            "remote-desktop-offer-1",
             "desk-hint",
             "pairing-hint",
             "shelf",
@@ -150,11 +134,10 @@ fn selectors() -> Vec<String> {
         all.push(format!("shelf-card-{id}"));
         all.extend(["place", "ignore", "restore", "undo"].map(|kind| format!("shelf-{kind}-{id}")));
     }
-    all.extend(["settings", "log", "log-line", "log-warn-bar"].map(str::to_owned));
+    all.extend(["settings", "log", "log-line"].map(str::to_owned));
     all.extend(
         [
             "place",
-            "place-mark",
             "places",
             "place-row-0",
             "place-row-1",
@@ -175,30 +158,25 @@ fn selectors() -> Vec<String> {
     all.extend(
         [
             "debug",
-            "debug-handle",
-            "debug-close",
             "debug-computer",
             "debug-name",
+            "debug-graph",
             "debug-latency",
-            "sparkline",
         ]
         .map(str::to_owned),
     );
     for fact in ["tls", "port", "mdns", "rev", "ctl", "clip", "fp"] {
-        all.push(format!("debug-fact-row-{fact}"));
         all.push(format!("debug-fact-{fact}"));
     }
-    all.extend(["debug-copy", "notice"].map(str::to_owned));
+    all.push("debug-copy".to_owned());
+    all.extend(["remote-name", "remote-way", "remote-sign-in"].map(str::to_owned));
     all.extend(
         [
             "tip",
-            "toggle",
-            "toggle-knob",
-            "option-row",
-            "option-icon",
-            "option-title",
             "toast",
             "toast-icon",
+            "toast-title",
+            "toast-message",
             "toast-part-0",
             "toast-part-1",
             "toast-rule",
@@ -208,10 +186,9 @@ fn selectors() -> Vec<String> {
             "ask-detail",
             "ask-cancel",
             "ask-yes",
+            "pairing-dialog",
+            "pairing-dialog-title",
             "pairing",
-            "pairing-icon",
-            "pairing-title",
-            "pairing-line",
             "pairing-code",
             "pairing-status",
             "pairing-namesake",
@@ -282,7 +259,10 @@ fn systems(story: &Story) -> Vec<(OperatingSystem, String)> {
 }
 
 fn draws_window_keys(story: &Story) -> bool {
-    matches!(story.frame, StoryFrame::Window) || story.key.starts_with("remote-strip")
+    matches!(story.frame, StoryFrame::Window)
+        || ["remote-strip", "debug"]
+            .iter()
+            .any(|part| story.key.starts_with(part))
 }
 
 #[saseon::test]
@@ -314,7 +294,7 @@ fn every_story_keeps_its_tree_and_boxes(cx: &mut TestAppContext) {
 fn every_story_keeps_its_scene_in_each_look() {
     let (width, height) = WINDOW;
     for (look, look_name) in LOOKS {
-        let mut scene = SceneTest::new(Assets);
+        let mut scene = SceneTest::new(assets());
         scene.app().update(|cx| {
             saseon::init(cx);
             cx.set_global(Theme::new(SCHEME, look));

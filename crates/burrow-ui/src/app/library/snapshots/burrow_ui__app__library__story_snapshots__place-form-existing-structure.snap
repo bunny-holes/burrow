@@ -11,5 +11,5 @@ Window
     RadioButton "Office · 2 networks"  on_action=Click,Focus position_in_set=0 selected=false toggled=False
     RadioButton "Home · 1 network"  on_action=Click,Focus position_in_set=1 selected=false toggled=False
 
-story       0,0 438x306
-place-form  0,0 438x306
+story       0,0 438x288
+place-form  0,0 438x288

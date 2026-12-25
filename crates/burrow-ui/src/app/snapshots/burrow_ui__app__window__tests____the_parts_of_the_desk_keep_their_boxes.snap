@@ -1,0 +1,12 @@
+---
+source: crates/burrow-ui/src/app/window.rs
+expression: "saseon::test::boxes(&mut window,\n&[\"window-panel\", \"board\", \"board-card-this\", \"shelf\", \"shelf-card-pi\",\n\"shelf-ignore-pi\", \"shelf-place-pi\", \"inspector\",])"
+---
+window-panel     65,102 1246x701
+board            89,126 914x411.5
+board-card-this  475,282.5 142x82
+shelf            89,553.5 914x150.5
+shelf-card-pi    110,573.5 142.5x82
+shelf-ignore-pi  151,660.5 28x28
+shelf-place-pi   183,660.5 28x28
+inspector        1027,126 260x248

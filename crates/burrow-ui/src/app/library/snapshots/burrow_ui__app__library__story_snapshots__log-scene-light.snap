@@ -1,45 +1,47 @@
 ---
 source: crates/burrow-ui/src/app/library/story_snapshots.rs
-expression: "scene.draw(size(px(width), px(height)), |_, cx| cx.new(|_| Alone(story)))"
+expression: frame
 ---
 window 1600x1200
-quad  #f5f5f3  0,0 1198x305
-path  #f5f5f3  0,0 1198x305       corners 0,0 1182,0 1198,16 1198,305 0,305
-path  #0d0d0f  0,0 1198x305       edges 21
-path  #f5f5f3  1153,9 36x36       corners 1153,9 1180,9 1189,18 1189,45 1153,45
-path  #0d0d0f  1153,9 36x36       edges 21
-icon  #0d0d0f  1162,18 18x18
-icon  #5a5a5f  17,19 16x16
-icon  #b13c16  67,19 16x16
-text  #0d0d0f  39,26 8x9          glyphs 1
-text  #b13c16  89,26 8x9          glyphs 1
-icon  #ed5f1e  96,67.5 15x15
-text  #5a5a5f  17,74.5 62.5x9     glyphs 8
-text  #0d0d0f  127,74.5 413.5x9   glyphs 53
-icon  #88888e  96,93.5 15x15
-text  #5a5a5f  17,100.5 62.5x9    glyphs 8
-text  #0d0d0f  127,100.5 320x9    glyphs 41
-icon  #88888e  96,119.5 15x15
-text  #5a5a5f  17,126.5 62.5x9    glyphs 8
-text  #0d0d0f  127,126.5 460x9    glyphs 59
-icon  #88888e  96,145.5 15x15
-text  #5a5a5f  17,152.5 62.5x9    glyphs 8
-text  #0d0d0f  127,152.5 343x9    glyphs 44
-icon  #88888e  96,171.5 15x15
-text  #5a5a5f  17,178.5 62.5x9    glyphs 8
-text  #0d0d0f  127,178.5 335.5x9  glyphs 43
-icon  #88888e  96,197.5 15x15
-text  #5a5a5f  17,204.5 62.5x9    glyphs 8
-text  #0d0d0f  127,204.5 499x9    glyphs 64
-icon  #ed5f1e  96,223.5 15x15
-text  #5a5a5f  17,230.5 62.5x9    glyphs 8
-text  #0d0d0f  127,230.5 390x9    glyphs 50
-icon  #88888e  96,249.5 15x15
-text  #5a5a5f  17,256.5 62.5x9    glyphs 8
-text  #0d0d0f  127,256.5 265x9    glyphs 34
-icon  #88888e  96,275.5 15x15
-text  #5a5a5f  17,282.5 62.5x9    glyphs 8
-text  #0d0d0f  127,282.5 320x9    glyphs 41
-quad  #88888e  1,53 1196x1
-quad  #ed5f1e  1,68 3x14
-quad  #ed5f1e  1,224 3x14
+quad  #f5f5f3    0,0 1198x294
+quad  #88888e    0,0 1198x1
+quad  #88888e    0,1 1x292
+quad  #88888e    1197,1 1x292
+quad  #f5f5f373  1153,17 28x28
+quad  #0d0d0f73  1153,17 28x1
+quad  #0d0d0f73  1153,18 1x26
+quad  #0d0d0f73  1180,18 1x26
+quad  #0d0d0f73  1153,44 28x1
+quad  #88888e    0,293 1198x1
+icon  #5a5a5f    17,23 16x16
+icon  #864e10    108,23 16x16
+icon  #0d0d0f73  1159,23 16x16
+text  #5a5a5f    37,30.5 50x8.5       glyphs 7
+text  #864e10    128,30.5 71.5x8.5    glyphs 10
+icon  #864e10    87,65 16x16
+text  #5a5a5f    17,72.5 57x8.5       glyphs 8
+text  #0d0d0f    115,72.5 381x8.5     glyphs 53
+icon  #5a5a5f    87,89 16x16
+text  #5a5a5f    17,96.5 57x8.5       glyphs 8
+text  #0d0d0f    115,96.5 295x8.5     glyphs 41
+icon  #5a5a5f    87,113 16x16
+text  #5a5a5f    17,120.5 57x8.5      glyphs 8
+text  #0d0d0f    115,120.5 424.5x8.5  glyphs 59
+icon  #5a5a5f    87,137 16x16
+text  #5a5a5f    17,144.5 57x8.5      glyphs 8
+text  #0d0d0f    115,144.5 316.5x8.5  glyphs 44
+icon  #5a5a5f    87,161 16x16
+text  #5a5a5f    17,168.5 57x8.5      glyphs 8
+text  #0d0d0f    115,168.5 309x8.5    glyphs 43
+icon  #5a5a5f    87,185 16x16
+text  #5a5a5f    17,192.5 57x8.5      glyphs 8
+text  #0d0d0f    115,192.5 460.5x8.5  glyphs 64
+icon  #864e10    87,209 16x16
+text  #5a5a5f    17,216.5 57x8.5      glyphs 8
+text  #0d0d0f    115,216.5 359.5x8.5  glyphs 50
+icon  #5a5a5f    87,233 16x16
+text  #5a5a5f    17,240.5 57x8.5      glyphs 8
+text  #0d0d0f    115,240.5 244.5x8.5  glyphs 34
+icon  #5a5a5f    87,257 16x16
+text  #5a5a5f    17,264.5 57x8.5      glyphs 8
+text  #0d0d0f    115,264.5 295x8.5    glyphs 41

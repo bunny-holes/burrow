@@ -1,22 +1,11 @@
 use std::rc::Rc;
 
+use burrow_domain::{ComputerId, DESK_COLUMNS};
+use saseon::board::Shelf;
+use saseon::{ActiveTheme as _, App, FocusHandle, IntoElement, RenderOnce, Window};
+
+use super::shelf_card_view::{ShelfCardLook, ShelfCardState, shelf_card};
 use crate::shared::callback::Callback;
-use burrow_domain::ComputerId;
-use saseon::draw::{Cut, focus_ring, focus_visible};
-use saseon::theme::Theme;
-use saseon::{
-    App, FocusHandle, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
-    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, relative,
-};
-
-use super::card_face::{MARGIN_BOTTOM, MARGIN_SIDE, MARGIN_TOP};
-use super::shelf_card_view::{ShelfCardLook, ShelfCardState, ShelfCardView};
-
-/// The shelf has the board's five columns; empty cells keep them, and more computers scroll sideways.
-const MIN_CELLS: usize = 5;
-/// A cell is a fifth of the shelf's width, four to three, with a 12px line under it.
-const CELL_ASPECT: f32 = 4. / 3.;
-const CELL_FOOT: f32 = 12.;
 
 #[derive(Clone, PartialEq, Default, Debug)]
 pub(crate) struct ShelfState {
@@ -47,7 +36,7 @@ impl ShelfState {
     reason = "every View's callbacks are named `on_…`, as the others' are"
 )]
 pub(crate) struct ShelfActions {
-    /// A new computer's plate was pressed to drag it onto the board.
+    /// A new computer's card was pressed to drag it onto the board.
     pub(crate) on_drag: Callback<ComputerId>,
     /// The ignore button was pressed.
     pub(crate) on_ignore: Callback<ComputerId>,
@@ -59,7 +48,7 @@ pub(crate) struct ShelfActions {
     pub(crate) on_undo: Callback<ComputerId>,
 }
 
-/// The computers heard nearby, one in each cell.
+/// The computers heard nearby, one in each cell of a shelf as wide as the board.
 #[derive(IntoElement)]
 pub(crate) struct ShelfView {
     state: ShelfState,
@@ -100,87 +89,22 @@ impl ShelfView {
 }
 
 impl RenderOnce for ShelfView {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = *cx.global::<Theme>();
-        let ring = self
-            .focus
-            .as_ref()
-            .is_some_and(|handle| focus_visible(handle, window));
-        // The shelf scrolls, so what it holds is clipped to it: the ring stands outside, around the scrolling box.
-        div()
-            .relative()
-            .w_full()
-            .when(ring, |frame| {
-                frame.child(focus_ring(Cut::default(), theme.ring()))
-            })
-            .child(self.scrolling_shelf(&theme))
-    }
-}
-
-impl ShelfView {
-    fn scrolling_shelf(self, theme: &Theme) -> impl IntoElement {
-        let cells = self.state.cards.len().max(MIN_CELLS);
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = *cx.theme();
         let waiting = self.state.waiting();
-        let mut cards = self.state.cards.into_iter();
         let actions = Rc::new(self.actions);
-        div()
-            .id("shelf")
-            .debug_selector(|| "shelf".into())
-            .role(Role::Region)
-            .aria_label("Found nearby")
-            .aria_description(format!("{waiting} waiting"))
-            .when_some(self.focus.as_ref(), InteractiveElement::track_focus)
-            .flex()
-            .w_full()
-            .overflow_x_scroll()
-            .border_1()
-            .border_dashed()
-            .border_color(theme.hair())
-            .children((0..cells).map(|index| {
-                div()
-                    .w(relative(1. / MIN_CELLS as f32))
-                    .flex_none()
-                    .flex()
-                    .flex_col()
-                    .when(index > 0, |cell| {
-                        cell.border_l_1().border_dashed().border_color(theme.hair())
-                    })
-                    .child(cell_box(
-                        cards.next(),
-                        &actions,
-                        self.picking.as_ref(),
-                        self.dragging.as_ref(),
-                    ))
-                    .child(div().h(px(CELL_FOOT)))
-            }))
+        let (picking, dragging) = (self.picking, self.dragging);
+        let row = Shelf::new("shelf", DESK_COLUMNS.into())
+            .accessibility_label("Found nearby")
+            .accessibility_description(format!("{waiting} waiting"))
+            .pieces(self.state.cards.into_iter().map(|card| {
+                let picked = picking.as_ref() == Some(&card.id);
+                let dragged = dragging.as_ref() == Some(&card.id);
+                shelf_card(card, &actions, picked, dragged, &theme)
+            }));
+        match &self.focus {
+            Some(focus) => row.track_focus(focus),
+            None => row,
+        }
     }
-}
-
-/// The four-to-three box of a cell, with its card standing in it where the board's card stands in its cell.
-fn cell_box(
-    card: Option<ShelfCardState>,
-    actions: &Rc<ShelfActions>,
-    picking: Option<&ComputerId>,
-    dragging: Option<&ComputerId>,
-) -> impl IntoElement {
-    div()
-        .w_full()
-        .aspect_ratio(CELL_ASPECT)
-        .flex()
-        .flex_col()
-        .children(card.map(|card| {
-            let picked = picking == Some(&card.id);
-            let dragged = dragging == Some(&card.id);
-            div()
-                .flex_1()
-                .mx(relative(MARGIN_SIDE))
-                .mt(relative(MARGIN_TOP))
-                .mb(relative(MARGIN_BOTTOM))
-                .child(ShelfCardView::new(
-                    card,
-                    Rc::clone(actions),
-                    picked,
-                    dragged,
-                ))
-        }))
 }

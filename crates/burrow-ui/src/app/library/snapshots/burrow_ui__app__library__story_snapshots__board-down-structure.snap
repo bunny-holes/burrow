@@ -3,11 +3,12 @@ source: crates/burrow-ui/src/app/library/story_snapshots.rs
 expression: light
 ---
 Window
-  Button "studio-mac, column C, row 2, this computer, in control"  toggled=False
-  Button "desk-pc, column C, row 3, connected"  toggled=True
+  Label  value="3 ms"
+  Button "studio-mac, column C, row 2, this computer, in control"  on_action=Click,Focus toggled=False
+  Button "desk-pc, column C, row 3, connected"  on_action=Click,Focus toggled=True
 
-story                  0,0 914x411.5
-board                  0,0 914x411.5
-board-card-studio      386,156.5 142x82
-board-card-desk        386,293 142x81.5
-board-latency-C2-down  471,263 27x14
+story                 0,0 914x411.5
+board                 0,0 914x411.5
+board-card-studio     386,156.5 142x82
+board-card-desk       386,293 142x81.5
+board-join-2-1-below  471,262 29x16

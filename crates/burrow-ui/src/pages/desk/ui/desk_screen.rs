@@ -7,9 +7,10 @@ use saseon::IconName;
 use saseon::WindowExt as _;
 use saseon::button::ButtonVariant;
 use saseon::dialog::DialogId;
+use saseon::space::Space;
 use saseon::{
-    AppContext as _, ClickEvent, Context, Entity, EventEmitter, FocusHandle, IntoElement, Render,
-    SharedString, Subscription, Window, div, prelude::*, px,
+    ClickEvent, Context, EventEmitter, FocusHandle, IntoElement, Render, SharedString,
+    StyledExt as _, Subscription, ThemeStyled as _, Window, div, prelude::*, px,
 };
 
 use super::access_view::AccessView;
@@ -24,7 +25,7 @@ use super::permissions_view::PermissionsView;
 use super::remote_desktop_view::{RemoteDesktopOffersView, RemoteDesktopView};
 use super::shelf_card_view::ShelfCardLook;
 use super::shelf_view::{ShelfActions, ShelfState, ShelfView};
-use super::toast_screen::{ToastNews, ToastScreen};
+use super::toasts::{ToastNews, Toasts};
 use crate::pages::desk::api;
 
 #[cfg(test)]
@@ -154,8 +155,8 @@ pub(crate) struct DeskScreen {
     inspector: Option<InspectorState>,
     /// A computer placed here that waits for its code, said under the board.
     pairing_hint: Option<PairingHintState>,
-    /// The answers to what the user did here. The window places it, since it floats over the whole window.
-    toast: Entity<ToastScreen>,
+    /// The answers to what the user did here.
+    toasts: Toasts,
     /// The draft's `picking`: the computer whose cell the user is choosing, so the board shows where it can go. How the
     /// desk looks right now, so it is never sent to the core; the core decides whether the cell takes it.
     picking: Option<ComputerId>,
@@ -196,7 +197,7 @@ impl DeskScreen {
             shelf: ShelfState::default(),
             inspector: None,
             pairing_hint: None,
-            toast: cx.new(|_| ToastScreen::new()),
+            toasts: Toasts::default(),
             picking: None,
             drag: None,
         }
@@ -217,7 +218,7 @@ impl DeskScreen {
                 api::remote_desktop_ask(snapshot, &ask.computer).map(Asking::TurnOnRemoteDesktop)
             }
         });
-        self.toast.update(cx, |toast, cx| toast.show(snapshot, cx));
+        self.toasts.show(api::toast_state(snapshot));
         // A computer that is no longer new on the shelf (gone, ignored or placed) is not being placed any more.
         if self
             .picking
@@ -357,9 +358,16 @@ impl DeskScreen {
         })
     }
 
-    /// Puts the question that stands now over the window in saseon's ask dialog, in place of the one put before, or
-    /// takes that one away when none stands. The window's root calls it once each frame is drawn.
-    pub(crate) fn put_question(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Puts what stands over the window: the question asked now and the answer to what the user did. The window's root
+    /// calls it once each frame is drawn, whichever page is open.
+    pub(crate) fn put_over_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.put_question(window, cx);
+        self.toasts.put(window, cx);
+    }
+
+    /// Puts the question that stands now in saseon's ask dialog, in place of the one put before, or takes that one away
+    /// when none stands.
+    fn put_question(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let question = self.question();
         if question.as_ref() == self.put.as_ref().map(|(put, _)| put) {
             return;
@@ -455,23 +463,18 @@ impl DeskScreen {
         self.board_card(id).map(|card| card.cell)
     }
 
-    /// The card the user may pick up, or none: this computer stays in the middle without a word, and a card the other
-    /// computer arranges says so in a toast.
-    fn movable_card(&self, id: &ComputerId, cx: &mut Context<Self>) -> Option<Cell> {
+    /// The cell of a card the user may move, or none: this computer stays in the middle without a word, and a card the
+    /// other computer arranges says so in a toast.
+    fn movable_card(&mut self, id: &ComputerId, cx: &mut Context<Self>) -> Option<Cell> {
         let card = self.board_card(id)?;
         if card.movable {
             return Some(card.cell);
         }
         if let Some(on) = card.arranged_on.clone() {
-            self.toast
-                .update(cx, |toast, cx| toast.say(ToastNews::Arranged { on }, cx));
+            self.toasts.say(ToastNews::Arranged { on });
+            cx.notify();
         }
         None
-    }
-
-    /// The toast over the window, which the window places.
-    pub(crate) fn toast(&self) -> Entity<ToastScreen> {
-        self.toast.clone()
     }
 
     /// Escape ends either way of choosing a cell.
@@ -489,7 +492,11 @@ impl DeskScreen {
 
     fn board_input(&mut self, input: &BoardInput, _: &mut Window, cx: &mut Context<Self>) {
         match input {
-            BoardInput::Pressed(computer) => {
+            BoardInput::Chosen(computer) => {
+                self.choose(computer, cx);
+                self.movable_card(computer, cx);
+            }
+            BoardInput::Lifted(computer) => {
                 self.choose(computer, cx);
                 if let Some(from) = self.movable_card(computer, cx) {
                     self.drag = Some(Drag::Board {
@@ -630,8 +637,8 @@ impl DeskScreen {
     }
 
     #[cfg(test)]
-    pub(crate) fn toast_shown(&self, cx: &saseon::App) -> Option<ToastNews> {
-        self.toast.read(cx).shown().cloned()
+    pub(crate) fn toast_shown(&self) -> Option<ToastNews> {
+        self.toasts.said.clone()
     }
 }
 
@@ -658,8 +665,10 @@ impl Render for DeskScreen {
             // Nothing is heard nearby either, so there is no shelf.
             Some(state) => OutsideView { state }.into_any_element(),
             None => div()
+                .v_flex()
+                .gap_by(Space::Inset)
                 .child(board)
-                .child(div().mt(px(16.)).child(shelf_view))
+                .child(shelf_view)
                 .into_any_element(),
         };
         let offers = self
@@ -674,25 +683,23 @@ impl Render for DeskScreen {
         div()
             .size_full()
             .flex()
-            .gap(px(24.))
+            .gap_by(Space::Section)
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .gap(px(20.))
-                    .child(div().pb(px(8.)).child(desk))
+                    .v_flex()
+                    .gap_by(Space::Section)
+                    .child(desk)
                     // The line under the board: the code a computer placed here waits for. A removed computer is said
                     // here too once taking one off comes (slice 3).
                     .child(PairingHintView::new(self.pairing_hint.clone())),
             )
             .child(
                 div()
-                    .flex()
-                    .flex_col()
+                    .v_flex()
                     .flex_none()
-                    .gap(px(20.))
+                    .gap_by(Space::Margin)
                     .children(self.inspector.clone().map(|inspector| {
                         InspectorView::new(inspector)
                             .on_pair_over_ssh(cx.listener(|desk, _: &ClickEvent, _, cx| {
@@ -715,9 +722,8 @@ impl Render for DeskScreen {
                             .min_h_0()
                             .overflow_y_scroll()
                             .w(px(super::inspector_view::WIDTH))
-                            .flex()
-                            .flex_col()
-                            .gap(px(20.))
+                            .v_flex()
+                            .gap_by(Space::Margin)
                             .children(
                                 self.snapshot
                                     .as_ref()

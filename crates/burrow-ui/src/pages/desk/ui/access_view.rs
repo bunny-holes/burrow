@@ -1,11 +1,7 @@
 use burrow_domain::{InputPermission, InputStatus};
-use saseon::a11y::static_text;
-use saseon::label::Label;
-use saseon::theme::{SANS, Theme};
-use saseon::{
-    App, InteractiveElement, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window,
-    div, px,
-};
+use saseon::{ActiveTheme as _, App, IntoElement, RenderOnce, SharedString, Window, div};
+
+use super::told::told;
 
 /// Another computer on the desk that can't be controlled. Only directions can be given from here: the buttons to its
 /// settings are on its own desk.
@@ -23,7 +19,6 @@ pub(crate) struct AccessView {
 impl RenderOnce for AccessView {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let AccessState { computer, status } = self.state;
-        let heading = format!("{computer} can’t be controlled");
         let under = match status {
             InputStatus::MissingAccessibility => "Accessibility",
             InputStatus::MissingInputMonitoring => "Input Monitoring",
@@ -41,22 +36,11 @@ impl RenderOnce for AccessView {
         } else {
             under.to_owned()
         };
-        div()
-            .debug_selector(|| "input-access".into())
-            .flex()
-            .flex_col()
-            .flex_none()
-            .gap(px(8.))
-            .text_color(cx.global::<Theme>().ink())
-            .child(static_text(
-                "access-heading",
-                heading.clone(),
-                Label::title(heading),
-            ))
-            .child(static_text(
-                "access-help",
-                detail.clone(),
-                div().font_family(SANS).child(detail),
-            ))
+        told(
+            "input-access",
+            ("access-heading", format!("{computer} can’t be controlled")),
+            ("access-help", detail),
+            cx.theme(),
+        )
     }
 }

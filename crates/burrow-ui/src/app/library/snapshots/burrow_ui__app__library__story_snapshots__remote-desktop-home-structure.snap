@@ -6,5 +6,5 @@ Window
   Label  value="No Remote Desktop"
   Label  value="able-tei has Windows Home, which takes no Remote Desktop connections."
 
-story           0,0 260x110
-remote-desktop  0,0 260x110
+story           0,0 260x92
+remote-desktop  0,0 260x92

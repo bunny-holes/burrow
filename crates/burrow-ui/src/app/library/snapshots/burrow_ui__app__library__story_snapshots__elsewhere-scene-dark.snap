@@ -3,36 +3,35 @@ source: crates/burrow-ui/src/app/library/story_snapshots.rs
 expression: frame
 ---
 window 1600x1200
-quad  #1a1a1e    0,0 260x373
-quad  #fd7f44    1,104 9x1.5
-quad  #fd7f44    1,104 1.5x9
-quad  #fd7f44    250,104 9x1.5
-quad  #fd7f44    257.5,104 1.5x9
-quad  #fd7f44    1,141 1.5x9
-quad  #fd7f44    257.5,141 1.5x9
-quad  #fd7f44    1,148.5 9x1.5
-quad  #fd7f44    250,148.5 9x1.5
-quad  #88888e    0,207 260x1
-quad  #88888e    0,276 260x1
-path  #f5f5f3    1.13,31.5 15.75x16.88     edges 21 curved
-path  #f5f5f3    10.92,71.92 14.17x14.16   edges 20 curved
-path  #f5f5f3    15.92,76.92 4.17x4.17     edges 9 curved
-path  #a1a1a1bf  11.38,120.33 13.28x13.33  edges 50 curved
-path  #f5f5f3    10.92,167.92 14.17x14.16  edges 20 curved
-path  #f5f5f3    15.92,172.92 4.17x4.17    edges 10 curved
-path  #a1a1a1bf  11.38,233.33 13.28x13.33  edges 48 curved
-text  #f5f5f3    0,6.5 75x8                glyphs 9
-text  #f5f5f3    26,40 31x9                glyphs 4
-text  #f5f5f3    40,70.5 86x10.5           glyphs 9
-text  #a1a1a1    40,88.5 117x8             glyphs 17
-text  #a1a1a1    40,118.5 47.5x10.5        glyphs 5
-text  #a1a1a1    40,136.5 89.5x8           glyphs 13
-text  #f5f5f3    40,166.5 76.5x10.5        glyphs 8
-text  #a1a1a1    40,184.5 138x8            glyphs 20
-text  #a1a1a1    40,231.5 76.5x10.5        glyphs 8
-text  #a1a1a1    40,249.5 89.5x8           glyphs 13
-text  #f5f5f3    0,298 75.5x10             glyphs 9
-text  #a1a1a1    245,298.5 14x8.5          glyphs 2
-text  #a1a1a1    0,320.5 259x8.5           glyphs 36
-text  #a1a1a1    0,336.5 251.5x8.5         glyphs 35
-text  #a1a1a1    0,352.5 165x8.5           glyphs 23
+quad  #1a1a1e    0,0 260x372
+quad  #1a1a1e    0,56 260x55
+quad  #88888e    0,110 260x1
+quad  #26262a    0,111 260x55
+quad  #f5f5f3    0,111 3x54
+quad  #88888e    0,165 260x1
+quad  #1a1a1e    0,166 260x55
+quad  #88888e    0,220 260x1
+quad  #1a1a1e    0,233 260x55
+quad  #88888e    0,287 260x1
+path  #f5f5f3    14.92,75.92 14.17x14.16   edges 21 curved
+path  #f5f5f3    19.92,80.92 4.17x4.17     edges 8 curved
+path  #a1a1a1bf  15.38,131.33 13.28x13.33  edges 50 curved
+path  #f5f5f3    14.92,185.92 14.17x14.16  edges 19 curved
+path  #f5f5f3    19.92,190.92 4.17x4.17    edges 10 curved
+path  #a1a1a1bf  15.38,253.33 13.28x13.33  edges 49 curved
+text  #a1a1a1    0,7.5 64.5x8.5            glyphs 9
+icon  #f5f5f3    0,36 16x16
+text  #f5f5f3    24,43.5 28.5x8.5          glyphs 4
+text  #f5f5f3    44,73 75.5x10             glyphs 9
+text  #a1a1a1    44,93.5 122x8.5           glyphs 17
+text  #a1a1a1    44,128 42x10              glyphs 5
+text  #a1a1a1    44,148.5 93x8.5           glyphs 13
+text  #f5f5f3    44,183 67x10              glyphs 8
+text  #a1a1a1    44,203.5 143.5x8.5        glyphs 20
+text  #a1a1a1    44,250 67x10              glyphs 8
+text  #a1a1a1    44,270.5 93x8.5           glyphs 13
+text  #f5f5f3    0,309 75.5x10             glyphs 9
+text  #a1a1a1    245,309.5 14x8.5          glyphs 2
+text  #a1a1a1    0,331.5 259x8.5           glyphs 36
+text  #a1a1a1    0,347.5 251.5x8.5         glyphs 35
+text  #a1a1a1    0,363.5 165x8.5           glyphs 23

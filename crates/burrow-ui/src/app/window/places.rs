@@ -10,6 +10,7 @@ use burrow_app::{Msg, Snapshot};
 use burrow_domain::PlaceId;
 use saseon::button::ButtonVariant;
 use saseon::popover::Popover;
+use saseon::space::Space;
 use saseon::{
     AppContext as _, Context, Entity, FocusHandle, IntoElement, ParentElement as _, Render,
     SharedString, Styled as _, Window, div, px,
@@ -176,6 +177,8 @@ impl Render for PlacesScreen {
                 .trigger(button)
                 .w(px(LIST_WIDTH))
                 .p_0()
+                // The list ends over the box's cut corner.
+                .pb(px(Space::Near.px()))
                 .content(move |_, _, cx| {
                     div().children(places.update(cx, |places, cx| places.list(cx)))
                 })

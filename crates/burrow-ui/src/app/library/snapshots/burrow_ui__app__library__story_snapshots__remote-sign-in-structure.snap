@@ -5,9 +5,12 @@ expression: light
 Window
   Heading "Sign in to able-tei"  level=2
   Label  value="With an account of able-tei that has a password. The password goes to able-tei alone and is not kept."
-  TextInput "User name"  on_action=Focus,SetValue placeholder="name or e-mail address" value=""
-    TextRun  value=""
-  PasswordInput "Password"  on_action=Focus,SetValue
+  Group "User name"
+    TextInput "User name"  on_action=Focus,SetValue placeholder="name or e-mail address" value=""
+      TextRun  value=""
+  Group "Password"
+    PasswordInput "Password"  on_action=Focus,SetValue
   Button "Sign in"  on_action=Click,Focus
 
-story  0,0 1118x420
+story           0,0 1118x420
+remote-sign-in  369,67 380x286

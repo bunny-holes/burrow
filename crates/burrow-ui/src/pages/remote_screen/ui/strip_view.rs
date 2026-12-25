@@ -2,20 +2,19 @@ use burrow_domain::Os;
 use saseon::a11y::static_text;
 use saseon::button::{Button, Toggle, ToggleGroup};
 use saseon::component::Size;
-use saseon::theme::{DISPLAY, MONO, Theme};
+use saseon::label::Label;
+use saseon::space::Space;
+use saseon::text::Step;
+use saseon::theme::Tone;
 use saseon::{
-    App, ClickEvent, FocusHandle, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled, Window, div, px, svg,
+    ActiveTheme as _, App, ClickEvent, Disableable as _, FocusHandle, Icon,
+    InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, Role, SharedString,
+    Sizable as _, StatefulInteractiveElement as _, Styled as _, ThemeStyled as _, TitleBar, Window,
+    div,
 };
-use saseon::{Disableable as _, Sizable as _, TitleBar};
 
 use crate::entities::computer::os_icon;
 use crate::shared::callback::Callback;
-use crate::shared::theme::accent_text;
-
-const ICON_SIZE: f32 = 16.;
-const NAME_SIZE: f32 = 17.;
-const WAY_SIZE: f32 = 12.;
 
 /// What Close says of itself: the window ends, and nothing there does.
 const CLOSE: &str = "Close · its programs keep running";
@@ -52,7 +51,7 @@ pub(crate) struct StripView {
 
 impl RenderOnce for StripView {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = *cx.global::<Theme>();
+        let theme = *cx.theme();
         let StripState {
             name,
             os,
@@ -88,23 +87,14 @@ impl RenderOnce for StripView {
                     .flex()
                     .flex_none()
                     .items_center()
-                    .gap(px(8.))
-                    .text_color(theme.ink())
+                    .gap_by(Space::Near)
+                    .tone(Tone::Ink, &theme)
                     .child(
-                        svg()
-                            .path(os_icon(os).path())
-                            .size(px(ICON_SIZE))
-                            .flex_none()
-                            .text_color(theme.ink()),
+                        Icon::new(os_icon(os))
+                            .with_size(Size::Small)
+                            .tone(Tone::Ink, &theme),
                     )
-                    .child(
-                        div()
-                            .font_family(DISPLAY)
-                            .text_size(px(NAME_SIZE))
-                            .line_height(px(NAME_SIZE))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(name),
-                    ),
+                    .child(Label::title(name)),
             )
             .child(static_text(
                 "remote-way",
@@ -113,13 +103,15 @@ impl RenderOnce for StripView {
                     .debug_selector(|| "remote-way".to_owned())
                     .min_w_0()
                     .truncate()
-                    .font_family(MONO)
-                    .text_size(px(WAY_SIZE))
-                    .text_color(if is_reachable {
-                        theme.muted()
-                    } else {
-                        accent_text(&theme)
-                    })
+                    .step(Step::Mono)
+                    .tone(
+                        if is_reachable {
+                            Tone::Muted
+                        } else {
+                            Tone::Signal
+                        },
+                        &theme,
+                    )
                     .child(way),
             ))
             .child(
@@ -130,7 +122,7 @@ impl RenderOnce for StripView {
                     .flex()
                     .flex_none()
                     .items_center()
-                    .gap(px(12.))
+                    .gap_by(Space::Gap)
                     .child(
                         ToggleGroup::new("remote-size")
                             .segmented()

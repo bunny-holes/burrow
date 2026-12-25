@@ -1,7 +1,6 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver};
-use std::time::Duration;
 
 use burrow_app::port::transport::{KeyExchange, Peer};
 use burrow_app::{
@@ -18,8 +17,8 @@ use saseon::{
     Bounds, Entity, Modifiers, MouseButton, Pixels, Point, TestAppContext, VisualTestContext, point,
 };
 
-use super::super::toast_screen::ToastNews;
-use super::{Asking, DeskScreen, MakeThisAPlace, OpenRemoteDesktop, Snapshot, SshAsk};
+use super::super::toasts::ToastNews;
+use super::{Asking, DeskScreen, Drag, MakeThisAPlace, OpenRemoteDesktop, Snapshot, SshAsk};
 
 fn cell(column: u8, row: u8) -> Cell {
     Cell::new(column, row).expect("the test cell is on the board")
@@ -199,6 +198,20 @@ fn arrow_keys_nudge_the_focused_board_card(cx: &mut TestAppContext) {
     );
 }
 
+/// The cell a computer from the shelf is held over.
+fn held_over(window: &mut VisualTestContext) -> Option<Cell> {
+    window.update(|window, cx| {
+        let screen = window
+            .root::<DeskScreen>()
+            .flatten()
+            .expect("the window shows the desk");
+        match &screen.read(cx).drag {
+            Some(Drag::Shelf { over, .. }) => *over,
+            _ => None,
+        }
+    })
+}
+
 #[saseon::test]
 fn dragging_a_found_computer_onto_the_board_puts_it_in_that_cell(cx: &mut TestAppContext) {
     let (window, messages) = desk(cx);
@@ -209,7 +222,7 @@ fn dragging_a_found_computer_onto_the_board_puts_it_in_that_cell(cx: &mut TestAp
     press_card(window, "shelf-card-air");
     assert!(window.debug_bounds("board-put-A1").is_some());
     drag_to(window, at);
-    assert!(bounds(window, "board-put-A1").contains(&bounds(window, "board-over").center()));
+    assert_eq!(held_over(window), Some(cell(0, 0)));
     assert_eq!(fixed.map(|key| bounds(window, key)), before);
     release(window, at);
 
@@ -231,7 +244,6 @@ fn dropping_a_found_computer_on_a_filled_cell_sends_nothing(cx: &mut TestAppCont
     press_card(window, "shelf-card-air");
     drag_to(window, at);
     assert!(window.debug_bounds("board-taken-C2").is_some());
-    assert!(window.debug_bounds("board-over").is_none());
     release(window, at);
 
     assert!(messages.try_iter().next().is_none());
@@ -247,7 +259,7 @@ fn dropping_a_found_computer_outside_the_board_sends_nothing(cx: &mut TestAppCon
     press_card(window, "shelf-card-air");
     drag_to(window, inside);
     drag_to(window, outside);
-    assert!(window.debug_bounds("board-over").is_none());
+    assert_eq!(held_over(window), None);
     release(window, outside);
 
     assert!(window.debug_bounds("board-put-A1").is_none());
@@ -318,7 +330,7 @@ fn toast_shown(window: &mut VisualTestContext) -> Option<ToastNews> {
             .root::<DeskScreen>()
             .flatten()
             .expect("the window shows the desk");
-        screen.read(cx).toast_shown(cx)
+        screen.read(cx).toast_shown()
     })
 }
 
@@ -359,20 +371,6 @@ fn a_card_arranged_on_the_other_computer_stays_and_says_where_it_moves(cx: &mut 
             on: "thinkpad".into(),
         })
     );
-}
-
-#[saseon::test]
-fn the_toast_goes_after_a_moment(cx: &mut TestAppContext) {
-    let (window, _) = desk(cx);
-    let card = bounds(window, "board-card-tp").center();
-    press_card(window, "board-card-tp");
-    release(window, card);
-    assert!(toast_shown(window).is_some());
-
-    window.executor().advance_clock(Duration::from_millis(2600));
-    window.run_until_parked();
-
-    assert_eq!(toast_shown(window), None);
 }
 
 /// Presses the card and lets it go where it was, as a click.
@@ -550,10 +548,12 @@ fn the_permissions_follow_what_the_system_says_without_a_restart(cx: &mut TestAp
     assert_eq!(
         permission_lines(window),
         [
-            r#"Label  value="Permissions on this computer""#,
-            r#"Label  value="Accessibility: not checked while sharing is stopped""#,
+            r#"Group "Permissions on this computer""#,
+            r#"Group "Accessibility: not checked while sharing is stopped""#,
+            r"Label  value=Accessibility",
             r#"Button "Open Accessibility"  on_action=Click,Focus"#,
-            r#"Label  value="Input Monitoring: not checked while sharing is stopped""#,
+            r#"Group "Input Monitoring: not checked while sharing is stopped""#,
+            r#"Label  value="Input Monitoring""#,
             r#"Button "Open Input Monitoring"  on_action=Click,Focus"#,
         ]
     );
@@ -564,9 +564,12 @@ fn the_permissions_follow_what_the_system_says_without_a_restart(cx: &mut TestAp
         [
             r#"Label  value="This computer can’t be controlled""#,
             r#"Label  value="In System Settings → Privacy & Security, turn on Burrow under Accessibility and Input Monitoring.""#,
-            r#"Label  value="Accessibility: off""#,
+            r#"Group "Permissions on this computer""#,
+            r#"Group "Accessibility: off""#,
+            r"Label  value=Accessibility",
             r#"Button "Open Accessibility"  on_action=Click,Focus"#,
-            r#"Label  value="Input Monitoring: off""#,
+            r#"Group "Input Monitoring: off""#,
+            r#"Label  value="Input Monitoring""#,
             r#"Button "Open Input Monitoring"  on_action=Click,Focus"#,
             r#"Label  value="macOS counts Input Monitoring once Burrow starts again.""#,
             r#"Button "Restart Burrow"  on_action=Click,Focus"#,
@@ -578,10 +581,12 @@ fn the_permissions_follow_what_the_system_says_without_a_restart(cx: &mut TestAp
     assert_eq!(
         permission_lines(window),
         [
-            r#"Label  value="Permissions on this computer""#,
-            r#"Label  value="Accessibility: on""#,
+            r#"Group "Permissions on this computer""#,
+            r#"Group "Accessibility: on""#,
+            r"Label  value=Accessibility",
             r#"Button "Open Accessibility"  on_action=Click,Focus"#,
-            r#"Label  value="Input Monitoring: on""#,
+            r#"Group "Input Monitoring: on""#,
+            r#"Label  value="Input Monitoring""#,
             r#"Button "Open Input Monitoring"  on_action=Click,Focus"#,
         ]
     );

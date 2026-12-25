@@ -1,6 +1,6 @@
 //! The rules from `AGENTS.md` that the manifests can answer: which crate may use which, which outside crates the
-//! domain and the core may use, that GPUI is reached through saseon, and that every crate takes the workspace lints. The rules of `design/UI.md` that
-//! the source of `burrow-ui` can answer are in `ui_rules`.
+//! domain and the core may use, that GPUI is reached through saseon, and that every crate takes the workspace lints. The
+//! rules of `design/UI.md` that the source of `burrow-ui` can answer are in `ui_rules`.
 
 use std::fmt;
 
@@ -18,11 +18,14 @@ pub(crate) enum Rule {
     SegmentNotPrivate,
     CoreInView,
     RawColorLiteral,
+    LookOutsideSaseon,
+    DrawingOutsideSaseon,
+    ControlOutsideSaseon,
     WindowFrameOutsideSaseon,
 }
 
 impl Rule {
-    pub(crate) const ALL: [Self; 10] = [
+    pub(crate) const ALL: [Self; 13] = [
         Self::CrateDependencyForbidden,
         Self::ExternalCrateUnlisted,
         Self::GpuiOutsideSaseon,
@@ -32,6 +35,9 @@ impl Rule {
         Self::SegmentNotPrivate,
         Self::CoreInView,
         Self::RawColorLiteral,
+        Self::LookOutsideSaseon,
+        Self::DrawingOutsideSaseon,
+        Self::ControlOutsideSaseon,
         Self::WindowFrameOutsideSaseon,
     ];
 
@@ -47,6 +53,9 @@ impl Rule {
             | Self::SegmentNotPrivate
             | Self::CoreInView
             | Self::RawColorLiteral
+            | Self::LookOutsideSaseon
+            | Self::DrawingOutsideSaseon
+            | Self::ControlOutsideSaseon
             | Self::WindowFrameOutsideSaseon => "file",
         }
     }
@@ -62,6 +71,9 @@ impl Rule {
             Self::SegmentNotPrivate => "SEGMENT_NOT_PRIVATE",
             Self::CoreInView => "CORE_IN_VIEW",
             Self::RawColorLiteral => "RAW_COLOR_LITERAL",
+            Self::LookOutsideSaseon => "LOOK_OUTSIDE_SASEON",
+            Self::DrawingOutsideSaseon => "DRAWING_OUTSIDE_SASEON",
+            Self::ControlOutsideSaseon => "CONTROL_OUTSIDE_SASEON",
             Self::WindowFrameOutsideSaseon => "WINDOW_FRAME_OUTSIDE_SASEON",
         }
     }

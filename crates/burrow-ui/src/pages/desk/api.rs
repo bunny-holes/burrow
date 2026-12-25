@@ -20,7 +20,7 @@ use crate::shared::text::whole_milliseconds;
 
 use super::ui::{
     AccessState, BoardCardState, BoardState, CardLook, ElsewhereState, FarGroup, FarState,
-    InspectorState, JoinLook, JoinState, LockScreen, Namesake, NoticeCardState, OpenRemoteDesktop,
+    InspectorState, JoinLook, JoinState, LockScreen, Namesake, NoticeState, OpenRemoteDesktop,
     OutsideState, PairingAskState, PairingHintState, PermissionsState, RemoteDesktopAsk,
     RemoteDesktopOffer, RemoteDesktopState, RemoteDesktopSwitch, RemoveAsk, ShelfCardLook,
     ShelfCardState, ShelfState, SshAsk, SshOffer, TailscaleState, ToastNews, ToastState, TrustAsk,
@@ -945,9 +945,9 @@ pub(super) fn remove_ask(snapshot: &Snapshot, computer: &ComputerId) -> Option<R
     })
 }
 
-pub(super) fn notice_state(snapshot: &Snapshot) -> Option<NoticeCardState> {
+pub(super) fn notice_state(snapshot: &Snapshot) -> Option<NoticeState> {
     let shown = snapshot.notice.as_ref()?;
-    Some(NoticeCardState {
+    Some(NoticeState {
         number: shown.number,
         who: SharedString::from(who(&shown.notice)),
         several: shown.notice.others > 0,
@@ -1405,7 +1405,7 @@ mod tests {
 
         assert_eq!(
             notice_state(&snapshot),
-            Some(NoticeCardState {
+            Some(NoticeState {
                 number: 3,
                 who: "air-13".into(),
                 several: false,
