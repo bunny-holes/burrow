@@ -1,9 +1,11 @@
 //! The burrow mark of the web draft (`Logo.svelte`), drawn as paths so its colours follow the theme. The draft's
 //! coordinates are on a 32-unit square; every length here is in those units until a `Frame` scales it.
 
-use gpui::{App, Hsla, IntoElement, PathBuilder, Pixels, Point, Styled, Window, canvas, point, px};
 use saseon::draw::polygon;
 use saseon::theme::Theme;
+use saseon::{
+    App, Hsla, IntoElement, PathBuilder, Pixels, Point, Styled, Window, canvas, point, px,
+};
 
 use crate::shared::theme::logo_colors;
 
@@ -76,7 +78,7 @@ fn ellipse(
     (long, short): (f32, f32),
     degrees: f32,
     mut builder: PathBuilder,
-) -> Option<gpui::Path> {
+) -> Option<saseon::Path> {
     let [start, end] = axis_ends(center, long, degrees);
     let radii = point(frame.length(long), frame.length(short));
     builder.move_to(frame.at(start));
@@ -87,7 +89,7 @@ fn ellipse(
 }
 
 /// The lower half of the hole, closed by its own chord: it covers the ears' feet so they rise out of the hole.
-fn hole_front(frame: Frame, mut builder: PathBuilder) -> Option<gpui::Path> {
+fn hole_front(frame: Frame, mut builder: PathBuilder) -> Option<saseon::Path> {
     let (cx, cy) = HOLE_CENTER;
     builder.move_to(frame.at((cx - HOLE_RADII.0, cy)));
     builder.arc_to(
@@ -106,7 +108,7 @@ fn ear_axis_degrees(tilt: f32) -> f32 {
     tilt + 90.
 }
 
-fn fill(window: &mut Window, color: Hsla, path: impl FnOnce(PathBuilder) -> Option<gpui::Path>) {
+fn fill(window: &mut Window, color: Hsla, path: impl FnOnce(PathBuilder) -> Option<saseon::Path>) {
     if let Some(path) = path(PathBuilder::fill()) {
         window.paint_path(path, color);
     }
@@ -116,7 +118,7 @@ fn stroke(
     frame: Frame,
     window: &mut Window,
     color: Hsla,
-    path: impl FnOnce(PathBuilder) -> Option<gpui::Path>,
+    path: impl FnOnce(PathBuilder) -> Option<saseon::Path>,
 ) {
     if let Some(path) = path(PathBuilder::stroke(frame.length(1.))) {
         window.paint_path(path, color);

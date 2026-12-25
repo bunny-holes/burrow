@@ -1,12 +1,12 @@
 use burrow_domain::Mark;
-use gpui::{
-    App, FocusHandle, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
-    RenderOnce, SharedString, Styled as _, Window, div, prelude::FluentBuilder as _, px, svg,
-};
 use saseon::button::{Button, ButtonVariants as _};
 use saseon::draw::{Cut, plate};
 use saseon::label::Label;
 use saseon::theme::{DISPLAY, Theme};
+use saseon::{
+    App, FocusHandle, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
+    RenderOnce, SharedString, Styled as _, Window, div, prelude::FluentBuilder as _, px, svg,
+};
 use saseon::{IconName, Selectable};
 
 use super::list_view::{At, PlacesState};

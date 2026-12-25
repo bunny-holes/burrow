@@ -2,16 +2,16 @@
 //! drawn only (`design/UI.md`, "Porting the draft"): no press, no focus, no hover, and a screen reader is told it is
 //! disabled.
 
-use gpui::{
-    AnyElement, Div, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, Role,
-    SharedString, StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _,
-    px, svg,
-};
 use saseon::IconName;
 use saseon::a11y::{disabled, static_text};
 use saseon::label::Label;
 use saseon::text::NO_VALUE;
 use saseon::theme::{MONO, Theme};
+use saseon::{
+    AnyElement, Div, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, Role,
+    SharedString, StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _,
+    px, svg,
+};
 
 use super::settings_view::PortLook;
 

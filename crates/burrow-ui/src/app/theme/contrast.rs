@@ -5,7 +5,7 @@
 
 use std::collections::BTreeSet;
 
-use gpui::Hsla;
+use saseon::Hsla;
 use saseon::test::{self, Need, Pair};
 use saseon::theme::{Theme, ThemeMode};
 

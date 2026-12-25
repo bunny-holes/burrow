@@ -1,11 +1,11 @@
 use burrow_domain::{InputPermission, InputStatus};
-use gpui::{
-    App, InteractiveElement, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window,
-    div, px,
-};
 use saseon::a11y::static_text;
 use saseon::label::Label;
 use saseon::theme::{SANS, Theme};
+use saseon::{
+    App, InteractiveElement, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window,
+    div, px,
+};
 
 /// Another computer on the desk that can't be controlled. Only directions can be given from here: the buttons to its
 /// settings are on its own desk.

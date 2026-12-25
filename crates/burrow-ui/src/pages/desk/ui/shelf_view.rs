@@ -2,12 +2,12 @@ use std::rc::Rc;
 
 use crate::shared::callback::Callback;
 use burrow_domain::ComputerId;
-use gpui::{
+use saseon::draw::{Cut, focus_ring, focus_visible};
+use saseon::theme::Theme;
+use saseon::{
     App, FocusHandle, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, relative,
 };
-use saseon::draw::{Cut, focus_ring, focus_visible};
-use saseon::theme::Theme;
 
 use super::card_face::{MARGIN_BOTTOM, MARGIN_SIDE, MARGIN_TOP};
 use super::shelf_card_view::{ShelfCardLook, ShelfCardState, ShelfCardView};

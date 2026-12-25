@@ -7,7 +7,7 @@ use async_channel::{Receiver, Sender};
 use burrow_app::Outbox;
 use burrow_app::remote_screen::{Msg, ScreenPresenter, Snapshot, State, There};
 use burrow_domain::{Computer, ComputerId, ScreenSize};
-use gpui::{
+use saseon::{
     AnyWindowHandle, App, AppContext as _, AsyncApp, Bounds, Context, Entity, Pixels, Size, Task,
     TitlebarOptions, WeakEntity, WindowBounds, WindowOptions, px, size,
 };
@@ -114,7 +114,7 @@ impl RemoteWindows {
     fn opened(
         &mut self,
         computer: &ComputerId,
-        opened: gpui::Result<(AnyWindowHandle, Entity<RemoteScreen>)>,
+        opened: saseon::Result<(AnyWindowHandle, Entity<RemoteScreen>)>,
         from_loop: Receiver<Snapshot>,
         cx: &mut Context<Self>,
     ) {
@@ -150,7 +150,7 @@ fn open_window(
     first: Snapshot,
     to_loop: Outbox<Msg>,
     cx: &mut App,
-) -> Task<gpui::Result<(AnyWindowHandle, Entity<RemoteScreen>)>> {
+) -> Task<saseon::Result<(AnyWindowHandle, Entity<RemoteScreen>)>> {
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, SIZE, cx))),
         window_min_size: Some(LEAST_SIZE),
@@ -196,8 +196,8 @@ mod tests {
     use burrow_app::port::remote_screen::{Picture, Pointer};
     use burrow_app::remote_screen::Stage;
     use burrow_testkit::build::computer;
-    use gpui::{Entity, TestAppContext};
     use saseon::theme::{Theme, ThemeMode};
+    use saseon::{Entity, TestAppContext};
 
     use super::*;
     use crate::app::theme;
@@ -242,7 +242,7 @@ mod tests {
         cx.run_until_parked();
     }
 
-    #[gpui::test]
+    #[saseon::test]
     fn each_computer_has_one_window_and_a_loop_behind_it(cx: &mut TestAppContext) {
         let (windows, loops) = windows(cx);
 
@@ -260,7 +260,7 @@ mod tests {
         assert_eq!(loops.borrow().told.len(), 2);
     }
 
-    #[gpui::test]
+    #[saseon::test]
     fn only_a_window_with_a_screen_shows_another_computer(cx: &mut TestAppContext) {
         let (windows, _loops) = windows(cx);
         open(&windows, "able-tei", cx);
@@ -274,7 +274,7 @@ mod tests {
         });
     }
 
-    #[gpui::test]
+    #[saseon::test]
     fn a_window_shows_what_its_loop_gives_and_another_comes_after_it_closed(
         cx: &mut TestAppContext,
     ) {
@@ -296,7 +296,7 @@ mod tests {
             pointer: Pointer::Arrow,
         };
         let window = cx.windows()[0];
-        let mut seen = gpui::VisualTestContext::from_window(window, cx);
+        let mut seen = saseon::VisualTestContext::from_window(window, cx);
         assert!(seen.debug_bounds("remote-sign-in").is_some());
 
         for stage in [Stage::SigningIn, shown] {

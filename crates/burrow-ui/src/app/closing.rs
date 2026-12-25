@@ -1,7 +1,7 @@
 //! What Close does to the desk window: puts it away where something brings it back, and ends the app where nothing does.
 
 use burrow_app::Msg;
-use gpui::{App, Global};
+use saseon::{App, Global};
 
 /// How the desk window is put away. It is there once something can bring the window back.
 struct PutAway(fn(&mut App));

@@ -2,16 +2,16 @@ use std::time::Duration;
 
 use crate::shared::callback::Callback;
 use burrow_domain::NoticeKind;
-use gpui::{
-    Animation, AnimationExt, AnyElement, App, BoxShadow, ClickEvent, FocusHandle,
-    InteractiveElement, IntoElement, ParentElement, RenderOnce, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, point, prelude::FluentBuilder, px, svg,
-};
 use saseon::IconName;
 use saseon::draw::{Cut, NewRing, focus_ring, focus_visible, live_ring, offline_ring, plate};
 use saseon::label::Label;
 use saseon::motion;
 use saseon::theme::{DISPLAY, Theme};
+use saseon::{
+    Animation, AnimationExt, AnyElement, App, BoxShadow, ClickEvent, FocusHandle,
+    InteractiveElement, IntoElement, ParentElement, RenderOnce, SharedString,
+    StatefulInteractiveElement, Styled, Window, div, point, prelude::FluentBuilder, px, svg,
+};
 
 /// How long the notice takes to arrive and to leave, as in the web draft.
 pub(crate) const NOTICE_FADE: Duration = Duration::from_millis(180);
@@ -123,7 +123,7 @@ impl RenderOnce for NoticeCardView {
                 card.occlude()
                     .cursor_pointer()
                     .group("notice")
-                    .role(gpui::Role::Button)
+                    .role(saseon::Role::Button)
                     .aria_label(label)
                     .on_click(move |event, window, cx| on_press(event, window, cx))
                     .on_hover(move |over, window, cx| on_hover(over, window, cx))
@@ -164,7 +164,7 @@ impl RenderOnce for NoticeCardView {
                             .truncate()
                             .font_family(DISPLAY)
                             .text_size(px(17.))
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .font_weight(saseon::FontWeight::SEMIBOLD)
                             // The draft's `leading-tight`: 1.25 times the size.
                             .line_height(px(21.25))
                             .child(who),
@@ -194,11 +194,11 @@ impl RenderOnce for NoticeCardView {
 
         div()
             .id("notice-group")
-            .role(gpui::Role::Group)
+            .role(saseon::Role::Group)
             .when(live, |group| {
                 group.a11y_synthetic_children(move |tree| {
                     // The draft's polite status is a sibling of the button and occupies no space.
-                    let mut status = accesskit::Node::new(gpui::Role::Status);
+                    let mut status = accesskit::Node::new(saseon::Role::Status);
                     status.set_live(accesskit::Live::Polite);
                     status.set_label(announcement.as_str());
                     status.set_value(announcement);

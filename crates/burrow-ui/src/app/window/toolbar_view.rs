@@ -1,15 +1,15 @@
 //! The toolbar under the title bar of the desk window: the page you are on, the facts worth a glance and the run
 //! button, as the draft's `AppWindow` draws them.
 
-use gpui::prelude::FluentBuilder as _;
-use gpui::{
-    AnyElement, App, FocusHandle, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, px, svg,
-};
 use saseon::IconName;
+use saseon::prelude::FluentBuilder as _;
 use saseon::text::NO_VALUE;
 use saseon::theme::{DISPLAY, MONO, Theme};
 use saseon::tooltip::Tooltip;
+use saseon::{
+    AnyElement, App, FocusHandle, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, px, svg,
+};
 
 use super::run_button_view::{RunActions, RunButtonView, RunLook};
 use crate::app::window::Page;
@@ -288,7 +288,7 @@ impl RenderOnce for Fact {
 
 #[cfg(test)]
 mod tests {
-    use gpui::{Bounds, Context, Pixels, Render, TestAppContext};
+    use saseon::{Bounds, Context, Pixels, Render, TestAppContext};
 
     use super::*;
     use saseon::theme::{Scheme, ThemeMode};
@@ -354,12 +354,12 @@ mod tests {
         "toolbar-run",
     ];
 
-    #[gpui::test]
+    #[saseon::test]
     fn the_toolbar_stays_still_between_sharing_and_stopped(cx: &mut TestAppContext) {
         cx.update(|cx| cx.set_global(Theme::new(&Scheme::SASEON, ThemeMode::Light)));
         let (probe, window) = cx.add_window_view(|_, _| Probe { make: sharing });
         window.run_until_parked();
-        let boxes = |window: &mut gpui::VisualTestContext| -> Vec<Bounds<Pixels>> {
+        let boxes = |window: &mut saseon::VisualTestContext| -> Vec<Bounds<Pixels>> {
             STILL
                 .map(|key| {
                     window

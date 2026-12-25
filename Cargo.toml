@@ -30,9 +30,9 @@ burrow-service = { path = "crates/burrow-service" }
 burrow-ui = { path = "crates/burrow-ui" }
 burrow-testkit = { path = "crates/burrow-testkit" }
 
-# GPUI as saseon pins it, under the name `gpui` (GPUI's macros write `::gpui`); the platform is `saseon::platform`.
-gpui = { package = "saseon-gpui", git = "https://github.com/bunny-holes/saseon", branch = "main" }
-# The line language the views are drawn in: theme tokens, drawing, fonts, icons and the small controls.
+# All of Burrow's UI: the line language the views are drawn in, every control, the window, and GPUI itself, which saseon
+# re-exports at its root. No crate here names a GPUI crate (the architecture test checks it); GPUI's macros write
+# `::gpui`, so `burrow-ui` calls saseon by that name too.
 # Our own crate (bunny-holes/saseon), following its main branch; Cargo.lock holds the commit, and
 # `cargo update -p saseon` takes the latest.
 saseon = { git = "https://github.com/bunny-holes/saseon", branch = "main" }

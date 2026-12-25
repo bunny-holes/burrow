@@ -1,9 +1,9 @@
-use gpui::{
+use saseon::a11y::static_text;
+use saseon::theme::{DISPLAY, SANS, Theme};
+use saseon::{
     App, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, Role,
     SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
-use saseon::a11y::static_text;
-use saseon::theme::{DISPLAY, SANS, Theme};
 
 use crate::entities::place::PlaceMark;
 

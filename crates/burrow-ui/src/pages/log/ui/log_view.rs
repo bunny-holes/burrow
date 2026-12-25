@@ -1,14 +1,14 @@
 //! The log page's view.
 
-use gpui::{
-    App, FontWeight, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce,
-    Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
-    prelude::FluentBuilder as _, px, svg,
-};
 use saseon::IconName;
 use saseon::a11y::disabled;
 use saseon::draw::{Cut, plate};
 use saseon::theme::{MONO, Theme};
+use saseon::{
+    App, FontWeight, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce,
+    Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
+    prelude::FluentBuilder as _, px, svg,
+};
 
 use crate::shared::theme::accent_text;
 
@@ -261,7 +261,7 @@ fn row(index: usize, line: &LogLine, theme: &Theme) -> impl IntoElement {
 
 #[cfg(test)]
 mod tests {
-    use gpui::{Context, Element as _, Render, TestAppContext, VisualTestContext, point};
+    use saseon::{Context, Element as _, Render, TestAppContext, VisualTestContext, point};
     use serde_json::Value;
 
     use super::*;
@@ -370,7 +370,7 @@ mod tests {
         cx: &mut TestAppContext,
         state: LogState,
         selector: &'static str,
-    ) -> Option<gpui::Bounds<gpui::Pixels>> {
+    ) -> Option<saseon::Bounds<saseon::Pixels>> {
         cx.update(|cx| cx.set_global(Theme::new(&Scheme::SASEON, ThemeMode::Light)));
         let (_page, window) = cx.add_window_view(|_, _| Page(state));
         let mut window: VisualTestContext = window.clone();
@@ -378,7 +378,7 @@ mod tests {
         window.debug_bounds(selector)
     }
 
-    #[gpui::test]
+    #[saseon::test]
     fn the_draft_lines_show_with_their_level_and_the_counts(cx: &mut TestAppContext) {
         let nodes = nodes_of(cx, draft_lines());
 
@@ -401,7 +401,7 @@ mod tests {
         assert_eq!(with_role(&nodes, "List").count(), 1);
     }
 
-    #[gpui::test]
+    #[saseon::test]
     fn with_no_log_from_the_core_the_page_shows_no_lines(cx: &mut TestAppContext) {
         let nodes = nodes_of(cx, LogState::default());
 
@@ -421,7 +421,7 @@ mod tests {
         assert_eq!(node.label(), Some("Copy log"));
     }
 
-    #[gpui::test]
+    #[saseon::test]
     fn a_warning_line_has_the_accent_bar(cx: &mut TestAppContext) {
         let state = LogState {
             lines: vec![line("10:05:40", LogLevel::Warn, "thinkpad is offline")],
@@ -434,7 +434,7 @@ mod tests {
         assert_eq!(bar.origin, line_at.origin + point(px(0.), px(6.)));
     }
 
-    #[gpui::test]
+    #[saseon::test]
     fn an_info_line_has_no_bar(cx: &mut TestAppContext) {
         let state = LogState {
             lines: vec![line("10:14:03", LogLevel::Info, "air-13 is on the shelf")],

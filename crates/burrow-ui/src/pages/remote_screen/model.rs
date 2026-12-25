@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use burrow_app::port::remote_screen::{Picture, Pointer, PointerShape, Tile};
-use gpui::point;
 use saseon::live_picture;
+use saseon::point;
 
 /// The tiles and the pointer shown last, each beside what the window draws for it.
 #[derive(Default)]

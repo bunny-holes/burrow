@@ -952,7 +952,6 @@ dependencies = [
  "embed-resource",
  "gethostname",
  "saseon",
- "saseon-gpui",
  "tempfile",
  "tokio",
  "tracing",
@@ -1197,7 +1196,6 @@ dependencies = [
  "burrow-testkit",
  "insta",
  "saseon",
- "saseon-gpui",
  "serde_json",
  "thiserror 2.0.21",
  "tray-icon",
@@ -7416,14 +7414,6 @@ dependencies = [
  "saseon-kit",
  "saseon-os",
  "saseon-test",
-]
-
-[[package]]
-name = "saseon-gpui"
-version = "0.6.0"
-source = "git+https://github.com/bunny-holes/saseon?branch=main#a46da41aa105c90e43d7caf2322c7dc1453cd450"
-dependencies = [
- "gpui",
 ]
 
 [[package]]

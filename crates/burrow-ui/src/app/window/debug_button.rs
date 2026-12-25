@@ -1,15 +1,15 @@
 //! The footer's button for the debug window.
 
 use crate::shared::callback::Callback;
-use gpui::{
-    App, ClickEvent, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, Role,
-    StatefulInteractiveElement as _, Styled as _, Toggled, Window, div,
-    prelude::FluentBuilder as _, px, svg,
-};
 use saseon::IconName;
 use saseon::draw::{Cut, focus_ring, focus_visible};
 use saseon::theme::Theme;
 use saseon::tooltip::{Placement, Tooltip};
+use saseon::{
+    App, ClickEvent, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, Role,
+    StatefulInteractiveElement as _, Styled as _, Toggled, Window, div,
+    prelude::FluentBuilder as _, px, svg,
+};
 
 const SIZE: f32 = 28.;
 const ICON_SIZE: f32 = 16.;

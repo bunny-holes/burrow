@@ -5,11 +5,6 @@ use burrow_domain::{
     Cell, ComputerId, InputStatus, Mark, NetworkId, NoticeKind, Os, PairingCode, PlaceId,
     PlaceName, Toward,
 };
-use gpui::{
-    AnyElement, App, AppContext, Bounds, Context, InteractiveElement, IntoElement, ParentElement,
-    Pixels, Render, RenderOnce, SharedString, Size, StatefulInteractiveElement, Styled, Window,
-    WindowBounds, WindowOptions, div, px, size,
-};
 use saseon::Disableable as _;
 use saseon::IconName;
 use saseon::WindowBorder;
@@ -21,6 +16,11 @@ use saseon::notification::Notification;
 use saseon::switch::Switch;
 use saseon::theme::Theme;
 use saseon::tooltip::TooltipLabel;
+use saseon::{
+    AnyElement, App, AppContext, Bounds, Context, InteractiveElement, IntoElement, ParentElement,
+    Pixels, Render, RenderOnce, SharedString, Size, StatefulInteractiveElement, Styled, Window,
+    WindowBounds, WindowOptions, div, px, size,
+};
 
 use crate::app::motion;
 use crate::app::theme;
@@ -1469,7 +1469,7 @@ fn inspector_airdrop(show: bool) -> AnyElement {
         .gap(px(20.))
         .child(inspector)
         .children(show.then_some(AirDropNoticeView {
-            open: |_: &gpui::ClickEvent, _: &mut Window, _: &mut App| {},
+            open: |_: &saseon::ClickEvent, _: &mut Window, _: &mut App| {},
         }))
         .into_any_element()
 }
@@ -2049,7 +2049,7 @@ fn remote_desktop(
             help: help.into(),
             switch,
         },
-        press: |_: &gpui::ClickEvent, _: &mut Window, _: &mut App| {},
+        press: |_: &saseon::ClickEvent, _: &mut Window, _: &mut App| {},
     }
     .into_any_element()
 }
@@ -2493,7 +2493,7 @@ mod story_snapshots;
 
 #[cfg(test)]
 mod tests {
-    use gpui::{TestAppContext, VisualTestContext};
+    use saseon::{TestAppContext, VisualTestContext};
 
     use super::*;
 
@@ -2525,7 +2525,7 @@ mod tests {
         VisualTestContext::from_window(handle.into(), cx)
     }
 
-    #[gpui::test]
+    #[saseon::test]
     fn the_library_shows_every_story(cx: &mut TestAppContext) {
         let mut window = the_library_window(cx);
         for key in STORIES.iter().map(|story| story.key) {
@@ -2533,7 +2533,7 @@ mod tests {
         }
     }
 
-    #[gpui::test]
+    #[saseon::test]
     fn every_sample_card_is_drawn(cx: &mut TestAppContext) {
         let mut window = the_library_window(cx);
         for selector in CARD_SELECTORS {

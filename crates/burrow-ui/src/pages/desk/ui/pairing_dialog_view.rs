@@ -2,11 +2,6 @@
 //! to be placed too, and its user types here the code that computer shows.
 
 use crate::shared::callback::Callback;
-use gpui::{
-    App, BoxShadow, ClickEvent, Context, Entity, FocusHandle, FontWeight, InteractiveElement,
-    IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled,
-    Window, div, point, prelude::FluentBuilder, px, svg,
-};
 use saseon::IconName;
 use saseon::a11y::static_text;
 use saseon::button::{Button, ButtonVariants as _};
@@ -14,6 +9,11 @@ use saseon::checkbox::Checkbox;
 use saseon::draw::{Cut, plate};
 use saseon::input::{Input, InputState};
 use saseon::theme::{DISPLAY, MONO, SANS, Theme};
+use saseon::{
+    App, BoxShadow, ClickEvent, Context, Entity, FocusHandle, FontWeight, InteractiveElement,
+    IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled,
+    Window, div, point, prelude::FluentBuilder, px, svg,
+};
 
 #[derive(Clone, PartialEq, Debug)]
 pub(crate) struct PairingDialogState {

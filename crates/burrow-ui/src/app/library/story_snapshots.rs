@@ -7,14 +7,14 @@ use std::sync::LazyLock;
 use std::time::Duration;
 
 use burrow_domain::{Cell, DESK_COLUMNS, DESK_ROWS};
-use gpui::{
+use saseon::assets::Assets;
+use saseon::test::{self, SceneTest};
+use saseon::theme::{Theme, ThemeMode};
+use saseon::{
     AppContext as _, Context, InteractiveElement as _, IntoElement, Modifiers, MouseMoveEvent,
     ParentElement as _, PlatformInput, Render, Styled as _, TestAppContext, VisualTestContext,
     Window, div, point, px, size,
 };
-use saseon::assets::Assets;
-use saseon::test::{self, SceneTest};
-use saseon::theme::{Theme, ThemeMode};
 
 use super::{PLACED, SEVEN, STORIES, Story, StoryFrame, THREE, framed};
 use crate::app::theme::SCHEME;
@@ -260,7 +260,7 @@ fn snapshot_key(story: &Story) -> String {
     }
 }
 
-#[gpui::test]
+#[saseon::test]
 fn every_story_keeps_its_tree_and_boxes(cx: &mut TestAppContext) {
     cx.update(saseon::init);
     for story in &STORIES {

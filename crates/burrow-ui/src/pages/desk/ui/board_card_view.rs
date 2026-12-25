@@ -1,15 +1,15 @@
 use std::rc::Rc;
 
 use burrow_domain::{Cell, ComputerId, Edge, Os, PairingCode};
-use gpui::{
-    App, Div, InteractiveElement, IntoElement, MouseButton, ParentElement, RenderOnce, Role,
-    SharedString, Stateful, StatefulInteractiveElement, Styled, Toggled, Window, div,
-    prelude::FluentBuilder, px, relative,
-};
 use saseon::Icon;
 use saseon::IconName;
 use saseon::draw::{Border, Cut, edged_plate, focus_ring, focus_visible, hatch};
 use saseon::theme::{MONO, Theme};
+use saseon::{
+    App, Div, InteractiveElement, IntoElement, MouseButton, ParentElement, RenderOnce, Role,
+    SharedString, Stateful, StatefulInteractiveElement, Styled, Toggled, Window, div,
+    prelude::FluentBuilder, px, relative,
+};
 
 use super::board_view::{BoardInput, OnBoardInput};
 use super::card_face::{PLATE_CUT, brackets, glyph, icon_row, name_label, name_text};
@@ -287,7 +287,7 @@ fn stand(theme: &Theme) -> impl IntoElement {
 
 #[cfg(test)]
 mod tests {
-    use gpui::Element;
+    use saseon::Element;
 
     use super::*;
     use saseon::theme::{Scheme, ThemeMode};

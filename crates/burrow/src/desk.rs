@@ -4,7 +4,7 @@ use std::thread;
 
 use async_channel::Receiver;
 use burrow_app::{Ending, Msg, Outbox, mailbox, run};
-use gpui::{App, AsyncApp};
+use saseon::{App, AsyncApp};
 use tokio::runtime::Handle;
 
 use crate::core::Core;

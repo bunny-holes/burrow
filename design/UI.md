@@ -83,13 +83,13 @@ The app looks like the draft, and its screens come before the features behind th
 | What                      | Test                                                                                                                                                                                  | Tool                  |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
 | Presentation transforms   | Required: snapshot in, State out                                                                                                                                                      | `#[test]`, no GPUI    |
-| saseon and `shared` Views | Required: every state in the Library, rendered by one test (saseon's tests live in saseon)                                                                                            | `#[gpui::test]`       |
+| saseon and `shared` Views | Required: every state in the Library, rendered by one test (saseon's tests live in saseon)                                                                                            | `#[saseon::test]`     |
 | Slice Views               | Their states in the Library                                                                                                                                                           | Library               |
 | Screens                   | No logic, so only: a click sends the right `Msg`, state shows as the right text and accessible name, and nothing moves (`debug_bounds`; port `design/src/routes/page.svelte.spec.ts`) | `VisualTestContext`   |
 | Look                      | Required: every Library story's accessibility tree and boxes, and its scene in light and dark; the contrast table of the pairs Burrow picks. Text snapshots, reviewed as diffs        | `saseon::test`, insta |
 | Last comparison           | Pictures beside the draft, macOS only, at a release or when asked                                                                                                                     | `HeadlessAppContext`  |
 
-- `gpui` is a dev-dependency with `test-support`. `debug_bounds` has values only with that feature in a debug build, so a `None` is a failure.
+- `saseon` is a dev-dependency with `test-support`, which turns on GPUI's too. `debug_bounds` has values only with that feature in a debug build, so a `None` is a failure.
 - The default test platform measures no text. A test that depends on text width builds its context with `TestAppContext::build_with_text_system` and the bundled fonts.
 - A scene is drawn with GPUI's test text system, every letter 0.6em wide and drawn as a block on the baseline, so it says where text stands, in which colour and how many letters, not how they look. A scene has no pointer and no clock: a story that only puts the pointer on another keeps what the pointer shows in its tree and boxes, which are read after the pointer moves and the clock runs.
 

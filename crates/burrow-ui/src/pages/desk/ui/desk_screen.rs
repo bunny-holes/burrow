@@ -3,14 +3,14 @@ use std::rc::Rc;
 use burrow_app::remote_screen::There;
 use burrow_app::{Msg, Snapshot};
 use burrow_domain::{Cell, Computer, ComputerId, ComputerKey, InputPermission};
-use gpui::{
-    AppContext as _, ClickEvent, Context, Entity, EventEmitter, FocusHandle, IntoElement, Render,
-    SharedString, Subscription, Window, div, prelude::*, px,
-};
 use saseon::IconName;
 use saseon::WindowExt as _;
 use saseon::button::ButtonVariant;
 use saseon::dialog::DialogId;
+use saseon::{
+    AppContext as _, ClickEvent, Context, Entity, EventEmitter, FocusHandle, IntoElement, Render,
+    SharedString, Subscription, Window, div, prelude::*, px,
+};
 
 use super::access_view::AccessView;
 use super::airdrop_notice_view::AirDropNoticeView;
@@ -630,7 +630,7 @@ impl DeskScreen {
     }
 
     #[cfg(test)]
-    pub(crate) fn toast_shown(&self, cx: &gpui::App) -> Option<ToastNews> {
+    pub(crate) fn toast_shown(&self, cx: &saseon::App) -> Option<ToastNews> {
         self.toast.read(cx).shown().cloned()
     }
 }

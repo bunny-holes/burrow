@@ -13,10 +13,10 @@ use burrow_domain::{Arranger, Cell, DESK_COLUMNS, DESK_ROWS, Edge, Os, RemoteDes
 use burrow_testkit::build::{
     computer, computer_with_fingerprint, fingerprint, id, ignored, pairing_code, placed, waiting,
 };
-use gpui::{
+use saseon::theme::{Scheme, Theme, ThemeMode};
+use saseon::{
     Bounds, Entity, Modifiers, MouseButton, Pixels, Point, TestAppContext, VisualTestContext, point,
 };
-use saseon::theme::{Scheme, Theme, ThemeMode};
 
 use super::super::toast_screen::ToastNews;
 use super::{Asking, DeskScreen, MakeThisAPlace, OpenRemoteDesktop, Snapshot, SshAsk};
@@ -117,7 +117,7 @@ fn release(window: &mut VisualTestContext, at: Point<Pixels>) {
     window.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
 }
 
-#[gpui::test]
+#[saseon::test]
 fn dragging_a_board_card_to_an_empty_cell_moves_it(cx: &mut TestAppContext) {
     let (window, messages) = desk(cx);
     let target = cell(0, 2);
@@ -137,7 +137,7 @@ fn dragging_a_board_card_to_an_empty_cell_moves_it(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui::test]
+#[saseon::test]
 fn dropping_a_board_card_on_another_asks_the_core_for_that_cell(cx: &mut TestAppContext) {
     let (window, messages) = desk(cx);
     let occupied = bounds(window, "board-card-studio");
@@ -157,7 +157,7 @@ fn dropping_a_board_card_on_another_asks_the_core_for_that_cell(cx: &mut TestApp
     );
 }
 
-#[gpui::test]
+#[saseon::test]
 fn a_card_follows_the_pointer_from_cell_to_cell_while_dragged(cx: &mut TestAppContext) {
     let (window, messages) = desk(cx);
     let fixed = ["board", "shelf", "inspector", "board-card-studio"];
@@ -170,7 +170,7 @@ fn a_card_follows_the_pointer_from_cell_to_cell_while_dragged(cx: &mut TestAppCo
         drag_to(window, at);
         let card = bounds(window, "board-card-pc");
         assert!(card.contains(&at), "the card is drawn in {target:?}");
-        assert!((card.size.width - origin.size.width).abs() <= gpui::px(1.));
+        assert!((card.size.width - origin.size.width).abs() <= saseon::px(1.));
         assert_eq!(fixed.map(|key| bounds(window, key)), before);
         let nearer_edge = point(at.x + origin.size.width * 0.52, at.y);
         drag_to(window, nearer_edge);
@@ -183,7 +183,7 @@ fn a_card_follows_the_pointer_from_cell_to_cell_while_dragged(cx: &mut TestAppCo
     assert!(messages.try_iter().next().is_none());
 }
 
-#[gpui::test]
+#[saseon::test]
 fn arrow_keys_nudge_the_focused_board_card(cx: &mut TestAppContext) {
     let (window, messages) = desk(cx);
     let at = bounds(window, "board-card-pc").center();
@@ -199,7 +199,7 @@ fn arrow_keys_nudge_the_focused_board_card(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui::test]
+#[saseon::test]
 fn dragging_a_found_computer_onto_the_board_puts_it_in_that_cell(cx: &mut TestAppContext) {
     let (window, messages) = desk(cx);
     let fixed = ["board", "shelf", "shelf-card-air", "inspector"];
@@ -223,7 +223,7 @@ fn dragging_a_found_computer_onto_the_board_puts_it_in_that_cell(cx: &mut TestAp
     assert!(window.debug_bounds("board-put-A1").is_none());
 }
 
-#[gpui::test]
+#[saseon::test]
 fn dropping_a_found_computer_on_a_filled_cell_sends_nothing(cx: &mut TestAppContext) {
     let (window, messages) = desk(cx);
     let at = center(window, Cell::MIDDLE);
@@ -238,7 +238,7 @@ fn dropping_a_found_computer_on_a_filled_cell_sends_nothing(cx: &mut TestAppCont
     assert!(window.debug_bounds("board-put-A1").is_none());
 }
 
-#[gpui::test]
+#[saseon::test]
 fn dropping_a_found_computer_outside_the_board_sends_nothing(cx: &mut TestAppContext) {
     let (window, messages) = desk(cx);
     let outside = bounds(window, "inspector").center();
@@ -254,7 +254,7 @@ fn dropping_a_found_computer_outside_the_board_sends_nothing(cx: &mut TestAppCon
     assert!(messages.try_iter().next().is_none());
 }
 
-#[gpui::test]
+#[saseon::test]
 fn a_board_card_dropped_outside_the_board_goes_to_its_last_cell(cx: &mut TestAppContext) {
     let (window, messages) = desk(cx);
     let outside = bounds(window, "inspector").center();
@@ -278,7 +278,7 @@ fn a_board_card_dropped_outside_the_board_goes_to_its_last_cell(cx: &mut TestApp
     );
 }
 
-#[gpui::test]
+#[saseon::test]
 fn a_click_or_a_lost_drag_leaves_the_layout_alone(cx: &mut TestAppContext) {
     let (window, messages) = desk(cx);
     let origin = bounds(window, "board-card-pc");
@@ -293,7 +293,7 @@ fn a_click_or_a_lost_drag_leaves_the_layout_alone(cx: &mut TestAppContext) {
     assert!(messages.try_iter().next().is_none());
 }
 
-#[gpui::test]
+#[saseon::test]
 fn only_a_new_shelf_card_starts_a_drag_with_the_left_button(cx: &mut TestAppContext) {
     let (window, messages) = desk(cx);
     let at = center(window, cell(0, 0));
@@ -322,7 +322,7 @@ fn toast_shown(window: &mut VisualTestContext) -> Option<ToastNews> {
     })
 }
 
-#[gpui::test]
+#[saseon::test]
 fn this_computer_stays_in_the_middle_without_a_word(cx: &mut TestAppContext) {
     let (window, messages) = desk(cx);
     let origin = bounds(window, "board-card-studio");
@@ -339,7 +339,7 @@ fn this_computer_stays_in_the_middle_without_a_word(cx: &mut TestAppContext) {
     assert_eq!(toast_shown(window), None);
 }
 
-#[gpui::test]
+#[saseon::test]
 fn a_card_arranged_on_the_other_computer_stays_and_says_where_it_moves(cx: &mut TestAppContext) {
     let (window, messages) = desk(cx);
     let origin = bounds(window, "board-card-tp");
@@ -361,7 +361,7 @@ fn a_card_arranged_on_the_other_computer_stays_and_says_where_it_moves(cx: &mut 
     );
 }
 
-#[gpui::test]
+#[saseon::test]
 fn the_toast_goes_after_a_moment(cx: &mut TestAppContext) {
     let (window, _) = desk(cx);
     let card = bounds(window, "board-card-tp").center();
@@ -404,7 +404,7 @@ fn asked_in_danger(screen: &Entity<DeskScreen>, window: &mut VisualTestContext) 
     })
 }
 
-#[gpui::test]
+#[saseon::test]
 fn a_card_pressed_is_the_one_the_inspector_describes(cx: &mut TestAppContext) {
     let (screen, window, messages) = opened(cx);
     assert_eq!(inspected(&screen, window), "studio-mac");
@@ -478,7 +478,7 @@ const EVERY_INPUT: [(Sharing, InputStatus); 7] = [
     (Sharing::On, InputStatus::Unavailable),
 ];
 
-#[gpui::test]
+#[saseon::test]
 fn the_airdrop_notice_follows_the_snapshot_and_only_asks_to_open_settings(cx: &mut TestAppContext) {
     let (screen, window, messages) = opened(cx);
     let board = bounds(window, "board");
@@ -501,7 +501,7 @@ fn the_airdrop_notice_follows_the_snapshot_and_only_asks_to_open_settings(cx: &m
 }
 
 #[cfg(target_os = "macos")]
-#[gpui::test]
+#[saseon::test]
 fn each_permission_button_asks_for_its_own_settings_pane_in_every_state(cx: &mut TestAppContext) {
     let (screen, window, messages) = opened(cx);
     let before = bounds(window, "board");
@@ -525,7 +525,7 @@ fn each_permission_button_asks_for_its_own_settings_pane_in_every_state(cx: &mut
 
 /// macOS gives Accessibility to a Burrow that runs, and Input Monitoring only to one that starts after it was turned on.
 #[cfg(target_os = "macos")]
-#[gpui::test]
+#[saseon::test]
 fn starting_again_is_offered_only_while_input_monitoring_is_off(cx: &mut TestAppContext) {
     let (screen, window, messages) = opened(cx);
     for (sharing, input) in EVERY_INPUT {
@@ -544,7 +544,7 @@ fn starting_again_is_offered_only_while_input_monitoring_is_off(cx: &mut TestApp
 }
 
 #[cfg(target_os = "macos")]
-#[gpui::test]
+#[saseon::test]
 fn the_permissions_follow_what_the_system_says_without_a_restart(cx: &mut TestAppContext) {
     let (screen, window, _) = opened(cx);
     assert_eq!(
@@ -589,7 +589,7 @@ fn the_permissions_follow_what_the_system_says_without_a_restart(cx: &mut TestAp
 
 /// The other systems ask for no such permission, so there is nothing to show or open.
 #[cfg(not(target_os = "macos"))]
-#[gpui::test]
+#[saseon::test]
 fn no_permissions_are_shown_where_the_system_asks_for_none(cx: &mut TestAppContext) {
     let (screen, window, _) = opened(cx);
     for (sharing, input) in EVERY_INPUT {
@@ -599,7 +599,7 @@ fn no_permissions_are_shown_where_the_system_asks_for_none(cx: &mut TestAppConte
     }
 }
 
-#[gpui::test]
+#[saseon::test]
 fn remove_asks_first_and_yes_takes_the_computer_off(cx: &mut TestAppContext) {
     let (screen, window, messages) = opened(cx);
     click_card(window, "board-card-pc");
@@ -621,7 +621,7 @@ fn remove_asks_first_and_yes_takes_the_computer_off(cx: &mut TestAppContext) {
     assert_eq!(asked(&screen, window), None);
 }
 
-#[gpui::test]
+#[saseon::test]
 fn remove_of_a_computer_arranged_on_the_other_ends_the_pairing(cx: &mut TestAppContext) {
     let (screen, window, _) = opened(cx);
     click_card(window, "board-card-tp");
@@ -652,7 +652,7 @@ fn pairing_over_ssh_is_not_asked_in_the_danger_look() {
     assert!(!ask(true).destroys());
 }
 
-#[gpui::test]
+#[saseon::test]
 fn cancel_takes_nothing_off(cx: &mut TestAppContext) {
     let (screen, window, messages) = opened(cx);
     click_card(window, "board-card-pc");
@@ -665,7 +665,7 @@ fn cancel_takes_nothing_off(cx: &mut TestAppContext) {
     assert!(messages.try_iter().next().is_none());
 }
 
-#[gpui::test]
+#[saseon::test]
 fn this_computer_cannot_be_removed(cx: &mut TestAppContext) {
     let (screen, window, messages) = opened(cx);
 
@@ -713,7 +713,7 @@ fn show_windows(
     window.run_until_parked();
 }
 
-#[gpui::test]
+#[saseon::test]
 fn turning_on_remote_desktop_asks_first_and_waits_for_the_other_computer(cx: &mut TestAppContext) {
     let (screen, window, messages) = opened(cx);
     let able_tei = computer_with_fingerprint(7, "able-tei").id;
@@ -771,7 +771,7 @@ fn turning_on_remote_desktop_asks_first_and_waits_for_the_other_computer(cx: &mu
 }
 
 /// The desk opens with this computer chosen, and the other's screen is one press away all the same.
-#[gpui::test]
+#[saseon::test]
 fn a_screen_is_opened_without_choosing_its_card(cx: &mut TestAppContext) {
     let (screen, window, messages) = opened(cx);
     let opened = Rc::new(RefCell::new(Vec::new()));
@@ -805,7 +805,7 @@ fn a_screen_is_opened_without_choosing_its_card(cx: &mut TestAppContext) {
     assert_eq!(messages.try_iter().count(), 0);
 }
 
-#[gpui::test]
+#[saseon::test]
 fn the_question_goes_when_it_was_turned_on_meanwhile(cx: &mut TestAppContext) {
     let (screen, window, _) = opened(cx);
     let able_tei = computer_with_fingerprint(7, "able-tei").id;
@@ -840,7 +840,7 @@ fn with_mini_elsewhere(snapshot: &mut Snapshot) {
     }];
 }
 
-#[gpui::test]
+#[saseon::test]
 fn a_computer_of_another_place_is_described_and_its_pairing_ended_everywhere(
     cx: &mut TestAppContext,
 ) {
@@ -870,7 +870,7 @@ fn a_computer_of_another_place_is_described_and_its_pairing_ended_everywhere(
     );
 }
 
-#[gpui::test]
+#[saseon::test]
 fn outside_there_is_no_desk_and_the_network_can_be_made_a_place(cx: &mut TestAppContext) {
     let (screen, window, messages) = opened_with(cx, |snapshot| {
         with_mini_elsewhere(snapshot);
@@ -896,7 +896,7 @@ fn outside_there_is_no_desk_and_the_network_can_be_made_a_place(cx: &mut TestApp
 }
 
 /// Nothing tells such a network from another, so it cannot be a place.
-#[gpui::test]
+#[saseon::test]
 fn a_network_that_cannot_be_told_is_not_offered(cx: &mut TestAppContext) {
     let (screen, window, _messages) = opened_with(cx, |snapshot| {
         snapshot.whereabouts = burrow_domain::Whereabouts::Outside { network: None };
@@ -912,7 +912,7 @@ fn a_network_that_cannot_be_told_is_not_offered(cx: &mut TestAppContext) {
 }
 
 /// The desk of the last place stays in sight until the next network is known, so a short loss moves nothing.
-#[gpui::test]
+#[saseon::test]
 fn the_desk_stays_while_the_network_is_found_out(cx: &mut TestAppContext) {
     let (_screen, window, _messages) = opened_with(cx, |snapshot| {
         snapshot.whereabouts = burrow_domain::Whereabouts::Between {

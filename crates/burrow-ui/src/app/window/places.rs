@@ -8,12 +8,12 @@ mod list_view;
 
 use burrow_app::{Msg, Snapshot};
 use burrow_domain::PlaceId;
-use gpui::{
+use saseon::button::ButtonVariant;
+use saseon::popover::Popover;
+use saseon::{
     AppContext as _, Context, Entity, FocusHandle, IntoElement, ParentElement as _, Render,
     SharedString, Styled as _, Window, div, px,
 };
-use saseon::button::ButtonVariant;
-use saseon::popover::Popover;
 use saseon::{IconName, WindowExt as _};
 
 use api::places_state;

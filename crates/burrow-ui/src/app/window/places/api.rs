@@ -2,7 +2,7 @@
 
 use burrow_app::Snapshot;
 use burrow_domain::Whereabouts;
-use gpui::SharedString;
+use saseon::SharedString;
 
 use super::list_view::{At, PlaceRow, PlacesState};
 

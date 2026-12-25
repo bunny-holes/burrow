@@ -3,9 +3,9 @@
 use burrow_app::Msg;
 #[cfg(target_os = "macos")]
 use burrow_domain::InputPermission;
-use gpui::{App, KeyBinding, MenuItem, Window, actions};
 use saseon::app::{Commands, StandardMenu};
 use saseon::keys::Cancel;
+use saseon::{App, KeyBinding, MenuItem, Window, actions};
 
 use crate::app::closing::close_desk;
 #[cfg(debug_assertions)]
@@ -196,9 +196,9 @@ mod tests {
     use std::rc::Rc;
 
     use burrow_app::Msg;
-    use gpui::TestAppContext;
+    use saseon::TestAppContext;
     #[cfg(target_os = "macos")]
-    use gpui::{OwnedMenu, OwnedMenuItem};
+    use saseon::{OwnedMenu, OwnedMenuItem};
 
     use super::bind;
 
@@ -225,7 +225,7 @@ mod tests {
 
     /// The menus of every Mac app, with Burrow's own items among them.
     #[cfg(target_os = "macos")]
-    #[gpui::test]
+    #[saseon::test]
     fn the_menu_bar_has_what_a_mac_app_has_and_burrows_own(cx: &mut TestAppContext) {
         let _sent = bound(cx);
         let menus = cx.update(|cx| cx.get_menus()).expect("the menus are set");
@@ -262,7 +262,7 @@ mod tests {
     }
 
     #[cfg(target_os = "macos")]
-    #[gpui::test]
+    #[saseon::test]
     fn the_app_menu_opens_each_settings_pane(cx: &mut TestAppContext) {
         use burrow_domain::InputPermission;
 
@@ -282,7 +282,7 @@ mod tests {
         );
     }
 
-    #[gpui::test]
+    #[saseon::test]
     fn the_menu_brings_the_pointer_back(cx: &mut TestAppContext) {
         use super::BringPointerBack;
 

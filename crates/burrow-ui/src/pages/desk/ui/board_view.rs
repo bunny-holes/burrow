@@ -2,17 +2,17 @@ use std::rc::Rc;
 
 use crate::shared::callback::Callback;
 use burrow_domain::{Cell, ComputerId, DESK_COLUMNS, DESK_ROWS, Edge, Toward};
-use gpui::{
+use saseon::IconName;
+use saseon::a11y::disabled;
+use saseon::draw::{Cut, circle, focus_ring, focus_visible, hatch_lines, polygon};
+use saseon::theme::{DISPLAY, MONO, Theme};
+use saseon::{
     AnyElement, App, Bounds, ClickEvent, ContentMask, CursorStyle, Div, FontWeight,
     InteractiveElement, IntoElement, MouseButton, MouseExitEvent, MouseMoveEvent, MouseUpEvent,
     ParentElement, PathBuilder, Pixels, Point, RenderOnce, Role, SharedString, Size,
     StatefulInteractiveElement, Styled, Window, canvas, div, point, prelude::FluentBuilder, px,
     relative, size, svg,
 };
-use saseon::IconName;
-use saseon::a11y::disabled;
-use saseon::draw::{Cut, circle, focus_ring, focus_visible, hatch_lines, polygon};
-use saseon::theme::{DISPLAY, MONO, Theme};
 
 use super::board_card_view::{BoardCardState, BoardCardView, STEM};
 use super::card_face::{MARGIN_BOTTOM, MARGIN_SIDE, MARGIN_TOP, PLATE_CUT};
@@ -623,7 +623,7 @@ fn stroke(
     window: &mut Window,
     ends: &[Point<Pixels>; 2],
     mut line: PathBuilder,
-    color: gpui::Hsla,
+    color: saseon::Hsla,
 ) {
     line.move_to(ends[0]);
     line.line_to(ends[1]);
@@ -690,7 +690,7 @@ fn join_middle(from: Cell, toward: Toward) -> Middle {
 
 #[cfg(test)]
 mod tests {
-    use gpui::{Context, Render, TestAppContext, VisualTestContext};
+    use saseon::{Context, Render, TestAppContext, VisualTestContext};
 
     use super::*;
     use crate::pages::desk::ui::board_card_view::CardLook;
@@ -727,9 +727,9 @@ mod tests {
 
     #[test]
     fn a_filled_cell_is_reported_disabled_and_says_who_stands_in_it() {
-        use gpui::Element;
+        use saseon::Element;
 
-        let mut node = accesskit::Node::new(gpui::Role::Button);
+        let mut node = accesskit::Node::new(saseon::Role::Button);
 
         taken_cell(
             cell(2, 1),
@@ -772,7 +772,7 @@ mod tests {
     impl Render for Probe {
         fn render(
             &mut self,
-            _window: &mut gpui::Window,
+            _window: &mut saseon::Window,
             _cx: &mut Context<Self>,
         ) -> impl IntoElement {
             div()
@@ -814,7 +814,7 @@ mod tests {
         }
     }
 
-    #[gpui::test]
+    #[saseon::test]
     fn the_latency_floats_above_a_join_across(cx: &mut TestAppContext) {
         let live = JoinLook::Live {
             latency_ms: Some(2),
@@ -840,7 +840,7 @@ mod tests {
         }
     }
 
-    #[gpui::test]
+    #[saseon::test]
     fn the_latency_stands_right_of_a_join_down(cx: &mut TestAppContext) {
         let live = JoinLook::Live {
             latency_ms: Some(3),

@@ -1,15 +1,15 @@
 use std::rc::Rc;
 
 use burrow_domain::ComputerId;
-use gpui::{
-    App, ClickEvent, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce,
-    SharedString, Styled, Window, div, px,
-};
 use saseon::Disableable as _;
 use saseon::a11y::static_text;
 use saseon::button::Button;
 use saseon::label::Label;
 use saseon::theme::{DISPLAY, SANS, Theme};
+use saseon::{
+    App, ClickEvent, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce,
+    SharedString, Styled, Window, div, px,
+};
 
 use crate::shared::callback::Callback;
 

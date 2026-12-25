@@ -1,9 +1,9 @@
 use std::time::Duration;
 
 use burrow_app::Snapshot;
-use gpui::{Context, IntoElement, Render, SharedString, Task, Window, div, prelude::*};
 use saseon::IconName;
 use saseon::notification::Notification;
+use saseon::{Context, IntoElement, Render, SharedString, Task, Window, div, prelude::*};
 
 use crate::pages::desk::api;
 

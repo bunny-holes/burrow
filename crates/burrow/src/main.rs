@@ -85,7 +85,7 @@ fn main() -> anyhow::Result<()> {
     }
 }
 
-fn application() -> gpui::Application {
+fn application() -> saseon::Application {
     saseon::platform::application().with_assets(burrow_ui::Assets)
 }
 

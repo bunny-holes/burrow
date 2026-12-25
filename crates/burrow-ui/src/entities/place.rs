@@ -1,11 +1,11 @@
 //! How a place looks wherever it is shown: its mark, and what is said of its networks.
 
 use burrow_domain::Mark;
-use gpui::{
+use saseon::theme::MONO;
+use saseon::{
     AnyElement, App, FontWeight, IntoElement, ParentElement as _, PathBuilder, Pixels, Point,
     RenderOnce, SharedString, Styled as _, Window, canvas, div, point, px,
 };
-use saseon::theme::MONO;
 
 /// The side of the draft's square (`design/src/lib/placeMarks.ts`), in its own units.
 const UNITS: f32 = 16.;
@@ -109,7 +109,7 @@ fn trace(
     origin: Point<Pixels>,
     size: f32,
     mut builder: PathBuilder,
-) -> Option<gpui::Path> {
+) -> Option<saseon::Path> {
     let unit = size / UNITS;
     let there = |(x, y): (f32, f32)| point(origin.x + px(x * unit), origin.y + px(y * unit));
     let mut at = (0., 0.);

@@ -1,9 +1,11 @@
 //! What a computer's card draws alike on the board and on the shelf: the cut corner, the icon row and the name.
 
 use burrow_domain::Os;
-use gpui::{Div, FontWeight, Hsla, IntoElement, ParentElement, SharedString, Styled, div, px, svg};
 use saseon::IconName;
 use saseon::theme::DISPLAY;
+use saseon::{
+    Div, FontWeight, Hsla, IntoElement, ParentElement, SharedString, Styled, div, px, svg,
+};
 
 use crate::entities::computer::os_icon;
 
