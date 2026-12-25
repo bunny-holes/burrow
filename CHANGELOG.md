@@ -102,6 +102,8 @@ to move.
   with another computer's screen went too, and all of them came back whenever the app came forward, which some window
   managers do at once. The desk comes back with **Open Burrow** in the menu bar or, now, in Burrow's menu in the Dock, and
   with a press on the Dock's icon while no other window of Burrow is open. (#162)
+- On a Mac, turning Reduce Motion on or off in System Settings shows in Burrow at once. Before, it took until Burrow came
+  to the front again. (#64)
 - On a Mac, turning Accessibility on or off in System Settings shows on the desk within a few seconds, and the other
   computers hear of it. Before, Burrow went on with what it was when it started: it kept telling the others that they
   could be in control here, and held on to the mouse and keyboard, which can stall the input of the whole Mac. macOS

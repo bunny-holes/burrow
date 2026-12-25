@@ -1,7 +1,6 @@
 //! The window and the tray in GPUI, and the Presenter and Notifier adapters.
 
-// Only `app::motion` calls the OS, to read the reduced-motion setting; it opens this with `#[expect(unsafe_code)]`.
-#![deny(unsafe_code)]
+#![forbid(unsafe_code)]
 
 mod app;
 mod entities;

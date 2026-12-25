@@ -17,15 +17,9 @@ async-channel.workspace = true
 accesskit.workspace = true
 thiserror.workspace = true
 
-# saseon's `window::open` takes the system frame off and keeps the floating windows shown; `app::motion` reads the
-# reduced-motion setting; `app::tray` makes the menu bar's icon.
+# `app::tray` makes the menu bar's icon.
 [target.'cfg(target_os = "macos")'.dependencies]
-objc2.workspace = true
 tray-icon.workspace = true
-
-# GPUI does not read the animation effects setting of Windows, so the app layer reads it.
-[target.'cfg(target_os = "windows")'.dependencies]
-windows = { workspace = true, features = ["Win32_UI_WindowsAndMessaging"] }
 
 [dev-dependencies]
 burrow-testkit.workspace = true
