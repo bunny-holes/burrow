@@ -595,6 +595,15 @@ fn unreachable(
         .map_or(NOT_HEARD, |id| name_of_id(state, id))
         .to_owned();
     tracing::info!(name = %name, %address, reason, "dialing reached no Burrow");
+    if let Some(id) = computer
+        .as_ref()
+        .filter(|id| state.connections.is_connected_to(id))
+    {
+        // It dialed this one meanwhile. Another connection would take the place of the one that stands, and what goes over
+        // that would be lost: a code on its way to a verdict, the pointer, a clipboard.
+        state.dialing.forget(id);
+        return Changed::No;
+    }
     match state.dialing.missed(address, now) {
         Some(next) => {
             tracing::info!(name = %name, address = %next, "trying the next address");

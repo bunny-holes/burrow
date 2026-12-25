@@ -3,13 +3,16 @@
 //! process, are heard too, so only the other computer's fingerprint is looked for.
 
 use std::thread::{self, JoinHandle};
+use std::time::Duration;
 
 use burrow_app::port::transport::KeyExchange;
 use burrow_app::{
     ComputerStatus, Ending, Msg, Outbox, Ports, Sharing, Snapshot, State, mailbox, run,
 };
 use burrow_discovery::MdnsDiscovery;
-use burrow_domain::{Cell, Computer, ComputerId, ComputerName, Fingerprint, Os, PairingCode};
+use burrow_domain::{
+    Cell, Computer, ComputerId, ComputerName, Fingerprint, Os, PAIRING_TRIES, PairingCode,
+};
 use burrow_net::{Identity, QuicTransport};
 use burrow_testkit::{
     FakeInputCapture, FakeInputEmulation, ManualClock, MemoryFolder, RecordingNotifier,
@@ -117,13 +120,41 @@ impl Running {
         card(&shown).expect("the snapshot was waited for with this card")
     }
 
-    /// The user types `code` for the other computer, which asks.
-    fn type_code_of(&self, other: &Running, code: PairingCode) {
-        self.outbox.send(Msg::EnterPairingCode {
-            computer: other.id(),
-            code,
-            replacing: None,
-        });
+    /// The code on the other computer's card, as it is shown now.
+    fn code_for(&self, other: &Running) -> Option<PairingCode> {
+        let desk = self.presenter.last()?.desk;
+        let card = desk.iter().find(|card| card.computer.id == other.id())?;
+        match card.status {
+            ComputerStatus::Waiting(code) => Some(code),
+            _ => None,
+        }
+    }
+
+    /// The user types what `code` gives for the other computer, which asks, until this one shows `done`. More than once
+    /// when need be: the two dial each other at once, so another connection may still take the place of the first. That
+    /// one has a code of its own, and knows nothing of what was typed before.
+    fn type_until(
+        &self,
+        other: &Running,
+        what: &str,
+        code: impl Fn() -> PairingCode,
+        done: impl Fn(&Snapshot) -> bool,
+    ) {
+        for _ in 0..PAIRING_TRIES {
+            self.outbox.send(Msg::EnterPairingCode {
+                computer: other.id(),
+                code: code(),
+                replacing: None,
+            });
+            // A verdict takes milliseconds, and seconds on a computer that has much to do.
+            for _ in 0..300 {
+                if self.presenter.last().is_some_and(|shown| done(&shown)) {
+                    return;
+                }
+                thread::sleep(Duration::from_millis(10));
+            }
+        }
+        panic!("no snapshot showed {what}");
     }
 
     fn quit(self) {
@@ -202,27 +233,30 @@ fn the_code_one_shows_pairs_the_two_once_it_is_typed_on_the_other() {
         computer: air.id(),
         cell: Cell::new(3, 1).expect("on the board"),
     });
-    let code = studio.wait_for_card_of(&air, "the code on air's card", |status| match status {
-        ComputerStatus::Waiting(code) => Some(code),
-        _ => None,
+    studio.wait_for_card_of(&air, "the code on air's card", |status| {
+        matches!(status, ComputerStatus::Waiting(_)).then_some(())
     });
-    let asked = |wrong| {
-        move |snapshot: &Snapshot| {
-            let ask = snapshot.pairing.as_ref();
-            ask.is_some_and(|ask| ask.wrong == wrong)
-        }
-    };
-    let _ = air.presenter.wait_for("studio asks", asked(0));
+    let asks = |snapshot: &Snapshot| snapshot.pairing.is_some();
+    let _ = air.presenter.wait_for("studio asks", asks);
 
     // A wrong one pairs nothing, and the next is checked all the same.
-    let wrong = [0, 1]
-        .map(|number| PairingCode::from_random([0, 0, 0, number]))
-        .into_iter()
-        .find(|other| *other != code)
-        .expect("two codes are not both the right one");
-    air.type_code_of(&studio, wrong);
-    let _ = air.presenter.wait_for("one wrong code", asked(1));
-    air.type_code_of(&studio, code);
+    let shown = || studio.code_for(&air);
+    let wrong = || {
+        [0, 1]
+            .map(|number| PairingCode::from_random([0, 0, 0, number]))
+            .into_iter()
+            .find(|other| Some(*other) != shown())
+            .expect("two codes are not both the right one")
+    };
+    air.type_until(&studio, "a wrong code", wrong, |snapshot| {
+        let ask = snapshot.pairing.as_ref();
+        ask.is_some_and(|ask| ask.wrong > 0)
+    });
+    let right = || shown().unwrap_or_else(wrong);
+    air.type_until(&studio, "studio paired", right, |snapshot| {
+        let mut desk = snapshot.desk.iter();
+        desk.any(|card| card.computer.id == studio.id() && card.status == ComputerStatus::Connected)
+    });
 
     let connected = |status| (status == ComputerStatus::Connected).then_some(());
     studio.wait_for_card_of(&air, "air paired", connected);

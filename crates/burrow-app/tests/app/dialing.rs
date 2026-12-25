@@ -343,6 +343,35 @@ fn an_address_heard_while_a_computer_is_dialed_is_tried_in_its_turn() {
     assert_eq!(apply(&mut state, unreachable(second)), []);
 }
 
+/// It dialed this one, which was faster. A second connection would take the place of the one that stands.
+#[test]
+fn a_computer_that_is_connected_by_then_is_not_dialed_at_its_next_address() {
+    let mut state = started();
+    let first = socket("192.168.0.40:24801");
+    let both = ["192.168.0.40:24801", "[2001:db8::40]:24801"];
+    let air = computer_with_fingerprint(8, "air");
+    assert_eq!(
+        apply(&mut state, heard_as(air, &both)),
+        [Effect::Connect(first)]
+    );
+    let _ = apply(
+        &mut state,
+        Msg::Connected {
+            connection: ConnectionId::new(0),
+            peer: Peer {
+                fingerprint: fingerprint(8),
+                key_exchange: KeyExchange::PostQuantum,
+                code: pairing_code(0),
+            },
+            direction: Direction::Accepted,
+            address: socket("192.168.0.40:50000"),
+        },
+    );
+
+    assert_eq!(apply(&mut state, unreachable(first)), []);
+    assert_eq!(apply_at(&mut state, 60, Msg::Woke), []);
+}
+
 #[test]
 fn an_address_that_did_not_answer_is_not_tried_twice_in_a_row() {
     let mut state = started();
