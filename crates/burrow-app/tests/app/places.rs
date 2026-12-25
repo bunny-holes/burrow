@@ -335,7 +335,7 @@ fn the_network_opens_the_desk_of_its_place_and_goes_on_the_network() {
     );
     assert_eq!(
         elsewhere(&state),
-        [(computer(MINI), Reach::OutOfReach)],
+        [(computer(MINI), Reach::NoWay)],
         "air stands here too, so it is not elsewhere"
     );
     let place = place_id(&state, "Office");
@@ -760,7 +760,7 @@ fn a_place_deleted_elsewhere_leaves_sharing_here_alone_and_its_computers_paired(
         [Far {
             computer: computer(MINI),
             place: None,
-            reach: Reach::OutOfReach,
+            reach: Reach::NoWay,
         }]
     );
 }
@@ -849,7 +849,7 @@ fn a_computer_paired_at_another_place_is_nearby_here_and_shares_nothing() {
     assert_eq!(
         elsewhere(&state),
         [
-            (computer(MINI), Reach::OutOfReach),
+            (computer(MINI), Reach::NoWay),
             (computer(AIR), Reach::Nearby),
         ]
     );

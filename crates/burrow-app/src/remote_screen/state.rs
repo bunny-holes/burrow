@@ -38,7 +38,7 @@ impl There {
             let far = elsewhere.find(|far| &far.computer.id == computer)?;
             match far.reach {
                 Reach::Tailscale { round_trip } => Some(round_trip),
-                Reach::Nearby | Reach::Silent | Reach::OutOfReach => None,
+                Reach::Nearby | Reach::Silent | Reach::OutOfReach | Reach::NoWay => None,
             }
         };
         let measured = nearby.map(|on_desk| on_desk.round_trips.last().copied());

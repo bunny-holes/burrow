@@ -151,8 +151,11 @@ pub enum Reach {
     Tailscale { round_trip: Option<Duration> },
     /// There is a way to it over Tailscale, and it does not answer.
     Silent,
-    /// There is no way to it from here: Tailscale is not on here, or it never said where it answers over it.
+    /// There is a way to it over Tailscale, and this computer is not on that now: it is off here, or sharing is stopped.
     OutOfReach,
+    /// It never said where it answers over Tailscale. It does once it is connected at one place with this computer, with
+    /// Tailscale on both.
+    NoWay,
 }
 
 /// Whose mouse and keyboard drive which computer, by the other computer's name.

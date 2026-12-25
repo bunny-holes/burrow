@@ -4,7 +4,7 @@
 //! other shows once that one expects it, and both hear whether it was right. Closing a connection ends it on both sides, this one included;
 //! closing one it does not know does nothing. A computer that stops closes its connections at once, and says nothing
 //! more itself. Stopping what never started, or stopping
-//! twice, does nothing. A message sent on a connection reaches the computer at its other end, under that end's own
+//! twice, does nothing. One that starts again listens on the port it had. A message sent on a connection reaches the computer at its other end, under that end's own
 //! connection id, in the order it was sent; one sent on a connection the adapter does not know is dropped. A clipboard
 //! reaches it only while it takes them.
 //! One started for those who are reached over Tailscale is connected with nobody else, whichever of the two dials.
@@ -509,6 +509,41 @@ pub fn one_that_is_there_over_tailscale_alone_is_connected_with_nobody_else(
     }
     outside.transport.stop();
     other.transport.stop();
+}
+
+/// A computer that is far away knows no other port than the one it was told, so it stays through every stop, though others
+/// start meanwhile. What is dialed there reaches the start that listens now.
+pub fn one_that_starts_again_listens_on_the_port_it_had(mut join: impl FnMut() -> Joined) {
+    let (mut again, mut dialer) = (start(join()), start(join()));
+    let port = again.port;
+    let mut others = Vec::new();
+
+    for stops_first in [true, false, true] {
+        // The connection has still to end on this side when it starts again.
+        dialer.transport.connect(loopback(port));
+        wait_to_connect(&again.ears);
+        let connection = wait_to_connect(&dialer.ears).connection;
+        if stops_first {
+            again.transport.stop();
+            others.push(start(join()));
+        }
+
+        let (sink, ears) = ears();
+        let started = again.transport.start(ports(), Callers::Everyone, sink);
+
+        assert_eq!(started, Ok(port));
+        again.ears = ears;
+        wait_to_close(&dialer.ears, connection);
+    }
+    dialer.transport.connect(loopback(port));
+    wait_to_connect(&again.ears);
+    wait_to_connect(&dialer.ears);
+    for other in &mut others {
+        assert_ne!(other.port, port);
+        other.transport.stop();
+    }
+    again.transport.stop();
+    dialer.transport.stop();
 }
 
 pub fn stopping_what_never_started_does_nothing(mut join: impl FnMut() -> Joined) {

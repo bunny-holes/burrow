@@ -130,7 +130,7 @@ fn reach_text(reach: Reach) -> (bool, SharedString) {
             (true, format!("Tailscale \u{b7} {milliseconds} ms").into())
         }
         Reach::Silent => (false, "Not answering".into()),
-        Reach::OutOfReach => (false, "Not reachable".into()),
+        Reach::OutOfReach | Reach::NoWay => (false, "Not reachable".into()),
     }
 }
 
@@ -224,21 +224,26 @@ pub(super) fn elsewhere_state(
 /// what is missing for those that are not yet. None where the system does not say.
 fn tailscale_state(snapshot: &Snapshot) -> Option<TailscaleState> {
     let here = snapshot.tailscale?;
+    let is_on = snapshot.sharing == Sharing::On;
     let is_at_a_place = matches!(
         snapshot.whereabouts,
         Whereabouts::At { .. } | Whereabouts::Between { last: Some(_) }
     );
-    let goes_on = if is_at_a_place {
+    let goes_on = if is_on && is_at_a_place {
         " Sharing here goes on."
     } else {
         ""
     };
     let (status, note) = match here {
+        Tailscale::On(_) if !is_on => (
+            "On",
+            "While sharing is stopped, other places can\u{2019}t be reached.".to_owned(),
+        ),
         Tailscale::On(_) => {
             let not_met: Vec<&str> = snapshot
                 .elsewhere
                 .iter()
-                .filter(|far| far.reach == Reach::OutOfReach)
+                .filter(|far| far.reach == Reach::NoWay)
                 .map(|far| far.computer.name.as_str())
                 .collect();
             let note = if not_met.is_empty() {
@@ -1805,7 +1810,9 @@ mod tests {
             (true, "Nearby, on the shelf".to_owned())
         );
         assert_eq!(said(Reach::Silent), (false, "Not answering".to_owned()));
-        assert_eq!(said(Reach::OutOfReach), (false, "Not reachable".to_owned()));
+        for reach in [Reach::OutOfReach, Reach::NoWay] {
+            assert_eq!(said(reach), (false, "Not reachable".to_owned()));
+        }
     }
 
     #[test]
@@ -1818,6 +1825,7 @@ mod tests {
         };
         let home = burrow_testkit::build::at_home();
         let outside = Whereabouts::Outside { network: None };
+        let between = Whereabouts::Between { last: home.place() };
         let words = |status: &'static str, note: &str| Some((status.into(), note.to_owned()));
 
         assert_eq!(
@@ -1825,7 +1833,12 @@ mod tests {
             words("On", "The way to computers at other places.")
         );
         assert_eq!(
-            said(Some(tailscale_on(1)), Reach::OutOfReach, home),
+            said(Some(tailscale_on(1)), Reach::OutOfReach, between),
+            words("On", "The way to computers at other places."),
+            "for the moment that the network changes"
+        );
+        assert_eq!(
+            said(Some(tailscale_on(1)), Reach::NoWay, home),
             words(
                 "On",
                 "Not found yet: office-pc. Have it at one place with this computer once, with Tailscale on both."
@@ -1849,6 +1862,26 @@ mod tests {
     }
 
     #[test]
+    fn while_sharing_is_stopped_that_is_why_other_places_cannot_be_reached() {
+        let said = |tailscale| {
+            let (mut snapshot, _) = with_far(Reach::OutOfReach);
+            snapshot.sharing = Sharing::Stopped;
+            snapshot.tailscale = Some(tailscale);
+            let state = tailscale_state(&snapshot).expect("it is told");
+            state.note.to_string()
+        };
+
+        assert_eq!(
+            said(tailscale_on(1)),
+            "While sharing is stopped, other places can\u{2019}t be reached."
+        );
+        assert_eq!(
+            said(Tailscale::Off),
+            "Until it is on, other places can\u{2019}t be reached."
+        );
+    }
+
+    #[test]
     fn remote_desktop_opens_to_a_computer_linked_from_elsewhere() {
         let (snapshot, id) = with_far(LINKED);
 
@@ -1861,7 +1894,7 @@ mod tests {
         assert_eq!(opened.computer.id, id);
         assert_eq!(opened.there, There::of(&snapshot, &id));
 
-        for reach in [Reach::Silent, Reach::OutOfReach] {
+        for reach in [Reach::Silent, Reach::OutOfReach, Reach::NoWay] {
             let (snapshot, id) = with_far(reach);
             let state = remote_desktop_state(&snapshot, Some(&id)).expect("it is described");
             assert_eq!(state.switch, None, "{reach:?}");

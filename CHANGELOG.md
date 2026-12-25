@@ -19,6 +19,8 @@ to move.
   32 MiB, before it looked at who sent it, up to four at once on each of any number of connections; nothing leaked and
   nothing was pasted. Now a clipboard is left unread until the two are paired, one on its way is let go of when the
   pairing ends, and at most 64 computers that are not on the desk are connected at once. (#143)
+- Burrow answers nobody once sharing is stopped or this computer left a place. Before, it held on to the port it had
+  listened on and told whoever asked that something listens there, though it let nobody in. (#185)
 
 - On Windows the firewall lets in only what Burrow listens to: UDP 24800–24809, and 5353 for the computers nearby. Before,
   the rule opened every port to the program. A new installation is open on private and domain networks and not on those
@@ -119,6 +121,8 @@ to move.
 - Moving the card of a computer while its code is typed there no longer asks for the code once more and leaves the two
   desks apart. (#179)
 - Burrow tells that a computer connected or disconnected only while that is so. (#179)
+- A pairing that the other computer ended while this one was away is told right after Burrow starts too. Before, that
+  computer went from the desk without a word. (#185)
 - On Windows, **Copy this computer's key** and **Paste a key…** work. Before, the window dropped what they asked for
   before it reached Burrow's service, and nothing happened. The window now reads the key itself, so nothing else on
   the clipboard leaves it. (#146)

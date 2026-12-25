@@ -29,7 +29,7 @@ use burrow_domain::{
 use crate::control;
 use crate::effect::Effect;
 use crate::logged::{Short, name_of, name_of_id, short_id};
-use crate::news::{announce_on_desk, announce_pairing_ended};
+use crate::news::{announce, announce_on_desk};
 use crate::places;
 use crate::port::transport::{ConnectionId, Message, Trust, Typed, Verdict};
 use crate::remote_desktop;
@@ -638,7 +638,8 @@ fn declined(state: &mut State, now: Timestamp, computer: Computer, effects: &mut
     state.show_toast(Toast::Declined(computer));
 }
 
-/// It ended the pairing, so it comes off every desk here too and the user is told.
+/// It ended the pairing, so it comes off every desk here too and the user is told: right after the start as well, as that
+/// is when this computer hears of a pairing that ended while it was away.
 pub(crate) fn received_unpair(
     state: &mut State,
     now: Timestamp,
@@ -655,7 +656,13 @@ pub(crate) fn received_unpair(
         };
     };
     tracing::info!(name = %computer.name, fingerprint = %Short(fingerprint), "it ended the pairing: off every desk");
-    announce_pairing_ended(state, now, computer.clone(), effects);
+    announce(
+        state,
+        now,
+        NoticeKind::PairingEnded,
+        computer.clone(),
+        effects,
+    );
     trust_no_more(state, now, &computer.id, effects);
     places::keep(state, effects);
     Changed::Yes

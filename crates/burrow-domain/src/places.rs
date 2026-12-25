@@ -441,13 +441,14 @@ impl Places {
         Some(kept.way)
     }
 
-    /// Notes where a computer answers over Tailscale, in place of what it told before. Whether that is news: never of one
-    /// that is not known.
+    /// Notes where a computer answers over Tailscale, in place of what it told before, and of another that answered there:
+    /// two accounts of one computer share its addresses. Whether that is news: never of one that is not known.
     pub fn learn_way(&mut self, id: &ComputerId, way: TailscaleWay) -> bool {
         if !self.knows(id) || self.way_to(id) == Some(way) {
             return false;
         }
-        self.ways.retain(|kept| &kept.computer != id);
+        self.ways
+            .retain(|kept| &kept.computer != id && kept.way != way);
         self.ways.push(KeptWay {
             computer: id.clone(),
             way,

@@ -223,29 +223,52 @@ fn of_no_version() -> Vec<u8> {
     packet
 }
 
+/// Whether a stranger on this computer gets an answer from the port.
+fn is_answered(port: PortNumber) -> bool {
+    let stranger = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("a socket");
+    stranger
+        .set_read_timeout(Some(Duration::from_millis(500)))
+        .expect("a limit");
+    stranger
+        .send_to(&of_no_version(), (Ipv4Addr::LOCALHOST, port.get()))
+        .expect("sent");
+    stranger.recv(&mut [0; 1500]).is_ok()
+}
+
+/// The place it left is no better: what stood there closes, and nobody else hears a word.
 #[test]
 #[ignore = "needs UDP sockets on loopback"]
 fn outside_of_every_place_nobody_learns_that_this_computer_listens() {
-    let answers = |callers| {
-        let mut computer = transport();
+    let ports = range(47930, 47949);
+    let mut computer = transport();
+    let mut listen = |callers| {
         let (sink, _ears) = ears();
-        let port = computer
-            .start(range(47930, 47949), callers, sink)
-            .expect("a port is free");
-        let stranger = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("a socket");
-        stranger
-            .set_read_timeout(Some(Duration::from_millis(500)))
-            .expect("a limit");
-        stranger
-            .send_to(&of_no_version(), (Ipv4Addr::LOCALHOST, port.get()))
-            .expect("sent");
-        let is_answered = stranger.recv(&mut [0; 1500]).is_ok();
-        computer.stop();
-        is_answered
+        let started = computer.start(ports, callers, sink);
+        started.expect("a port is free")
     };
 
-    assert!(answers(Callers::Everyone), "QUIC answers it by itself");
-    assert!(!answers(Callers::OverTailscale));
+    let at_a_place = listen(Callers::Everyone);
+    assert!(is_answered(at_a_place), "QUIC answers it by itself");
+    let outside = listen(Callers::OverTailscale);
+    assert!(!is_answered(outside));
+    assert!(!is_answered(at_a_place));
+
+    computer.stop();
+}
+
+#[test]
+#[ignore = "needs UDP sockets on loopback"]
+fn a_computer_that_stopped_answers_nobody() {
+    let mut computer = transport();
+    let (sink, _ears) = ears();
+    let port = computer
+        .start(range(47930, 47949), Callers::Everyone, sink)
+        .expect("a port is free");
+    assert!(is_answered(port), "it listens");
+
+    computer.stop();
+
+    assert!(!is_answered(port));
 }
 
 /// What `connection` told about its round trip until `until`.

@@ -340,7 +340,7 @@ fn two_are_linked(
         on_desk.is_some_and(|status| !matches!(status, ComputerStatus::Waiting(_)))
             || elsewhere.any(|far| far.computer.id == id)
     });
-    // It dials where the other one told that it answers, if it still does.
+    // It dials where the other one told that it answers, however long ago that was.
     let dials = |way: usize| {
         let (one, other) = ways[way];
         trusts[way] && together.in_vain != Some(one) && together.knows_the_way(one, other)

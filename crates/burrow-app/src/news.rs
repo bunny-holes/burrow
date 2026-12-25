@@ -111,19 +111,6 @@ pub(crate) fn announce_on_desk(
     announce(state, now, kind, computer, effects);
 }
 
-/// News that a computer ended the pairing, on whichever desk it stood.
-pub(crate) fn announce_pairing_ended(
-    state: &mut State,
-    now: Timestamp,
-    computer: Computer,
-    effects: &mut Vec<Effect>,
-) {
-    if is_quiet(state.phase, now) {
-        return;
-    }
-    announce(state, now, NoticeKind::PairingEnded, computer, effects);
-}
-
 /// Tells the news, now or once it was held.
 pub(crate) fn announce(
     state: &mut State,

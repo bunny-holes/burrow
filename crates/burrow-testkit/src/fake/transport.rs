@@ -51,6 +51,7 @@ impl Wire {
         network.computers.push(Computer {
             fingerprint,
             next_connection: 0,
+            port: None,
             listening: None,
         });
         FakeTransport {
@@ -80,11 +81,18 @@ struct Network {
 struct Computer {
     fingerprint: Fingerprint,
     next_connection: u64,
+    /// The one it listens on, or did last. It is no other computer's until this one is dropped.
+    port: Option<PortNumber>,
     listening: Option<Listening>,
 }
 
+impl Computer {
+    fn listens_on(&self) -> Option<PortNumber> {
+        self.port.filter(|_| self.listening.is_some())
+    }
+}
+
 struct Listening {
-    port: PortNumber,
     callers: Callers,
     sink: Sink<Event>,
 }
@@ -160,15 +168,14 @@ impl Transport for FakeTransport {
     ) -> Result<PortNumber, Error> {
         self.stop();
         let mut network = lock(&self.network);
-        let port = ports
-            .numbers()
-            .find(|port| !network.is_listened_on(*port))
+        let had = network.computers[self.index].port;
+        let port = had
+            .filter(|port| ports.contains(*port))
+            .or_else(|| ports.numbers().find(|port| !network.is_taken(*port)))
             .ok_or(Error::NoFreePort(ports))?;
-        network.computers[self.index].listening = Some(Listening {
-            port,
-            callers,
-            sink,
-        });
+        let computer = &mut network.computers[self.index];
+        computer.port = Some(port);
+        computer.listening = Some(Listening { callers, sink });
         Ok(port)
     }
 
@@ -294,29 +301,25 @@ impl FakeTransport {
 impl Drop for FakeTransport {
     fn drop(&mut self) {
         self.stop();
+        lock(&self.network).computers[self.index].port = None;
     }
 }
 
 impl Network {
-    fn is_listened_on(&self, port: PortNumber) -> bool {
-        self.computer_listening_on(port).is_some()
+    fn is_taken(&self, port: PortNumber) -> bool {
+        self.computers
+            .iter()
+            .any(|computer| computer.port == Some(port))
     }
 
     fn computer_listening_on(&self, port: PortNumber) -> Option<usize> {
-        self.computers.iter().position(|computer| {
-            computer
-                .listening
-                .as_ref()
-                .is_some_and(|listening| listening.port == port)
-        })
+        self.computers
+            .iter()
+            .position(|computer| computer.listens_on() == Some(port))
     }
 
     fn connect(&mut self, from: usize, address: SocketAddr) {
-        let Some(dialing_port) = self.computers[from]
-            .listening
-            .as_ref()
-            .map(|listening| listening.port)
-        else {
+        let Some(dialing_port) = self.computers[from].listens_on() else {
             return;
         };
         let hears = |computer: usize| {
