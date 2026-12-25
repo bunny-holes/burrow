@@ -319,14 +319,14 @@ impl Network {
         else {
             return;
         };
-        let takes_it = |computer: &usize| {
-            let listening = self.computers[*computer].listening.as_ref();
+        let hears = |computer: usize| {
+            let listening = self.computers[computer].listening.as_ref();
             is_of_tailscale(address.ip())
                 || listening.is_some_and(|listening| listening.callers == Callers::Everyone)
         };
         let Some(to) = PortNumber::new(address.port())
             .and_then(|port| self.computer_listening_on(port))
-            .filter(takes_it)
+            .filter(|&to| hears(from) && hears(to))
         else {
             self.deliver(
                 from,

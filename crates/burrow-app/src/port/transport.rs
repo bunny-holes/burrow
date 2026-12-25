@@ -82,12 +82,12 @@ pub enum KeyExchange {
     Classic,
 }
 
-/// Whose connections this computer takes.
+/// Whom this computer is connected with, whichever of the two dials.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Callers {
     Everyone,
-    /// Only who comes from an address of Tailscale's (`burrow_domain::is_of_tailscale`). Nobody else learns that this
-    /// computer listens.
+    /// Only who is at an address of Tailscale's (`burrow_domain::is_of_tailscale`). Whoever is not is neither heard nor
+    /// answered, so nobody else on the network learns that this computer listens.
     OverTailscale,
 }
 

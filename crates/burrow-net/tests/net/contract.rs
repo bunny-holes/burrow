@@ -83,8 +83,8 @@ fn a_message_to_a_connection_it_does_not_know_is_dropped() {
 
 #[test]
 #[ignore = "needs UDP sockets on loopback"]
-fn one_that_takes_connections_over_tailscale_alone_answers_nobody_else() {
-    transport::one_that_takes_connections_over_tailscale_alone_answers_nobody_else(join);
+fn one_that_is_there_over_tailscale_alone_is_connected_with_nobody_else() {
+    transport::one_that_is_there_over_tailscale_alone_is_connected_with_nobody_else(join);
 }
 
 #[test]

@@ -71,9 +71,9 @@ fn a_message_to_a_connection_it_does_not_know_is_dropped() {
 }
 
 #[test]
-fn one_that_takes_connections_over_tailscale_alone_answers_nobody_else() {
+fn one_that_is_there_over_tailscale_alone_is_connected_with_nobody_else() {
     let wire = Wire::new();
-    transport::one_that_takes_connections_over_tailscale_alone_answers_nobody_else(|| join(&wire));
+    transport::one_that_is_there_over_tailscale_alone_is_connected_with_nobody_else(|| join(&wire));
 }
 
 #[test]

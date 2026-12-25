@@ -1,7 +1,7 @@
 //! What the QUIC adapter does that the Transport contract does not ask of every adapter: the IPv6 side of its one
 //! socket, and the ports other programs hold. They need UDP sockets, so CI runs them with the ignored tests.
 
-use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
 use std::sync::OnceLock;
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
@@ -210,6 +210,42 @@ fn a_range_whose_every_port_is_held_has_no_free_port() {
     let result = computer.start(only, Callers::Everyone, sink);
 
     assert_eq!(result, Err(Error::NoFreePort(only)));
+}
+
+/// A QUIC packet of a version nobody has, as whoever looks for QUIC on a network sends it: a server names the versions it
+/// has in its answer, without a connection.
+fn of_no_version() -> Vec<u8> {
+    let mut packet = vec![0xc0, 0x1a, 0x2a, 0x3a, 0x4a, 8];
+    packet.extend([1; 8]);
+    packet.push(8);
+    packet.extend([2; 8]);
+    packet.resize(1200, 0);
+    packet
+}
+
+#[test]
+#[ignore = "needs UDP sockets on loopback"]
+fn outside_of_every_place_nobody_learns_that_this_computer_listens() {
+    let answers = |callers| {
+        let mut computer = transport();
+        let (sink, _ears) = ears();
+        let port = computer
+            .start(range(47930, 47949), callers, sink)
+            .expect("a port is free");
+        let stranger = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("a socket");
+        stranger
+            .set_read_timeout(Some(Duration::from_millis(500)))
+            .expect("a limit");
+        stranger
+            .send_to(&of_no_version(), (Ipv4Addr::LOCALHOST, port.get()))
+            .expect("sent");
+        let is_answered = stranger.recv(&mut [0; 1500]).is_ok();
+        computer.stop();
+        is_answered
+    };
+
+    assert!(answers(Callers::Everyone), "QUIC answers it by itself");
+    assert!(!answers(Callers::OverTailscale));
 }
 
 /// What `connection` told about its round trip until `until`.
