@@ -115,6 +115,29 @@ fn gpui_of_its_own_fails_and_gpui_through_saseon_passes() -> anyhow::Result<()> 
     Ok(())
 }
 
+/// Each fixture has a View that keeps the rule in `passes` and breaks it in `fails`.
+#[test]
+fn a_look_a_drawing_and_a_control_made_by_hand_fail_and_saseons_pass() -> anyhow::Result<()> {
+    let of_view = |rule: Rule| -> anyhow::Result<String> {
+        let violations = check(&fixture(rule.name()))?;
+        Ok(report(&violations).replace("crates/burrow-ui/src/pages/desk/ui/shelf_view.rs", "view"))
+    };
+    assert_eq!(
+        of_view(Rule::LookOutsideSaseon)?,
+        "✗ LOOK_OUTSIDE_SASEON view:11 — `text_size` gives a look by a value: use saseon's part, or its named look \
+         (saseon::ThemeStyled)"
+    );
+    assert_eq!(
+        of_view(Rule::DrawingOutsideSaseon)?,
+        "✗ DRAWING_OUTSIDE_SASEON view:6 — `svg` draws by hand: only shared/logo.rs does, the rest is saseon's"
+    );
+    assert_eq!(
+        of_view(Rule::ControlOutsideSaseon)?,
+        "✗ CONTROL_OUTSIDE_SASEON view:9 — `Button` makes a control by hand: use saseon's, or make it there first"
+    );
+    Ok(())
+}
+
 #[test]
 fn a_window_framed_by_hand_fails_and_one_saseon_opens_passes() -> anyhow::Result<()> {
     let violations = check(&fixture(Rule::WindowFrameOutsideSaseon.name()))?;
