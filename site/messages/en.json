@@ -31,7 +31,7 @@
   "mac": "macOS",
   "macFeatures": "Share a keyboard, mouse, trackpad gestures and the clipboard. Allow Accessibility and Input Monitoring when prompted.",
   "windows": "Windows",
-  "winFeatures": "Share a keyboard, mouse and the clipboard. Receive Mac gestures as touch input. Testing on two computers is pending.",
+  "winFeatures": "Share a keyboard, mouse and the clipboard. Mac gestures act as they do on a Windows touchpad. Testing on two computers is pending.",
   "linux": "Linux",
   "linuxFeatures": "Linux is not supported yet.",
   "findTitle": "Find nearby computers",

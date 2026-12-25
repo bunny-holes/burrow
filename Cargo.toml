@@ -71,11 +71,12 @@ tracing = { version = "0.1", default-features = false, features = ["std"] }
 # another's in, on macOS and Windows) for `burrow-input`, `remote_desktop` (says whether Windows takes Remote Desktop
 # connections, and turns that on) for `burrow-remote-desktop`. It follows jeopseon's main branch; Cargo.lock holds the
 # commit. mdns-sd writes `log` lines, which the bin routes into tracing.
-jeopseon = { git = "https://github.com/bunny-holes/jeopseon", branch = "main" }
+# Until bunny-holes/jeopseon#41, #61 and #67 are merged, this one and the next follow a branch that holds all three: a
+# Mac's gestures on Windows (#105), the lock screen left alone (#128) and Tailscale (#185).
+jeopseon = { git = "https://github.com/bunny-holes/jeopseon", branch = "XIYO/burrow-integration" }
 # Which network this computer is on, by its router, and how its Tailscale is, on macOS and Windows: `burrow-network`. A crate
 # of its own beside the one above.
-# Until bunny-holes/jeopseon#67 is merged it follows that branch, for the Tailscale (#185).
-jeopseon-network = { git = "https://github.com/bunny-holes/jeopseon", branch = "XIYO/issue-66-tailscale" }
+jeopseon-network = { git = "https://github.com/bunny-holes/jeopseon", branch = "XIYO/burrow-integration" }
 # Core Foundation on macOS, for `burrow-input` to read whether Universal Control is on and `burrow-airdrop` whether
 # AirDrop is. The version jeopseon builds; `-sys` for the preference calls it does not wrap.
 core-foundation = "=0.10.1"

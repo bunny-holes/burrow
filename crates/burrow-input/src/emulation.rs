@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use burrow_app::port::input_emulation as port;
 use burrow_domain::{Along, Edge, Input};
-use jeopseon::input::{Emulator, Releaser};
+use jeopseon::input::{Emulator, Kind, Releaser};
 
 use crate::convert;
 use crate::progress::Progress;
@@ -18,6 +18,8 @@ pub struct SystemInputEmulation {
     emulator: Option<(Emulator, Progress)>,
     first: bool,
     current: Current,
+    /// The kinds of input the OS refused that were logged since the emulator started, so each is logged once.
+    refused: Vec<Kind>,
 }
 
 impl SystemInputEmulation {
@@ -26,6 +28,7 @@ impl SystemInputEmulation {
             emulator: None,
             first: true,
             current: Arc::default(),
+            refused: Vec::new(),
         }
     }
 
@@ -72,6 +75,7 @@ impl port::InputEmulation for SystemInputEmulation {
         *lock(&self.current) = Some(emulator.releaser());
         self.emulator = Some((emulator, progress));
         self.first = true;
+        self.refused.clear();
         tracing::info!("putting in the mouse and keyboard is ready");
         Ok(())
     }
@@ -89,6 +93,14 @@ impl port::InputEmulation for SystemInputEmulation {
             emulator.put(input);
         } else {
             tracing::trace!(?input, "a key jeopseon has no usage for: left out");
+        }
+        // jeopseon's own lines are kept quiet (`INPUT_QUIET` in the bin): what the OS refused is said here, by kind
+        // only. The emulator puts input in on its own thread, so a refusal shows at the next input.
+        for kind in not_yet_said(&mut self.refused, emulator.take_refused().kinds()) {
+            tracing::warn!(
+                kind = ?kind,
+                "the OS refused input put in here; said once for each kind until the emulator starts again"
+            );
         }
     }
 
@@ -123,4 +135,35 @@ impl Drop for SystemInputEmulation {
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The kinds in `kinds` that `said` does not hold yet, now added to it: each kind is said once.
+fn not_yet_said(said: &mut Vec<Kind>, kinds: impl IntoIterator<Item = Kind>) -> Vec<Kind> {
+    let mut new = Vec::new();
+    for kind in kinds {
+        if !said.contains(&kind) {
+            said.push(kind);
+            new.push(kind);
+        }
+    }
+    new
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_refused_kind_is_said_once() {
+        let mut said = Vec::new();
+        assert_eq!(
+            not_yet_said(&mut said, [Kind::Key, Kind::Scroll]),
+            [Kind::Key, Kind::Scroll]
+        );
+        assert_eq!(
+            not_yet_said(&mut said, [Kind::Key, Kind::Gesture]),
+            [Kind::Gesture]
+        );
+        assert_eq!(not_yet_said(&mut said, [Kind::Scroll]), []);
+    }
 }

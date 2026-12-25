@@ -15,8 +15,8 @@ use crate::app_bundle;
 
 /// jeopseon's input module writes the inputs it drops, key codes among them, at `debug` and `warn`, where Burrow writes
 /// them only at `trace` (`AGENTS.md`). So it says only its errors, unless `BURROW_LOG` names it. The one line that says
-/// why a capture ended, under its own target, carries no key code and no position, and is kept at `info`. Its discovery
-/// module is left as it is.
+/// why a capture ended, under its own target, carries no key code and no position, and is kept at `info`. What the OS
+/// refused to take is said by `burrow-input` instead, at `warn`, by kind only. Its discovery module is left as it is.
 const INPUT_QUIET: &str = "jeopseon::input=error,jeopseon::input::capture=info";
 
 /// Remote Desktop's engine writes at `debug` who signs in and what is sent and drawn. Burrow says itself what became of a

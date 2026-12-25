@@ -28,6 +28,9 @@ to move.
 
 ### Added
 
+- The core logs at `warn`, once for each kind until input is put in again, when the OS refuses input Burrow puts in:
+  motion, a button, a key, the wheel, scrolling or a gesture. The line names the kind only, never a key or a
+  position. (#105)
 - **Every place has a desk of its own.** Burrow knows by the network whether you are at home or at work, and opens the desk
   you arranged there. The button beside the page's name says where you are. On a new network Burrow shares nothing and
   keeps itself off it until you choose **Make this a place**, or add the network to a place you have. A computer you
@@ -62,6 +65,11 @@ to move.
 
 ### Changed
 
+- On Windows, a Mac's trackpad gestures now do what the same gesture does on a Windows touchpad. They went in as touch
+  before, which Windows takes only with its touch gestures turned on, and in use did nothing. A swipe between Spaces
+  switches the virtual desktop when the fingers lift, Mission Control opens Task View and a swipe down closes it, show
+  desktop and Launchpad show the desktop and open Start, and a pinch zooms the window under the pointer as Ctrl and the
+  mouse wheel do. App Exposé, rotation and smart zoom do nothing on Windows. Scrolling is as before. (#105)
 - On a Mac, Burrow has the menus and keys of a Mac app: Settings… ⌘, and Hide in the application menu, Close ⌘W, the Edit
   menu, Desk, Log and Enter Full Screen under View, and Minimize ⌘M, Zoom and Cycle Through Windows ⌘` under Window.
   Close, from the menu, a key or the system, does to the desk what its own Close does, and ends any other window alone.

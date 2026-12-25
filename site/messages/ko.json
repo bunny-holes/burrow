@@ -31,7 +31,7 @@
   "mac": "macOS",
   "macFeatures": "키보드와 마우스, 트랙패드 제스처, 클립보드를 공유합니다. 요청이 뜨면 손쉬운 사용과 입력 모니터링을 허용하세요.",
   "windows": "Windows",
-  "winFeatures": "키보드와 마우스, 클립보드를 공유하고 Mac 제스처를 터치 입력으로 받습니다. 실제 컴퓨터 두 대에서의 검증은 아직 남았습니다.",
+  "winFeatures": "키보드와 마우스, 클립보드를 공유하고 Mac 제스처는 Windows 터치패드에서처럼 작동합니다. 실제 컴퓨터 두 대에서의 검증은 아직 남았습니다.",
   "linux": "Linux",
   "linuxFeatures": "Linux는 아직 지원하지 않습니다.",
   "findTitle": "근처 컴퓨터 찾기",
