@@ -1,0 +1,22 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Button "Close · its programs keep running"  on_action=Click
+  Button "Minimize"  on_action=Click
+  Button "Zoom"  on_action=Click
+  Heading "able-tei"  level=1
+  Label  value="Not reachable"
+  RadioGroup "Size of the screen"  orientation=Horizontal size_of_set=2
+    RadioButton "Fit the window"  position_in_set=0 selected=true toggled=True
+    RadioButton "Actual size"  position_in_set=1 selected=false toggled=False
+  Button "Ctrl+Alt+Del"
+
+story                0,0 1118x40
+window-bar           0,0 1118x40
+window-bar-strip     0,0 1118x39
+window-bar-handle    130,0 932x39
+window-bar-close     21,9 30x22
+window-bar-minimize  52,9 30x22
+window-bar-zoom      83,9 30x22

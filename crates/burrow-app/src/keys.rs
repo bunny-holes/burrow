@@ -14,17 +14,18 @@
 //! does once they connect (`pairing`). Over SSH the computer that runs `ssh` arranges, and tells the other where.
 
 use burrow_domain::{
-    Arranger, Cell, ClipboardText, Computer, ComputerKey, ComputerName, Os, Timestamp,
+    Arranger, Cell, ClipboardText, Computer, ComputerKey, ComputerName, Contents, Os, Timestamp,
 };
 
 use crate::effect::Effect;
 use crate::logged::Short;
 use crate::pairing;
+use crate::places;
 use crate::port::commands::{Answer, Command, CommandId, Refusal, Trusted};
 use crate::port::remote::{self, Host};
-use crate::snapshot::{Toast, WindowToast};
+use crate::snapshot::Toast;
 use crate::state::State;
-use crate::update::{Changed, dial, keep_desk};
+use crate::update::{Changed, dial};
 
 /// A pairing over SSH while it runs.
 pub(crate) struct Introducing {
@@ -72,6 +73,15 @@ pub(crate) fn command(
     effects: &mut Vec<Effect>,
 ) -> Changed {
     match asked {
+        Command::Show => {
+            tracing::info!("Burrow was opened again: the desk window comes forward");
+            effects.push(Effect::BringForward);
+            effects.push(Effect::Answer {
+                command,
+                answer: Answer::Shown,
+            });
+            Changed::No
+        }
         Command::Key => {
             tracing::info!("a terminal asked for this computer's key");
             effects.push(Effect::Answer {
@@ -111,17 +121,26 @@ pub(crate) fn trust(
         tracing::info!("not trusted: the key is this computer's own");
         return Err(Refusal::OwnKey);
     }
+    if !places::has_a_desk(state) {
+        tracing::info!("not trusted: outside of every place there is no desk to put a computer on");
+        return Err(Refusal::Outside);
+    }
     let computer = named(state, key);
     if replace
         && let Some(old) =
             pairing::namesake(state, &computer).map(|placed| placed.computer.id.clone())
     {
         pairing::replace(state, now, &computer, &old, effects);
-        keep_desk(state, effects);
+        places::keep(state, effects);
     }
-    if let Some(placed) = state.desk.find(&computer.id) {
+    if let Some(placed) = state.places.desk().find(&computer.id).cloned() {
+        if pairing::waits(state, &computer.id) {
+            tracing::info!(name = %placed.computer.name, "its key is trusted, so it needs no code here");
+            pairing::key_given(state, &computer.id, effects);
+            return Ok((placed.computer, Trusted::Placed(placed.cell)));
+        }
         tracing::info!(name = %placed.computer.name, "its key is trusted already: it is on the desk");
-        return Ok((placed.computer.clone(), Trusted::AlreadyOnDesk));
+        return Ok((placed.computer, Trusted::AlreadyOnDesk));
     }
     // Trusting a key is the user's word that they want it, even when they set it aside on the shelf.
     state.shelf.restore(&computer.id);
@@ -130,20 +149,18 @@ pub(crate) fn trust(
         .iter()
         .position(|ask| ask.fingerprint == key.fingerprint)
     {
-        let ask = state.asks.remove(asking);
-        let computer = ask.computer.clone();
-        let cell =
-            pairing::accept(state, ask, "its key is trusted", effects).ok_or(Refusal::DeskFull)?;
+        let computer = state.asks[asking].computer.clone();
+        let cell = pairing::accept_by_key(state, asking, effects).ok_or(Refusal::DeskFull)?;
         (computer, Trusted::Followed(cell))
     } else if let Some(asked) = at {
-        let Some(followed) = state.desk.follow(computer.clone(), asked.mirrored()) else {
+        let Some(followed) = state.places.follow(computer.clone(), asked.mirrored()) else {
             tracing::info!(name = %computer.name, "not trusted: no cell of the desk is free");
             return Err(Refusal::DeskFull);
         };
         let cell = pairing::stands(&followed);
         tracing::info!(name = %computer.name, column = cell.column(), row = cell.row(),
             "its key is trusted: shown where it has this computer, mirrored, as it arranges the two");
-        keep_desk(state, effects);
+        places::keep(state, effects);
         // Said only when a connection to it stands; once one does, it is said again on greeting.
         let _ = pairing::answer(
             state,
@@ -155,14 +172,13 @@ pub(crate) fn trust(
         );
         (computer, Trusted::Followed(cell))
     } else {
-        let Some(cell) = state.desk.place_beside(computer.clone()) else {
+        let Some(cell) = state.places.place_beside(computer.clone()) else {
             tracing::info!(name = %computer.name, "not trusted: no cell of the desk is free");
             return Err(Refusal::DeskFull);
         };
         tracing::info!(name = %computer.name, column = cell.column(), row = cell.row(),
             "its key is trusted: placed beside this computer, which arranges the two");
-        keep_desk(state, effects);
-        pairing::placed(state, &computer.id, effects);
+        pairing::key_given(state, &computer.id, effects);
         (computer, Trusted::Placed(cell))
     };
     dial(state, &trusted.0.id, effects);
@@ -188,32 +204,34 @@ pub(crate) fn copy_key(state: &mut State, effects: &mut Vec<Effect>) -> Changed 
     let line = this_key(state).to_string();
     let text = ClipboardText::new(line).expect("a key line is far below the clipboard limit");
     tracing::info!("this computer's key goes on the clipboard");
-    effects.push(Effect::WriteClipboard(text));
-    show(state, Toast::KeyCopied);
+    effects.push(Effect::WriteClipboard(Contents::Text(text)));
+    state.show_toast(Toast::KeyCopied);
     Changed::Yes
 }
 
-/// The user pasted text to trust a key: a key is asked about first, anything else is said to be no key. What was
-/// pasted is never logged.
-pub(crate) fn pasted(state: &mut State, text: &str) -> Changed {
-    let Ok(key) = ComputerKey::parse(text) else {
+/// The user pasted text to trust a key: a key is asked about first, anything else is said to be no key.
+pub(crate) fn pasted(state: &mut State, key: Option<ComputerKey>) -> Changed {
+    let Some(key) = key else {
         tracing::info!("the pasted text holds no key");
-        show(state, Toast::NotAKey);
+        state.show_toast(Toast::NotAKey);
         return Changed::Yes;
     };
     if key.fingerprint == state.this_fingerprint {
-        show(state, Toast::Refused(Refusal::OwnKey));
+        state.show_toast(Toast::Refused(Refusal::OwnKey));
         return Changed::Yes;
     }
-    if let Some(placed) = state.desk.find(&key.computer().id) {
+    if !places::has_a_desk(state) {
+        state.show_toast(Toast::Refused(Refusal::Outside));
+        return Changed::Yes;
+    }
+    let id = key.computer().id;
+    let on_desk = state.places.desk().find(&id);
+    if let Some(placed) = on_desk.filter(|_| !pairing::waits(state, &id)) {
         let computer = placed.computer.clone();
-        show(
-            state,
-            Toast::Trusted {
-                computer,
-                how: Trusted::AlreadyOnDesk,
-            },
-        );
+        state.show_toast(Toast::Trusted {
+            computer,
+            how: Trusted::AlreadyOnDesk,
+        });
         return Changed::Yes;
     }
     let key = ComputerKey::of(&named(state, &key), key.fingerprint);
@@ -237,7 +255,7 @@ pub(crate) fn trust_pasted(
         Ok((computer, how)) => Toast::Trusted { computer, how },
         Err(refusal) => Toast::Refused(refusal),
     };
-    show(state, toast);
+    state.show_toast(toast);
     Changed::Yes
 }
 
@@ -258,7 +276,8 @@ pub(crate) fn pair_over_ssh(
     effects: &mut Vec<Effect>,
 ) -> Changed {
     let Some(card) = state
-        .desk
+        .places
+        .desk()
         .find(computer)
         .map(|placed| placed.computer.clone())
     else {
@@ -266,7 +285,7 @@ pub(crate) fn pair_over_ssh(
     };
     let Some(host) = ssh_host_for(state, &card) else {
         tracing::info!(name = %card.name, "not paired over SSH: no host of the SSH config has its name");
-        show(state, Toast::Refused(Refusal::NoHost { card: card.name }));
+        state.show_toast(Toast::Refused(Refusal::NoHost { card: card.name }));
         return Changed::Yes;
     };
     start(state, host, Some(card), replace, None, effects)
@@ -280,6 +299,10 @@ fn start(
     command: Option<CommandId>,
     effects: &mut Vec<Effect>,
 ) -> Changed {
+    if !places::has_a_desk(state) {
+        tracing::info!(%host, "not paired over SSH: outside of every place there is no desk to put it on");
+        return report(state, command, Err(Refusal::Outside), effects);
+    }
     if let Some(running) = &state.introducing {
         tracing::info!(%host, running = %running.host, "not paired over SSH: one pairing over SSH runs already");
         let refusal = Refusal::Busy {
@@ -328,7 +351,8 @@ pub(crate) fn remote_key_heard(
     };
     // Told where only when this computer arranges the two; otherwise the other one does, and keeps its own cell.
     let at = state
-        .desk
+        .places
+        .desk()
         .find(&computer.id)
         .filter(|placed| placed.arranger == Arranger::ThisComputer)
         .map(|placed| placed.cell);
@@ -431,16 +455,8 @@ fn report(
         Ok((computer, host)) => Toast::PairedOverSsh { computer, host },
         Err(refusal) => Toast::Refused(refusal),
     };
-    show(state, toast);
+    state.show_toast(toast);
     Changed::Yes
-}
-
-fn show(state: &mut State, toast: Toast) {
-    state.toasts_shown += 1;
-    state.toast = Some(WindowToast {
-        number: state.toasts_shown,
-        toast,
-    });
 }
 
 #[cfg(test)]
@@ -496,7 +512,7 @@ mod tests {
 
         assert_eq!(copy_key(&mut state, &mut effects), Changed::Yes);
 
-        let [Effect::WriteClipboard(text)] = effects.as_slice() else {
+        let [Effect::WriteClipboard(Contents::Text(text))] = effects.as_slice() else {
             panic!("one clipboard write, not {effects:?}");
         };
         assert_eq!(

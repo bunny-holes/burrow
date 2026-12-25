@@ -1,22 +1,49 @@
 //! Sharing a clipboard with the computers the user placed on the desk that placed this one too.
 
-use burrow_domain::{Computer, Copied, Notice, NoticeKind};
+use burrow_domain::{Computer, Contents, Copied, NoticeKind, Timestamp};
 
 use crate::logged::Short;
+use crate::news::announce;
 use crate::pairing;
 use crate::port::transport::ConnectionId;
-use crate::update::announce;
 use crate::{Changed, ClipboardSize, Effect, LastClipboard, State};
 
 fn last_clipboard(from: &Computer, copied: &Copied) -> LastClipboard {
     let bytes = copied.bytes();
     let size = match copied {
-        Copied::Text(_) => ClipboardSize::Text { bytes },
+        Copied::Whole(Contents::Text(_)) => ClipboardSize::Text { bytes },
+        Copied::Whole(Contents::Image(_)) => ClipboardSize::Image { bytes },
         Copied::TooBig { .. } => ClipboardSize::TooBig { bytes },
     };
     LastClipboard {
         from: from.clone(),
         size,
+    }
+}
+
+/// What the log calls it. What was copied is never logged.
+fn kind(copied: &Copied) -> &'static str {
+    match copied {
+        Copied::Whole(Contents::Text(_)) => "text",
+        Copied::Whole(Contents::Image(_)) => "image",
+        Copied::TooBig { .. } => "too big",
+    }
+}
+
+/// After every message: the transport takes the clipboards of a computer paired with this one and of no other, so it is
+/// told of each connection on which that changed. What anybody else sends then never fills this computer's memory
+/// (#143). A computer that comes off the desk is no longer paired.
+pub(crate) fn tell_whose_to_take(state: &mut State, effects: &mut Vec<Effect>) {
+    for standing in state.connections.iter_mut() {
+        if standing.takes_clipboards == standing.paired {
+            continue;
+        }
+        standing.takes_clipboards = standing.paired;
+        effects.push(if standing.paired {
+            Effect::TakeClipboards(standing.id)
+        } else {
+            Effect::RefuseClipboards(standing.id)
+        });
     }
 }
 
@@ -33,7 +60,7 @@ pub(crate) fn copied(state: &mut State, copied: &Copied, effects: &mut Vec<Effec
     let computers = effects.len() - before;
     tracing::info!(
         bytes = copied.bytes(),
-        too_big = matches!(copied, Copied::TooBig { .. }),
+        kind = kind(copied),
         computers,
         "copied on this computer: sending to {computers} computers on the desk"
     );
@@ -50,6 +77,7 @@ pub(crate) fn copied(state: &mut State, copied: &Copied, effects: &mut Vec<Effec
 
 pub(crate) fn received(
     state: &mut State,
+    now: Timestamp,
     connection: ConnectionId,
     copied: Copied,
     effects: &mut Vec<Effect>,
@@ -67,19 +95,21 @@ pub(crate) fn received(
         return Changed::No;
     };
     let last = last_clipboard(computer, &copied);
+    tracing::info!(
+        name = %computer.name,
+        %fingerprint,
+        bytes = copied.bytes(),
+        kind = kind(&copied),
+        "a clipboard came"
+    );
     match copied {
-        Copied::Text(text) => {
-            tracing::info!(name = %computer.name, %fingerprint, bytes = text.len(), "a clipboard came");
-            effects.push(Effect::WriteClipboard(text));
+        Copied::Whole(contents) => {
+            effects.push(Effect::WriteClipboard(contents));
         }
-        Copied::TooBig { bytes } => {
-            tracing::info!(name = %computer.name, %fingerprint, bytes, "a clipboard too big to share came");
+        Copied::TooBig { .. } => {
             // The user copied something on another computer. Only automatic connection news waits during startup.
-            let notice = Notice {
-                kind: NoticeKind::ClipboardTooBig,
-                computer: computer.clone(),
-            };
-            announce(state, notice, effects);
+            let computer = computer.clone();
+            announce(state, now, NoticeKind::ClipboardTooBig, computer, effects);
         }
     }
     state.last_clipboard = Some(last);

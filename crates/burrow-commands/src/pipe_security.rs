@@ -1,5 +1,9 @@
-//! The Windows security of the pipe: only this user may open it and this user owns it, so a terminal can check that
-//! the pipe it opened is this user's Burrow and not one another user made first under the same name.
+//! The Windows security of the pipe: who may open it, and who made the one that answers, so a terminal never talks to a
+//! pipe someone else made first under the name.
+//!
+//! - The pipe of a user's own Burrow is theirs, and nobody else may open it.
+//! - The pipe of the core in the service is the system's. Whoever is signed in to this computer may talk on it, at the
+//!   screen, over Remote Desktop or over SSH, and never a remote client. None of them may serve on it.
 
 #![expect(
     unsafe_code,
@@ -18,18 +22,47 @@ use windows::Win32::Security::Authorization::{
     SDDL_REVISION_1, SE_KERNEL_OBJECT,
 };
 use windows::Win32::Security::{
-    EqualSid, GetTokenInformation, OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID,
-    SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER, TokenUser,
+    EqualSid, GetTokenInformation, IsWellKnownSid, OWNER_SECURITY_INFORMATION,
+    PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER, TokenUser,
+    WinBuiltinAdministratorsSid, WinLocalSystemSid,
 };
 use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 use windows::core::{HSTRING, PWSTR};
 
-/// A pipe instance for `name` that this user owns and alone may open, refusing remote clients. The first instance
-/// fails when the name is taken, by an earlier Burrow of this user or by anything else.
-pub(crate) fn create_pipe(name: &str, first: bool) -> io::Result<NamedPipeServer> {
-    let user = ThisUser::read()?;
-    let sid = user.sid_string()?;
-    let descriptor = Descriptor::parse(&format!("O:{sid}D:P(A;;GA;;;{sid})"))?;
+use crate::endpoint::{Endpoint, ServedBy};
+
+/// To read and write a pipe and see who made it: `FILE_GENERIC_READ | FILE_GENERIC_WRITE` without
+/// `FILE_CREATE_PIPE_INSTANCE`, with which one could take the place of the next instance and hear another's terminal.
+pub(crate) const TALK: u32 = 0x0012_019B;
+
+/// Who may talk on the system's pipe: those signed in at the screen or over Remote Desktop (interactive), those signed in
+/// over SSH, whom Windows counts as come over the network (the pipe itself refuses a client on another computer), and
+/// the administrators however they came.
+const SIGNED_IN: [&str; 3] = ["IU", "NU", "BA"];
+
+/// A pipe instance for `endpoint`, refusing remote clients. The first instance fails when the name is taken, by an
+/// earlier Burrow or by anything else.
+pub(crate) fn create_pipe(endpoint: &Endpoint, first: bool) -> io::Result<NamedPipeServer> {
+    let access = match endpoint.served_by() {
+        ServedBy::ThisUser => {
+            let user = ThisUser::read()?.sid_string()?;
+            format!("O:{user}D:P(A;;GA;;;{user})")
+        }
+        ServedBy::TheSystem => system_access("SY"),
+    };
+    create_with(endpoint.name(), first, &access)
+}
+
+/// The pipe is `owner`'s, who may do anything with it; those signed in may talk on it.
+fn system_access(owner: &str) -> String {
+    let talkers = SIGNED_IN
+        .map(|who| format!("(A;;{TALK:#x};;;{who})"))
+        .concat();
+    format!("O:{owner}D:P(A;;GA;;;SY){talkers}")
+}
+
+fn create_with(name: &str, first: bool, access: &str) -> io::Result<NamedPipeServer> {
+    let descriptor = Descriptor::parse(access)?;
     let mut attributes = SECURITY_ATTRIBUTES {
         nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
         lpSecurityDescriptor: descriptor.0.0,
@@ -47,9 +80,9 @@ pub(crate) fn create_pipe(name: &str, first: bool) -> io::Result<NamedPipeServer
     }
 }
 
-/// Whether the pipe a terminal opened is owned by the user this terminal runs as.
-pub(crate) fn made_by_this_user(pipe: &File) -> io::Result<bool> {
-    let user = ThisUser::read()?;
+/// Whether the pipe a terminal opened was made by who `should` serve it. Its owner says so, whom nobody can make an
+/// object for but themselves: this user, or the system. The administrators could be the system anyway.
+pub(crate) fn made_by_burrow(pipe: &File, should: ServedBy) -> io::Result<bool> {
     let mut owner = PSID::default();
     let mut descriptor = PSECURITY_DESCRIPTOR::default();
     // SAFETY: the handle is the open pipe; `owner` points into `descriptor`, which is freed by `Descriptor` below.
@@ -67,10 +100,20 @@ pub(crate) fn made_by_this_user(pipe: &File) -> io::Result<bool> {
     };
     let descriptor = Descriptor(descriptor);
     read.ok().map_err(|error| os(&error))?;
-    // SAFETY: both are valid SIDs: `owner` inside `descriptor`, the user's inside `user`.
-    let same = unsafe { EqualSid(owner, user.sid()) }.is_ok();
+    let burrow = match should {
+        ServedBy::ThisUser => {
+            let user = ThisUser::read()?;
+            // SAFETY: both are valid SIDs: `owner` inside `descriptor`, the user's inside `user`.
+            unsafe { EqualSid(owner, user.sid()) }.is_ok()
+        }
+        // SAFETY: `owner` is a valid SID inside `descriptor`.
+        ServedBy::TheSystem => unsafe {
+            IsWellKnownSid(owner, WinLocalSystemSid).as_bool()
+                || IsWellKnownSid(owner, WinBuiltinAdministratorsSid).as_bool()
+        },
+    };
     drop(descriptor);
-    Ok(same)
+    Ok(burrow)
 }
 
 /// The `TOKEN_USER` of this process, in a buffer of the size Windows asked for.
@@ -165,5 +208,64 @@ impl Drop for Owned {
     fn drop(&mut self) {
         // SAFETY: the handle was opened by this module and is closed once.
         let _ = unsafe { windows::Win32::Foundation::CloseHandle(self.0) };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs::OpenOptions;
+    use std::os::windows::fs::OpenOptionsExt;
+
+    use tokio::runtime::Runtime;
+
+    use super::*;
+
+    /// The system's pipe, but of this user, as only the system can make one of its own.
+    fn as_the_systems(name: &str, first: bool) -> io::Result<NamedPipeServer> {
+        let user = ThisUser::read()?.sid_string()?;
+        create_with(name, first, &system_access(&user))
+    }
+
+    fn name_for(test: &str) -> String {
+        format!(r"\\.\pipe\burrow-test-{test}-{}", std::process::id())
+    }
+
+    #[test]
+    fn someone_signed_in_may_talk_on_the_systems_pipe_and_not_serve_on_it() {
+        let runtime = Runtime::new().expect("a runtime");
+        let _on_runtime = runtime.enter();
+        let name = name_for("talk");
+        let _pipe = as_the_systems(&name, true).expect("the first instance is made");
+
+        let talks = OpenOptions::new().access_mode(TALK).open(&name);
+        let serves = as_the_systems(&name, false);
+
+        assert!(talks.is_ok(), "{talks:?}");
+        assert_eq!(
+            serves.err().and_then(|error| error.raw_os_error()),
+            Some(5),
+            "another instance is for the system alone"
+        );
+    }
+
+    #[test]
+    fn a_pipe_of_someone_else_is_not_taken_for_the_systems() {
+        let runtime = Runtime::new().expect("a runtime");
+        let _on_runtime = runtime.enter();
+        let name = name_for("owner");
+        let _pipe = as_the_systems(&name, true).expect("the first instance is made");
+
+        let opened = OpenOptions::new()
+            .access_mode(TALK)
+            .open(&name)
+            .expect("it lets this user in");
+
+        assert!(!made_by_burrow(&opened, ServedBy::TheSystem).expect("its owner is read"));
+        assert!(made_by_burrow(&opened, ServedBy::ThisUser).expect("its owner is read"));
+    }
+
+    #[test]
+    fn windows_reads_the_systems_access_list() {
+        assert!(Descriptor::parse(&system_access("SY")).is_ok());
     }
 }

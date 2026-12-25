@@ -3,13 +3,13 @@
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    App, FocusHandle, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, px, svg,
+    AnyElement, App, FocusHandle, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, px, svg,
 };
-use saseon::assets::Icon;
+use saseon::IconName;
 use saseon::text::NO_VALUE;
 use saseon::theme::{DISPLAY, MONO, Theme};
-use saseon::ui::tip::Tip;
+use saseon::tooltip::Tooltip;
 
 use super::run_button_view::{RunActions, RunButtonView, RunLook};
 use crate::app::window::Page;
@@ -28,12 +28,12 @@ const FACT_ICON_AND_GAP: f32 = FACT_ICON_SIZE + 6.;
 
 /// What each of the five facts is called to a screen reader, its icon, and how many mono characters its value may take.
 /// Every fact keeps its width, so a changing number never moves the run button.
-const FACTS: [(Icon, &str, f32); 5] = [
-    (Icon::Link, "Connected", 5.),
-    (Icon::Cursor, "In control", 10.),
-    (Icon::Pulse, "Latency", 5.),
-    (Icon::Port, "Port", 5.),
-    (Icon::Lock, "Key exchange", 6.),
+const FACTS: [(IconName, &str, f32); 5] = [
+    (IconName::Link, "Connected", 5.),
+    (IconName::Cursor, "In control", 10.),
+    (IconName::Pulse, "Latency", 5.),
+    (IconName::Port, "Port", 5.),
+    (IconName::Lock, "Key exchange", 6.),
 ];
 
 /// The toolbar under the title bar: the page you are on, the facts worth a glance, and the run button.
@@ -41,6 +41,8 @@ const FACTS: [(Icon, &str, f32); 5] = [
 pub(crate) struct ToolbarView {
     state: ToolbarState,
     run: RunActions,
+    /// Where this computer is, beside the page's name; none before the core has presented it.
+    place: Option<AnyElement>,
 }
 
 pub(crate) struct ToolbarState {
@@ -94,7 +96,16 @@ impl ToolbarFacts {
 
 impl ToolbarView {
     pub(crate) fn new(state: ToolbarState, run: RunActions) -> Self {
-        Self { state, run }
+        Self {
+            state,
+            run,
+            place: None,
+        }
+    }
+
+    pub(crate) fn place(mut self, place: impl IntoElement) -> Self {
+        self.place = Some(place.into_any_element());
+        self
     }
 }
 
@@ -117,8 +128,9 @@ impl RenderOnce for ToolbarView {
             .px(px(20.))
             .py(px(16.))
             .border_b_1()
-            .border_color(theme.hair)
+            .border_color(theme.hair())
             .child(title(page, &theme))
+            .children(self.place.map(|place| div().ml(px(28.)).child(place)))
             .child(
                 div()
                     .ml_auto()
@@ -156,7 +168,7 @@ fn title(page: Page, theme: &Theme) -> impl IntoElement {
                     svg()
                         .path(page.icon().path())
                         .size(px(TITLE_ICON_SIZE))
-                        .text_color(theme.ink),
+                        .text_color(theme.ink()),
                 ),
         )
         .child(
@@ -166,7 +178,7 @@ fn title(page: Page, theme: &Theme) -> impl IntoElement {
                 .text_size(px(TITLE_SIZE))
                 .font_weight(FontWeight::SEMIBOLD)
                 .line_height(px(TITLE_SIZE))
-                .text_color(theme.ink)
+                .text_color(theme.ink())
                 .child(page.name()),
         )
 }
@@ -196,8 +208,8 @@ fn status_line(said: SharedString) -> impl IntoElement {
 /// always muted.
 fn fact_row(facts: ToolbarFacts, running: &Running, theme: &Theme) -> impl IntoElement {
     let value_color = match running {
-        Running::On { .. } => theme.ink,
-        Running::Off => theme.muted,
+        Running::On { .. } => theme.ink(),
+        Running::Off => theme.muted(),
     };
     div()
         .flex()
@@ -224,7 +236,7 @@ fn fact_row(facts: ToolbarFacts, running: &Running, theme: &Theme) -> impl IntoE
 #[derive(IntoElement)]
 struct Fact {
     index: usize,
-    icon: Icon,
+    icon: IconName,
     name: &'static str,
     chars: f32,
     value: Option<SharedString>,
@@ -267,10 +279,10 @@ impl RenderOnce for Fact {
                     .path(icon.path())
                     .size(px(FACT_ICON_SIZE))
                     .flex_none()
-                    .text_color(theme.muted),
+                    .text_color(theme.muted()),
             )
             .child(div().truncate().child(value))
-            .when(named, |fact| fact.child(Tip::new(name)))
+            .when(named, |fact| fact.child(Tooltip::new(name)))
     }
 }
 
@@ -279,7 +291,7 @@ mod tests {
     use gpui::{Bounds, Context, Pixels, Render, TestAppContext};
 
     use super::*;
-    use saseon::theme::{Look, Scheme};
+    use saseon::theme::{Scheme, ThemeMode};
 
     fn sharing() -> ToolbarState {
         ToolbarState {
@@ -344,7 +356,7 @@ mod tests {
 
     #[gpui::test]
     fn the_toolbar_stays_still_between_sharing_and_stopped(cx: &mut TestAppContext) {
-        cx.update(|cx| cx.set_global(Theme::new(&Scheme::SASEON, Look::Light)));
+        cx.update(|cx| cx.set_global(Theme::new(&Scheme::SASEON, ThemeMode::Light)));
         let (probe, window) = cx.add_window_view(|_, _| Probe { make: sharing });
         window.run_until_parked();
         let boxes = |window: &mut gpui::VisualTestContext| -> Vec<Bounds<Pixels>> {

@@ -166,6 +166,13 @@ impl Desk {
         &self.placed
     }
 
+    /// Every computer on the desk but this one.
+    pub fn others(&self) -> impl Iterator<Item = &Placed> {
+        self.placed
+            .iter()
+            .filter(|placed| placed.computer.id != self.this_computer)
+    }
+
     /// The computer in a cell, if any.
     pub fn at(&self, cell: Cell) -> Option<&Placed> {
         self.placed.iter().find(|placed| placed.cell == cell)

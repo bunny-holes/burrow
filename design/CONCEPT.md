@@ -67,7 +67,8 @@ the receiver when a copy exceeds it. Only that notice has a switch.
 
 Reserve fixed widths on the right of the toolbar for connection count, the computer
 in control, latency, listening port and key exchange. Changing numbers leave the
-power button in place. Put latency on joins too. The waveform in the footer opens
+power button in place. The count takes every link, nearby or not; the latency is of the
+computers that share this keyboard and mouse. Put latency on joins too. The waveform in the footer opens
 a small debug window with more detail.
 
 ### Ports
@@ -106,6 +107,50 @@ connects, disconnects or ends a pairing, or a clipboard is too large to share. T
 explains an empty paste and can be muted. A pairing request opens a dialog. When the
 window is inactive, minimised or in the tray, the OS draws notifications, including a
 pairing request, with the computer name and one line of text. Crossing an edge stays quiet.
+
+### Places
+
+A place has a desk and one or more networks. Its mark has a burrow entrance cut out
+of a shape you choose. Edit the name and mark together or change either one. Every tab shows
+the current mark. When the router changes, the desk follows automatically. This
+computer stays still while the others move between the board and the side panel.
+Burrow needs no Wi-Fi name or location permission.
+
+A dashed, crossed entrance means Outside. Sharing stays off until you add this
+network to an existing place or create one. If the match is wrong, forget this
+network from the toolbar. Deleting a place asks first and keeps the computers
+paired.
+
+### Elsewhere
+
+Keep a computer that belongs to another place off the board. List it in the panel beside the
+board, under its place. A dot in its ring means a link over Tailscale, with its round trip.
+A dashed ring means no link, and the words say why: it does not answer, or it is not
+reachable because Tailscale is off or not installed. A computer of this desk that is
+somewhere else now keeps its cell, hatched as any that is offline. While Tailscale reaches
+it, the panel lists it too. A laptop you carry can stand on the desks of several places.
+Burrow uses the Tailscale already on this computer and only says how it is. Outside, the two
+change sides. The room of the board goes to the computers elsewhere, and the panel holds this
+computer, alone. The links over Tailscale are in the draft only: until then the app lists the
+computers of other places and says that they are not reachable.
+
+### Remote Desktop
+
+Sharing needs the screens side by side. Remote Desktop needs only a link, so it opens a
+Windows computer here or elsewhere, and only when you ask. Where Windows has it off, the
+same button turns it on. It asks first, because every device on that network can then try to
+sign in. An administrator's policy or Windows Home leaves nothing to press, so the inspector
+says why. A computer that does not answer has no button either.
+
+The window first asks who signs in, with an account of that computer. The password goes there
+alone and is typed each time. The Burrow there says how to know its computer, so nobody is asked
+to judge a certificate.
+
+Its screen gets a window of its own. Everything of Burrow's sits in the title strip: closing,
+the size (fitted or 1:1) and Ctrl+Alt+Del, which the systems keep from every app. Nothing lies
+over the other screen, except once: the first window says how to get the keyboard back, with
+the four left modifiers that release captured input everywhere. Closing the window leaves its
+programs running.
 
 ### Hold and confirm
 

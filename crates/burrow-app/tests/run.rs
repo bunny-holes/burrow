@@ -13,26 +13,28 @@ use burrow_app::port::store::Store;
 use burrow_app::port::transport::{ConnectionId, Direction, Event, Message, Transport};
 use burrow_app::port::{discovery, input_capture, input_emulation};
 use burrow_app::{
-    ComputerStatus, Disagreement, DiscoveryStatus, InControl, ListeningStatus, Msg, Outbox, Ports,
-    Sharing, Snapshot, State, Toast, mailbox, run,
+    ComputerStatus, Disagreement, DiscoveryStatus, Ending, InControl, ListeningStatus, Msg, Outbox,
+    Ports, RemoteDesktopThere, Sharing, Snapshot, State, Toast, mailbox, run,
 };
 use burrow_domain::{
-    Arranger, Button, Cell, ComputerId, Edge, Gesture, GesturePhase, Input, KeyCode, Nearby,
-    Notice, NoticeKind, Placed, PortNumber, PortRange, Press, Timestamp,
+    Along, Arranger, Button, Cell, ComputerId, Copied, Edge, Gesture, GesturePhase, Input,
+    KeptPlaces, KeyCode, Nearby, Notice, NoticeKind, Placed, PortNumber, PortRange, Press,
+    RemoteDesktopStatus, Timestamp, WindowFocus,
 };
 use burrow_testkit::build::{
-    at, computer, computer_with_fingerprint, fingerprint, id, nearby, port, waiting,
+    at, computer, computer_with_fingerprint, fingerprint, id, nearby, network, port, waiting,
 };
 use burrow_testkit::{
     FakeAirDrop, FakeClipboard, FakeCommands, FakeDiscovery, FakeInputCapture, FakeInputEmulation,
-    FakeTransport, ManualClock, MemoryFolder, NearbyNetwork, RecordingNotifier, RecordingPresenter,
-    SshNetwork, Wire, fake_discovery,
+    FakeNetwork, FakeRemoteDesktop, FakeTransport, ManualClock, MemoryFolder, NearbyNetwork,
+    RecordingNotifier, RecordingPresenter, SshNetwork, Wire, fake_discovery,
 };
 
 /// Long enough for any machine; a test that waits longer has hung.
 const PATIENCE: Duration = Duration::from_secs(10);
 
 struct Fakes {
+    network: FakeNetwork,
     /// The terminal of this computer: `burrow key`, `burrow trust`, `burrow pair --ssh`, and what SSH relays.
     commands: FakeCommands,
     clipboard: FakeClipboard,
@@ -44,7 +46,7 @@ struct Fakes {
 }
 
 fn ports(discovery: FakeDiscovery, transport: FakeTransport) -> (Ports, Fakes) {
-    ports_kept_in(discovery, transport, &MemoryFolder::new())
+    ports_kept_in(discovery, transport, &MemoryFolder::at_home())
 }
 
 fn ports_kept_in(
@@ -63,6 +65,7 @@ fn ports_reaching(
     ssh: &SshNetwork,
 ) -> (Ports, Fakes) {
     let fakes = Fakes {
+        network: FakeNetwork::default(),
         commands: FakeCommands::default(),
         clipboard: FakeClipboard::default(),
         presenter: RecordingPresenter::default(),
@@ -72,6 +75,7 @@ fn ports_reaching(
         clock: ManualClock::default(),
     };
     let ports = Ports {
+        network: Box::new(fakes.network.clone()),
         discovery: Box::new(discovery),
         transport: Box::new(transport),
         presenter: Box::new(fakes.presenter.clone()),
@@ -80,6 +84,8 @@ fn ports_reaching(
         input_capture: Box::new(fakes.input_capture.clone()),
         clipboard: Box::new(fakes.clipboard.clone()),
         airdrop: Box::new(FakeAirDrop::default()),
+        remote_desktop: Box::new(FakeRemoteDesktop::default()),
+        shown_certificate: Box::new(burrow_testkit::FakeShownCertificate::default()),
         input_emulation: Box::new(fakes.input_emulation.clone()),
         commands: Box::new(fakes.commands.clone()),
         remote: Box::new(ssh.remote()),
@@ -92,7 +98,7 @@ fn ports_reaching(
 struct Running {
     fakes: Fakes,
     outbox: Outbox,
-    core: JoinHandle<()>,
+    core: JoinHandle<Ending>,
 }
 
 fn run_on(wire: &Wire, key: &str, fingerprint_number: u8) -> Running {
@@ -106,10 +112,17 @@ fn run_on_network(
     key: &str,
     fingerprint_number: u8,
 ) -> Running {
-    run_kept_in(wire, network, key, fingerprint_number, &MemoryFolder::new())
+    run_kept_in(
+        wire,
+        network,
+        key,
+        fingerprint_number,
+        &MemoryFolder::at_home(),
+    )
 }
 
-/// Like `run_on_network`, with `desk` kept by an earlier start: whoever is on it is trusted.
+/// Like `run_on_network`, with `desk` kept by an earlier start: whoever is on it is trusted. It is a desk of before there
+/// were places, so it opens on the first network.
 fn run_with_desk(
     wire: &Wire,
     network: &NearbyNetwork,
@@ -117,12 +130,21 @@ fn run_with_desk(
     fingerprint_number: u8,
     desk: &[Placed],
 ) -> Running {
+    run_kept_in(wire, network, key, fingerprint_number, &kept(desk))
+}
+
+/// A folder in which an earlier start kept `desk`.
+fn kept(desk: &[Placed]) -> MemoryFolder {
     let folder = MemoryFolder::new();
+    let places = KeptPlaces {
+        desk_without_a_place: desk.to_vec(),
+        ..KeptPlaces::default()
+    };
     folder
         .open()
-        .keep_desk(desk)
+        .keep_places(&places)
         .expect("the folder takes a desk");
-    run_kept_in(wire, network, key, fingerprint_number, &folder)
+    folder
 }
 
 fn run_kept_in(
@@ -206,6 +228,12 @@ fn the_loop_puts_what_it_hears_on_the_shelf_and_leaves_the_network_on_quit() {
     );
     fakes.clock.set(at(60));
     network.hear(&nearby("air", "air-13"));
+    fakes
+        .presenter
+        .wait_for("air on the shelf", |snapshot| !snapshot.shelf.is_empty());
+    // What was found is told three seconds later, with whatever comes next.
+    fakes.clock.set(at(63));
+    outbox.send(Msg::WindowFocus(WindowFocus::Inactive));
     outbox.send(Msg::Quit);
     core.join().expect("the core loop ends on Quit");
 
@@ -214,12 +242,25 @@ fn the_loop_puts_what_it_hears_on_the_shelf_and_leaves_the_network_on_quit() {
         .last()
         .expect("the screen was given a snapshot");
     assert_eq!(snapshot.shelf, [waiting("air", "air-13")]);
-    let found = Notice {
-        kind: NoticeKind::FoundNearby,
-        computer: computer("air", "air-13"),
-    };
+    let found = Notice::of(NoticeKind::FoundNearby, computer("air", "air-13"));
     assert_eq!(fakes.notifier.notices(), [found]);
     assert!(!network.is_on_air(&id("studio")));
+}
+
+#[test]
+fn the_loop_says_how_it_ended() {
+    for (msg, ending) in [
+        (Msg::Quit, Ending::Quit),
+        (Msg::StartAgain, Ending::StartAgain),
+    ] {
+        let (discovery, _network) = fake_discovery();
+        let (ports, _fakes) = ports(discovery, Wire::new().join(fingerprint(5)));
+        let (outbox, inbox) = mailbox();
+        outbox.send(msg);
+
+        let state = State::new(computer("studio", "studio-mac"), fingerprint(5));
+        assert_eq!(run(state, ports, &inbox), ending);
+    }
 }
 
 #[test]
@@ -231,6 +272,7 @@ fn a_refused_start_reaches_the_screen_before_anything_else() {
         Wire::new().join(fingerprint(5)),
     );
     let (outbox, inbox) = mailbox();
+    outbox.send(Msg::NetworkSettled(Some(network(1))));
     outbox.send(Msg::Quit);
     run(
         State::new(computer("studio", "studio-mac"), fingerprint(5)),
@@ -370,6 +412,7 @@ fn a_computer_that_dials_twice_is_kept_on_one_connection() {
             Event::Unreachable { .. } => panic!("the studio listens"),
             Event::RoundTrip { .. }
             | Event::Received { .. }
+            | Event::CodeChecked { .. }
             | Event::ClipboardReceived { .. }
             | Event::WifiChecked { .. } => {}
         }
@@ -392,23 +435,19 @@ fn a_computer_that_dials_twice_is_kept_on_one_connection() {
 
 #[test]
 fn a_desk_kept_by_an_earlier_start_is_on_the_screen() {
-    let folder = MemoryFolder::new();
     let air = computer("air", "air-13");
-    folder
-        .open()
-        .keep_desk(&[
-            Placed {
-                computer: computer("studio", "studio-mac"),
-                cell: Cell::MIDDLE,
-                arranger: Arranger::ThisComputer,
-            },
-            Placed {
-                computer: air.clone(),
-                cell: Cell::new(3, 1).expect("a test cell is on the board"),
-                arranger: Arranger::ThisComputer,
-            },
-        ])
-        .expect("the folder takes a desk");
+    let folder = kept(&[
+        Placed {
+            computer: computer("studio", "studio-mac"),
+            cell: Cell::MIDDLE,
+            arranger: Arranger::ThisComputer,
+        },
+        Placed {
+            computer: air.clone(),
+            cell: Cell::new(3, 1).expect("a test cell is on the board"),
+            arranger: Arranger::ThisComputer,
+        },
+    ]);
     let (discovery, _network) = fake_discovery();
     let (ports, fakes) = ports_kept_in(discovery, Wire::new().join(fingerprint(5)), &folder);
     let (outbox, inbox) = mailbox();
@@ -435,23 +474,19 @@ fn a_desk_kept_by_an_earlier_start_is_on_the_screen() {
 
 #[test]
 fn a_measured_round_trip_reaches_the_screen() {
-    let folder = MemoryFolder::new();
     let air = computer_with_fingerprint(8, "air");
-    folder
-        .open()
-        .keep_desk(&[
-            Placed {
-                computer: computer("studio", "studio-mac"),
-                cell: Cell::MIDDLE,
-                arranger: Arranger::ThisComputer,
-            },
-            Placed {
-                computer: air.clone(),
-                cell: Cell::new(3, 1).expect("a test cell is on the board"),
-                arranger: Arranger::ThisComputer,
-            },
-        ])
-        .expect("the folder takes a desk");
+    let folder = kept(&[
+        Placed {
+            computer: computer("studio", "studio-mac"),
+            cell: Cell::MIDDLE,
+            arranger: Arranger::ThisComputer,
+        },
+        Placed {
+            computer: air.clone(),
+            cell: Cell::new(3, 1).expect("a test cell is on the board"),
+            arranger: Arranger::ThisComputer,
+        },
+    ]);
     let wire = Wire::new();
     let (discovery, _network) = fake_discovery();
     let (ports, fakes) = ports_kept_in(discovery, wire.join(fingerprint(5)), &folder);
@@ -584,6 +619,72 @@ fn a_computer_that_stops_sharing_is_let_go_and_found_again_when_it_starts() {
 
     studio.quit();
     air.quit();
+}
+
+/// Two paired computers through the loop: the one with Remote Desktop says it is off, and the other turns it on from its
+/// desk. The first time that fails there and the desk says so; the second time the desk shows it on.
+#[test]
+fn remote_desktop_is_turned_on_from_the_other_desk() {
+    let (wire, network) = (Wire::new(), NearbyNetwork::new());
+    let studio = run_with_desk(
+        &wire,
+        &network,
+        "studio",
+        1,
+        &[placed_at(1, "studio", 2, 1), placed_at(2, "pc", 3, 1)],
+    );
+    let folder = kept(&[placed_at(2, "pc", 2, 1), placed_at(1, "studio", 1, 1)]);
+    let (mut ports, _pc) = ports_kept_in(network.join(), wire.join(fingerprint(2)), &folder);
+    let remote_desktop = FakeRemoteDesktop::set_to(RemoteDesktopStatus::Off);
+    ports.remote_desktop = Box::new(remote_desktop.clone());
+    let (to_pc, inbox) = mailbox();
+    let pc = thread::spawn(move || {
+        run(
+            State::new(computer_with_fingerprint(2, "pc"), fingerprint(2)),
+            ports,
+            &inbox,
+        );
+    });
+    let shows = |there| {
+        move |snapshot: &Snapshot| {
+            matches!(
+                snapshot.connections.as_slice(),
+                [connection] if connection.remote_desktop == there
+            )
+        }
+    };
+    let off = shows(RemoteDesktopThere::Said(RemoteDesktopStatus::Off));
+    let presenter = &studio.fakes.presenter;
+    let _ = presenter.wait_for("Remote Desktop off there", off);
+    let turn_on = || {
+        studio.outbox.send(Msg::TurnOnRemoteDesktop(
+            computer_with_fingerprint(2, "pc").id,
+        ));
+    };
+
+    remote_desktop.stay(RemoteDesktopStatus::Off);
+    turn_on();
+    let told = presenter.wait_for("that it did not turn on", |snapshot| {
+        snapshot.toast.is_some()
+    });
+    assert_eq!(
+        told.toast.map(|shown| shown.toast),
+        Some(Toast::RemoteDesktopNotOn(computer_with_fingerprint(
+            2, "pc"
+        )))
+    );
+
+    remote_desktop.stay(RemoteDesktopStatus::On);
+    turn_on();
+    let _ = presenter.wait_for(
+        "Remote Desktop on there",
+        shows(RemoteDesktopThere::Said(RemoteDesktopStatus::On)),
+    );
+    assert_eq!(remote_desktop.turned_on(), 2);
+
+    to_pc.send(Msg::Quit);
+    pc.join().expect("the core loop ends on Quit");
+    studio.quit();
 }
 
 /// A Mac whose one connection goes over Wi-Fi while `AirDrop` is discoverable shows the notice, opens `AirDrop`'s
@@ -759,15 +860,28 @@ fn studio_and_air_side_by_side() -> (Running, Running) {
 fn the_pointer_crosses_to_the_computer_beside_and_comes_back() {
     let (studio, air) = studio_and_air_side_by_side();
 
-    studio.fakes.input_capture.cross(Edge::Right);
+    studio
+        .fakes
+        .input_capture
+        .cross_at(Edge::Right, Along::START);
     studio.fakes.input_capture.input(click());
     air.fakes.input_emulation.wait_for_emulated(&[click()]);
+    assert_eq!(
+        air.fakes.input_emulation.entered(),
+        [(Edge::Left, Along::START)],
+        "crossed at the top of studio's right edge, it comes in at the top of air's left edge"
+    );
 
     // Past the moment after coming in when crossing back is taken for the pointer resting on the edge.
     air.fakes.clock.set(at(1));
-    air.fakes.input_capture.reach(Edge::Left);
+    air.fakes.input_capture.reach_at(Edge::Left, Along::END);
     studio.fakes.input_capture.wait_for_releases(1);
     air.fakes.input_emulation.wait_for_releases(1);
+    assert_eq!(
+        studio.fakes.input_capture.released_to(),
+        [(Edge::Right, Along::END)],
+        "back at the bottom of air's left edge, it comes in at the bottom of studio's right edge"
+    );
 
     // The same on studio, which the pointer came back to.
     studio.fakes.clock.set(at(1));
@@ -917,7 +1031,7 @@ fn the_button_on_the_computer_the_pointer_went_to_brings_it_back_to_the_other() 
     air.fakes.input_emulation.wait_for_emulated(&[click()]);
     air.fakes
         .presenter
-        .wait_for("the pointer window on air", |snapshot| {
+        .wait_for("air hears it is in control", |snapshot| {
             matches!(snapshot.in_control, InControl::Receiving { .. })
         });
 
@@ -929,7 +1043,7 @@ fn the_button_on_the_computer_the_pointer_went_to_brings_it_back_to_the_other() 
         computer
             .fakes
             .presenter
-            .wait_for("the pointer window closed", |snapshot| {
+            .wait_for("control back here", |snapshot| {
                 snapshot.in_control == InControl::Here
             });
     }
@@ -990,8 +1104,10 @@ fn a_copy_on_one_computer_is_written_on_the_other() {
     studio.fakes.clipboard.copy("from studio");
     air.fakes.clipboard.wait_for_write();
     let written = air.fakes.clipboard.written();
-    assert_eq!(written.len(), 1);
-    assert_eq!(written[0].as_str(), "from studio");
+    let Copied::Whole(expected) = Copied::from_text("from studio") else {
+        panic!("short text is whole");
+    };
+    assert_eq!(written, [expected]);
     studio.quit();
     air.quit();
 }
@@ -1331,7 +1447,7 @@ fn studio_reaching_air_over_ssh() -> (Running, Running) {
     let air = run_on_network(&wire, &network, "air", 8);
     let ssh = SshNetwork::new();
     ssh.add("air", &air.fakes.commands);
-    let studio = run_reaching(&wire, &network, "studio", 5, &MemoryFolder::new(), &ssh);
+    let studio = run_reaching(&wire, &network, "studio", 5, &MemoryFolder::at_home(), &ssh);
     let _ = studio
         .fakes
         .presenter
@@ -1423,6 +1539,19 @@ fn burrow_pair_ssh_in_a_terminal_places_the_other_computer_beside_and_both_desks
 }
 
 #[test]
+fn a_burrow_opened_again_brings_the_window_of_the_one_that_runs_forward() {
+    let wire = Wire::new();
+    let network = NearbyNetwork::new();
+    let studio = run_on_network(&wire, &network, "studio", 5);
+
+    let answer = studio.fakes.commands.run(Command::Show);
+
+    assert_eq!(answer, Answer::Shown);
+    assert_eq!(studio.fakes.presenter.brought_forward(), 1);
+    studio.quit();
+}
+
+#[test]
 fn keys_pasted_on_both_computers_pair_them_and_the_smaller_fingerprint_arranges() {
     let wire = Wire::new();
     let network = NearbyNetwork::new();
@@ -1432,7 +1561,7 @@ fn keys_pasted_on_both_computers_pair_them_and_the_smaller_fingerprint_arranges(
     let air_key = answer_key(&air);
 
     for (running, other_key) in [(&studio, air_key), (&air, studio_key)] {
-        running.outbox.send(Msg::KeyPasted(other_key.to_string()));
+        running.outbox.send(Msg::KeyPasted(Some(other_key)));
         let _ = running
             .fakes
             .presenter

@@ -18,6 +18,7 @@
   <p class="micro">{m.releaseSource()}</p>
   <h1 class="mt-3 font-display text-5xl font-semibold">{m.getBurrow()}</h1>
   <p class="mt-4 max-w-[65ch] text-lg">{m.sameBuild()}</p>
+  <p class="mt-3 max-w-[65ch]">{m.linuxFeatures()}</p>
 </header>
 
 <Section id="preview" title={m.preview()}>
@@ -49,26 +50,25 @@
 {#if preview}
   <Section id="open" title={m.beforeOpening()}>
     <div class="grid gap-6 md:grid-cols-2">
-      {#if preview.sums}
-        <Panel class="p-6">
-          <h3 class="font-display text-xl font-semibold">{m.checkFile()}</h3>
-          <p class="my-3">{m.verify()}</p>
-          <code>shasum -a 256 FILE</code>
-        </Panel>
-      {/if}
+      <Panel class="p-6">
+        <h3 class="font-display text-xl font-semibold">{m.checkFile()}</h3>
+        <p class="my-3">{m.verify()}</p>
+        <code>shasum -a 256 FILE</code>
+      </Panel>
       <Panel class="p-6">
         <h3 class="font-display text-xl font-semibold">{m.firstMac()}</h3>
         <p class="mt-3">{m.unsigned()}</p>
-        <p class="mt-3"><a class="link" href={localizeHref("/docs/install/")}>{m.installGuide()}</a></p>
+        <p class="mt-3">{m.permissionsAgain()}</p>
       </Panel>
     </div>
+    <p class="mt-3"><a class="link" href={localizeHref("/docs/install/")}>{m.installGuide()}</a></p>
   </Section>
 {/if}
 
 <Section id="source" title={m.buildTwo()}>
   <Panel class="p-6">
     <p>{m.compile()}</p>
-    <p class="my-4 border-l border-accent bg-panel2 p-4"><code>cargo run --locked -p burrow</code></p>
+    <p class="my-4 border-l border-accent bg-panel2 p-4"><code>cargo dev</code></p>
     <p>{m.sourceMac()}</p>
     <p class="mt-3"><a class="link" href={localizeHref("/docs/build/")}>{m.buildSteps()}</a></p>
   </Panel>

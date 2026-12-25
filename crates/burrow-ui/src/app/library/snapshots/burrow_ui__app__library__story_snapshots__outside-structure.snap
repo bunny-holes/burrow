@@ -1,0 +1,11 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Region "Outside"
+    Heading "Nothing is shared on this network"  level=3
+    Label  value="It is not one of your places. Make it one, and the computers here can share."
+
+story    0,0 914x411.5
+outside  0,0 914x411.5

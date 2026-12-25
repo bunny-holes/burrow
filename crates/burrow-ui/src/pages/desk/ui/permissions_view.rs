@@ -2,13 +2,16 @@ use std::rc::Rc;
 
 use burrow_domain::{InputPermission, InputStatus};
 use gpui::{
-    App, InteractiveElement, IntoElement, ParentElement, RenderOnce, Styled, Window, div,
-    prelude::FluentBuilder, px,
+    App, ClickEvent, InteractiveElement, IntoElement, ParentElement, RenderOnce, Styled, Window,
+    div, prelude::FluentBuilder, px,
 };
 use saseon::a11y::static_text;
-use saseon::text::{NO_VALUE, micro, title};
+use saseon::button::{Button, ButtonVariants as _};
+use saseon::label::Label;
+use saseon::text::NO_VALUE;
 use saseon::theme::{MONO, SANS, Theme};
-use saseon::ui::button::Button;
+
+use crate::shared::callback::Callback;
 
 /// This computer's permissions to use its mouse and keyboard, as its system last told them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -21,14 +24,19 @@ pub(crate) type OpenSettings = Rc<dyn Fn(&InputPermission, &mut Window, &mut App
 
 /// Both permissions, what the system says of each and a button to its pane of System Settings, at all times: the user
 /// checks or changes them whenever they want. While this computer can't be controlled, a heading says why above them,
-/// and the button of a permission that is off is drawn in full.
+/// and the button of a permission that is off is drawn in full. macOS gives Input Monitoring only to a Burrow that
+/// starts after it was turned on, so while it is off, Burrow offers to start again.
 #[derive(IntoElement)]
 pub(crate) struct PermissionsView {
     pub(crate) state: PermissionsState,
     pub(crate) open: OpenSettings,
+    pub(crate) start_again: Callback<ClickEvent>,
 }
 
 const HEADING: &str = "This computer can’t be controlled";
+/// Shown short, under the permission it is about, and read in full.
+const AFTER_A_START: &str = "Works after a restart.";
+const AFTER_A_START_READ: &str = "macOS counts Input Monitoring once Burrow starts again.";
 
 /// Each permission: what it is called, and the ids of its line and its button.
 const PERMISSIONS: [(InputPermission, &str, &str, &str); 2] = [
@@ -80,16 +88,23 @@ impl RenderOnce for PermissionsView {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
         let input = self.state.input;
+        let start_again = self.start_again;
+        let waits_for_a_start =
+            input.is_some_and(|input| input.missing(InputPermission::InputMonitoring));
         div()
             .debug_selector(|| "permissions".into())
             .flex()
             .flex_col()
             .flex_none()
             .gap(px(8.))
-            .text_color(theme.ink)
+            .text_color(theme.ink())
             .map(|view| match why_blocked(input) {
                 Some(why) => view
-                    .child(static_text("permissions-heading", HEADING, title(HEADING)))
+                    .child(static_text(
+                        "permissions-heading",
+                        HEADING,
+                        Label::title(HEADING),
+                    ))
                     .child(static_text(
                         "permissions-help",
                         why.clone(),
@@ -98,14 +113,15 @@ impl RenderOnce for PermissionsView {
                 None => view.child(static_text(
                     "permissions-heading",
                     "Permissions on this computer",
-                    micro("PERMISSIONS ON THIS COMPUTER").text_color(theme.muted),
+                    Label::micro("PERMISSIONS ON THIS COMPUTER").text_color(theme.muted()),
                 )),
             })
             .children(PERMISSIONS.map(|(permission, name, line_id, button_id)| {
                 let granted = Granted::of(input, permission);
                 let (shown, read) = granted.words();
                 let open = Rc::clone(&self.open);
-                let button = Button::new(button_id, format!("Open {name}"))
+                let button = Button::new(button_id)
+                    .label(format!("Open {name}"))
                     .on_click(move |_, window, cx| open(&permission, window, cx));
                 let line = div()
                     .flex()
@@ -118,9 +134,9 @@ impl RenderOnce for PermissionsView {
                             .flex_none()
                             .font_family(MONO)
                             .text_color(if granted == Granted::Off {
-                                theme.ink
+                                theme.ink()
                             } else {
-                                theme.muted
+                                theme.muted()
                             })
                             .child(shown),
                     );
@@ -138,6 +154,24 @@ impl RenderOnce for PermissionsView {
                         }
                     })
             }))
+            .when(waits_for_a_start, |view| {
+                view.child(static_text(
+                    "after-a-start",
+                    AFTER_A_START_READ,
+                    div()
+                        .font_family(SANS)
+                        .text_color(theme.muted())
+                        .child(AFTER_A_START),
+                ))
+                .child(
+                    div().flex().child(
+                        Button::new("start-again")
+                            .label("Restart Burrow")
+                            .ghost()
+                            .on_click(move |event, window, cx| start_again(event, window, cx)),
+                    ),
+                )
+            })
     }
 }
 

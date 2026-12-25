@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 pub mod port;
+pub mod remote_screen;
 
 mod airdrop;
 mod clipboard;
@@ -17,7 +18,10 @@ mod keys;
 mod logged;
 mod mailbox;
 mod msg;
+mod news;
 mod pairing;
+mod places;
+mod remote_desktop;
 mod run;
 mod snapshot;
 mod state;
@@ -29,9 +33,10 @@ pub use mailbox::{Inbox, Outbox, mailbox};
 pub use msg::Msg;
 pub use run::{Ports, run};
 pub use snapshot::{
-    ClipboardSize, ComputerStatus, Connection, DeskJoin, Disagreement, DiscoveryStatus, InControl,
-    InputStatus, LastClipboard, ListeningStatus, OnDesk, PairingAsk, Sharing, Snapshot, Toast,
-    TrustAsk, WindowNotice, WindowToast,
+    CertificateThere, ClipboardSize, ComputerStatus, Connection, DeskJoin, Disagreement,
+    DiscoveryStatus, Far, InControl, InputStatus, LastClipboard, ListeningStatus, NamedPlace,
+    OnDesk, PairingAsk, Reach, RemoteDesktopThere, Sharing, Snapshot, Toast, TrustAsk,
+    WindowNotice, WindowToast,
 };
-pub use state::State;
+pub use state::{Ending, State};
 pub use update::{Changed, update};

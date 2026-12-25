@@ -3,17 +3,27 @@
 use burrow_app::port::commands::{Refusal, Trusted};
 use burrow_app::port::remote;
 use burrow_app::port::transport::KeyExchange;
-use burrow_app::{ComputerStatus, DeskJoin, Disagreement, OnDesk, Sharing, Snapshot, Toast};
-use burrow_domain::{Arranger, ComputerId, ComputerName, OnShelf, PAIRING_TRIES, Standing};
+use burrow_app::remote_screen::There;
+use burrow_app::{
+    ComputerStatus, DeskJoin, Disagreement, Far, OnDesk, Reach, RemoteDesktopThere, Sharing,
+    Snapshot, Toast,
+};
+use burrow_domain::{
+    Arranger, ComputerId, ComputerName, OnShelf, Os, PAIRING_TRIES, RemoteDesktopStatus, Standing,
+    Whereabouts,
+};
 use gpui::SharedString;
-use saseon::assets::Icon;
+use saseon::IconName;
 
+use crate::entities::notice::who;
 use crate::shared::text::whole_milliseconds;
 
 use super::ui::{
-    AccessState, BoardCardState, BoardState, CardLook, InspectorState, JoinLook, JoinState,
-    Namesake, NoticeCardState, PairingAskState, PairingHintState, PermissionsState, RemoveAsk,
-    ShelfCardLook, ShelfCardState, ShelfState, SshAsk, SshOffer, ToastNews, ToastState, TrustAsk,
+    AccessState, BoardCardState, BoardState, CardLook, ElsewhereState, FarGroup, FarState,
+    InspectorState, JoinLook, JoinState, Namesake, NoticeCardState, OpenRemoteDesktop,
+    OutsideState, PairingAskState, PairingHintState, PermissionsState, RemoteDesktopAsk,
+    RemoteDesktopOffer, RemoteDesktopState, RemoteDesktopSwitch, RemoveAsk, ShelfCardLook,
+    ShelfCardState, ShelfState, SshAsk, SshOffer, ToastNews, ToastState, TrustAsk,
 };
 
 /// This computer's permissions, whatever they are. While sharing is stopped nothing asks the system, so no answer stands.
@@ -53,7 +63,9 @@ pub(super) fn shelf_state(snapshot: &Snapshot) -> ShelfState {
 /// The board, with `chosen` in brackets: the computer the user chose, or this computer when none is chosen or the one
 /// chosen left the desk.
 pub(super) fn board_state(snapshot: &Snapshot, chosen: Option<&ComputerId>) -> BoardState {
-    let chosen = chosen_on_desk(snapshot, chosen).map(|on_desk| &on_desk.computer.id);
+    let chosen = chosen_on_desk(snapshot, chosen)
+        .filter(|_| chosen_elsewhere(snapshot, chosen).is_none())
+        .map(|on_desk| &on_desk.computer.id);
     BoardState {
         cards: snapshot
             .desk
@@ -80,6 +92,94 @@ fn chosen_on_desk<'a>(snapshot: &'a Snapshot, chosen: Option<&ComputerId>) -> Op
                 .iter()
                 .find(|on_desk| on_desk.computer.id == snapshot.this_computer.id)
         })
+}
+
+/// The computer the user chose, when it is not on the desk in sight.
+fn chosen_elsewhere<'a>(snapshot: &'a Snapshot, chosen: Option<&ComputerId>) -> Option<&'a Far> {
+    let chosen = chosen?;
+    snapshot
+        .elsewhere
+        .iter()
+        .find(|far| &far.computer.id == chosen)
+}
+
+/// On which desks a computer stands.
+fn desks_text(snapshot: &Snapshot, computer: &ComputerId) -> SharedString {
+    let desks: Vec<String> = snapshot
+        .places
+        .iter()
+        .filter(|place| place.computers.iter().any(|there| &there.id == computer))
+        .map(|place| place.name.to_string())
+        .collect();
+    match desks.as_slice() {
+        [] => "On no desk".into(),
+        [desk] => format!("On the {desk} desk").into(),
+        _ => format!("On {} desks: {}", desks.len(), desks.join(", ")).into(),
+    }
+}
+
+/// What stands in the board's room while this computer is at no place; none at one. Between two networks the desk of the
+/// last place stays in sight.
+pub(super) fn outside_state(snapshot: &Snapshot) -> Option<OutsideState> {
+    let (heading, why) = match snapshot.whereabouts {
+        Whereabouts::At { .. } | Whereabouts::Between { last: Some(_) } => return None,
+        Whereabouts::Between { last: None } => (
+            "Checking the network",
+            "The desk opens once it is known which network this is.",
+        ),
+        Whereabouts::Outside { network: Some(_) } => (
+            "Nothing is shared on this network",
+            "It is not one of your places. Make it one, and the computers here can share.",
+        ),
+        Whereabouts::Outside { network: None } => (
+            "Nothing is shared here",
+            "This computer is on no network that Burrow can know again.",
+        ),
+    };
+    Some(OutsideState {
+        heading: heading.into(),
+        why: why.into(),
+    })
+}
+
+/// The paired computers that are not on the desk in sight, under their places, and outside what makes the network a place.
+/// None at a place that has every one of them on its desk.
+pub(super) fn elsewhere_state(
+    snapshot: &Snapshot,
+    chosen: Option<&ComputerId>,
+) -> Vec<ElsewhereState> {
+    let mut groups: Vec<FarGroup> = Vec::new();
+    let places = snapshot.places.iter().map(Some).chain([None]);
+    for place in places {
+        let computers: Vec<FarState> = snapshot
+            .elsewhere
+            .iter()
+            .filter(|far| far.place == place.map(|place| place.id))
+            .map(|far| FarState {
+                id: far.computer.id.clone(),
+                name: far.computer.name.to_string().into(),
+                is_nearby: far.reach == Reach::Nearby,
+                is_selected: chosen == Some(&far.computer.id),
+            })
+            .collect();
+        if !computers.is_empty() {
+            groups.push(FarGroup {
+                place: place.map(|place| (place.name.to_string().into(), place.mark)),
+                computers,
+            });
+        }
+    }
+    let outside = match snapshot.whereabouts {
+        Whereabouts::At { .. } | Whereabouts::Between { last: Some(_) } => None,
+        Whereabouts::Between { last: None } => Some(ElsewhereState::Outside { can_ask: false }),
+        Whereabouts::Outside { network } => Some(ElsewhereState::Outside {
+            can_ask: network.is_some(),
+        }),
+    };
+    outside
+        .into_iter()
+        .chain((!groups.is_empty()).then_some(ElsewhereState::Computers(groups)))
+        .collect()
 }
 
 fn join_state(desk_join: DeskJoin) -> JoinState {
@@ -221,12 +321,12 @@ pub(super) fn toast_state(snapshot: &Snapshot) -> Option<ToastState> {
             name: SharedString::from(computer.name.to_string()),
         },
         Toast::KeyCopied => said(
-            Icon::Copy,
+            IconName::Copy,
             "This computer's key is copied.",
             ["Key copied".into()],
         ),
         Toast::NotAKey => said(
-            Icon::Warn,
+            IconName::Warn,
             "The clipboard holds no Burrow key.",
             ["No key on the clipboard".into()],
         ),
@@ -243,14 +343,24 @@ pub(super) fn toast_state(snapshot: &Snapshot) -> Option<ToastState> {
             } else {
                 "trusted"
             };
-            said(Icon::Lock, say, [name, what.to_owned()])
+            said(IconName::Lock, say, [name, what.to_owned()])
         }
         Toast::PairedOverSsh { computer, host } => {
             let name = computer.name.to_string();
             said(
-                Icon::Link,
+                IconName::Link,
                 format!("{name} and this computer trust each other, through SSH to {host}."),
                 [name, "paired over SSH".to_owned()],
+            )
+        }
+        Toast::RemoteDesktopNotOn(computer) => {
+            let name = &computer.name;
+            said(
+                IconName::Warn,
+                format!(
+                    "Remote Desktop to {name} is still not on. Turn it on in Windows Settings there."
+                ),
+                [name.to_string(), "Remote Desktop not on".into()],
             )
         }
         Toast::Refused(refusal) => refused(refusal),
@@ -261,7 +371,7 @@ pub(super) fn toast_state(snapshot: &Snapshot) -> Option<ToastState> {
     })
 }
 
-fn said<const N: usize>(icon: Icon, say: impl Into<String>, parts: [String; N]) -> ToastNews {
+fn said<const N: usize>(icon: IconName, say: impl Into<String>, parts: [String; N]) -> ToastNews {
     ToastNews::Said {
         icon,
         say: SharedString::from(say.into()),
@@ -273,34 +383,39 @@ fn said<const N: usize>(icon: Icon, say: impl Into<String>, parts: [String; N]) 
 fn refused(refusal: &Refusal) -> ToastNews {
     match refusal {
         Refusal::OwnKey => said(
-            Icon::Warn,
+            IconName::Warn,
             "That is this computer's own key. Paste it on the other computer.",
             ["This computer's own key".into()],
         ),
+        Refusal::Outside => said(
+            IconName::Warn,
+            "This computer is at no place, so it has no desk to put another on. Make this network a place first.",
+            ["At no place".into()],
+        ),
         Refusal::DeskFull => said(
-            Icon::Warn,
+            IconName::Warn,
             "The desk is full. Take a computer off it first.",
             ["Desk full".into()],
         ),
         Refusal::Busy { host } => said(
-            Icon::Warn,
+            IconName::Warn,
             format!("Burrow is pairing over SSH with {host} already."),
             [format!("Pairing with {host}")],
         ),
         Refusal::ReachedItself { host } => said(
-            Icon::Warn,
+            IconName::Warn,
             format!("SSH to {host} reached this computer itself. Nothing was trusted."),
             [host.to_string(), "this computer".into()],
         ),
         Refusal::NotTheCard { host, card } => said(
-            Icon::Warn,
+            IconName::Warn,
             format!(
                 "The Burrow at {host} has another key than {card} on the network. Nothing was trusted."
             ),
             [host.to_string(), format!("not {card}'s key")],
         ),
         Refusal::NoHost { card } => said(
-            Icon::Warn,
+            IconName::Warn,
             format!("No Host in the SSH config is named {card}."),
             [format!("No SSH host for {card}")],
         ),
@@ -322,7 +437,7 @@ fn refused(refusal: &Refusal) -> ToastNews {
                 None => "Nothing was trusted.".to_owned(),
             };
             ToastNews::Said {
-                icon: Icon::Warn,
+                icon: IconName::Warn,
                 say: SharedString::from(format!("{why} {rest}")),
                 parts: parts.into_iter().map(SharedString::from).collect(),
             }
@@ -455,6 +570,18 @@ pub(super) fn trust_ask(snapshot: &Snapshot) -> Option<TrustAsk> {
 /// The inspector describes the chosen computer: where its connection reaches it, and how that is protected. This
 /// computer does not know its own address, and never comes off its desk.
 pub(super) fn inspector_state(snapshot: &Snapshot, chosen: Option<&ComputerId>) -> InspectorState {
+    if let Some(far) = chosen_elsewhere(snapshot, chosen) {
+        return InspectorState {
+            name: SharedString::from(far.computer.name.to_string()),
+            os: far.computer.os,
+            address: None,
+            encryption: None,
+            note: Some(desks_text(snapshot, &far.computer.id)),
+            removable: true,
+            key: key_lines(&far.computer.id),
+            ssh: None,
+        };
+    }
     let Some(on_desk) = chosen_on_desk(snapshot, chosen) else {
         let computer = &snapshot.this_computer;
         return InspectorState {
@@ -462,7 +589,7 @@ pub(super) fn inspector_state(snapshot: &Snapshot, chosen: Option<&ComputerId>) 
             os: computer.os,
             address: None,
             encryption: None,
-            arranged_on: None,
+            note: None,
             removable: false,
             key: key_lines(&computer.id),
             ssh: None,
@@ -486,18 +613,182 @@ pub(super) fn inspector_state(snapshot: &Snapshot, chosen: Option<&ComputerId>) 
                 KeyExchange::Classic => "TLS 1.3 \u{b7} X25519",
             })
         }),
-        arranged_on: (on_desk.arranger == Arranger::Other)
-            .then(|| SharedString::from(computer.name.to_string())),
+        note: (on_desk.arranger == Arranger::Other)
+            .then(|| SharedString::from(format!("Arranged on {}", computer.name))),
         removable: on_desk.status != ComputerStatus::ThisComputer,
         key: key_lines(&computer.id),
         ssh: ssh_offer(snapshot, on_desk),
     }
 }
 
+/// Remote Desktop to the chosen computer, when that is another one with Windows: only Windows takes it. None too in the
+/// moment before a computer just paired says how it is.
+pub(super) fn remote_desktop_state(
+    snapshot: &Snapshot,
+    chosen: Option<&ComputerId>,
+) -> Option<RemoteDesktopState> {
+    let on_desk = chosen_on_desk(snapshot, chosen).filter(|on_desk| {
+        on_desk.computer.os == Os::Windows && on_desk.status != ComputerStatus::ThisComputer
+    })?;
+    let name = &on_desk.computer.name;
+    let (heading, help, switch) = match remote_desktop_there(snapshot, on_desk) {
+        None => (
+            "Remote Desktop",
+            format!("Whether it is on shows once {name} is connected."),
+            None,
+        ),
+        Some(RemoteDesktopThere::NotSaid) => return None,
+        Some(RemoteDesktopThere::TurningOn) => (
+            "Remote Desktop is off",
+            format!("{name} is turning it on."),
+            Some(RemoteDesktopSwitch::TurningOn),
+        ),
+        Some(RemoteDesktopThere::Said(status)) => match status {
+            RemoteDesktopStatus::On => (
+                "Remote Desktop is on",
+                format!(
+                    "{name} takes Remote Desktop connections. Sign in with an account of {name} that has a password."
+                ),
+                Some(RemoteDesktopSwitch::Open),
+            ),
+            RemoteDesktopStatus::Off => (
+                "Remote Desktop is off",
+                format!("{name} takes no Remote Desktop connections."),
+                Some(RemoteDesktopSwitch::TurnOn),
+            ),
+            RemoteDesktopStatus::HeldOff => (
+                "Remote Desktop is off",
+                format!(
+                    "An administrator\u{2019}s policy on {name} holds it off, so Burrow can\u{2019}t turn it on."
+                ),
+                None,
+            ),
+            RemoteDesktopStatus::NoHost => (
+                "No Remote Desktop",
+                format!("{name} has Windows Home, which takes no Remote Desktop connections."),
+                None,
+            ),
+            RemoteDesktopStatus::Unreadable => (
+                "Remote Desktop",
+                format!("Burrow on {name} could not read whether it is on."),
+                None,
+            ),
+        },
+    };
+    Some(RemoteDesktopState {
+        heading: SharedString::from(heading),
+        help: SharedString::from(help),
+        switch,
+    })
+}
+
+/// The Windows computers of the desk whose screen can be opened from here now, or whose Remote Desktop can be turned on:
+/// each but the one chosen, of which `remote_desktop_state` says more.
+pub(super) fn remote_desktop_offers(
+    snapshot: &Snapshot,
+    chosen: Option<&ComputerId>,
+) -> Vec<RemoteDesktopOffer> {
+    let others = snapshot.desk.iter().filter(|on_desk| {
+        on_desk.computer.os == Os::Windows && Some(&on_desk.computer.id) != chosen
+    });
+    others
+        .filter_map(|on_desk| {
+            let switch = match remote_desktop_there(snapshot, on_desk)? {
+                RemoteDesktopThere::Said(RemoteDesktopStatus::On) => RemoteDesktopSwitch::Open,
+                RemoteDesktopThere::Said(RemoteDesktopStatus::Off) => RemoteDesktopSwitch::TurnOn,
+                RemoteDesktopThere::TurningOn => RemoteDesktopSwitch::TurningOn,
+                RemoteDesktopThere::NotSaid
+                | RemoteDesktopThere::Said(
+                    RemoteDesktopStatus::HeldOff
+                    | RemoteDesktopStatus::NoHost
+                    | RemoteDesktopStatus::Unreadable,
+                ) => return None,
+            };
+            Some(RemoteDesktopOffer {
+                computer: on_desk.computer.id.clone(),
+                name: on_desk.computer.name.to_string().into(),
+                switch,
+            })
+        })
+        .collect()
+}
+
+/// What a paired computer said of Remote Desktop to it; none while it is not connected.
+fn remote_desktop_there(snapshot: &Snapshot, on_desk: &OnDesk) -> Option<RemoteDesktopThere> {
+    if on_desk.status != ComputerStatus::Connected {
+        return None;
+    }
+    snapshot
+        .connections
+        .iter()
+        .find(|connection| {
+            on_desk
+                .computer
+                .id
+                .is_fingerprint(connection.peer.fingerprint)
+        })
+        .map(|connection| connection.remote_desktop)
+}
+
+/// The computer whose screen the user opens, with what the desk knows of it. None once Remote Desktop to it is not on.
+pub(super) fn open_remote_desktop(
+    snapshot: &Snapshot,
+    computer: &ComputerId,
+) -> Option<OpenRemoteDesktop> {
+    let on_desk = snapshot
+        .desk
+        .iter()
+        .find(|on_desk| &on_desk.computer.id == computer)?;
+    let is_on = remote_desktop_there(snapshot, on_desk)?
+        == RemoteDesktopThere::Said(RemoteDesktopStatus::On);
+    is_on.then(|| OpenRemoteDesktop {
+        computer: on_desk.computer.clone(),
+        there: There::of(snapshot, computer),
+    })
+}
+
+/// What the user is asked before Remote Desktop to a computer is turned on: what it opens, and to whom. None once it
+/// is not off any more.
+pub(super) fn remote_desktop_ask(
+    snapshot: &Snapshot,
+    computer: &ComputerId,
+) -> Option<RemoteDesktopAsk> {
+    let on_desk = snapshot
+        .desk
+        .iter()
+        .find(|on_desk| &on_desk.computer.id == computer)?;
+    if remote_desktop_there(snapshot, on_desk)?
+        != RemoteDesktopThere::Said(RemoteDesktopStatus::Off)
+    {
+        return None;
+    }
+    let name = &on_desk.computer.name;
+    Some(RemoteDesktopAsk {
+        computer: computer.clone(),
+        title: SharedString::from(format!("Turn on Remote Desktop to {name}?")),
+        detail: SharedString::from(format!(
+            "Any device on its network can then try to sign in to {name}, with an account of {name} that has a \
+             password. Turn it off again in Windows Settings there."
+        )),
+        yes: SharedString::from("Turn on"),
+    })
+}
+
 /// What the user is asked before a computer comes off the desk, as the draft asks it: one that arranges the two ends
 /// the pairing on both, and one not heard nearby is trusted no more and does not wait on the shelf. None for this
 /// computer, or one not on the desk.
 pub(super) fn remove_ask(snapshot: &Snapshot, computer: &ComputerId) -> Option<RemoveAsk> {
+    if let Some(far) = chosen_elsewhere(snapshot, Some(computer)) {
+        let name = &far.computer.name;
+        return Some(RemoveAsk {
+            computer: computer.clone(),
+            title: format!("End pairing with {name}?").into(),
+            detail: "It comes off the desk of every place. Pairing again starts with a new code."
+                .into(),
+            yes: "End pairing".into(),
+            everywhere: true,
+        });
+    }
     let on_desk = snapshot
         .desk
         .iter()
@@ -533,6 +824,7 @@ pub(super) fn remove_ask(snapshot: &Snapshot, computer: &ComputerId) -> Option<R
         } else {
             "Remove"
         }),
+        everywhere: false,
     })
 }
 
@@ -540,7 +832,8 @@ pub(super) fn notice_state(snapshot: &Snapshot) -> Option<NoticeCardState> {
     let shown = snapshot.notice.as_ref()?;
     Some(NoticeCardState {
         number: shown.number,
-        name: SharedString::from(shown.notice.computer.name.to_string()),
+        who: SharedString::from(who(&shown.notice)),
+        several: shown.notice.others > 0,
         kind: shown.notice.kind,
     })
 }
@@ -579,6 +872,10 @@ mod tests {
         Snapshot {
             this_computer: computer("this", "this-mac"),
             this_fingerprint: fingerprint(1),
+            whereabouts: burrow_testkit::build::at_home(),
+            places: vec![burrow_testkit::build::home()],
+            suggested_mark: burrow_domain::Mark::Ears,
+            elsewhere: Vec::new(),
             sharing: Sharing::On,
             desk: vec![OnDesk {
                 computer: computer("this", "this-mac"),
@@ -938,7 +1235,7 @@ mod tests {
                 os: Os::Mac,
                 address: None,
                 encryption: None,
-                arranged_on: None,
+                note: None,
                 removable: false,
                 key: key_lines(&computer("this", "this-mac").id),
                 ssh: None,
@@ -962,17 +1259,15 @@ mod tests {
         let mut snapshot = snapshot_with(Vec::new());
         snapshot.notice = Some(WindowNotice {
             number: 3,
-            notice: Notice {
-                kind: NoticeKind::FoundNearby,
-                computer: computer("air", "air-13"),
-            },
+            notice: Notice::of(NoticeKind::FoundNearby, computer("air", "air-13")),
         });
 
         assert_eq!(
             notice_state(&snapshot),
             Some(NoticeCardState {
                 number: 3,
-                name: "air-13".into(),
+                who: "air-13".into(),
+                several: false,
                 kind: NoticeKind::FoundNearby,
             })
         );
@@ -1030,6 +1325,8 @@ mod tests {
         macpro.disagreement = Some(Disagreement::Here { by: old });
         snapshot.desk.push(macpro);
         snapshot.connections = vec![Connection {
+            remote_desktop: burrow_app::RemoteDesktopThere::NotSaid,
+            remote_desktop_certificate: burrow_app::CertificateThere::NotAsked,
             input: burrow_app::InputStatus::Allowed,
             peer: Peer {
                 fingerprint: fingerprint(5),
@@ -1187,12 +1484,174 @@ mod tests {
                 os: Os::Mac,
                 address: Some("192.168.0.33".into()),
                 encryption: Some("TLS 1.3 \u{b7} ML-KEM".into()),
-                arranged_on: Some("macpro-xiyo".into()),
+                note: Some("Arranged on macpro-xiyo".into()),
                 removable: true,
                 key: inspector.key.clone(),
                 ssh: None,
             }
         );
+    }
+
+    /// `butterbook`, with macpro-xiyo a Windows computer that said `there` of Remote Desktop.
+    fn beside_windows(there: RemoteDesktopThere) -> (Snapshot, ComputerId) {
+        let mut snapshot = butterbook();
+        snapshot.desk[2].computer.os = Os::Windows;
+        snapshot.connections[0].remote_desktop = there;
+        let id = snapshot.desk[2].computer.id.clone();
+        (snapshot, id)
+    }
+
+    #[test]
+    fn a_windows_computer_says_whether_remote_desktop_is_on_and_offers_what_can_be_done() {
+        use RemoteDesktopStatus::{HeldOff, NoHost, Off, On, Unreadable};
+        use RemoteDesktopThere::{Said, TurningOn};
+        let said = |there| {
+            let (snapshot, id) = beside_windows(there);
+            remote_desktop_state(&snapshot, Some(&id)).map(|state| {
+                (
+                    state.heading.to_string(),
+                    state.help.to_string(),
+                    state.switch,
+                )
+            })
+        };
+        let words =
+            |heading: &str, help: &str, switch| Some((heading.to_owned(), help.to_owned(), switch));
+
+        assert_eq!(
+            said(Said(On)),
+            words(
+                "Remote Desktop is on",
+                "macpro-xiyo takes Remote Desktop connections. Sign in with an account of macpro-xiyo that has a password.",
+                Some(RemoteDesktopSwitch::Open)
+            )
+        );
+        assert_eq!(
+            said(Said(Off)),
+            words(
+                "Remote Desktop is off",
+                "macpro-xiyo takes no Remote Desktop connections.",
+                Some(RemoteDesktopSwitch::TurnOn)
+            )
+        );
+        assert_eq!(
+            said(TurningOn),
+            words(
+                "Remote Desktop is off",
+                "macpro-xiyo is turning it on.",
+                Some(RemoteDesktopSwitch::TurningOn)
+            )
+        );
+        assert_eq!(
+            said(Said(HeldOff)),
+            words(
+                "Remote Desktop is off",
+                "An administrator\u{2019}s policy on macpro-xiyo holds it off, so Burrow can\u{2019}t turn it on.",
+                None
+            )
+        );
+        assert_eq!(
+            said(Said(NoHost)),
+            words(
+                "No Remote Desktop",
+                "macpro-xiyo has Windows Home, which takes no Remote Desktop connections.",
+                None
+            )
+        );
+        assert_eq!(
+            said(Said(Unreadable)),
+            words(
+                "Remote Desktop",
+                "Burrow on macpro-xiyo could not read whether it is on.",
+                None
+            )
+        );
+        assert_eq!(said(RemoteDesktopThere::NotSaid), None);
+    }
+
+    #[test]
+    fn what_can_be_opened_or_turned_on_is_offered_whichever_card_is_chosen() {
+        use RemoteDesktopStatus::{HeldOff, NoHost, Off, On, Unreadable};
+        use RemoteDesktopThere::{NotSaid, Said, TurningOn};
+        let offered = |there| {
+            let (snapshot, _) = beside_windows(there);
+            let offers = remote_desktop_offers(&snapshot, None).into_iter();
+            offers
+                .map(|offer| (offer.name.to_string(), offer.switch))
+                .collect::<Vec<_>>()
+        };
+        for (there, switch) in [
+            (Said(On), RemoteDesktopSwitch::Open),
+            (Said(Off), RemoteDesktopSwitch::TurnOn),
+            (TurningOn, RemoteDesktopSwitch::TurningOn),
+        ] {
+            assert_eq!(offered(there), [("macpro-xiyo".to_owned(), switch)]);
+        }
+        for there in [NotSaid, Said(HeldOff), Said(NoHost), Said(Unreadable)] {
+            assert_eq!(offered(there), [], "{there:?}");
+        }
+
+        let (mut snapshot, id) = beside_windows(Said(On));
+        assert_eq!(
+            remote_desktop_offers(&snapshot, Some(&id)),
+            [],
+            "of the one chosen more is said"
+        );
+        snapshot.desk[2].status = ComputerStatus::Offline;
+        assert_eq!(remote_desktop_offers(&snapshot, None), []);
+    }
+
+    #[test]
+    fn remote_desktop_is_not_known_of_a_windows_computer_not_connected() {
+        let (mut snapshot, id) = beside_windows(RemoteDesktopThere::NotSaid);
+        snapshot.desk[2].status = ComputerStatus::Offline;
+        snapshot.connections.clear();
+
+        assert_eq!(
+            remote_desktop_state(&snapshot, Some(&id)).map(|state| (state.help, state.switch)),
+            Some((
+                "Whether it is on shows once macpro-xiyo is connected.".into(),
+                None
+            ))
+        );
+        assert_eq!(remote_desktop_ask(&snapshot, &id), None);
+    }
+
+    #[test]
+    fn remote_desktop_is_said_only_of_another_computer_with_windows() {
+        let off = RemoteDesktopThere::Said(RemoteDesktopStatus::Off);
+        let (mut snapshot, id) = beside_windows(off);
+        assert_eq!(remote_desktop_state(&snapshot, None), None, "this computer");
+
+        snapshot.desk[2].computer.os = Os::Mac;
+        assert_eq!(remote_desktop_state(&snapshot, Some(&id)), None, "a Mac");
+    }
+
+    #[test]
+    fn turning_on_remote_desktop_asks_only_while_it_is_off() {
+        let asked = |there| {
+            let (snapshot, id) = beside_windows(there);
+            remote_desktop_ask(&snapshot, &id).map(|ask| (ask.title, ask.detail, ask.yes))
+        };
+
+        assert_eq!(
+            asked(RemoteDesktopThere::Said(RemoteDesktopStatus::Off)),
+            Some((
+                "Turn on Remote Desktop to macpro-xiyo?".into(),
+                "Any device on its network can then try to sign in to macpro-xiyo, with an account of macpro-xiyo \
+                 that has a password. Turn it off again in Windows Settings there."
+                    .into(),
+                "Turn on".into(),
+            ))
+        );
+        for there in [
+            RemoteDesktopThere::NotSaid,
+            RemoteDesktopThere::TurningOn,
+            RemoteDesktopThere::Said(RemoteDesktopStatus::On),
+            RemoteDesktopThere::Said(RemoteDesktopStatus::HeldOff),
+        ] {
+            assert_eq!(asked(there), None, "{there:?}");
+        }
     }
 
     #[test]

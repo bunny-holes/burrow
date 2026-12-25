@@ -1,0 +1,21 @@
+[package]
+name = "burrow-remote-desktop"
+description = "The Remote Desktop port over jeopseon's remote_desktop module."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+burrow-app.workspace = true
+burrow-domain.workspace = true
+jeopseon = { workspace = true, features = ["remote_desktop"] }
+tracing.workspace = true
+
+[target.'cfg(windows)'.dev-dependencies]
+burrow-testkit.workspace = true
+
+[lints]
+workspace = true

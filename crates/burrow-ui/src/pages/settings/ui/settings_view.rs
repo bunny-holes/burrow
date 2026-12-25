@@ -3,12 +3,13 @@ use gpui::{
     RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px,
     svg,
 };
+use saseon::Disableable as _;
+use saseon::IconName;
 use saseon::a11y::static_text;
-use saseon::assets::Icon;
 use saseon::draw::{Corner, Cut, marks_inside_plate, plate};
-use saseon::text::micro;
+use saseon::label::Label;
+use saseon::switch::Switch;
 use saseon::theme::{DISPLAY, Theme};
-use saseon::ui::option_row::OptionRow;
 
 use super::controls::{labelled_number, number_field, port_choice, range_box};
 
@@ -87,21 +88,21 @@ impl RenderOnce for SettingsView {
             .gap(px(20.))
             .child(section(
                 "settings-network",
-                Icon::Port,
+                IconName::Port,
                 "Network",
                 network(state.port, &theme),
                 &theme,
             ))
             .child(section(
                 "settings-switching",
-                Icon::Cursor,
+                IconName::Cursor,
                 "Switching screens",
                 switching(&state, &theme),
                 &theme,
             ))
             .child(section(
                 "settings-clipboard",
-                Icon::Clipboard,
+                IconName::Clipboard,
                 "Clipboard",
                 clipboard(&state),
                 &theme,
@@ -112,7 +113,7 @@ impl RenderOnce for SettingsView {
 /// A section: a cut-corner plate with its crosshairs, a title and a body.
 fn section(
     id: &'static str,
-    icon: Icon,
+    icon: IconName,
     title: &'static str,
     body: impl IntoElement,
     theme: &Theme,
@@ -125,12 +126,12 @@ fn section(
         .p(px(SECTION_PADDING))
         .child(plate(
             Cut::top_right(SECTION_CUT),
-            Some(theme.panel),
-            Some(theme.hair),
+            Some(theme.panel()),
+            Some(theme.hair()),
         ))
         .child(marks_inside_plate(
             &[Corner::TopLeft, Corner::BottomRight, Corner::BottomLeft],
-            theme.hair,
+            theme.hair(),
         ))
         .child(title_line(id, icon, title, theme))
         .child(body)
@@ -138,7 +139,7 @@ fn section(
 
 fn title_line(
     id: &'static str,
-    icon: Icon,
+    icon: IconName,
     title: &'static str,
     theme: &Theme,
 ) -> impl IntoElement {
@@ -154,13 +155,13 @@ fn title_line(
         .text_size(px(TITLE_SIZE))
         .font_weight(FontWeight::SEMIBOLD)
         .line_height(px(TITLE_SIZE * 1.5))
-        .text_color(theme.ink)
+        .text_color(theme.ink())
         .child(
             svg()
                 .path(icon.path())
                 .size(px(22.))
                 .flex_none()
-                .text_color(theme.ink),
+                .text_color(theme.ink()),
         )
         .child(SharedString::from(title))
 }
@@ -191,7 +192,7 @@ fn network(port: PortLook, theme: &Theme) -> impl IntoElement {
                 .child(static_text(
                     "settings-port-name",
                     "Port",
-                    micro("PORT").text_color(theme.muted),
+                    Label::micro("PORT").text_color(theme.muted()),
                 ))
                 .child(port_choice(port, theme)),
         )
@@ -224,11 +225,15 @@ fn switching(state: &SettingsState, theme: &Theme) -> impl IntoElement {
                 )),
         )
         .child(
-            OptionRow::new(Icon::Cursor, "Relative mouse movement")
+            Switch::new("Relative mouse movement")
+                .label("Relative mouse movement")
+                .icon(IconName::Cursor)
                 .checked(state.relative_movement),
         )
         .child(
-            OptionRow::new(Icon::Keycap, "Scroll Lock keeps the cursor here")
+            Switch::new("Scroll Lock keeps the cursor here")
+                .label("Scroll Lock keeps the cursor here")
+                .icon(IconName::Keycap)
                 .checked(state.scroll_lock_keeps_cursor),
         )
 }
@@ -239,11 +244,16 @@ fn clipboard(state: &SettingsState) -> impl IntoElement {
         .flex_col()
         .gap(px(20.))
         .child(
-            OptionRow::new(Icon::Clipboard, "Share the clipboard").checked(state.share_clipboard),
+            Switch::new("Share the clipboard")
+                .label("Share the clipboard")
+                .icon(IconName::Clipboard)
+                .checked(state.share_clipboard),
         )
         // The draft's rule: the notice is about the clipboard that is shared, so it is dimmed while none is.
         .child(
-            OptionRow::new(Icon::Warn, "Tell me when it is too big to share")
+            Switch::new("Tell me when it is too big to share")
+                .label("Tell me when it is too big to share")
+                .icon(IconName::Warn)
                 .checked(state.too_big_notice)
                 .disabled(!state.share_clipboard),
         )
@@ -256,7 +266,7 @@ mod tests {
 
     use super::super::controls::{field, radio};
     use super::*;
-    use saseon::theme::{Look, Scheme};
+    use saseon::theme::{Scheme, ThemeMode};
 
     struct Page(SettingsState);
 
@@ -284,7 +294,7 @@ mod tests {
 
     /// The tree of the page in a window, as GPUI dumps it for a screen reader's first look.
     fn nodes_of(cx: &mut TestAppContext, state: SettingsState) -> Vec<Value> {
-        cx.update(|cx| cx.set_global(Theme::new(&Scheme::SASEON, Look::Light)));
+        cx.update(|cx| cx.set_global(Theme::new(&Scheme::SASEON, ThemeMode::Light)));
         let (_page, window) = cx.add_window_view(|_, _| Page(state));
         let mut window: VisualTestContext = window.clone();
         window.simulate_accessibility_activation();
@@ -440,7 +450,7 @@ mod tests {
 
     #[test]
     fn the_controls_are_drawn_only() {
-        let theme = Theme::new(&Scheme::SASEON, Look::Light);
+        let theme = Theme::new(&Scheme::SASEON, ThemeMode::Light);
         let mut radio_node = accesskit::Node::new(Role::RadioButton);
         radio("Auto", true, &theme)
             .into_element()

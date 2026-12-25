@@ -10,13 +10,15 @@ use gpui::{
 };
 
 use crate::app::root::Root;
-use crate::app::window::Page;
+use crate::app::window::{DebugWindow, Page};
+use crate::entities::notice::who;
 
 /// What the core sends to the UI thread. One channel keeps the order between a snapshot and the notice beside it.
 pub(crate) enum ToUi {
     // Boxed: a snapshot is much bigger than a notice.
     Snapshot(Box<Snapshot>),
     Notice(Notice),
+    BringForward,
 }
 
 /// What the core holds to show the screen: it pushes each snapshot into the channel and goes on.
@@ -29,6 +31,11 @@ impl Presenter for UiPresenter {
         // A send fails only when the receiving task is gone, which is only after the app quit. The core keeps running
         // without a UI (a later `--headless`), so this is not an error.
         let _ = self.to_ui.try_send(ToUi::Snapshot(Box::new(snapshot)));
+    }
+
+    fn bring_forward(&mut self) {
+        // As in `present`.
+        let _ = self.to_ui.try_send(ToUi::BringForward);
     }
 }
 
@@ -85,18 +92,46 @@ fn take_batch(first: ToUi, from_core: &Receiver<ToUi>, cx: &AsyncApp) -> Option<
         match message {
             ToUi::Snapshot(snapshot) => latest = Some(*snapshot),
             ToUi::Notice(notice) => cx.update(|cx| cx.show_system_notification(banner(&notice))),
+            ToUi::BringForward => cx.update(bring_desk_forward),
         }
         next = from_core.try_recv().ok();
     }
     latest
 }
 
-/// An OS banner carries content only: the computer's name over one line.
+/// Shows the desk window, in front and with the keyboard, also when Close put it away. The Debug window that went with it
+/// comes back over it.
+pub fn bring_desk_forward(cx: &mut App) {
+    cx.activate(true);
+    let (mut desk, mut debug) = (None, None);
+    for window in cx.windows() {
+        if saseon::window::view::<Root>(window, cx).is_some() {
+            desk = Some(window);
+        } else if saseon::window::view::<DebugWindow>(window, cx).is_some()
+            && is_put_away(window, cx)
+        {
+            debug = Some(window);
+        }
+    }
+    // The desk last, for it takes the keyboard.
+    for window in debug.into_iter().chain(desk) {
+        // Fails only when the window has closed in the meantime, and then there is none to bring.
+        let _ = window.update(cx, |_, window, _| window.activate_window());
+    }
+}
+
+fn is_put_away(window: AnyWindowHandle, cx: &mut App) -> bool {
+    window
+        .update(cx, |_, window, _| saseon::window::is_put_away(window))
+        .unwrap_or(false)
+}
+
+/// An OS banner carries content only: the computer's name, or how many there are, over one line.
 fn banner(notice: &Notice) -> SystemNotification {
     SystemNotification {
         // The same news about the same computer replaces the banner before it instead of stacking up.
         tag: format!("{}:{}", kind_tag(notice.kind), notice.computer.id.as_str()).into(),
-        title: notice.computer.name.to_string().into(),
+        title: who(notice).into(),
         body: line(notice.kind).into(),
         actions: Vec::new(),
     }
@@ -131,8 +166,8 @@ fn kind_of(tag: &str) -> Option<NoticeKind> {
 /// Answers a press on a banner by going where its news is. For a computer found nearby that is the shelf: the app and
 /// the window come forward, the Desk page opens and the keyboard focus goes to the shelf, and so for one that ended the
 /// pairing. For one that connected, dropped off or asks to pair it is the desk: the same, without the focus on the
-/// shelf; the pairing dialog stands over the window. A window that was closed stays closed, since
-/// opening it again comes with the tray; and a press this app cannot read does nothing.
+/// shelf; the pairing dialog stands over the window. A window put away by Close comes back; one that is gone stays
+/// gone; and a press this app cannot read does nothing.
 pub(crate) fn answer_presses(window: AnyWindowHandle, root: WeakEntity<Root>, cx: &mut App) {
     cx.on_system_notification_response(move |response: SystemNotificationResponse, cx| {
         let Some(kind) = kind_of(&response.tag) else {
@@ -181,13 +216,20 @@ mod tests {
             NoticeKind::PairingAsked,
             NoticeKind::PairingEnded,
         ] {
-            let notice = Notice {
-                kind,
-                computer: computer("pi", "pi-zero"),
-            };
+            let notice = Notice::of(kind, computer("pi", "pi-zero"));
 
             assert_eq!(kind_of(&banner(&notice).tag), Some(kind), "{kind:?}");
         }
+    }
+
+    #[test]
+    fn a_banner_about_several_says_how_many() {
+        let several = Notice {
+            others: 2,
+            ..Notice::of(NoticeKind::FoundNearby, computer("pi", "pi-zero"))
+        };
+
+        assert_eq!(banner(&several).title, "3 computers");
     }
 
     #[test]

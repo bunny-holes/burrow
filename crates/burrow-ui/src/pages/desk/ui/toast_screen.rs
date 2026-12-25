@@ -2,8 +2,8 @@ use std::time::Duration;
 
 use burrow_app::Snapshot;
 use gpui::{Context, IntoElement, Render, SharedString, Task, Window, div, prelude::*};
-use saseon::assets::Icon;
-use saseon::ui::toast::Toast;
+use saseon::IconName;
+use saseon::notification::Notification;
 
 use crate::pages::desk::api;
 
@@ -19,27 +19,31 @@ pub(crate) enum ToastNews {
     Arranged { on: SharedString },
     /// Anything else the core said: its icon, a few short parts, and the sentence a screen reader reads.
     Said {
-        icon: Icon,
+        icon: IconName,
         say: SharedString,
         parts: Vec<SharedString>,
     },
 }
 
 /// The draft's toast for `news`: an icon, its parts split by lines, and a sentence for a screen reader.
-pub(crate) fn toast(news: ToastNews) -> Toast {
-    match news {
-        ToastNews::Declined { name } => Toast::new(Icon::Close, format!("{name} declined."))
-            .part(name)
-            .part("declined"),
-        ToastNews::Arranged { on } => Toast::new(
-            Icon::Layout,
-            format!("This card is arranged on {on}, so only {on} moves it."),
-        )
-        .part(format!("Arranged on {on}")),
-        ToastNews::Said { icon, say, parts } => {
-            parts.into_iter().fold(Toast::new(icon, say), Toast::part)
-        }
-    }
+pub(crate) fn toast(news: ToastNews) -> Notification {
+    let (icon, say, parts) = match news {
+        ToastNews::Declined { name } => (
+            IconName::Close,
+            SharedString::from(format!("{name} declined.")),
+            vec![name, "declined".into()],
+        ),
+        ToastNews::Arranged { on } => (
+            IconName::Layout,
+            format!("This card is arranged on {on}, so only {on} moves it.").into(),
+            vec![format!("Arranged on {on}").into()],
+        ),
+        ToastNews::Said { icon, say, parts } => (icon, say, parts),
+    };
+    parts.into_iter().fold(
+        Notification::new().icon(icon).accessibility_label(say),
+        Notification::part,
+    )
 }
 
 /// A toast the core presented, numbered so that the same news again starts it over.
@@ -71,6 +75,8 @@ impl ToastScreen {
 
     pub(crate) fn show(&mut self, snapshot: &Snapshot, cx: &mut Context<Self>) {
         let Some(latest) = api::toast_state(snapshot) else {
+            // As for the notice: a core with no toast has given none yet, and counts from one.
+            self.last_number = None;
             return;
         };
         if self.last_number == Some(latest.number) {

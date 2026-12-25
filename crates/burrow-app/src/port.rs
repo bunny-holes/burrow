@@ -8,9 +8,13 @@ pub mod commands;
 pub mod discovery;
 pub mod input_capture;
 pub mod input_emulation;
+pub mod network;
 pub mod notifier;
 pub mod presenter;
 pub mod remote;
+pub mod remote_desktop;
+pub mod remote_screen;
+pub mod shown_certificate;
 pub mod store;
 pub mod transport;
 

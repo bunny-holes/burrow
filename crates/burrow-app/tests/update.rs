@@ -1,11 +1,15 @@
 //! The decisions in `update`, one message at a time. No threads, no clock: time is the `now` argument.
 
 use burrow_app::port::{discovery, transport};
-use burrow_app::{Changed, ComputerStatus, DiscoveryStatus, Effect, Msg, OnDesk, State, update};
+use burrow_app::{
+    Changed, ComputerStatus, DiscoveryStatus, Effect, Ending, Msg, OnDesk, State, update,
+};
 use burrow_domain::{
     Arranger, Cell, Notice, NoticeKind, PortRange, SHELF_CAPACITY, Timestamp, WindowFocus,
 };
-use burrow_testkit::build::{at, computer, fingerprint, id, ignored, nearby, port, waiting};
+use burrow_testkit::build::{
+    at, come_home, computer, fingerprint, id, ignored, nearby, port, waiting,
+};
 
 /// This computer, started at 0 s and listening; returns the state and what starting and listening asked for.
 fn started() -> (State, Vec<Effect>) {
@@ -15,12 +19,15 @@ fn started() -> (State, Vec<Effect>) {
     (state, effects)
 }
 
-/// This computer, started at 0 s and not yet listening; returns the state and what starting asked for.
+/// This computer, started at home at 0 s and not yet listening; returns the state and what starting asked for.
 fn just_started() -> (State, Vec<Effect>) {
     let mut state = State::new(computer("studio", "studio-mac"), fingerprint(5));
     let mut effects = Vec::new();
-    let changed = update(&mut state, at(0), Msg::Started, &mut effects);
-    assert_eq!(changed, Changed::Yes);
+    let [places, network] = come_home(Vec::new());
+    for msg in [Msg::Started, places, network] {
+        let changed = update(&mut state, at(0), msg, &mut effects);
+        assert_eq!(changed, Changed::Yes);
+    }
     (state, effects)
 }
 
@@ -29,16 +36,18 @@ fn later() -> Timestamp {
     at(60)
 }
 
+/// What was found is told by then (`notices.rs`).
+fn told(state: &mut State, effects: &mut Vec<Effect>) -> Changed {
+    update(state, at(63), Msg::Woke, effects)
+}
+
 /// The dial to a computer made by `nearby`.
 fn dial_nearby() -> Effect {
     Effect::Connect("192.168.0.40:24809".parse().expect("a test address"))
 }
 
 fn found(key: &str, name: &str) -> Notice {
-    Notice {
-        kind: NoticeKind::FoundNearby,
-        computer: computer(key, name),
-    }
+    Notice::of(NoticeKind::FoundNearby, computer(key, name))
 }
 
 #[test]
@@ -66,11 +75,12 @@ fn this_computer_is_told_nearby_only_once_it_listens() {
     assert_eq!(
         effects,
         [
-            Effect::RecallDesk,
+            Effect::RecallPlaces,
             Effect::StartCommands,
             Effect::ReadSshHosts,
-            Effect::Listen(PortRange::AUTO),
             Effect::StartInput,
+            Effect::WatchNetwork,
+            Effect::Listen(PortRange::AUTO),
             Effect::StartClipboard
         ]
     );
@@ -124,10 +134,16 @@ fn a_computer_heard_while_the_window_is_active_is_announced_in_the_window() {
     );
 
     assert_eq!(changed, Changed::Yes);
-    assert_eq!(effects, [dial_nearby()]);
     let snapshot = state.snapshot();
-    assert_eq!(snapshot.shelf, [waiting("air", "air-13")]);
-    let shown = snapshot.notice.expect("the window shows the notice");
+    assert_eq!(snapshot.shelf, [waiting("air", "air-13")], "at once");
+    assert_eq!(snapshot.notice, None);
+
+    assert_eq!(told(&mut state, &mut effects), Changed::Yes);
+    assert_eq!(effects, [dial_nearby()], "and the OS tells nothing");
+    let shown = state
+        .snapshot()
+        .notice
+        .expect("the window shows the notice");
     assert_eq!(shown.notice, found("air", "air-13"));
 }
 
@@ -142,9 +158,10 @@ fn a_computer_heard_while_the_window_is_inactive_is_an_os_notification() {
         &mut effects,
     );
 
+    assert_eq!(told(&mut state, &mut effects), Changed::No);
     assert_eq!(
         effects,
-        [Effect::Notify(found("air", "air-13")), dial_nearby()]
+        [dial_nearby(), Effect::Notify(found("air", "air-13"))]
     );
     assert_eq!(state.snapshot().notice, None);
 }
@@ -221,7 +238,7 @@ fn this_computer_heard_on_the_network_changes_nothing() {
 }
 
 #[test]
-fn a_computer_that_comes_back_is_announced_again_with_a_new_number() {
+fn a_computer_that_comes_back_is_on_the_shelf_again_and_not_announced() {
     let (mut state, mut effects) = started();
     let _ = update(
         &mut state,
@@ -235,6 +252,7 @@ fn a_computer_that_comes_back_is_announced_again_with_a_new_number() {
         Msg::NearbyHeard(nearby("air", "air-13")),
         &mut effects,
     );
+    let _ = told(&mut state, &mut effects);
     let first = state.snapshot().notice.expect("announced").number;
 
     let gone = update(
@@ -252,8 +270,10 @@ fn a_computer_that_comes_back_is_announced_again_with_a_new_number() {
         Msg::NearbyHeard(nearby("air", "air-13")),
         &mut effects,
     );
-    let second = state.snapshot().notice.expect("announced again").number;
-    assert!(second > first);
+    let _ = update(&mut state, at(120), Msg::Woke, &mut effects);
+    let snapshot = state.snapshot();
+    assert_eq!(snapshot.shelf, [waiting("air", "air-13")]);
+    assert_eq!(snapshot.notice.expect("the old one").number, first);
 }
 
 #[test]
@@ -299,6 +319,7 @@ fn an_ignored_computer_that_comes_back_is_not_announced() {
         Msg::NearbyHeard(nearby("air", "air-13")),
         &mut effects,
     );
+    let _ = told(&mut state, &mut effects);
     let number = state.snapshot().notice.expect("announced").number;
     let _ = update(&mut state, later(), Msg::Ignore(id("air")), &mut effects);
     let _ = update(
@@ -361,30 +382,38 @@ fn a_failure_to_look_nearby_shows_why() {
     assert_eq!(state.snapshot().discovery, DiscoveryStatus::Failed(error));
 }
 
+/// Starting again ends this Burrow as quitting does: the next one needs the ports, the lock and the desk file.
 #[test]
-fn quitting_takes_this_computer_off_the_network_and_then_nothing_happens() {
-    let (mut state, mut effects) = started();
-    effects.clear();
-    let _ = update(&mut state, later(), Msg::Quit, &mut effects);
-    assert_eq!(
-        effects,
-        [
-            Effect::StopDiscovery,
-            Effect::StopListening,
-            Effect::StopInput,
-            Effect::StopClipboard,
-            Effect::StopCommands
-        ]
-    );
-    assert!(state.has_quit());
+fn ending_takes_this_computer_off_the_network_and_then_nothing_happens() {
+    for (msg, ending) in [
+        (Msg::Quit, Ending::Quit),
+        (Msg::StartAgain, Ending::StartAgain),
+    ] {
+        let (mut state, mut effects) = started();
+        effects.clear();
+        assert_eq!(state.ending(), None);
+        let _ = update(&mut state, later(), msg, &mut effects);
+        assert_eq!(
+            effects,
+            [
+                Effect::StopNetwork,
+                Effect::StopDiscovery,
+                Effect::StopListening,
+                Effect::StopInput,
+                Effect::StopClipboard,
+                Effect::StopCommands
+            ]
+        );
+        assert_eq!(state.ending(), Some(ending));
 
-    effects.clear();
-    let changed = update(
-        &mut state,
-        later(),
-        Msg::NearbyHeard(nearby("air", "air-13")),
-        &mut effects,
-    );
-    assert_eq!(changed, Changed::No);
-    assert_eq!(effects, []);
+        effects.clear();
+        let changed = update(
+            &mut state,
+            later(),
+            Msg::NearbyHeard(nearby("air", "air-13")),
+            &mut effects,
+        );
+        assert_eq!(changed, Changed::No);
+        assert_eq!(effects, []);
+    }
 }

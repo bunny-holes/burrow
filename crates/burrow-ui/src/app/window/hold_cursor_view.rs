@@ -62,14 +62,14 @@ impl RenderOnce for HoldCursorView {
                         let paths = [
                             (
                                 circle(middle, RADIUS, PathBuilder::fill()),
-                                theme.panel.opacity(FILL_OPACITY),
+                                theme.panel().opacity(FILL_OPACITY),
                             ),
                             (
                                 circle(middle, RADIUS, PathBuilder::stroke(px(LINE))),
-                                theme.ink,
+                                theme.ink(),
                             ),
-                            (arc(middle, held), theme.accent.opacity(arc_opacity)),
-                            (circle(middle, DOT, PathBuilder::fill()), theme.ink),
+                            (arc(middle, held), theme.accent().opacity(arc_opacity)),
+                            (circle(middle, DOT, PathBuilder::fill()), theme.ink()),
                         ];
                         for (path, color) in paths {
                             if let Some(path) = path {
@@ -119,7 +119,7 @@ mod tests {
     use gpui::{Context, Render, TestAppContext, VisualTestContext};
 
     use super::*;
-    use saseon::theme::{Look, Scheme};
+    use saseon::theme::{Scheme, ThemeMode};
 
     struct Probe;
 
@@ -135,7 +135,7 @@ mod tests {
 
     #[gpui::test]
     fn the_hold_cursor_is_the_drafts_size(cx: &mut TestAppContext) {
-        cx.update(|cx| cx.set_global(Theme::new(&Scheme::SASEON, Look::Light)));
+        cx.update(|cx| cx.set_global(Theme::new(&Scheme::SASEON, ThemeMode::Light)));
         let (_probe, window) = cx.add_window_view(|_, _| Probe);
         let mut window: VisualTestContext = window.clone();
         window.run_until_parked();

@@ -1,19 +1,19 @@
 #!/usr/bin/env node
-// Compares the app with the Svelte draft, part by part, in light and dark.
+// Compares the app with the Svelte draft, part by part, in light and dark. `cargo compare` runs it, after it drew every
+// Library story to a PNG (the ignored test `story_pictures`, macOS only). This script
 //
-// 1. Draws every Library story to a PNG (the ignored test `story_pictures`, macOS only).
-// 2. Starts the draft with `vp dev` and captures each part by its `data-anchor` with Playwright, at device scale 2.
-// 3. Puts the draft's picture and the app's picture of each pair side by side.
+// 1. starts the draft with `vp dev` and captures each part by its `data-anchor` with Playwright, at device scale 2;
+// 2. puts the draft's picture and the app's picture of each pair side by side.
 //
-// Run it from anywhere: `node scripts/ui-compare.mjs`. The pictures stay under `target/ui-compare/` and are never
-// committed:
+// The pictures stay under `target/ui-compare/` and are never committed:
 //   app/    one picture of each story, `<story>-<light|dark>.png`
 //   draft/  one picture of each part of the draft, `<shot>-<light|dark>.png`
 //   side/   the draft on the left and the app on the right, `<story>-<light|dark>.png`
 
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { createServer } from 'node:net';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -22,7 +22,15 @@ const designDir = join(root, 'design');
 const out = join(root, 'target', 'ui-compare');
 const dirs = { app: join(out, 'app'), draft: join(out, 'draft'), side: join(out, 'side') };
 
-const PORT = 5199;
+// One that nobody uses now: any fixed port may be taken by another program.
+const PORT = await new Promise((resolve, reject) => {
+  const probe = createServer();
+  probe.once('error', reject);
+  probe.listen(0, 'localhost', () => {
+    const { port } = probe.address();
+    probe.close(() => resolve(port));
+  });
+});
 const SCHEMES = ['light', 'dark'];
 
 // The draft's HOLD_MS (design/src/lib/components/hold.ts): how long its run button must be held down to act.
@@ -33,8 +41,16 @@ const HOLD_MS = 800;
 // stays changed for the shots after it. With `selector`, the shot is of the element it matches rather than of the
 // `data-anchor`: a tip has no anchor. With `hover`, the pointer rests on the element it matches first, since that is
 // what shows a tip. With `press`, the element it matches (or each of a list, in turn) is pressed first and the pointer
-// put away, which changes the draft's state, so a shot that presses goes last too. With `after`, the element it matches
-// (or each of a list) is pressed once the picture is taken, to put the draft back as it was for the shots after it.
+// put away, which changes the draft's state, so a shot that presses goes last too. One of the list may instead be a field
+// and the text to put in it, or what to wait for until it is there. With `after`, the element it matches (or each of a
+// list) is pressed once the picture is taken, to put the draft back as it was for the shots after it.
+const OPEN_REMOTE = 'button[aria-label="Open Remote Desktop to desk-pc"]';
+const SIGN_IN = [
+  { field: '[data-anchor=remote-sign-in] input >> nth=0', text: 'ada' },
+  '[data-anchor=remote-sign-in] button[type=submit]',
+  { until: '[data-anchor=remote-screen]' },
+];
+const CLOSE_REMOTE = 'button[aria-label="Close Remote Desktop"]';
 const SHOTS = [
   { name: 'window', anchor: 'window', tab: 'layout' },
   { name: 'toolbar', anchor: 'toolbar', tab: 'layout' },
@@ -70,6 +86,11 @@ const SHOTS = [
     press: 'button[aria-label="Debug window"]',
     after: 'button[aria-label="Close debug window"]',
   },
+  // Another computer's screen has a window of its own, which floats over the page: each of its shots opens and closes it.
+  // How to get the keyboard back is told once, so that goes before the strip.
+  { name: 'remote-sign-in', anchor: 'remote-sign-in', tab: 'layout', press: OPEN_REMOTE, after: CLOSE_REMOTE },
+  { name: 'remote-told', anchor: 'remote-told', tab: 'layout', press: [OPEN_REMOTE, ...SIGN_IN], after: CLOSE_REMOTE },
+  { name: 'remote-strip', anchor: 'remote-strip', tab: 'layout', press: [OPEN_REMOTE, ...SIGN_IN], after: CLOSE_REMOTE },
   // desk-pc is connected and clipboard sharing is on until the later shots change those settings.
   { name: 'notice-clipboard', selector: '[data-notice] > button[data-kind=clipboardTooBig]', tab: 'log',
     press: 'button:has-text("클립보드 너무 큼")', after: '[data-notice] > button' },
@@ -150,16 +171,10 @@ const PAIRS = [
   { story: 'notice-disconnected', shot: 'notice-disconnected' },
   { story: 'log', shot: 'log' },
   { story: 'debug', shot: 'debug' },
+  { story: 'remote-sign-in', shot: 'remote-sign-in' },
+  { story: 'remote-told', shot: 'remote-told' },
+  { story: 'remote-strip', shot: 'remote-strip' },
 ];
-
-function drawApp() {
-  const run = spawnSync(
-    'cargo',
-    ['nextest', 'run', '-p', 'burrow-ui', '--run-ignored', 'only', 'story_pictures'],
-    { cwd: root, stdio: 'inherit' },
-  );
-  if (run.status !== 0) process.exit(run.status ?? 1);
-}
 
 function startDraft() {
   // `vp` starts node children, so the whole process group is stopped later.
@@ -208,10 +223,13 @@ async function holdDown(page, id) {
   await page.mouse.move(0, 0);
 }
 
-// Presses the element, or each of the elements in turn, then moves the pointer away so no hover is in the picture.
-async function pressOn(page, selectors) {
-  for (const selector of [selectors].flat()) {
-    await page.locator(selector).click();
+// Presses the element, or goes through the list in turn, pressing, filling fields and waiting, then moves the pointer
+// away so no hover is in the picture.
+async function pressOn(page, steps) {
+  for (const step of [steps].flat()) {
+    if (typeof step === 'string') await page.locator(step).click();
+    else if (step.until) await page.locator(step.until).waitFor();
+    else await page.locator(step.field).fill(step.text);
   }
   await page.mouse.move(0, 0);
 }
@@ -255,7 +273,8 @@ async function captureDraft(browser) {
       reducedMotion: 'reduce',
     });
     const page = await context.newPage();
-    await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'networkidle' });
+    // The scene without places: the desk the app has today.
+    await page.goto(`http://localhost:${PORT}/?scene=app`, { waitUntil: 'networkidle' });
     for (const { name, anchor, selector, tab, hold, hover, press, after, drag } of SHOTS) {
       await page.locator(`[data-anchor="nav-${tab}"]`).click();
       // The pointer stays on the tab it pressed, and the draft shows that tab's name over the panel.
@@ -329,8 +348,6 @@ async function putSideBySide(browser) {
 
 const countFiles = (dir) => readdirSync(dir).length;
 
-drawApp();
-
 for (const dir of [dirs.draft, dirs.side]) {
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
@@ -342,10 +359,18 @@ const { chromium } = createRequire(join(designDir, 'package.json'))('playwright'
 let server;
 let browser;
 let result;
+// The draft runs in a process group of its own, so what ends this script does not reach it.
+for (const signal of ['SIGHUP', 'SIGINT', 'SIGTERM']) {
+  process.once(signal, () => {
+    stopDraft(server);
+    process.exit(1);
+  });
+}
 try {
   server = startDraft();
   await waitForDraft(server);
-  browser = await chromium.launch();
+  // The installed Google Chrome, as the draft's own tests use.
+  browser = await chromium.launch({ channel: 'chrome' });
   await captureDraft(browser);
   result = await putSideBySide(browser);
 } finally {

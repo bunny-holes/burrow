@@ -1,0 +1,13 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Alert "Remote Desktop to able-tei is still not on. Turn it on in Windows Settings there."
+
+story         0,0 344x50
+toast         0,0 344x50
+toast-icon    9,9 32x32
+toast-part-0  53,14.5 68x21
+toast-part-1  146,14.5 177x21
+toast-rule    133,17 1x16

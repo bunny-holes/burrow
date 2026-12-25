@@ -1,11 +1,14 @@
-//! Opening the window: its size and its options. saseon's `window::open` takes the system's frame off and the
+//! Opening the window: its size and its options. saseon's `open_window` takes the system's frame off and the
 //! window draws saseon's (`WindowView`).
 
 mod api;
 mod debug_button;
 mod debug_window;
 mod hold_cursor_view;
-mod pointer_window;
+mod no_desk_view;
+mod no_desk_window;
+mod places;
+mod remote_window;
 mod run_button_view;
 mod tabs_view;
 mod title_bar_view;
@@ -15,24 +18,36 @@ mod window_view;
 use burrow_app::{Msg, Outbox};
 use burrow_domain::WindowFocus;
 use gpui::{
-    App, AppContext, Bounds, Context, Pixels, Size, Window, WindowBounds, WindowOptions, px, size,
+    App, AppContext, Bounds, Context, Pixels, Size, TitlebarOptions, Window, WindowBounds,
+    WindowOptions, px, size,
 };
-use saseon::assets;
-use saseon::theme::follow_look;
+use saseon::Theme;
 
 use crate::app::keymap;
 use crate::app::motion;
 use crate::app::notifier::{self, UiAdapters};
-use crate::app::root::Root;
+use crate::app::root::{Parts, Root};
 use crate::app::theme;
 use crate::pages::desk::{DeskScreen, NoticeScreen, PairingScreen};
 
 pub(crate) use api::sharing_state;
 pub(crate) use debug_window::{DebugWindow, open_debug};
-pub(crate) use pointer_window::{PointerWindow, open_pointer};
 // For the Library, which draws the ring on its own; the run button reaches it inside this segment.
 #[cfg(debug_assertions)]
 pub(crate) use hold_cursor_view::HoldCursorView;
+pub(crate) use no_desk_view::NoDeskView;
+#[cfg(debug_assertions)]
+pub(crate) use no_desk_window::NO_DESK_WIDTH;
+pub use no_desk_window::open_no_desk;
+pub(crate) use places::PlacesScreen;
+#[cfg(debug_assertions)]
+pub(crate) use places::{
+    At, ListActions, PlaceButtonView, PlaceForm, PlaceListView, PlaceRow, PlacesState,
+};
+pub(crate) use remote_window::RemoteWindows;
+#[cfg(target_os = "macos")]
+pub(crate) use remote_window::shows_another_computer;
+pub use remote_window::{StartRemoteScreen, UiScreenPresenter};
 pub(crate) use run_button_view::{
     HINT_FOR, HOLD, Held, HeldFrom, LettingGo, RunActions, RunLook, held_share,
 };
@@ -47,12 +62,17 @@ pub(crate) use window_view::{WindowActions, WindowView};
 /// The desk window's size: the draft's window, measured on a 1600px-wide page.
 pub(crate) const DESK_SIZE: Size<Pixels> = size(px(1312.), px(841.));
 
-/// The desk window stands in the middle of the screen. `saseon::window::open` takes its system frame off.
+/// The desk window stands in the middle of the screen. `saseon::open_window` takes its system frame off.
 fn desk_window_options(cx: &App) -> WindowOptions {
     WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
             None, DESK_SIZE, cx,
         ))),
+        // The desk draws its own title bar (`TitleBarView`), so saseon draws no strip above it.
+        titlebar: Some(TitlebarOptions {
+            appears_transparent: true,
+            ..TitlebarOptions::default()
+        }),
         ..WindowOptions::default()
     }
 }
@@ -61,23 +81,38 @@ fn desk_window_options(cx: &App) -> WindowOptions {
 /// the core leaves to the OS goes out as a banner, with or without the window. The window tells the core
 /// through `to_core` whenever it gains or loses the OS focus, so the core can choose where a notice shows. The window
 /// has no system frame: it draws saseon's, the title bar and the cut-corner plate. Pressing a banner brings the window
-/// forward and puts the keyboard focus where the news is (`notifier::answer_presses`).
-pub fn open_desk(cx: &mut App, to_core: Outbox) -> UiAdapters {
-    assets::load_fonts(cx);
+/// forward and puts the keyboard focus where the news is (`notifier::answer_presses`). `remote_screens` starts what is
+/// behind each window with the screen of another computer.
+pub fn open_desk(cx: &mut App, to_core: Outbox, remote_screens: StartRemoteScreen) -> UiAdapters {
+    saseon::init(cx);
     let keys_outbox = to_core.clone();
     keymap::bind(cx, move |msg| keys_outbox.send(msg));
     let (adapters, from_core) = notifier::channel();
-    saseon::window::open(cx, desk_window_options(cx), move |window, cx| {
-        follow_look(theme::SCHEME, None, window, cx);
+    saseon::open_window(desk_window_options(cx), cx, move |window, cx| {
+        Theme::sync_system_appearance(theme::SCHEME, None, window, cx);
+        // The system closes a window too, from the task bar for one: that goes the way of every other Close.
+        window.on_window_should_close(cx, |window, cx| {
+            saseon::app::close(window, cx);
+            false
+        });
         let desk_outbox = to_core.clone();
         let desk = cx.new(|cx| DeskScreen::new(move |msg| desk_outbox.send(msg), window, cx));
         let notice = cx.new(|cx| NoticeScreen::new(window, cx));
         let pairing_outbox = to_core.clone();
-        let pairing = cx.new(|cx| PairingScreen::new(move |msg| pairing_outbox.send(msg), cx));
+        let pairing =
+            cx.new(|cx| PairingScreen::new(move |msg| pairing_outbox.send(msg), window, cx));
         let root = cx.new(|cx| {
             report_focus(window, &to_core, cx);
             motion::follow_reduced_motion(window, cx);
-            Root::new(desk, notice, pairing, to_core, window, cx)
+            let places_outbox = to_core.clone();
+            let places = cx.new(|cx| PlacesScreen::new(move |msg| places_outbox.send(msg), cx));
+            let parts = Parts {
+                desk,
+                notice,
+                pairing,
+                places,
+            };
+            Root::new(parts, remote_screens, to_core, window, cx)
         });
         notifier::deliver(from_core, root.downgrade(), cx);
         notifier::answer_presses(window.window_handle(), root.downgrade(), cx);
@@ -113,33 +148,39 @@ fn focus(active: bool) -> WindowFocus {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
+    use std::rc::Rc;
     use std::thread::{self, JoinHandle};
 
+    use burrow_app::port::clock::Clock as _;
+    use burrow_app::port::commands::Command;
     use burrow_app::port::notifier::Notifier;
     use burrow_app::port::presenter::Presenter;
-    use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Message, Peer};
+    use burrow_app::port::transport::{
+        ConnectionId, Direction, KeyExchange, Message, Peer, Trust, Typed, Verdict,
+    };
     use burrow_app::{
         ComputerStatus, Connection, DiscoveryStatus, Inbox, ListeningStatus, OnDesk, Ports,
         Sharing, Snapshot, State, WindowNotice, mailbox, run,
     };
-    use burrow_domain::{Arranger, Cell, Notice, NoticeKind, OnShelf, PortNumber};
+    use burrow_domain::{Arranger, Cell, ComputerKey, Notice, NoticeKind, OnShelf, PortNumber};
     use burrow_testkit::build::{
         at, computer, computer_with_fingerprint, fingerprint, id, ignored, nearby, pairing_code,
         placed, waiting,
     };
     use burrow_testkit::{
-        FakeInputCapture, FakeInputEmulation, ManualClock, MemoryFolder, NearbyNetwork,
-        RecordingNotifier, RecordingPresenter, Wire, fake_discovery,
+        FakeCommands, FakeInputCapture, FakeInputEmulation, ManualClock, MemoryFolder,
+        NearbyNetwork, RecordingNotifier, RecordingPresenter, Wire, fake_discovery,
     };
     use gpui::{
-        Bounds, InputEvent, KeyUpEvent, Keystroke, Modifiers, MouseButton, Pixels,
-        SystemNotification, SystemNotificationResponse, TestAppContext, VisualTestContext,
-        WindowHandle, point, px,
+        AnyWindowHandle, Bounds, ClipboardItem, Entity, InputEvent, KeyUpEvent, Keystroke,
+        Modifiers, MouseButton, Pixels, SystemNotification, SystemNotificationResponse,
+        TestAppContext, VisualTestContext, point, px,
     };
     use std::time::Duration;
 
     use super::*;
+    use crate::app::closing::close_puts_away;
     use crate::app::notifier::UiPresenter;
     use crate::app::root::Root;
     use crate::pages::desk::NOTICE_FADE;
@@ -147,7 +188,29 @@ mod tests {
     /// The core on its own thread with a fake discovery, as in `burrow-app/tests/run.rs`, past its quiet start.
     struct CoreThread {
         network: NearbyNetwork,
+        time: CoreTime,
         thread: JoinHandle<()>,
+    }
+
+    /// The time a running core knows.
+    struct CoreTime {
+        clock: ManualClock,
+        commands: FakeCommands,
+    }
+
+    impl CoreTime {
+        /// Lets three seconds pass once the core has heard everything sent to it so far. By then it tells who was found.
+        fn pass(&self) {
+            self.let_it_hear();
+            self.clock.set(self.clock.now() + Duration::from_secs(3));
+            self.let_it_hear();
+        }
+
+        /// The core answers a terminal after everything that was sent to it before.
+        fn let_it_hear(&self) {
+            let asked = self.commands.ask(Command::Key);
+            let _ = self.commands.answer_to(asked);
+        }
     }
 
     fn spawn_core(
@@ -157,18 +220,22 @@ mod tests {
     ) -> CoreThread {
         let (discovery, network) = fake_discovery();
         let clock = ManualClock::default();
+        let commands = FakeCommands::default();
         let ports = Ports {
+            network: Box::new(burrow_testkit::FakeNetwork::default()),
             discovery: Box::new(discovery),
             transport: Box::new(Wire::new().join(fingerprint(1))),
             presenter,
             notifier,
-            store: Box::new(MemoryFolder::new().open()),
+            store: Box::new(MemoryFolder::at_home().open()),
             input_capture: Box::new(FakeInputCapture::new()),
             clipboard: Box::new(burrow_testkit::FakeClipboard::default()),
             airdrop: Box::new(burrow_testkit::FakeAirDrop::default()),
+            remote_desktop: Box::new(burrow_testkit::FakeRemoteDesktop::default()),
+            shown_certificate: Box::new(burrow_testkit::FakeShownCertificate::default()),
             input_emulation: Box::new(FakeInputEmulation::new()),
 
-            commands: Box::new(burrow_testkit::FakeCommands::default()),
+            commands: Box::new(commands.clone()),
 
             remote: Box::new(burrow_testkit::SshNetwork::new().remote()),
             clock: Box::new(clock.clone()),
@@ -182,12 +249,17 @@ mod tests {
         });
         network.wait_until_started();
         clock.set(at(60));
-        CoreThread { network, thread }
+        CoreThread {
+            network,
+            time: CoreTime { clock, commands },
+            thread,
+        }
     }
 
     /// The core with both its screen ports recorded, so a test sees what the core decided.
     struct RunningCore {
         network: NearbyNetwork,
+        time: CoreTime,
         presenter: RecordingPresenter,
         notifier: RecordingNotifier,
         thread: JoinHandle<()>,
@@ -196,13 +268,18 @@ mod tests {
     fn start_core(inbox: Inbox) -> RunningCore {
         let presenter = RecordingPresenter::default();
         let notifier = RecordingNotifier::default();
-        let CoreThread { network, thread } = spawn_core(
+        let CoreThread {
+            network,
+            time,
+            thread,
+        } = spawn_core(
             inbox,
             Box::new(presenter.clone()),
             Box::new(notifier.clone()),
         );
         RunningCore {
             network,
+            time,
             presenter,
             notifier,
             thread,
@@ -220,10 +297,7 @@ mod tests {
     }
 
     fn found(id: &str, name: &str) -> Notice {
-        Notice {
-            kind: NoticeKind::FoundNearby,
-            computer: computer(id, name),
-        }
+        Notice::of(NoticeKind::FoundNearby, computer(id, name))
     }
 
     fn shown_notice(snapshot: &Snapshot) -> Option<Notice> {
@@ -241,6 +315,10 @@ mod tests {
         Snapshot {
             this_computer: computer("this", "this-mac"),
             this_fingerprint: fingerprint(1),
+            whereabouts: burrow_testkit::build::at_home(),
+            places: vec![burrow_testkit::build::home()],
+            suggested_mark: burrow_domain::Mark::Ears,
+            elsewhere: Vec::new(),
             // Just started: sharing is on before the core has a port.
             sharing: Sharing::On,
             desk: vec![OnDesk {
@@ -271,12 +349,19 @@ mod tests {
         }
     }
 
+    /// For a test that opens none: what the window is told goes nowhere.
+    pub(crate) fn no_remote_screens() -> StartRemoteScreen {
+        Rc::new(|_, _| mailbox().0)
+    }
+
     /// The desk with no core behind it: the test is the core and presents each snapshot itself.
     fn the_desk(cx: &mut TestAppContext) -> (UiPresenter, VisualTestContext) {
         let (to_core, _inbox) = mailbox();
-        let presenter = cx.update(|cx| open_desk(cx, to_core)).presenter;
+        let presenter = cx
+            .update(|cx| open_desk(cx, to_core, no_remote_screens()))
+            .presenter;
         cx.run_until_parked();
-        let window = VisualTestContext::from_window(the_desk_window(cx).into(), cx);
+        let window = VisualTestContext::from_window(the_desk_window(cx), cx);
         (presenter, window)
     }
 
@@ -285,7 +370,7 @@ mod tests {
         let (to_core, _inbox) = mailbox();
         let adapters = cx.update(|cx| {
             cx.set_app_identity("io.github.bunny-holes.burrow", "Burrow");
-            open_desk(cx, to_core)
+            open_desk(cx, to_core, no_remote_screens())
         });
         cx.run_until_parked();
         adapters
@@ -319,10 +404,7 @@ mod tests {
     }
 
     fn news_of(kind: NoticeKind, id: &str, name: &str) -> Notice {
-        Notice {
-            kind,
-            computer: computer(id, name),
-        }
+        Notice::of(kind, computer(id, name))
     }
 
     fn pass(cx: &mut TestAppContext, time: Duration) {
@@ -338,18 +420,21 @@ mod tests {
         window.debug_bounds("notice")
     }
 
-    fn the_desk_window(cx: &TestAppContext) -> WindowHandle<Root> {
+    fn the_desk_window(cx: &TestAppContext) -> AnyWindowHandle {
         let windows = cx.windows();
         assert_eq!(windows.len(), 1, "one window is open");
         windows[0]
-            .downcast::<Root>()
+    }
+
+    /// The desk window's root view, which stands under saseon's root.
+    fn the_root(cx: &TestAppContext) -> Entity<Root> {
+        let window = the_desk_window(cx);
+        cx.read(|cx| saseon::window::view::<Root>(window, cx))
             .expect("the window shows the root view")
     }
 
     fn card_names(cx: &TestAppContext) -> Vec<String> {
-        the_desk_window(cx)
-            .read_with(cx, Root::card_names)
-            .expect("the window is open")
+        the_root(cx).read_with(cx, Root::card_names)
     }
 
     #[gpui::test]
@@ -551,6 +636,8 @@ mod tests {
             });
             if *status == ComputerStatus::Connected {
                 connections.push(Connection {
+                    remote_desktop: burrow_app::RemoteDesktopThere::NotSaid,
+                    remote_desktop_certificate: burrow_app::CertificateThere::NotAsked,
                     input: burrow_app::InputStatus::Allowed,
                     peer: Peer {
                         fingerprint: fingerprint(n),
@@ -589,7 +676,7 @@ mod tests {
         let nodes = accessibility_nodes(&mut window);
 
         assert!(
-            node_named(&nodes, "Status", "Sharing with 1 of 2").is_some(),
+            node_named(&nodes, "Status", "At Home. Sharing with 1 of 2").is_some(),
             "a screen reader is told it is sharing"
         );
         for (name, value) in [
@@ -655,7 +742,7 @@ mod tests {
         let nodes = accessibility_nodes(&mut window);
         let latency = node_named(&nodes, "Label", "Latency").expect("Latency is in the tree");
         assert_eq!(latency["aria"]["value"], "3 ms");
-        let mut debug = VisualTestContext::from_window(the_debug_window(cx).into(), cx);
+        let mut debug = VisualTestContext::from_window(the_debug_window(cx), cx);
         let nodes = accessibility_nodes(&mut debug);
         assert!(
             node_named(&nodes, "ListItem", "desk-pc 3 ms").is_some(),
@@ -863,12 +950,15 @@ mod tests {
     ) -> (Outbox, RunningCore, UiPresenter, VisualTestContext) {
         let (to_core, inbox) = mailbox();
         let core = start_core(inbox);
-        let mut ui = cx.update(|cx| open_desk(cx, to_core.clone()));
+        let mut ui = cx.update(|cx| open_desk(cx, to_core.clone(), no_remote_screens()));
         cx.run_until_parked();
-        let window = VisualTestContext::from_window(the_desk_window(cx).into(), cx);
-        let first = core.presenter.wait_for("the core sharing", |snapshot| {
-            snapshot.sharing == Sharing::On
-        });
+        let window = VisualTestContext::from_window(the_desk_window(cx), cx);
+        let first = core
+            .presenter
+            .wait_for("the core sharing at home", |snapshot| {
+                snapshot.sharing == Sharing::On
+                    && snapshot.whereabouts == burrow_testkit::build::at_home()
+            });
         ui.presenter.present(first);
         cx.run_until_parked();
         (to_core, core, ui.presenter, window)
@@ -943,7 +1033,7 @@ mod tests {
     fn holding_stop_stops_sharing_and_holding_start_starts_it(cx: &mut TestAppContext) {
         let (to_core, core, mut presenter, mut window) = the_desk_over_a_sharing_core(cx);
         let before = toolbar_boxes(&mut window);
-        assert!(status_says(&mut window, "Sharing with 0 of 0"));
+        assert!(status_says(&mut window, "At Home. Sharing with 0 of 0"));
 
         let seen = core.presenter.count();
         hold_the_run_button(cx, &mut window, ms(900));
@@ -960,7 +1050,7 @@ mod tests {
         hold_the_run_button(cx, &mut window, ms(900));
         show_the_core_sharing(cx, (&core, &mut presenter), seen, Sharing::On);
 
-        assert!(status_says(&mut window, "Sharing with 0 of 0"));
+        assert!(status_says(&mut window, "At Home. Sharing with 0 of 0"));
         assert_eq!(
             toolbar_boxes(&mut window),
             before,
@@ -989,7 +1079,7 @@ mod tests {
             "it says so for 1.6 seconds"
         );
         pass(cx, ms(200));
-        assert!(status_says(&mut window, "Sharing with 0 of 0"));
+        assert!(status_says(&mut window, "At Home. Sharing with 0 of 0"));
         let (snapshot, _) = core.quit(&to_core);
         assert_eq!(snapshot.sharing, Sharing::On, "the core kept sharing");
     }
@@ -1008,7 +1098,7 @@ mod tests {
             "1 second after the second, 2.2 after the first, which would have ended it"
         );
         pass(cx, ms(700));
-        assert!(status_says(&mut window, "Sharing with 0 of 0"));
+        assert!(status_says(&mut window, "At Home. Sharing with 0 of 0"));
     }
 
     #[gpui::test]
@@ -1046,7 +1136,7 @@ mod tests {
         let seen = core.presenter.count();
         hold_the_run_button_with(cx, &mut window, "enter", ms(900));
         show_the_core_sharing(cx, (&core, &mut presenter), seen, Sharing::On);
-        assert!(status_says(&mut window, "Sharing with 0 of 0"));
+        assert!(status_says(&mut window, "At Home. Sharing with 0 of 0"));
         core.quit(&to_core);
     }
 
@@ -1364,9 +1454,9 @@ mod tests {
     fn pressing_close_ends_the_core(cx: &mut TestAppContext) {
         let (to_core, inbox) = mailbox();
         let core = start_core(inbox);
-        let _ui = cx.update(|cx| open_desk(cx, to_core));
+        let _ui = cx.update(|cx| open_desk(cx, to_core, no_remote_screens()));
         cx.run_until_parked();
-        let mut window = VisualTestContext::from_window(the_desk_window(cx).into(), cx);
+        let mut window = VisualTestContext::from_window(the_desk_window(cx), cx);
         let close = row_bounds(&mut window, "window-bar-close");
 
         window.simulate_click(close.center(), Modifiers::none());
@@ -1375,6 +1465,35 @@ mod tests {
         core.thread
             .join()
             .expect("the core loop ends when Close is pressed");
+    }
+
+    #[gpui::test]
+    fn pressing_close_with_a_way_back_puts_the_window_away_and_the_core_goes_on(
+        cx: &mut TestAppContext,
+    ) {
+        struct PutAway;
+        impl gpui::Global for PutAway {}
+
+        let (to_core, inbox) = mailbox();
+        let core = start_core(inbox);
+        let _ui = cx.update(|cx| {
+            let ui = open_desk(cx, to_core.clone(), no_remote_screens());
+            close_puts_away(cx, |cx| cx.set_global(PutAway));
+            ui
+        });
+        cx.run_until_parked();
+        let mut window = VisualTestContext::from_window(the_desk_window(cx), cx);
+        let close = row_bounds(&mut window, "window-bar-close");
+
+        window.simulate_click(close.center(), Modifiers::none());
+
+        assert!(cx.update(|cx| cx.has_global::<PutAway>()));
+        assert_eq!(cx.windows().len(), 1, "the window is kept to come back");
+        // The core still hears the network, which it would not after Quit.
+        core.network.hear(&nearby("air", "air-13"));
+        core.time.pass();
+        let (_, left_to_the_os) = core.quit(&to_core);
+        assert_eq!(left_to_the_os, [found("air", "air-13")]);
     }
 
     #[gpui::test]
@@ -1550,7 +1669,9 @@ mod tests {
     #[gpui::test]
     fn opening_the_desk_shows_what_the_core_presents(cx: &mut TestAppContext) {
         let (to_core, _inbox) = mailbox();
-        let mut presenter = cx.update(|cx| open_desk(cx, to_core)).presenter;
+        let mut presenter = cx
+            .update(|cx| open_desk(cx, to_core, no_remote_screens()))
+            .presenter;
         cx.run_until_parked();
         assert_eq!(card_names(cx), Vec::<String>::new());
 
@@ -1561,7 +1682,7 @@ mod tests {
         cx.run_until_parked();
 
         assert_eq!(card_names(cx), ["air-13", "pi-zero"]);
-        let mut window = VisualTestContext::from_window(the_desk_window(cx).into(), cx);
+        let mut window = VisualTestContext::from_window(the_desk_window(cx), cx);
         assert!(window.debug_bounds("shelf-card-air").is_some());
         assert!(window.debug_bounds("shelf-card-pi").is_some());
     }
@@ -1569,7 +1690,9 @@ mod tests {
     #[gpui::test]
     fn only_the_latest_snapshot_is_shown(cx: &mut TestAppContext) {
         let (to_core, _inbox) = mailbox();
-        let mut presenter = cx.update(|cx| open_desk(cx, to_core)).presenter;
+        let mut presenter = cx
+            .update(|cx| open_desk(cx, to_core, no_remote_screens()))
+            .presenter;
         cx.run_until_parked();
 
         presenter.present(snapshot_with(vec![waiting("air", "air-13")]));
@@ -1586,7 +1709,9 @@ mod tests {
     #[gpui::test]
     fn a_closed_window_does_not_stop_the_core(cx: &mut TestAppContext) {
         let (to_core, _inbox) = mailbox();
-        let mut presenter = cx.update(|cx| open_desk(cx, to_core)).presenter;
+        let mut presenter = cx
+            .update(|cx| open_desk(cx, to_core, no_remote_screens()))
+            .presenter;
         cx.run_until_parked();
         the_desk_window(cx)
             .update(cx, |_, window, _| window.remove_window())
@@ -1653,7 +1778,7 @@ mod tests {
         let (to_core, inbox) = mailbox();
         let ui = cx.update(|cx| {
             cx.set_app_identity("io.github.bunny-holes.burrow", "Burrow");
-            open_desk(cx, to_core.clone())
+            open_desk(cx, to_core.clone(), no_remote_screens())
         });
         cx.run_until_parked();
         // The core thread wakes the window's task through the channel, which the test scheduler takes for chaos unless
@@ -1662,6 +1787,7 @@ mod tests {
         let core = spawn_core(inbox, Box::new(ui.presenter), Box::new(ui.notifier));
 
         core.network.hear(&nearby("pi", "pi-zero"));
+        core.time.pass();
         to_core.send(Msg::Quit);
         core.thread.join().expect("the core loop ends on Quit");
         cx.run_until_parked();
@@ -1679,14 +1805,16 @@ mod tests {
     ) {
         let (to_core, inbox) = mailbox();
         let core = start_core(inbox);
-        let _ui = cx.update(|cx| open_desk(cx, to_core.clone()));
+        let _ui = cx.update(|cx| open_desk(cx, to_core.clone(), no_remote_screens()));
         cx.run_until_parked();
         activate(cx);
 
         core.network.hear(&nearby("air", "air-13"));
-        let mut window = VisualTestContext::from_window(the_desk_window(cx).into(), cx);
+        core.time.pass();
+        let mut window = VisualTestContext::from_window(the_desk_window(cx), cx);
         window.deactivate_window();
         core.network.hear(&nearby("pi", "pi-zero"));
+        core.time.pass();
         let (snapshot, left_to_the_os) = core.quit(&to_core);
 
         assert_eq!(shown_notice(&snapshot), Some(found("air", "air-13")));
@@ -1697,7 +1825,7 @@ mod tests {
     fn a_closed_window_leaves_notices_to_the_os(cx: &mut TestAppContext) {
         let (to_core, inbox) = mailbox();
         let core = start_core(inbox);
-        let _ui = cx.update(|cx| open_desk(cx, to_core.clone()));
+        let _ui = cx.update(|cx| open_desk(cx, to_core.clone(), no_remote_screens()));
         cx.run_until_parked();
         activate(cx);
         the_desk_window(cx)
@@ -1706,6 +1834,7 @@ mod tests {
         cx.run_until_parked();
 
         core.network.hear(&nearby("air", "air-13"));
+        core.time.pass();
         let (snapshot, left_to_the_os) = core.quit(&to_core);
 
         assert_eq!(shown_notice(&snapshot), None);
@@ -1780,6 +1909,69 @@ mod tests {
         assert_eq!(notice_bounds(&mut window), None);
     }
 
+    /// On Windows the core can end and another start behind the same window, and each counts its notices from one.
+    #[gpui::test]
+    fn the_first_notice_of_the_next_core_shows(cx: &mut TestAppContext) {
+        let (mut presenter, mut window) = the_desk(cx);
+        presenter.present(snapshot_telling(1, "a", "air-13", vec![]));
+        cx.run_until_parked();
+        pass(cx, Duration::from_secs(10));
+        assert_eq!(notice_bounds(&mut window), None);
+
+        presenter.present(snapshot_telling(1, "a", "air-13", vec![]).without_core());
+        cx.run_until_parked();
+        assert_eq!(notice_bounds(&mut window), None);
+        presenter.present(snapshot_telling(1, "b", "mini", vec![]));
+        cx.run_until_parked();
+
+        assert!(notice_bounds(&mut window).is_some());
+    }
+
+    #[gpui::test]
+    fn the_window_that_says_why_takes_the_desks_place(cx: &mut TestAppContext) {
+        let (_presenter, _window) = the_desk(cx);
+        let desk = the_desk_window(cx);
+
+        cx.update(|cx| open_no_desk(cx, "Burrow's service is not running on this computer."));
+        cx.run_until_parked();
+
+        let windows = cx.windows();
+        assert_eq!(windows.len(), 1);
+        assert_ne!(windows[0].window_id(), desk.window_id());
+        let mut window = VisualTestContext::from_window(windows[0], cx);
+        assert!(window.debug_bounds("no-desk-why").is_some());
+    }
+
+    /// The window that says why there is no desk, alone and active.
+    fn no_desk(cx: &mut TestAppContext) -> VisualTestContext {
+        cx.update(|cx| open_no_desk(cx, "Burrow's service is not running on this computer."));
+        cx.run_until_parked();
+        let mut window = VisualTestContext::from_window(cx.windows()[0], cx);
+        window.update(|window, _| window.activate_window());
+        cx.run_until_parked();
+        window
+    }
+
+    #[gpui::test]
+    fn enter_presses_close_in_the_window_that_says_why(cx: &mut TestAppContext) {
+        let mut window = no_desk(cx);
+
+        window.simulate_keystrokes("enter");
+        release_key(cx, &mut window, "enter");
+
+        assert_eq!(cx.windows(), vec![]);
+    }
+
+    #[gpui::test]
+    fn escape_closes_the_window_that_says_why(cx: &mut TestAppContext) {
+        let mut window = no_desk(cx);
+
+        window.simulate_keystrokes("escape");
+        cx.run_until_parked();
+
+        assert_eq!(cx.windows(), vec![]);
+    }
+
     #[gpui::test]
     fn a_notice_stays_while_the_pointer_is_on_it(cx: &mut TestAppContext) {
         let (mut presenter, mut window) = the_desk(cx);
@@ -1835,8 +2027,11 @@ mod tests {
     }
 
     fn shelf_is_focused(cx: &mut TestAppContext) -> bool {
+        let root = the_root(cx);
         the_desk_window(cx)
-            .update(cx, |root, window, cx| root.shelf_is_focused(window, cx))
+            .update(cx, |_, window, cx| {
+                root.read(cx).shelf_is_focused(window, cx)
+            })
             .expect("the window is open")
     }
 
@@ -1960,6 +2155,24 @@ mod tests {
     }
 
     #[gpui::test]
+    fn burrow_opened_again_brings_the_desk_forward(cx: &mut TestAppContext) {
+        let (mut presenter, mut window) = the_desk(cx);
+        activate(cx);
+        window.deactivate_window();
+        let desk = the_desk_window(cx);
+        let is_active = |cx: &mut TestAppContext| {
+            desk.update(cx, |_, window, _| window.is_window_active())
+                .expect("the desk window is open")
+        };
+        assert!(!is_active(cx));
+
+        presenter.bring_forward();
+        cx.run_until_parked();
+
+        assert!(is_active(cx));
+    }
+
+    #[gpui::test]
     fn pressing_a_banner_brings_the_window_forward_with_the_shelf_focused(cx: &mut TestAppContext) {
         let mut ui = the_desk_with_an_app_identity(cx);
         assert!(!window_is_active(cx), "the window starts behind");
@@ -2020,8 +2233,11 @@ mod tests {
     }
 
     fn notice_is_focused(cx: &mut TestAppContext) -> bool {
+        let root = the_root(cx);
         the_desk_window(cx)
-            .update(cx, |root, window, cx| root.notice_is_focused(window, cx))
+            .update(cx, |_, window, cx| {
+                root.read(cx).notice_is_focused(window, cx)
+            })
             .expect("the window is open")
     }
 
@@ -2043,12 +2259,16 @@ mod tests {
         cx.run_until_parked();
     }
 
-    /// The first stop of the window is the run button, as the toolbar comes before the tabs in the draft too.
+    /// The first stops of the window are where this computer is, once the core has said so, and the run button: the
+    /// toolbar comes before the tabs, as in the draft.
     fn tab_to_the_run_button(cx: &mut TestAppContext, window: &mut VisualTestContext) {
         press_keys(cx, window, "tab");
+        if window.debug_bounds("place").is_some() {
+            press_keys(cx, window, "tab");
+        }
         assert!(
             ring_is_round(window, "toolbar-run"),
-            "the first tab reaches the run button"
+            "the toolbar's stops come first"
         );
     }
 
@@ -2486,7 +2706,7 @@ mod tests {
     #[gpui::test]
     fn pressing_a_banner_on_another_page_opens_the_desk(cx: &mut TestAppContext) {
         let mut ui = the_desk_with_an_app_identity(cx);
-        let mut window = VisualTestContext::from_window(the_desk_window(cx).into(), cx);
+        let mut window = VisualTestContext::from_window(the_desk_window(cx), cx);
         press_tab(&mut window, "tab-log");
         assert!(open_page_is(&mut window, "Log"), "the Log is open");
         assert!(!window_is_active(cx), "the window starts behind");
@@ -2595,7 +2815,7 @@ mod tests {
     #[gpui::test]
     fn the_clipboard_too_big_banner_opens_the_desk(cx: &mut TestAppContext) {
         let mut ui = the_desk_with_an_app_identity(cx);
-        let mut window = VisualTestContext::from_window(the_desk_window(cx).into(), cx);
+        let mut window = VisualTestContext::from_window(the_desk_window(cx), cx);
         press_tab(&mut window, "tab-log");
         ui.notifier
             .notify(&news_of(NoticeKind::ClipboardTooBig, "desk", "desk-pc"));
@@ -2616,7 +2836,7 @@ mod tests {
     #[gpui::test]
     fn pressing_a_disconnected_banner_on_another_page_opens_the_desk(cx: &mut TestAppContext) {
         let mut ui = the_desk_with_an_app_identity(cx);
-        let mut window = VisualTestContext::from_window(the_desk_window(cx).into(), cx);
+        let mut window = VisualTestContext::from_window(the_desk_window(cx), cx);
         press_tab(&mut window, "tab-log");
         assert!(open_page_is(&mut window, "Log"), "the Log is open");
         assert!(!window_is_active(cx), "the window starts behind");
@@ -2688,9 +2908,9 @@ mod tests {
     ) -> (Outbox, RunningCore, UiPresenter, VisualTestContext) {
         let (to_core, inbox) = mailbox();
         let core = start_core(inbox);
-        let mut ui = cx.update(|cx| open_desk(cx, to_core.clone()));
+        let mut ui = cx.update(|cx| open_desk(cx, to_core.clone(), no_remote_screens()));
         cx.run_until_parked();
-        let window = VisualTestContext::from_window(the_desk_window(cx).into(), cx);
+        let window = VisualTestContext::from_window(the_desk_window(cx), cx);
         core.network.hear(&nearby("pi", "pi-zero"));
         ui.presenter
             .present(snapshot_with(vec![waiting("pi", "pi-zero")]));
@@ -2955,10 +3175,10 @@ mod tests {
 
         press_button(&mut window, "inspector-remove");
         let nodes = accessibility_nodes(&mut window);
-        assert!(node_named(&nodes, "Dialog", "Remove pi-zero?").is_some());
+        assert!(node_named(&nodes, "AlertDialog", "Remove pi-zero?").is_some());
         assert!(
-            window.debug_bounds("window-veil").is_some(),
-            "the question stands over a veil"
+            window.debug_bounds("ask").is_some(),
+            "the question stands over the window, in saseon's dialog layer"
         );
         press_keys(cx, &mut window, "escape");
 
@@ -2990,6 +3210,38 @@ mod tests {
             .collect();
         assert_eq!(on_desk, [id("studio")], "this computer stays alone");
         assert_eq!(snapshot.shelf, [waiting("pi", "pi-zero")]);
+    }
+
+    #[gpui::test]
+    fn the_key_buttons_tell_the_core_and_only_a_key_leaves_the_clipboard(cx: &mut TestAppContext) {
+        let (to_core, inbox) = mailbox();
+        let mut presenter = cx
+            .update(|cx| open_desk(cx, to_core.clone(), no_remote_screens()))
+            .presenter;
+        presenter.present(snapshot_with(Vec::new()));
+        cx.run_until_parked();
+        let mut window = VisualTestContext::from_window(the_desk_window(cx), cx);
+        let key = ComputerKey::of(&computer_with_fingerprint(8, "air"), fingerprint(8));
+
+        press_button(&mut window, "inspector-copy-key");
+        for copied in [key.to_string(), "a password".to_owned()] {
+            cx.write_to_clipboard(ClipboardItem::new_string(copied));
+            press_button(&mut window, "inspector-paste-key");
+        }
+
+        to_core.send(Msg::Quit);
+        let said: Vec<Msg> = std::iter::from_fn(|| Some(inbox.receive()))
+            .take_while(|msg| *msg != Msg::Quit)
+            .filter(|msg| !matches!(msg, Msg::WindowFocus(_)))
+            .collect();
+        assert_eq!(
+            said,
+            [
+                Msg::CopyKey,
+                Msg::KeyPasted(Some(key)),
+                Msg::KeyPasted(None)
+            ]
+        );
     }
 
     #[gpui::test]
@@ -3070,10 +3322,10 @@ mod tests {
     fn quit_ends_the_core(cx: &mut TestAppContext) {
         let (to_core, inbox) = mailbox();
         let core = start_core(inbox);
-        let _ui = cx.update(|cx| open_desk(cx, to_core));
+        let _ui = cx.update(|cx| open_desk(cx, to_core, no_remote_screens()));
         cx.run_until_parked();
 
-        cx.dispatch_action(the_desk_window(cx).into(), keymap::Quit);
+        cx.dispatch_action(the_desk_window(cx), saseon::app::Quit);
 
         // Nothing else sends Quit, so the join returns only if the action did.
         core.thread
@@ -3086,9 +3338,9 @@ mod tests {
     fn cmd_q_ends_the_core(cx: &mut TestAppContext) {
         let (to_core, inbox) = mailbox();
         let core = start_core(inbox);
-        let _ui = cx.update(|cx| open_desk(cx, to_core));
+        let _ui = cx.update(|cx| open_desk(cx, to_core, no_remote_screens()));
         cx.run_until_parked();
-        let mut window = VisualTestContext::from_window(the_desk_window(cx).into(), cx);
+        let mut window = VisualTestContext::from_window(the_desk_window(cx), cx);
 
         window.simulate_keystrokes("cmd-q");
 
@@ -3097,11 +3349,73 @@ mod tests {
             .expect("the core loop ends when Cmd-Q is pressed");
     }
 
-    fn the_debug_window(cx: &TestAppContext) -> WindowHandle<DebugWindow> {
-        cx.windows()
-            .into_iter()
-            .find_map(|window| window.downcast::<DebugWindow>())
-            .expect("the debug window is open")
+    /// Close as the user presses it on this system.
+    const CLOSE: &str = if cfg!(target_os = "macos") {
+        "cmd-w"
+    } else {
+        "alt-f4"
+    };
+
+    /// Set by the desk's Close, where something brings the desk back.
+    struct ClosedDesk;
+    impl gpui::Global for ClosedDesk {}
+
+    /// The desk window in front, whose Close only says that it ran.
+    fn the_desk_that_says_it_closed(cx: &mut TestAppContext) -> (UiPresenter, VisualTestContext) {
+        let (presenter, window) = the_desk(cx);
+        cx.update(|cx| close_puts_away(cx, |cx| cx.set_global(ClosedDesk)));
+        activate(cx);
+        cx.run_until_parked();
+        (presenter, window)
+    }
+
+    fn desk_closed(cx: &mut TestAppContext) -> bool {
+        cx.run_until_parked();
+        cx.update(|cx| cx.has_global::<ClosedDesk>())
+    }
+
+    #[gpui::test]
+    fn the_close_key_on_the_desk_does_what_its_close_does(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = the_desk_that_says_it_closed(cx);
+        assert!(!desk_closed(cx));
+
+        window.simulate_keystrokes(CLOSE);
+
+        assert!(desk_closed(cx));
+        assert_eq!(cx.windows().len(), 1, "it is kept to come back");
+    }
+
+    #[gpui::test]
+    fn the_system_closing_the_desk_is_its_close_too(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = the_desk_that_says_it_closed(cx);
+
+        assert!(!window.simulate_close(), "the system is told to leave it");
+
+        assert!(desk_closed(cx));
+    }
+
+    #[gpui::test]
+    fn the_close_key_on_the_debug_window_leaves_the_desk(cx: &mut TestAppContext) {
+        let (_presenter, mut window) = the_desk_that_says_it_closed(cx);
+        press_button(&mut window, "debug-window");
+        let mut debug = VisualTestContext::from_window(the_debug_window(cx), cx);
+        debug.update(|window, _| window.activate_window());
+        debug.run_until_parked();
+
+        debug.simulate_keystrokes(CLOSE);
+        cx.run_until_parked();
+
+        assert!(!desk_closed(cx));
+        assert_eq!(cx.windows(), [the_desk_window(cx)]);
+    }
+
+    fn the_debug_window(cx: &TestAppContext) -> AnyWindowHandle {
+        cx.read(|cx| {
+            cx.windows()
+                .into_iter()
+                .find(|&window| saseon::window::view::<DebugWindow>(window, cx).is_some())
+        })
+        .expect("the debug window is open")
     }
 
     /// Whether the footer's button shows the debug window open.
@@ -3120,7 +3434,7 @@ mod tests {
         press_button(&mut window, "debug-window");
 
         assert_eq!(cx.windows().len(), 2, "the debug window is a second window");
-        let mut debug = VisualTestContext::from_window(the_debug_window(cx).into(), cx);
+        let mut debug = VisualTestContext::from_window(the_debug_window(cx), cx);
         let nodes = accessibility_nodes(&mut debug);
         assert!(
             node_named(&nodes, "Dialog", "Debug").is_some(),
@@ -3152,7 +3466,7 @@ mod tests {
     ) {
         let (_presenter, mut window) = the_desk(cx);
         press_button(&mut window, "debug-window");
-        let mut debug = VisualTestContext::from_window(the_debug_window(cx).into(), cx);
+        let mut debug = VisualTestContext::from_window(the_debug_window(cx), cx);
 
         press_button(&mut debug, "debug-close");
 
@@ -3273,7 +3587,7 @@ mod tests {
 
         press_button(&mut window, "debug-window");
 
-        let mut debug = VisualTestContext::from_window(the_debug_window(cx).into(), cx);
+        let mut debug = VisualTestContext::from_window(the_debug_window(cx), cx);
         assert!(debug_window_tells(&mut debug, "24801 auto"));
     }
 
@@ -3281,7 +3595,7 @@ mod tests {
     fn a_snapshot_while_the_debug_window_is_open_shows_in_it(cx: &mut TestAppContext) {
         let (mut presenter, mut window) = the_desk(cx);
         press_button(&mut window, "debug-window");
-        let mut debug = VisualTestContext::from_window(the_debug_window(cx).into(), cx);
+        let mut debug = VisualTestContext::from_window(the_debug_window(cx), cx);
         assert!(!debug_window_tells(&mut debug, "24801 auto"));
 
         presenter.present(one_of_two_connected());
@@ -3327,9 +3641,9 @@ mod tests {
     ) -> (Outbox, RunningCore, UiPresenter, VisualTestContext) {
         let (to_core, inbox) = mailbox();
         let core = start_core(inbox);
-        let mut ui = cx.update(|cx| open_desk(cx, to_core.clone()));
+        let mut ui = cx.update(|cx| open_desk(cx, to_core.clone(), no_remote_screens()));
         cx.run_until_parked();
-        let window = VisualTestContext::from_window(the_desk_window(cx).into(), cx);
+        let window = VisualTestContext::from_window(the_desk_window(cx), cx);
         // The keys go to the window the user is in.
         activate(cx);
         let connection = ConnectionId::new(1);
@@ -3351,6 +3665,7 @@ mod tests {
                 name: air().name,
                 os: air().os,
                 cell: Cell::new(3, 1).expect("a test cell is on the desk"),
+                trust: Trust::WaitsForCode,
             },
         });
         let asked = core
@@ -3407,6 +3722,12 @@ mod tests {
         press_keys(cx, &mut window, "4 8 2");
         assert_eq!(code_typed(&mut window).as_deref(), Some("482"));
         press_keys(cx, &mut window, "9 1 3");
+        // The transport held it against the code air shows.
+        to_core.send(Msg::CodeChecked {
+            connection: ConnectionId::new(1),
+            typed: Typed::Here,
+            verdict: Verdict::Right,
+        });
 
         let paired = core
             .presenter

@@ -7,7 +7,7 @@ These guides describe the **Burrow 2.0 development build** on `main`.
 - [Install Burrow](install.md) and check what works on your operating system.
 - [Pair two computers](pairing.md) and decide which one arranges the pair.
 - [Use the desk](desk.md) to move between screens and take control back.
-- [Share clipboard text](clipboard.md) and check what gets sent.
+- [Share the clipboard](clipboard.md) and check what gets sent.
 - [Settings](settings.md) explains the automatic choices and disabled controls.
 - [Notices, Log and Debug](diagnostics.md) shows where to look for connection details.
 - [Troubleshooting](troubleshooting.md) covers discovery, pairing, input and clipboard problems.

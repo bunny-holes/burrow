@@ -4,6 +4,27 @@ The left tabs open **Desk**, **Settings** and **Log**. On Desk the orange card i
 is this computer. The shelf below the board holds computers found nearby. [Place and pair](pairing.md)
 a computer before trying to cross to it.
 
+## Keep a desk for each place
+
+Computers stand in one order at home and in another at work, so each place has a desk of its own. Burrow knows a place by
+the network: when the router changes, the desk changes by itself. The button beside the page's name in the toolbar says
+where you are, on every page.
+
+- **On a new network** the button says **Outside**, and Burrow shares nothing there: it keeps itself off the network, so no
+  other computer finds it. Choose **Make this a place**, give the place a name and a mark, and place your computers. Only
+  add a network you trust. If the network belongs to a place you have, as a cable and Wi-Fi at home may, choose
+  **Existing place** instead.
+- **Wrong place?** Open the button and choose **Forget this network**. Sharing here stops at once; the place keeps its desk.
+- The same list renames a place, and deletes one after asking. Your computers stay paired, whatever you do to a place.
+
+A pairing holds everywhere. A laptop you paired at home needs no new code at work: it waits on the shelf there, and shares
+once you place it. Choosing a computer under **Elsewhere** says on which desks it stands and can end its pairing at every
+place at once.
+
+After updating from a build without places, the desk you had becomes a place named **Main** on the network you are on
+then. Burrow reads the router's addresses to tell networks apart. No permission is needed, and it keeps only a hash of
+them that means nothing on another computer. On Linux the system is not asked: one place holds for every network there.
+
 ## Move to another screen
 
 Put the two cards side by side or directly above and below each other. A join between the cards
@@ -17,7 +38,11 @@ Both desks say which computer needs permission. On a Mac, this computer's permis
 below the inspector: Accessibility and Input Monitoring, each **On**, **Off** or **Checking…** (a dash
 while sharing is stopped), with **Open Accessibility** and **Open Input Monitoring** to go to its
 System Settings pane. The **Burrow** menu opens the same panes with **Open Accessibility Settings…**
-and **Open Input Monitoring Settings…**. A change there shows up while sharing, without a restart.
+and **Open Input Monitoring Settings…**.
+
+A change of Accessibility shows up within a few seconds while sharing. macOS counts a change of Input Monitoring only
+once Burrow starts again, and offers to do that itself. **Restart Burrow**, which stands there while Input Monitoring is
+off, does it too. Until then the desk goes on saying what Burrow has.
 
 ## Use a Mac trackpad
 
@@ -43,13 +68,68 @@ A short swipe that you draw back does nothing. The receiving system and app deci
 If control moves or the connection drops mid-gesture, Burrow cancels the gesture on the receiving
 computer.
 
+## Turn on Remote Desktop to a Windows computer
+
+Choose the card of a connected Windows computer. Below the panel that describes it, Burrow says whether that computer
+takes Remote Desktop connections. Its own Burrow reads this from Windows, so nothing has to be typed.
+
+- **Remote Desktop is off:** choose **Turn on Remote Desktop** and confirm. The Burrow there allows the connections, turns on
+  the firewall rules Windows has for them and requires signing in before a session starts. Any device on that
+  computer's network can then try to sign in, so Burrow never does this by itself. Only a paired computer can ask.
+- **Remote Desktop is on:** choose **Open Remote Desktop** to see that computer's screen in a window here, as the next
+  section says.
+- **An administrator's policy holds it off**, or the computer has **Windows Home**, which takes no such connections: Burrow
+  says so and changes nothing.
+
+To turn it off again, use **Settings › System › Remote Desktop** on that computer. A change made there shows on the
+other desks after about ten seconds.
+
+## Open a Windows computer's screen
+
+**Remote Desktop**, at the right of the board, lists the connected Windows computers whose screen can be opened. Choose
+**Open** beside one, or choose its card and then **Open Remote Desktop**. Its screen gets a window of its own, so the desk
+stays free beside it. Burrow connects by itself; no other Remote Desktop app is needed.
+
+1. Sign in with an account of that computer that has a password and is an administrator there or one of its Remote Desktop
+   users: its name, `DOMAIN\name`, or the e-mail address of a Microsoft account. The password goes to that computer alone and
+   is not kept, so you type it each time.
+2. While the screen has the focus, your keyboard types there, shortcuts included. To get it back, hold the left Control,
+   Shift, Option and Command (on Windows and Linux Ctrl, Shift, Alt and the Windows key), or press outside the screen. Keys
+   the system keeps for itself, such as ⌘Tab, stay here.
+3. **Ctrl+Alt+Del** in the title strip sends those three keys. On a Mac the right Option is the right Alt there, which types
+   Hangul or English on a Korean Windows.
+4. The other screen takes the size of the window. **1:1** keeps the size it has, and scrolls when the window is smaller.
+
+So that the screen keeps up with you, Burrow asks Windows to leave out the animations of menus and windows, and to show only
+the frame of a window while you drag it. Windows does so for this connection alone.
+
+Burrow signs you in only to the computer it is paired with. The Burrow there says which certificate its Remote Desktop shows,
+over the paired connection, and what answers has to show that one and have its key. Anything else is told neither your name
+nor your password.
+
+Close the window to leave: what runs there goes on. Signing out there ends it and brings the sign-in back. The screen goes on
+while the two Burrows lose each other, as when one starts again; the strip says **Not reachable** meanwhile.
+
+Windows lets one person use it at a time. While you are signed in over Remote Desktop, the computer's own screen shows its
+lock screen. The window does not carry the clipboard, sound, files or several displays yet. The shared clipboard is the one
+at the computer's own screen, so what you copy here cannot be pasted into the window.
+
+## Close the window
+
+On a Mac, Close puts the desk away, and the Debug window with it. Burrow goes on sharing, and a window
+with another computer's screen stays until you close it. Burrow's icon stays in the menu bar: choose
+**Open Burrow** there, or in Burrow's menu in the Dock, to bring the desk back. With no other window of
+Burrow open, a press on Burrow in the Dock does it too. Opening Burrow again does the same: only one runs
+at a time. To end Burrow and its sharing, choose **Quit Burrow** in the menu bar or the **Burrow** menu,
+or press ⌘Q.
+
+On Windows, Close ends only the window; Burrow's service goes on sharing. On Linux, Close quits Burrow.
+
 ## Take control back
 
-While the mouse and keyboard are away from their own computer, a small window stands over every other
-window on both computers. It says where they are and has **Bring the pointer back**. On the receiving
-computer the pointer is there to press it: Burrow lets go of what is held down there and tells the
-sending computer, which releases its capture. The **Burrow** menu has **Bring the Pointer Back** too,
-and on a Mac so does Burrow's menu in the Dock.
+To bring the mouse and keyboard home from either computer, choose **Bring the Pointer Back** in the
+**Burrow** menu, or on a Mac in Burrow's menu in the menu bar or the Dock. Burrow lets go of what is
+held down on the receiving computer and the sending computer releases its capture.
 
 Use the receiving computer's own mouse or keyboard to take control there. To release captured
 input immediately at the sending computer, hold all four **left** modifiers together.

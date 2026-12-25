@@ -1,0 +1,9 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Alert "Your keyboard now types on able-tei. To get it back, hold the left Control + Shift + Option + Command."
+
+story  0,0 1118x62
+toast  0,0 576x62

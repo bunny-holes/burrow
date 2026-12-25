@@ -13,17 +13,25 @@ thiserror.workspace = true
 tracing.workspace = true
 # The service's side of the Service Control Manager, and installing it.
 windows-service.workspace = true
-# Starting the core in a session as SYSTEM, the session on the screen, and finding Burrow 1.x's installation.
+# Starting the core in a session as SYSTEM, the session on the screen, finding Burrow 1.x's installation, and the
+# firewall's rule, which COM gives.
 windows = { workspace = true, features = [
   # windows-core's errors become io::Error.
   "std",
   "Win32_Foundation",
+  "Win32_NetworkManagement_WindowsFirewall",
   "Win32_Security",
   "Win32_System_ApplicationInstallationAndServicing",
+  "Win32_System_Com",
+  "Win32_System_Ole",
   "Win32_System_Pipes",
   "Win32_System_RemoteDesktop",
   "Win32_System_Threading",
+  "Win32_System_Variant",
+  "Win32_UI_WindowsAndMessaging",
 ] }
+# The system's Path, where a terminal looks for burrow.
+windows-registry.workspace = true
 
 [lints]
 workspace = true

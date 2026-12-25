@@ -1,15 +1,17 @@
 //! The debug window's view.
 
+use crate::shared::callback::Callback;
 use gpui::{
     App, ClickEvent, CursorStyle, Div, FontWeight, InteractiveElement as _, IntoElement,
     MouseButton, ParentElement as _, Pixels, RenderOnce, Role, SharedString, Size, Stateful,
     StatefulInteractiveElement as _, Styled as _, Window, div, px, size, svg,
 };
+use saseon::IconName;
+use saseon::WindowBorder;
 use saseon::a11y::{disabled, static_text};
-use saseon::assets::Icon;
-use saseon::callback::Callback;
 use saseon::draw::{Cut, focus_ring, focus_visible, live_ring, offline_ring, plate};
-use saseon::text::{NO_VALUE, micro};
+use saseon::label::Label;
+use saseon::text::NO_VALUE;
 use saseon::theme::{MONO, SANS, Theme};
 
 use super::sparkline::sparkline;
@@ -70,8 +72,10 @@ pub(crate) struct DebugActions {
 }
 
 const WIDTH: f32 = 320.;
-/// The plate's line, which takes 1px of the box on every side.
+/// The window plate's line, which takes 1px of the window on every side.
 const LINE: f32 = 1.;
+/// The window's top right corner is cut this much.
+const CUT: f32 = 14.;
 const HEAD_HEIGHT: f32 = 36.;
 const HEAD_ICON: f32 = 16.;
 const BUTTON_SIZE: f32 = 28.;
@@ -116,6 +120,11 @@ pub(crate) fn debug_window_size(state: &DebugState) -> Size<Pixels> {
     size(px(WIDTH), px(LINE + HEAD_HEIGHT + computers + facts + LINE))
 }
 
+/// The debug window's edge, which saseon's root draws round the view: cut at the top right and with no marks.
+pub(crate) fn debug_border(border: WindowBorder) -> WindowBorder {
+    border.cut(Cut::top_right(CUT)).marks(false)
+}
+
 /// The draft's debug window: a head over the computers and their round trips, over the facts. The head moves the window
 /// and closes it; Copy is drawn only, since the clipboard is reached in a later step.
 #[derive(IntoElement)]
@@ -139,17 +148,10 @@ impl RenderOnce for DebugView {
             .aria_label("Debug")
             .debug_selector(|| "debug".into())
             .relative()
-            .w(px(WIDTH))
+            .w_full()
             .flex()
             .flex_col()
-            .text_color(theme.ink)
-            // The plate draws its line without taking room, so the box keeps 1px for it.
-            .p(px(LINE))
-            .child(plate(
-                Cut::top_right(14.),
-                Some(theme.panel),
-                Some(theme.ink),
-            ))
+            .text_color(theme.ink())
             .child(head(self.actions, &theme))
             .child(computers(&self.state.computers, &theme))
             .child(facts(&self.state.facts, &theme))
@@ -157,7 +159,7 @@ impl RenderOnce for DebugView {
 }
 
 /// The head's cut corner: the window's cut less the line, which the hover colour must not paint over. The window's cut
-/// is 14 from its outer edge, and the head stands 1px inside it, so the line's inner edge cuts 13.5 from the head's.
+/// is `CUT` from its outer edge, and the head stands 1px inside it, so the line's inner edge cuts 13.5 from the head's.
 const HEAD_CUT: f32 = 13.5;
 
 /// The head: a handle that moves the window, with the name on it, and the close button beside it, not on it, so
@@ -173,7 +175,7 @@ fn head(actions: DebugActions, theme: &Theme) -> impl IntoElement {
         .h(px(HEAD_HEIGHT))
         .pr(px(4.))
         .border_b_1()
-        .border_color(theme.hair)
+        .border_color(theme.hair())
         .child(
             // Hidden until the pointer is on the head. It is a child so that it takes the head's cut corner.
             div()
@@ -183,7 +185,7 @@ fn head(actions: DebugActions, theme: &Theme) -> impl IntoElement {
                 .size_full()
                 .invisible()
                 .group_hover("debug-head", gpui::Styled::visible)
-                .child(plate(Cut::top_right(HEAD_CUT), Some(theme.panel2), None)),
+                .child(plate(Cut::top_right(HEAD_CUT), Some(theme.panel2()), None)),
         )
         .child(
             div()
@@ -200,15 +202,15 @@ fn head(actions: DebugActions, theme: &Theme) -> impl IntoElement {
                 .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move())
                 .child(
                     svg()
-                        .path(Icon::Pulse.path())
+                        .path(IconName::Pulse.path())
                         .size(px(HEAD_ICON))
                         .flex_none()
-                        .text_color(theme.ink),
+                        .text_color(theme.ink()),
                 )
                 .child(static_text(
                     "debug-title",
                     "Debug",
-                    micro("DEBUG").text_color(theme.ink),
+                    Label::micro("DEBUG").text_color(theme.ink()),
                 )),
         )
         .child(CloseButton {
@@ -239,7 +241,7 @@ impl RenderOnce for CloseButton {
             .relative()
             .cursor_pointer()
             .on_click(move |event, window, cx| on_close(event, window, cx))
-            .children(ring.then(|| focus_ring(Cut::default(), theme.accent)))
+            .children(ring.then(|| focus_ring(Cut::default(), theme.ring())))
     }
 }
 
@@ -258,12 +260,12 @@ fn close_frame(theme: &Theme) -> Stateful<Div> {
         .justify_center()
         .child(
             svg()
-                .path(Icon::Close.path())
+                .path(IconName::Close.path())
                 .size(px(HEAD_ICON))
                 .flex_none()
-                .text_color(theme.muted)
+                .text_color(theme.muted())
                 // The icon is what changes colour, so the hover is the button's but the style is the icon's.
-                .group_hover("debug-close", move |style| style.text_color(theme.ink)),
+                .group_hover("debug-close", move |style| style.text_color(theme.ink())),
         )
 }
 
@@ -286,22 +288,22 @@ fn computers(computers: &[DebugComputer], theme: &Theme) -> impl IntoElement {
 fn computer_row(index: usize, computer: &DebugComputer, theme: &Theme) -> impl IntoElement {
     let (ring, samples, latency, color) = match &computer.link {
         ComputerLink::Live { latency, samples } => (
-            live_ring(RING_SIZE, theme.ink).into_any_element(),
+            live_ring(RING_SIZE, theme.ink()).into_any_element(),
             samples.clone(),
             latency.clone(),
-            theme.ink,
+            theme.ink(),
         ),
         ComputerLink::Measuring => (
-            live_ring(RING_SIZE, theme.ink).into_any_element(),
+            live_ring(RING_SIZE, theme.ink()).into_any_element(),
             Vec::new(),
             SharedString::from(NO_VALUE),
-            theme.muted,
+            theme.muted(),
         ),
         ComputerLink::Offline => (
-            offline_ring(RING_SIZE, theme.ink).into_any_element(),
+            offline_ring(RING_SIZE, theme.ink()).into_any_element(),
             Vec::new(),
             SharedString::from(NO_VALUE),
-            theme.muted,
+            theme.muted(),
         ),
     };
     div()
@@ -334,7 +336,7 @@ fn computer_row(index: usize, computer: &DebugComputer, theme: &Theme) -> impl I
                 .text_color(color)
                 .child(computer.name.clone()),
         )
-        .child(sparkline(samples, theme.accent, theme.faint))
+        .child(sparkline(samples, theme.accent(), theme.faint()))
         .child(
             div()
                 .debug_selector(|| "debug-latency".into())
@@ -367,7 +369,7 @@ fn facts(facts: &DebugFacts, theme: &Theme) -> impl IntoElement {
         .gap(px(FACT_GAP))
         .p(px(PADDING))
         .border_t_1()
-        .border_color(theme.hair)
+        .border_color(theme.hair())
         .font_family(MONO)
         .font_weight(FontWeight::NORMAL)
         .text_size(px(FACT_SIZE))
@@ -395,7 +397,7 @@ fn fact_term(index: usize, name: &'static str, theme: &Theme) -> impl IntoElemen
         .aria_label(name)
         .flex_none()
         .w(px(FACT_TERM_WIDTH))
-        .text_color(theme.muted)
+        .text_color(theme.muted())
         .child(name)
 }
 
@@ -422,7 +424,7 @@ fn fact_row(
                 .flex_1()
                 .min_w(px(0.))
                 .truncate()
-                .text_color(theme.ink)
+                .text_color(theme.ink())
                 .child(value),
         )
 }
@@ -448,7 +450,7 @@ fn fingerprint_row(index: usize, value: Option<&SharedString>, theme: &Theme) ->
                 .flex()
                 .items_center()
                 .gap(px(8.))
-                .text_color(theme.ink)
+                .text_color(theme.ink())
                 .child(div().min_w(px(0.)).truncate().child(value))
                 .child(copy_button(theme)),
         )
@@ -469,10 +471,10 @@ fn copy_button(theme: &Theme) -> impl IntoElement {
             .justify_center()
             .child(
                 svg()
-                    .path(Icon::Copy.path())
+                    .path(IconName::Copy.path())
                     .size(px(COPY_ICON))
                     .flex_none()
-                    .text_color(theme.muted),
+                    .text_color(theme.muted()),
             ),
     )
 }
@@ -488,7 +490,7 @@ mod tests {
     use serde_json::Value;
 
     use super::*;
-    use saseon::theme::{Look, Scheme};
+    use saseon::theme::{Scheme, ThemeMode};
 
     /// The window's owner: it keeps how many times the close button told it.
     struct Page {
@@ -502,7 +504,14 @@ mod tests {
             let actions = DebugActions {
                 on_close: Box::new(move |_, _, _| closed.set(closed.get() + 1)),
             };
-            div().child(DebugView::new(self.state.clone(), actions))
+            // As the window stands: saseon's root draws the edge round the view, as wide as the window.
+            // The page fills the window, so the window's box inside it takes the height of what it holds.
+            div().child(
+                div().w(px(WIDTH)).child(
+                    debug_border(WindowBorder::new().maximized(false))
+                        .child(DebugView::new(self.state.clone(), actions)),
+                ),
+            )
         }
     }
 
@@ -554,7 +563,7 @@ mod tests {
         state: DebugState,
         closed: Rc<Cell<usize>>,
     ) -> VisualTestContext {
-        cx.update(|cx| cx.set_global(Theme::new(&Scheme::SASEON, Look::Light)));
+        cx.update(|cx| cx.set_global(Theme::new(&Scheme::SASEON, ThemeMode::Light)));
         let (_page, window) = cx.add_window_view(|_, _| Page { state, closed });
         let window: VisualTestContext = window.clone();
         window.run_until_parked();
@@ -569,7 +578,7 @@ mod tests {
         (x, y, width, height): (f32, f32, f32, f32),
     ) {
         let origin = window
-            .debug_bounds("debug")
+            .debug_bounds("window-frame")
             .expect("the window is drawn")
             .origin;
         let part = window
@@ -594,7 +603,9 @@ mod tests {
     }
 
     fn size_of(window: &mut VisualTestContext) -> Bounds<Pixels> {
-        window.debug_bounds("debug").expect("the window is drawn")
+        window
+            .debug_bounds("window-frame")
+            .expect("the window is drawn")
     }
 
     fn nodes_of(window: &mut VisualTestContext) -> Vec<Value> {
@@ -720,9 +731,9 @@ mod tests {
     #[test]
     fn copy_is_drawn_only_and_close_is_not() {
         let mut close = accesskit::Node::new(Role::Button);
-        close_frame(&Theme::new(&Scheme::SASEON, Look::Light)).write_a11y_info(&mut close);
+        close_frame(&Theme::new(&Scheme::SASEON, ThemeMode::Light)).write_a11y_info(&mut close);
         let mut copy = accesskit::Node::new(Role::Button);
-        copy_button(&Theme::new(&Scheme::SASEON, Look::Light))
+        copy_button(&Theme::new(&Scheme::SASEON, ThemeMode::Light))
             .into_element()
             .write_a11y_info(&mut copy);
 

@@ -3,16 +3,24 @@
 use std::thread;
 
 use async_channel::Receiver;
-use burrow_app::{Msg, Outbox, mailbox, run};
+use burrow_app::{Ending, Msg, Outbox, mailbox, run};
 use gpui::{App, AsyncApp};
+use tokio::runtime::Handle;
 
 use crate::core::Core;
+use crate::remote_screens;
 
-/// Opens the desk window and starts the core on its own thread. When the core ends, this ends GPUI.
-pub(crate) fn open(cx: &mut App, core: Core) {
+/// Opens the desk window and starts the core on its own thread. When the core ends, this ends GPUI. The screens of other
+/// computers connect on `runtime`.
+pub(crate) fn open(cx: &mut App, core: Core, runtime: Handle) {
     cx.set_app_identity(crate::APP_ID, crate::APP_NAME);
     let (to_core, inbox) = mailbox();
-    let ui = burrow_ui::open_desk(cx, to_core.clone());
+    let remote_screens = remote_screens::starter(runtime, to_core.clone());
+    let ui = burrow_ui::open_desk(cx, to_core.clone(), remote_screens);
+    #[cfg(target_os = "macos")]
+    if let Err(error) = burrow_ui::show_tray(cx, to_core.clone()) {
+        tracing::warn!(%error, "no icon in the menu bar, so Close ends Burrow");
+    }
     let (state, ports) = core.ports(Box::new(ui.presenter), Box::new(ui.notifier));
 
     // The sender is never used to send: dropping it, when the core returns or a panic unwinds out of it, is the
@@ -20,7 +28,7 @@ pub(crate) fn open(cx: &mut App, core: Core) {
     let (core_over, core_ended) = async_channel::bounded::<()>(1);
     let spawned = thread::Builder::new().name("core".into()).spawn(move || {
         let _core_over = core_over;
-        run(state, ports, &inbox);
+        run(state, ports, &inbox)
     });
     let core = match spawned {
         Ok(core) => core,
@@ -31,22 +39,28 @@ pub(crate) fn open(cx: &mut App, core: Core) {
         }
     };
 
-    quit_gpui_when_the_core_ends(cx, core, core_ended.clone());
+    end_gpui_when_the_core_ends(cx, core, core_ended.clone());
     end_the_core_when_gpui_quits(cx, to_core, core_ended);
 }
 
-/// The only place GPUI is ended by the app itself: Close and Cmd-Q reach it as `Msg::Quit`, which stops the core.
-fn quit_gpui_when_the_core_ends(
+/// The only place GPUI is ended by the app itself: Quit, and Close where there is no tray, reach it as
+/// `Msg::Quit`, which stops the core, and starting again as `Msg::StartAgain`.
+fn end_gpui_when_the_core_ends(
     cx: &mut App,
-    core: thread::JoinHandle<()>,
+    core: thread::JoinHandle<Ending>,
     core_ended: Receiver<()>,
 ) {
     cx.spawn(async move |cx: &mut AsyncApp| {
         let _ = core_ended.recv().await;
-        if core.join().is_err() {
+        let ending = core.join().unwrap_or_else(|_| {
             tracing::error!("the core thread panicked");
-        }
-        cx.update(|cx| cx.quit());
+            Ending::Quit
+        });
+        cx.update(|cx| match ending {
+            Ending::Quit => cx.quit(),
+            // Opens the app anew once this process is gone, so the two never run at once.
+            Ending::StartAgain => cx.restart(),
+        });
     })
     .detach();
 }

@@ -21,20 +21,17 @@ burrow-commands = { path = "crates/burrow-commands" }
 burrow-discovery = { path = "crates/burrow-discovery" }
 burrow-input = { path = "crates/burrow-input" }
 burrow-net = { path = "crates/burrow-net" }
+burrow-network = { path = "crates/burrow-network" }
 burrow-store = { path = "crates/burrow-store" }
 burrow-pipe = { path = "crates/burrow-pipe" }
+burrow-rdp = { path = "crates/burrow-rdp" }
+burrow-remote-desktop = { path = "crates/burrow-remote-desktop" }
 burrow-service = { path = "crates/burrow-service" }
 burrow-ui = { path = "crates/burrow-ui" }
 burrow-testkit = { path = "crates/burrow-testkit" }
 
-# GPUI from crates.io, pinned exactly; how to bump it is in design/ARCHITECTURE.md §4.
-gpui = { version = "=0.3.0", default-features = false }
-# The platform the bin runs GPUI on. `font-kit` is the real macOS text system (without it no text is drawn); `wayland` and
-# `x11` are the Linux backends (the defaults have none); the default `multithreaded` is for wasm only.
-gpui_platform = { version = "=0.3.0", default-features = false, features = ["font-kit", "wayland", "x11"] }
-# The macOS text system on its own, for the tests that draw the Library's stories to pictures off the main thread
-# (gpui_platform makes it only through a platform that must live on the main thread).
-gpui_platform_apple = { version = "=0.3.0", default-features = false, features = ["font-kit"] }
+# GPUI as saseon pins it, under the name `gpui` (GPUI's macros write `::gpui`); the platform is `saseon::platform`.
+gpui = { package = "saseon-gpui", git = "https://github.com/bunny-holes/saseon", branch = "main" }
 # The line language the views are drawn in: theme tokens, drawing, fonts, icons and the small controls.
 # Our own crate (bunny-holes/saseon), following its main branch; Cargo.lock holds the commit, and
 # `cargo update -p saseon` takes the latest.
@@ -45,25 +42,40 @@ async-channel = "2"
 accesskit = "0.24"
 # The AppKit call neither GPUI nor saseon makes yet: reading the reduced-motion setting (`app::motion`).
 objc2 = "=0.6.5"
+# The icon in the Mac's menu bar, which GPUI does not make (`app::tray`). No default features: they are Linux's.
+tray-icon = { version = "0.29", default-features = false }
 # The macOS pasteboard for burrow-clipboard: its change count, types, access behaviour and text. The versions in the lock.
 objc2-app-kit = { version = "=0.3.2", default-features = false }
 objc2-foundation = { version = "=0.3.2", default-features = false }
+# The decoder in every Mac's chip, for the H.264 a remote screen comes in (`burrow-rdp`). The versions in the lock.
+objc2-core-foundation = { version = "=0.3.2", default-features = false }
+objc2-core-media = { version = "=0.3.2", default-features = false }
+objc2-core-video = { version = "=0.3.2", default-features = false }
+objc2-video-toolbox = { version = "=0.3.2", default-features = false }
 # Windows clipboard text, change counter and privacy formats through one binding.
 clipboard-win = { version = "=5.5.0", default-features = false }
+# Pictures on the Windows clipboard are bitmaps, and travel as PNG. tray-icon already builds it.
+png = "0.18.1"
 # GPUI does not read the Windows animation setting; the app layer does (`app::motion`). The version GPUI already builds.
 windows = { version = "0.62", default-features = false }
 # The Windows service's end of the Service Control Manager, and installing the service (`burrow-service`).
 windows-service = "=0.8.1"
+# The registry without `unsafe`, for the Path of the system.
+windows-registry = { version = "0.6", default-features = false }
 
 thiserror = "2"
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 # The mechanisms the adapters share with other apps, in our own crate jeopseon (bunny-holes/jeopseon), on threads of
 # its own, so no `async`. Each adapter turns on its module: `discovery` (finds computers nearby and tells them about this
 # one over mDNS, wrapping mdns-sd) for `burrow-discovery`, `input` (captures this computer's mouse and keyboard and puts
-# another's in, on macOS and Windows) for `burrow-input`. It follows jeopseon's main branch; Cargo.lock holds the
-# commit. Until bunny-holes/jeopseon#41 is merged it follows that pull request's branch, then main again. mdns-sd
-# writes `log` lines, which the bin routes into tracing.
+# another's in, on macOS and Windows) for `burrow-input`, `remote_desktop` (says whether Windows takes Remote Desktop
+# connections, and turns that on) for `burrow-remote-desktop`. It follows jeopseon's main branch; Cargo.lock holds the
+# commit. mdns-sd writes `log` lines, which the bin routes into tracing.
+# Until bunny-holes/jeopseon#41 is merged it follows that branch, for what a Mac's gestures do on Windows (#105).
 jeopseon = { git = "https://github.com/bunny-holes/jeopseon", branch = "XIYO/issue-40-gesture-meaning" }
+# Which network this computer is on, by its router, on macOS and Windows: `burrow-network`. A crate of its own beside the
+# one above.
+jeopseon-network = { git = "https://github.com/bunny-holes/jeopseon", branch = "main" }
 # Core Foundation on macOS, for `burrow-input` to read whether Universal Control is on and `burrow-airdrop` whether
 # AirDrop is. The version jeopseon builds; `-sys` for the preference calls it does not wrap.
 core-foundation = "=0.10.1"
@@ -82,6 +94,8 @@ quinn = { version = "0.11.12", default-features = false, features = ["runtime-to
 quinn-proto = { version = "0.11.19", default-features = false, features = ["__rustls-post-quantum-test"] }
 # quinn's runtime; the bin makes the one runtime and hands its `Handle` to the adapters that need it.
 tokio = { version = "1.54", default-features = false }
+# What quinn sends without copying it: a clipboard goes out from the memory it is kept in. quinn already builds it.
+bytes = "1.12"
 # std cannot turn `IPV6_V6ONLY` off, which one socket for IPv6 and IPv4 needs.
 socket2 = "0.6"
 
@@ -92,8 +106,33 @@ rustls = { version = "0.23.48", default-features = false, features = ["aws_lc_rs
 rustls-webpki = { version = "0.103.17", default-features = false, features = ["std"] }
 # The bytes of a message between computers: small, fast, and `default-features = false` keeps heapless out.
 postcard = { version = "1.2", default-features = false, features = ["use-std"] }
-# SHA-256 of that public key; rustls already builds it.
-aws-lc-rs = { version = "1.19", default-features = false, features = ["aws-lc-sys"] }
+# SHA-256 of that public key, and the hash a network is known by; rustls already builds it. `prebuilt-nasm` here too, so that
+# a crate that has it without rustls builds alone on Windows.
+aws-lc-rs = { version = "1.19", default-features = false, features = ["aws-lc-sys", "prebuilt-nasm"] }
+# Checks a pairing code without telling it: SPAKE2, a password-authenticated key exchange (`burrow-net`, #126). The
+# pre-release is the first on curve25519-dalek 5, which RUSTSEC-2026-0620 asks for. Exactly this one: two computers
+# understand each other only while what it sends stays the same.
+spake2 = { version = "=0.5.0-pre.0", features = ["getrandom"] }
+# Remote Desktop to another computer (`burrow-rdp`, #130): Devolutions' IronRDP, in Rust. Its parts and not its client,
+# which trusts any certificate and follows a server's redirection.
+ironrdp-connector = "0.14"
+ironrdp-core = "0.3"
+ironrdp-displaycontrol = "0.12"
+ironrdp-dvc = "0.11"
+ironrdp-egfx = "0.6"
+ironrdp-egfx-native = "0.3"
+ironrdp-graphics = "0.12"
+ironrdp-input = "0.10"
+ironrdp-pdu = "0.12"
+ironrdp-session = "0.15"
+ironrdp-tokio = { version = "0.14", default-features = false }
+# What the tests connect to, in the test itself.
+ironrdp-server = { version = "0.15", default-features = false, features = ["egfx", "rustls-aws-lc-rs"] }
+ironrdp-svc = "0.11"
+async-trait = "0.1"
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs", "tls12"] }
+# Reads the public key out of the certificate, which signing in over Remote Desktop is bound to.
+x509-cert = { version = "0.3.2", default-features = false }
 # This computer's self-signed certificate; `aws_lc_rs` so `ring` stays out.
 rcgen = { version = "0.14.12", default-features = false, features = ["crypto", "aws_lc_rs"] }
 
@@ -102,6 +141,10 @@ etcetera = "0.11"
 # Writes a file whole or not at all (a temporary file, then a rename), so a crash never leaves half a key. Already in the
 # lock through proptest.
 tempfile = "3.27"
+# How the developer commands hear of Ctrl-C and `kill`, and end what they started (`crates/xtask`, #154). Both are in the
+# lock already through tokio and tempfile.
+signal-hook = "0.4.6"
+rustix = { version = "1.1", features = ["process"] }
 anyhow = "1"
 # The shape of the file that keeps the desk; only `burrow-store` derives it, so the domain stays free of serde.
 serde = { version = "1", features = ["derive"] }
@@ -119,6 +162,9 @@ insta = { version = "1.49", default-features = false }
 toml = "1"
 # Reads the accessibility tree GPUI dumps as JSON, in burrow-ui's tests.
 serde_json = "1"
+
+# The bin's build script: Burrow's icon as a Windows resource. GPUI already builds this version.
+embed-resource = "3"
 
 [workspace.lints.rust]
 unreachable_pub = "warn"
@@ -145,30 +191,80 @@ unwrap_used = "warn"
 undocumented_unsafe_blocks = "warn"
 redundant_clone = "warn"
 
+# Builds to try on real computers are debug ones. What handles every byte of a picture is optimised in them too.
+[profile.dev.package]
+# A copied picture: opening a 5K screenshot on Windows takes 0.05 s instead of 2.5 s, and it travels twice as fast.
+burrow-clipboard.opt-level = 3
+png.opt-level = 3
+fdeflate.opt-level = 3
+flate2.opt-level = 3
+miniz_oxide.opt-level = 3
+simd-adler32.opt-level = 3
+crc32fast.opt-level = 3
+quinn.opt-level = 3
+quinn-proto.opt-level = 3
+quinn-udp.opt-level = 3
+rustls.opt-level = 3
+# The screen of another computer: a whole new one of 2560 by 1600 pixels comes out in 14 ms instead of 1.4 s.
+burrow-rdp.opt-level = 3
+ironrdp-async.opt-level = 3
+ironrdp-bulk.opt-level = 3
+ironrdp-core.opt-level = 3
+ironrdp-dvc.opt-level = 3
+ironrdp-egfx.opt-level = 3
+ironrdp-graphics.opt-level = 3
+ironrdp-pdu.opt-level = 3
+ironrdp-session.opt-level = 3
+ironrdp-svc.opt-level = 3
+ironrdp-tokio.opt-level = 3
+bytes.opt-level = 3
+tokio.opt-level = 3
+tokio-rustls.opt-level = 3
+tokio-util.opt-level = 3
+# The window that shows it, and every other: that one is drawn in 3 ms instead of 6.
+gpui.opt-level = 3
+gpui-base.opt-level = 3
+gpui_platform_apple.opt-level = 3
+gpui_platform_macos.opt-level = 3
+gpui_platform_windows.opt-level = 3
+gpui_renderer_d3d11.opt-level = 3
+saseon.opt-level = 3
+saseon-core.opt-level = 3
+saseon-kit.opt-level = 3
+taffy.opt-level = 3
+
+# The developer commands, apart from what they build: that goes when they end, and they stay (`crates/xtask`).
+[profile.xtask]
+inherits = "dev"
+debug = false
+incremental = false
+
 [profile.release]
 # A panic on any thread ends the process; the panic hook logs it first.
 panic = "abort"
 
-# GPUI 0.3.0 with the window exit fix of zed-industries/gpui#427 until a release has it: v0.3.0 and that one commit
-# (XIYO/gpui, branch `backport/v0.3.0-window-pointer-exit`), the table saseon has. Every GPUI crate comes from it, so
-# they share one source. The GPUI bump that brings the fix drops this table (design/ARCHITECTURE.md §4).
+# GPUI 0.3.0 with three fixes until a release has them: the window exit fix of zed-industries/gpui#427, iOS's return
+# key as an Enter key press (XIYO/gpui#3), and a window opened hidden on Windows shown without taking the focus
+# (XIYO/gpui#4). It is v0.3.0 and those commits (XIYO/gpui, the merge of #4 at the end of branch
+# `backport/v0.3.0-window-pointer-exit`), the table saseon has. Every GPUI crate comes from it, so they share one
+# source. The GPUI bump that brings all three drops this table (design/ARCHITECTURE.md §4).
 [patch.crates-io]
-gpui = { git = "https://github.com/XIYO/gpui", rev = "cfb3992782aa209624a00bc7fc5c2e2960cf6425" }
-gpui-macros = { git = "https://github.com/XIYO/gpui", rev = "cfb3992782aa209624a00bc7fc5c2e2960cf6425" }
-gpui_bench_metrics = { git = "https://github.com/XIYO/gpui", rev = "cfb3992782aa209624a00bc7fc5c2e2960cf6425" }
-gpui_derive_refineable = { git = "https://github.com/XIYO/gpui", rev = "cfb3992782aa209624a00bc7fc5c2e2960cf6425" }
-gpui_http_client = { git = "https://github.com/XIYO/gpui", rev = "cfb3992782aa209624a00bc7fc5c2e2960cf6425" }
-gpui_platform = { git = "https://github.com/XIYO/gpui", rev = "cfb3992782aa209624a00bc7fc5c2e2960cf6425" }
-gpui_platform_apple = { git = "https://github.com/XIYO/gpui", rev = "cfb3992782aa209624a00bc7fc5c2e2960cf6425" }
-gpui_platform_ios = { git = "https://github.com/XIYO/gpui", rev = "cfb3992782aa209624a00bc7fc5c2e2960cf6425" }
-gpui_platform_linux = { git = "https://github.com/XIYO/gpui", rev = "cfb3992782aa209624a00bc7fc5c2e2960cf6425" }
-gpui_platform_macos = { git = "https://github.com/XIYO/gpui", rev = "cfb3992782aa209624a00bc7fc5c2e2960cf6425" }
-gpui_platform_web = { git = "https://github.com/XIYO/gpui", rev = "cfb3992782aa209624a00bc7fc5c2e2960cf6425" }
-gpui_platform_windows = { git = "https://github.com/XIYO/gpui", rev = "cfb3992782aa209624a00bc7fc5c2e2960cf6425" }
-gpui_refineable = { git = "https://github.com/XIYO/gpui", rev = "cfb3992782aa209624a00bc7fc5c2e2960cf6425" }
-gpui_renderer_d3d11 = { git = "https://github.com/XIYO/gpui", rev = "cfb3992782aa209624a00bc7fc5c2e2960cf6425" }
-gpui_renderer_wgpu = { git = "https://github.com/XIYO/gpui", rev = "cfb3992782aa209624a00bc7fc5c2e2960cf6425" }
-gpui_scheduler = { git = "https://github.com/XIYO/gpui", rev = "cfb3992782aa209624a00bc7fc5c2e2960cf6425" }
-gpui_shared_string = { git = "https://github.com/XIYO/gpui", rev = "cfb3992782aa209624a00bc7fc5c2e2960cf6425" }
-gpui_sum_tree = { git = "https://github.com/XIYO/gpui", rev = "cfb3992782aa209624a00bc7fc5c2e2960cf6425" }
-gpui_util = { git = "https://github.com/XIYO/gpui", rev = "cfb3992782aa209624a00bc7fc5c2e2960cf6425" }
+gpui = { git = "https://github.com/XIYO/gpui", rev = "11050f9d3ca78c66b332d707cfaf174dc36074e1" }
+gpui-macros = { git = "https://github.com/XIYO/gpui", rev = "11050f9d3ca78c66b332d707cfaf174dc36074e1" }
+gpui_bench_metrics = { git = "https://github.com/XIYO/gpui", rev = "11050f9d3ca78c66b332d707cfaf174dc36074e1" }
+gpui_derive_refineable = { git = "https://github.com/XIYO/gpui", rev = "11050f9d3ca78c66b332d707cfaf174dc36074e1" }
+gpui_http_client = { git = "https://github.com/XIYO/gpui", rev = "11050f9d3ca78c66b332d707cfaf174dc36074e1" }
+gpui_platform = { git = "https://github.com/XIYO/gpui", rev = "11050f9d3ca78c66b332d707cfaf174dc36074e1" }
+gpui_platform_apple = { git = "https://github.com/XIYO/gpui", rev = "11050f9d3ca78c66b332d707cfaf174dc36074e1" }
+gpui_platform_ios = { git = "https://github.com/XIYO/gpui", rev = "11050f9d3ca78c66b332d707cfaf174dc36074e1" }
+gpui_platform_linux = { git = "https://github.com/XIYO/gpui", rev = "11050f9d3ca78c66b332d707cfaf174dc36074e1" }
+gpui_platform_macos = { git = "https://github.com/XIYO/gpui", rev = "11050f9d3ca78c66b332d707cfaf174dc36074e1" }
+gpui_platform_web = { git = "https://github.com/XIYO/gpui", rev = "11050f9d3ca78c66b332d707cfaf174dc36074e1" }
+gpui_platform_windows = { git = "https://github.com/XIYO/gpui", rev = "11050f9d3ca78c66b332d707cfaf174dc36074e1" }
+gpui_refineable = { git = "https://github.com/XIYO/gpui", rev = "11050f9d3ca78c66b332d707cfaf174dc36074e1" }
+gpui_renderer_d3d11 = { git = "https://github.com/XIYO/gpui", rev = "11050f9d3ca78c66b332d707cfaf174dc36074e1" }
+gpui_renderer_wgpu = { git = "https://github.com/XIYO/gpui", rev = "11050f9d3ca78c66b332d707cfaf174dc36074e1" }
+gpui_scheduler = { git = "https://github.com/XIYO/gpui", rev = "11050f9d3ca78c66b332d707cfaf174dc36074e1" }
+gpui_shared_string = { git = "https://github.com/XIYO/gpui", rev = "11050f9d3ca78c66b332d707cfaf174dc36074e1" }
+gpui_sum_tree = { git = "https://github.com/XIYO/gpui", rev = "11050f9d3ca78c66b332d707cfaf174dc36074e1" }
+gpui_util = { git = "https://github.com/XIYO/gpui", rev = "11050f9d3ca78c66b332d707cfaf174dc36074e1" }

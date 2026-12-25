@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use burrow_app::port::Sink;
 use burrow_app::port::input_capture::{self as port, KEEP_FOR};
-use burrow_domain::{Edge, InputPermission, InputStatus};
+use burrow_domain::{Along, Edge, InputPermission, InputStatus};
 use jeopseon::input::{self, Capture, Permission};
 
 use crate::convert;
@@ -121,6 +121,12 @@ impl port::InputCapture for SystemInputCapture {
         }
     }
 
+    fn release_to(&mut self, edge: Edge, along: Along) {
+        if let Some(capture) = self.capture() {
+            capture.release_to(convert::edge_to(edge), along.fraction());
+        }
+    }
+
     fn watch_own_input(&mut self, watch: bool) {
         if let Some(capture) = self.capture() {
             capture.watch_own_input(watch);
@@ -199,7 +205,8 @@ fn hear(
     let mut check = Instant::now();
     loop {
         // Check on a deadline, not just when the mouse is still. On loss the core stops both
-        // mechanisms and retries them together, including when no tap could start at all.
+        // mechanisms and retries them together, including when no tap could start at all. A tap that
+        // goes on without Accessibility can stall the Mac's own input, and to ask costs a tap too.
         if Instant::now() >= check {
             let status = permissions();
             if !status.controllable() {
@@ -208,7 +215,7 @@ fn hear(
                 }
                 return;
             }
-            check = Instant::now() + Duration::from_millis(250);
+            check = Instant::now() + Duration::from_secs(1);
         }
         let now = Instant::now();
         if lock(lease).run_out(now) {
@@ -266,9 +273,13 @@ fn deliver(
 
 fn log(told: &port::Event) {
     match told {
-        port::Event::Crossed { edge } => tracing::info!(?edge, "the capture began at an edge"),
-        port::Event::Reached { edge } => {
+        port::Event::Crossed { edge, along } => {
+            tracing::info!(?edge, "the capture began at an edge");
+            tracing::trace!(along = along.fraction(), "where along it");
+        }
+        port::Event::Reached { edge, along } => {
             tracing::debug!(?edge, "the put-in pointer reached an edge");
+            tracing::trace!(along = along.fraction(), "where along it");
         }
         port::Event::Input(input) => tracing::trace!(?input, "captured"),
         port::Event::Released => tracing::info!("the capture ended"),
@@ -305,7 +316,10 @@ mod tests {
         let lease = Mutex::new(Lease::default());
         let sink = Arc::new(Mutex::new(None));
         let before = Instant::now();
-        let crossed = input::Event::Crossed(input::Edge::Right);
+        let crossed = input::Event::Crossed {
+            edge: input::Edge::Right,
+            along: 0.5,
+        };
         deliver(crossed, &mut keys, &lease, &sink, || {});
         let until = lock(&lease).until().expect("a crossing starts the lease");
         assert!(until >= before + KEEP_FOR);

@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 use super::Sink;
 use super::remote::{self, Host};
 
-/// One command, from its asking to its answer. The adapter numbers them and never reuses a number.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+/// One command, from its asking to its answer. The adapter numbers them in the order they come and never reuses a number.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub struct CommandId(u64);
 
 impl CommandId {
@@ -20,6 +20,8 @@ impl CommandId {
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Command {
+    /// Bring the desk window to the user: Burrow was opened again while it runs (#72).
+    Show,
     /// This computer's key, to pass on.
     Key,
     /// Trust the computer whose key this is. `at` is where that computer has this one, when it arranges the two and
@@ -36,6 +38,8 @@ pub enum Command {
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Answer {
+    /// The desk window was told to come forward.
+    Shown,
     Key(ComputerKey),
     Trusted {
         computer: Computer,
@@ -65,6 +69,8 @@ pub enum Trusted {
 pub enum Refusal {
     /// The key is this computer's own.
     OwnKey,
+    /// This computer is at no place, so it has no desk to put another on.
+    Outside,
     /// No cell of the desk is free.
     DeskFull,
     /// A pairing over SSH runs already, with this host.

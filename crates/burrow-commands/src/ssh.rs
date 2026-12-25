@@ -3,6 +3,9 @@
 //! key against their known hosts, as it does in a terminal; it never asks, so a host it does not know yet, or a key
 //! that needs a passphrase, ends it with the reason. No private key leaves either computer: only the Burrow keys, which
 //! are public, cross.
+//!
+//! Where the app runs as the system, as on Windows, it has none of that, and the terminal that asked runs `ssh` for it
+//! (`terminals`).
 
 use std::io::{self, Read, Write};
 use std::path::PathBuf;
@@ -16,10 +19,16 @@ use burrow_app::port::commands::Command as BurrowCommand;
 use burrow_app::port::remote::{self, Host, Remote};
 use burrow_domain::{Cell, ComputerKey};
 
+use crate::terminals::Terminals;
 use crate::wire::{self, Reply};
 
-/// What `burrow relay` is called on the other computer: on its PATH, else where a Mac keeps the app.
-const REMOTE_PROGRAMS: [&str; 2] = ["burrow", "/Applications/Burrow.app/Contents/MacOS/burrow"];
+/// What `burrow relay` is called on the other computer: on its PATH, else where a Mac keeps the app, else where Windows
+/// does. The short name of `Program Files` needs no quotes, which its shells do not read alike.
+const REMOTE_PROGRAMS: [&str; 3] = [
+    "burrow",
+    "/Applications/Burrow.app/Contents/MacOS/burrow",
+    r"C:\PROGRA~1\Burrow\burrow.com",
+];
 
 /// How long SSH may take to reach the host; it says so itself when it cannot.
 const CONNECT_SECONDS: u32 = 10;
@@ -41,16 +50,36 @@ pub trait Runner: Send + Sync {
     fn run(&self, arguments: &[String], input: &[u8]) -> io::Result<Ran>;
 }
 
-/// The remote port: each request runs `ssh` on a thread of its own, so the core never waits.
+/// The remote port. The core never waits for it.
 pub struct SshRemote {
-    runner: Arc<dyn Runner>,
+    ssh: Ssh,
     /// The user's SSH config, whose hosts the window offers.
     config: Option<PathBuf>,
 }
 
+/// Who runs `ssh`.
+enum Ssh {
+    /// This process, as the user it runs as, on a thread for each request.
+    Here(Arc<dyn Runner>),
+    /// The terminal that asked to pair, as the user at it.
+    AtTheTerminal(Terminals),
+}
+
 impl SshRemote {
     pub fn new(runner: Arc<dyn Runner>, config: Option<PathBuf>) -> Self {
-        Self { runner, config }
+        Self {
+            ssh: Ssh::Here(runner),
+            config,
+        }
+    }
+
+    /// Through the terminals that wait at the app's commands (`LocalCommands::terminals`). It knows no hosts: whose they
+    /// were, the system could not say.
+    pub fn through(terminals: Terminals) -> Self {
+        Self {
+            ssh: Ssh::AtTheTerminal(terminals),
+            config: None,
+        }
     }
 
     /// The user's `ssh` and `~/.ssh/config`.
@@ -65,9 +94,12 @@ impl SshRemote {
         command: &BurrowCommand,
         answered: impl FnOnce(Result<Reply, remote::Error>) + Send + 'static,
     ) {
-        let runner = Arc::clone(&self.runner);
-        let host = host.clone();
         let line = wire::request_line(command);
+        let runner = match &self.ssh {
+            Ssh::Here(runner) => Arc::clone(runner),
+            Ssh::AtTheTerminal(terminals) => return terminals.send(host, line, answered),
+        };
+        let host = host.clone();
         let spawned = thread::Builder::new()
             .name("ssh".into())
             .spawn(move || answered(exchange(runner.as_ref(), &host, &line)));
@@ -141,6 +173,8 @@ pub(crate) fn exchange(
     host: &Host,
     line: &str,
 ) -> Result<Reply, remote::Error> {
+    // What the shell there said when it was not plain that it had no such program: not every shell says so in English.
+    let mut said_first = None;
     for program in REMOTE_PROGRAMS {
         let ran = runner
             .run(&arguments(host, program), line.as_bytes())
@@ -148,12 +182,16 @@ pub(crate) fn exchange(
                 io::ErrorKind::NotFound => remote::Error::NoSsh,
                 _ => remote::Error::Failed(error.to_string()),
             })?;
-        match reply_of(&ran) {
-            Err(remote::Error::NoBurrow) => {}
-            other => return other,
+        match outcome(&ran) {
+            Outcome::Replied(reply) => return Ok(reply),
+            Outcome::Failed(error) => return Err(error),
+            Outcome::NoBurrow => {}
+            Outcome::NoReply(said) => {
+                said_first.get_or_insert(said);
+            }
         }
     }
-    Err(remote::Error::NoBurrow)
+    Err(said_first.map_or(remote::Error::NoBurrow, remote::Error::Failed))
 }
 
 /// `ssh`'s arguments: no terminal, never ask, a time limit on reaching the host, and the host after `--`, so nothing in
@@ -174,11 +212,21 @@ fn arguments(host: &Host, program: &str) -> Vec<String> {
     .to_vec()
 }
 
-/// What one run says: the reply on its output, or why there is none.
-fn reply_of(ran: &Ran) -> Result<Reply, remote::Error> {
+/// How one run of `ssh` came out.
+enum Outcome {
+    Replied(Reply),
+    /// The host has no such program.
+    NoBurrow,
+    /// It ended with no reply, and this is what it said.
+    NoReply(String),
+    /// Trying another program there would not help.
+    Failed(remote::Error),
+}
+
+fn outcome(ran: &Ran) -> Outcome {
     let stdout = String::from_utf8_lossy(&ran.stdout);
     if let Some(reply) = stdout.lines().find_map(Reply::read) {
-        return Ok(reply);
+        return Outcome::Replied(reply);
     }
     let stderr = String::from_utf8_lossy(&ran.stderr);
     let said = last_line(&stderr);
@@ -192,17 +240,15 @@ fn reply_of(ran: &Ran) -> Result<Reply, remote::Error> {
     .any(|words| stderr.contains(words));
     match ran.status {
         // ssh's own failure: it could not sign in, reach the host or check its key.
-        Some(255) => Err(remote::Error::SignIn(
+        Some(255) => Outcome::Failed(remote::Error::SignIn(
             said.unwrap_or_else(|| "no reason given".into()),
         )),
         // sh and zsh say 127; cmd says 9009; PowerShell says 1 with its words.
-        Some(127 | 9009) => Err(remote::Error::NoBurrow),
-        _ if no_program => Err(remote::Error::NoBurrow),
-        None => Err(remote::Error::Failed("it took too long".into())),
+        Some(127 | 9009) => Outcome::NoBurrow,
+        _ if no_program => Outcome::NoBurrow,
+        None => Outcome::Failed(remote::Error::Failed("it took too long".into())),
         Some(code) => {
-            Err(remote::Error::Failed(said.unwrap_or_else(|| {
-                format!("it ended with {code} and no answer")
-            })))
+            Outcome::NoReply(said.unwrap_or_else(|| format!("it ended with {code} and no answer")))
         }
     }
 }

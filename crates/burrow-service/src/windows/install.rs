@@ -2,10 +2,9 @@
 
 use std::ffi::{OsStr, OsString};
 use std::fmt;
-use std::fs;
-use std::os::windows::process::CommandExt;
+use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -20,19 +19,14 @@ use windows_service::service::{
 };
 use windows_service::service_manager::{ServiceManager, ServiceManagerAccess};
 
-use super::{Error, NAME};
+use super::firewall::Rules;
+use super::{Error, NAME, programs, search_path};
+use crate::firewall::{Choice, Firewall};
 use crate::supervisor::SessionId;
 
 const DESCRIPTION: &str = "Keeps Burrow's core on this computer's own screen, the lock screen, the sign-in screen and elevation prompts included.";
 
-/// Where the program is copied: a folder under Program Files, which only the administrators may change, so the service
-/// never runs a program another user could replace.
-const FOLDER: &str = "Burrow";
-const PROGRAM: &str = "burrow.exe";
-/// The copy a running window kept open, moved aside so the new one can take its name. Removed at the next install.
-const PROGRAM_SET_ASIDE: &str = "burrow.exe.old";
-
-/// The firewall rule that lets other computers reach Burrow's core, which runs as SYSTEM and so is never asked about.
+/// The name of its rule in the firewall.
 const FIREWALL_RULE: &str = "Burrow";
 
 /// How long a service that is told to stop, or deleted, may take.
@@ -46,16 +40,34 @@ const SERVICE_NOT_ACTIVE: i32 = 1062;
 /// msiexec's exit codes that mean the product is gone: removed, removed until a restart, or never there.
 const MSI_REMOVED: [i32; 3] = [0, 3010, 1605];
 
+/// What installing left on this computer.
+pub struct Installed {
+    pub program: PathBuf,
+    pub firewall: Firewall,
+}
+
 /// Installs the service from `from`, this program, run with `arguments`, and starts it. Burrow 1.x and any service
-/// named Burrow go first. Returns where the program now is.
-pub fn install(from: &Path, arguments: &[&str]) -> Result<PathBuf, Error> {
+/// named Burrow go first. The firewall lets in whom `allowed` says, on the ports of `listens`.
+pub fn install(
+    from: &Path,
+    arguments: &[&str],
+    listens: &RangeInclusive<u16>,
+    allowed: Choice,
+) -> Result<Installed, Error> {
     let manager = manager(ServiceManagerAccess::CONNECT | ServiceManagerAccess::CREATE_SERVICE)?;
     remove_burrow_1()?;
     if remove_service(&manager)? {
         tracing::info!("the service that was there is removed");
     }
-    let program = place(from)?;
-    allow_through_firewall(&program)?;
+    let program = programs::place(from)?;
+    let found = programs::folder().and_then(|folder| {
+        search_path::add(&folder.to_string_lossy())
+            .map_err(|error| Error::failed("the system's Path could not be changed", error))
+    });
+    if let Err(error) = found {
+        tracing::warn!(%error, "terminals do not find burrow by its name");
+    }
+    let firewall = allow_through_firewall(&program, listens, allowed)?;
     let service = manager
         .create_service(
             &ServiceInfo {
@@ -81,31 +93,22 @@ pub fn install(from: &Path, arguments: &[&str]) -> Result<PathBuf, Error> {
     service
         .start::<&OsStr>(&[])
         .map_err(|error| Error::failed("the service could not start", error))?;
-    Ok(program)
+    Ok(Installed { program, firewall })
 }
 
-/// Stops and removes the service, its firewall rule and its program. This computer's identity and desk stay.
+/// Stops and removes the service, its firewall rule and its programs. This computer's identity and desk stay.
 pub fn uninstall() -> Result<(), Error> {
     let manager = manager(ServiceManagerAccess::CONNECT)?;
     if !remove_service(&manager)? {
         tracing::info!("no service named {NAME} was installed");
     }
-    if let Err(error) = netsh(&["delete", "rule"], &[&format!("name=\"{FIREWALL_RULE}\"")]) {
+    if let Err(error) = Rules::named(FIREWALL_RULE).and_then(|rules| rules.remove()) {
         tracing::warn!(%error, "the firewall rule could not be removed");
     }
-    let folder = program_folder()?;
-    for name in [PROGRAM, PROGRAM_SET_ASIDE] {
-        match fs::remove_file(folder.join(name)) {
-            Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => {
-                let program = folder.join(name);
-                tracing::warn!(%error, program = %program.display(), "the program stays: it is running");
-            }
-        }
+    if let Err(error) = search_path::remove(&programs::folder()?.to_string_lossy()) {
+        tracing::warn!(%error, "the system's Path could not be changed");
     }
-    let _ = fs::remove_dir(&folder);
-    Ok(())
+    programs::remove()
 }
 
 /// How the service is, as anyone may ask.
@@ -117,6 +120,8 @@ pub struct Status {
     pub process: Option<u32>,
     /// The session on the computer's screen, where the core runs.
     pub screen: Option<SessionId>,
+    /// Whom the firewall lets in to that program; none when there is no program, or the firewall does not say.
+    pub firewall: Option<Firewall>,
 }
 
 pub fn status() -> Result<Status, Error> {
@@ -134,6 +139,7 @@ pub fn status() -> Result<Status, Error> {
                 command: None,
                 process: None,
                 screen,
+                firewall: None,
             });
         }
         Err(error) => return Err(Error::failed("the service could not be read", error)),
@@ -144,11 +150,16 @@ pub fn status() -> Result<Status, Error> {
     let config = service
         .query_config()
         .map_err(|error| Error::failed("the service's program could not be read", error))?;
+    let firewall = programs::program()
+        .and_then(|program| firewall_for(&program))
+        .inspect_err(|error| tracing::warn!(%error, "the firewall was left out"))
+        .ok();
     Ok(Status {
         state: Some(running.current_state),
         command: Some(config.executable_path),
         process: running.process_id,
         screen,
+        firewall,
     })
 }
 
@@ -174,9 +185,13 @@ impl fmt::Display for Status {
             writeln!(f, "program: {}", command.display())?;
         }
         match self.screen {
-            Some(session) => writeln!(f, "screen: session {}", session.get()),
-            None => writeln!(f, "screen: no session (Windows is moving it)"),
+            Some(session) => writeln!(f, "screen: session {}", session.get())?,
+            None => writeln!(f, "screen: no session (Windows is moving it)")?,
         }
+        if let Some(firewall) = &self.firewall {
+            write!(f, "{firewall}")?;
+        }
+        Ok(())
     }
 }
 
@@ -335,78 +350,41 @@ fn restart_on_failure(service: &Service) -> Result<(), Error> {
         .map_err(|error| Error::failed("the service's restarts could not be set", error))
 }
 
-/// Copies this program under Program Files, unless it runs from there already.
-fn place(from: &Path) -> Result<PathBuf, Error> {
-    let folder = program_folder()?;
-    let program = folder.join(PROGRAM);
-    if same_file(from, &program) {
-        return Ok(program);
-    }
-    fs::create_dir_all(&folder)
-        .map_err(|error| Error::failed("the program's folder could not be made", error))?;
-    let set_aside = folder.join(PROGRAM_SET_ASIDE);
-    let _ = fs::remove_file(&set_aside);
-    if fs::copy(from, &program).is_err() {
-        // A window still running from the copy there keeps it open; Windows lets a running program be renamed.
-        fs::rename(&program, &set_aside)
-            .and_then(|()| fs::copy(from, &program))
-            .map_err(|error| {
-                Error::failed("the program could not be copied under Program Files", error)
-            })?;
-    }
-    Ok(program)
-}
-
-fn same_file(one: &Path, other: &Path) -> bool {
-    match (fs::canonicalize(one), fs::canonicalize(other)) {
-        (Ok(one), Ok(other)) => one == other,
-        _ => false,
-    }
-}
-
-fn program_folder() -> Result<PathBuf, Error> {
-    std::env::var_os("ProgramFiles")
-        .map(|folder| PathBuf::from(folder).join(FOLDER))
-        .ok_or_else(|| Error::Failed("ProgramFiles is not set".into()))
-}
-
 fn system_program(name: &str) -> PathBuf {
     let windows = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
     PathBuf::from(windows).join("System32").join(name)
 }
 
-/// Lets `program` be reached on every network: its connections are only with computers it paired with.
-fn allow_through_firewall(program: &Path) -> Result<(), Error> {
-    let name = format!("name=\"{FIREWALL_RULE}\"");
-    let _ = netsh(&["delete", "rule"], &[&name]);
-    netsh(
-        &[
-            "add",
-            "rule",
-            "dir=in",
-            "action=allow",
-            "enable=yes",
-            "profile=any",
-        ],
-        &[&name, &format!("program=\"{}\"", program.display())],
-    )
-    .map_err(|error| Error::failed("the firewall rule could not be added", error))
+/// Lets the other computers reach `program`. What `allowed` does not say stays as the rule there has it: a rule somebody
+/// narrowed stays narrow, and one that is open on every network does not shut on a computer that needs it.
+fn allow_through_firewall(
+    program: &Path,
+    listens: &RangeInclusive<u16>,
+    allowed: Choice,
+) -> Result<Firewall, Error> {
+    let put = || {
+        let rules = Rules::named(FIREWALL_RULE)?;
+        let scope = allowed.over(rules.scope_for(program)?);
+        rules.put(program, listens, &scope)?;
+        Ok(Firewall {
+            rule: Some(scope),
+            on: rules.networks_now()?,
+        })
+    };
+    put().map_err(|error: windows::core::Error| {
+        Error::failed("the firewall rule could not be added", error)
+    })
 }
 
-/// `netsh advfirewall firewall` with `words`, then `quoted`, which go as they are: netsh reads its own quotes.
-fn netsh(words: &[&str], quoted: &[&str]) -> std::io::Result<()> {
-    let mut command = Command::new(system_program("netsh.exe"));
-    command
-        .args(["advfirewall", "firewall"])
-        .args(words)
-        .stdout(Stdio::null());
-    for argument in quoted {
-        command.raw_arg(argument);
-    }
-    let status = command.status()?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(std::io::Error::other(format!("netsh ended with {status}")))
-    }
+fn firewall_for(program: &Path) -> Result<Firewall, Error> {
+    let read = || {
+        let rules = Rules::named(FIREWALL_RULE)?;
+        Ok(Firewall {
+            rule: rules.scope_for(program)?,
+            on: rules.networks_now()?,
+        })
+    };
+    read().map_err(|error: windows::core::Error| {
+        Error::failed("the firewall could not be read", error)
+    })
 }

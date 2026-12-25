@@ -1,0 +1,13 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Heading "Burrow cannot show the desk"  level=1
+  Label  value="Burrow's service is not running on this computer. To install and start it, run burrow service install in a terminal opened as administrator."
+  Button "Close"  on_action=Click,Focus  focused
+
+story          0,0 460x197
+no-desk        0,0 460x197
+no-desk-title  20,20 420x25
+no-desk-why    20,53 420x63

@@ -1,0 +1,38 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: frame
+---
+window 1600x1200
+quad  #1a1a1e    0,0 438x306
+quad  #1a1a1e    0,82 438x36
+quad  #88888e    0,82 438x1
+quad  #88888e    0,83 1x34
+quad  #f5f5f3    105,83 147x34
+quad  #88888e    105,83 1x34
+quad  #88888e    437,83 1x34
+quad  #88888e    0,117 438x1
+quad  #1a1a1e    0,136 18x3.14            corners 9
+quad  #88888e00  0,136 18x3.84            border 1 #88888e corners 9
+quad  #1a1a1e    0,139.14 3.14x11.73      corners 9
+quad  #1a1a1e    3.14,139.14 11.73x11.73
+quad  #1a1a1e    14.86,139.14 3.14x11.73  corners 9
+quad  #88888e00  0,139.84 3.84x10.31      border 1 #88888e corners 9
+quad  #88888e00  14.16,139.84 3.84x10.31  border 1 #88888e corners 9
+quad  #88888e00  0,150.16 18x3.84         border 1 #88888e corners 9
+quad  #1a1a1e    0,150.86 18x3.14         corners 9
+quad  #1a1a1e    0,166 18x3.14            corners 9
+quad  #88888e00  0,166 18x3.84            border 1 #88888e corners 9
+quad  #1a1a1e    0,169.14 3.14x11.73      corners 9
+quad  #1a1a1e    3.14,169.14 11.73x11.73
+quad  #1a1a1e    14.86,169.14 3.14x11.73  corners 9
+quad  #88888e00  0,169.84 3.84x10.31      border 1 #88888e corners 9
+quad  #88888e00  14.16,169.84 3.84x10.31  border 1 #88888e corners 9
+quad  #88888e00  0,180.16 18x3.84         border 1 #88888e corners 9
+quad  #1a1a1e    0,180.86 18x3.14         corners 9
+text  #f5f5f3    0,10 423x10.5            glyphs 47
+text  #f5f5f3    0,32 360x10.5            glyphs 40
+text  #f5f5f3    0,54 270x10.5            glyphs 30
+text  #f5f5f3    15,99 75.5x10            glyphs 9
+text  #0d0d0f    120,99 117.5x10          glyphs 14
+text  #f5f5f3    26,144 171x10.5          glyphs 19
+text  #f5f5f3    26,174 144x10.5          glyphs 16

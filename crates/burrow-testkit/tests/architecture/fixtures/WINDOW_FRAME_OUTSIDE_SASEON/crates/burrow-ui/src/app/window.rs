@@ -1,5 +1,5 @@
 fn open_desk(cx: &mut App) {
-    saseon::window::open(cx, WindowOptions::default(), build).detach();
+    saseon::open_window(WindowOptions::default(), cx, build).detach();
 }
 
 fn open_framed_by_hand(cx: &mut App) {

@@ -66,6 +66,7 @@ fn facts(snapshot: &Snapshot) -> DebugFacts {
 fn clipboard_text(last: &LastClipboard) -> SharedString {
     let (bytes, suffix) = match last.size {
         ClipboardSize::Text { bytes } => (bytes, ""),
+        ClipboardSize::Image { bytes } => (bytes, " image"),
         ClipboardSize::TooBig { bytes } => (bytes, " too big"),
     };
     format!("{} · {}{suffix}", last.from.name, size_text(bytes)).into()
@@ -130,6 +131,10 @@ mod tests {
         Snapshot {
             this_computer: computer("this", "this-mac"),
             this_fingerprint: Fingerprint::from_sha256(std::array::from_fn(|at| at as u8)),
+            whereabouts: burrow_testkit::build::at_home(),
+            places: vec![burrow_testkit::build::home()],
+            suggested_mark: burrow_domain::Mark::Ears,
+            elsewhere: Vec::new(),
             // The idle snapshot is a stopped computer; one that listens, or tried to, shares.
             sharing: match listening {
                 ListeningStatus::Off => Sharing::Stopped,
@@ -152,6 +157,8 @@ mod tests {
             listening,
             connections: key_exchange
                 .map(|exchange| Connection {
+                    remote_desktop: burrow_app::RemoteDesktopThere::NotSaid,
+                    remote_desktop_certificate: burrow_app::CertificateThere::NotAsked,
                     input: burrow_app::InputStatus::Allowed,
                     peer: Peer {
                         fingerprint: fingerprint(2),
@@ -244,6 +251,19 @@ mod tests {
         assert_eq!(
             text(debug_state(&snapshot).facts.last_clipboard.as_ref()),
             Some("studio-mac · 12 KB")
+        );
+    }
+
+    #[test]
+    fn a_picture_says_so() {
+        let mut snapshot = snapshot(on(24801), None);
+        snapshot.last_clipboard = Some(LastClipboard {
+            from: computer("studio", "studio-mac"),
+            size: ClipboardSize::Image { bytes: 3_500_000 },
+        });
+        assert_eq!(
+            text(debug_state(&snapshot).facts.last_clipboard.as_ref()),
+            Some("studio-mac · 3.3 MB image")
         );
     }
 

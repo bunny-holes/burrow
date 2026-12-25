@@ -7,6 +7,9 @@ system notifications. Burrow reports nearby computers, connections and disconnec
 clipboard copies, pairing requests and ended pairings. A pairing request opens a dialog.
 Crossing a screen edge is quiet.
 
+What several computers do within three seconds is one notice. A computer is reported as found nearby
+once while Burrow runs, and a connection that is back within ten seconds is not reported at all.
+
 ## Toolbar and Debug
 
 The **Connected** count compares connected computers with the others on the desk. **Latency**
@@ -26,10 +29,10 @@ a new file and keeps the one before as `burrow.previous.log`. The default level 
 network detail in a POSIX shell, run
 
 ```sh
-BURROW_LOG=burrow_net=debug,info cargo run --locked -p burrow
+BURROW_LOG=burrow_net=debug,info cargo dev
 ```
 
-On a Mac, `BURROW_LOG=burrow_net=debug,info cargo xtask try` passes the level to the installed app.
+On a Mac this passes the level to the app it installs and opens.
 
 On Windows, Burrow opens no console window. It also writes the log to
 `%LOCALAPPDATA%\Burrow\logs\burrow.log` and keeps the previous run's log as `burrow.previous.log` there.

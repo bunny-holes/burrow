@@ -25,13 +25,14 @@ Window
   Dialog "thinkpad wants to share this keyboard and mouse"
     Heading "thinkpad wants to share this keyboard and mouse"  level=2
     Label  value="Type the code thinkpad shows."
-    TextInput "Pairing code"  placeholder="000 000" value=""
+    TextInput "Pairing code"  on_action=Focus,SetValue placeholder="000 000" value=""
+      TextRun  value=""
     Button "Decline"  on_action=Click,Focus
 
 story                0,0 1312x841
 window-panel         65,122 1246x682
 window-footer        1,804 1310x36
-window-veil          0,0 1312x841
+window-veil          1,1 1310x839
 app-version          1188.5,815.5 102.5x14
 debug-window         41,808.5 28x28
 title-bar-logo       21,10.5 20x20

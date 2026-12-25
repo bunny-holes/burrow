@@ -2,8 +2,9 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use burrow_domain::{
-    Arranger, Cell, Computer, ComputerKey, ComputerName, Fingerprint, Join, Notice, OnShelf,
-    PairingCode, PortNumber,
+    Arranger, Cell, CertificateDigest, Computer, ComputerKey, ComputerName, Fingerprint, Join,
+    Mark, Notice, OnShelf, PairingCode, PlaceId, PlaceName, PortNumber, RemoteDesktopStatus,
+    Whereabouts,
 };
 use serde::{Deserialize, Serialize};
 
@@ -21,7 +22,16 @@ pub struct Snapshot {
     pub this_fingerprint: Fingerprint,
     /// Whether this computer shares. On from the start; the user stops and starts it with the run button.
     pub sharing: Sharing,
-    /// The computers on the desk, this computer among them, and whether each can be reached.
+    /// Where this computer is, by the network it is on. Only at a place does it share.
+    pub whereabouts: Whereabouts,
+    /// The places the user named, in the order they were made.
+    pub places: Vec<NamedPlace>,
+    /// The mark to offer for one more place.
+    pub suggested_mark: Mark,
+    /// The paired computers that are not on the desk in sight, in the order of their places.
+    pub elsewhere: Vec<Far>,
+    /// The computers on the desk in sight, this computer among them, and whether each can be reached. It is the desk of
+    /// the place this computer is at, or was at until its network changed; outside, this computer is alone on it.
     pub desk: Vec<OnDesk>,
     /// The computers on the desk that are side by side, in the desk's order.
     pub joins: Vec<DeskJoin>,
@@ -56,6 +66,85 @@ pub struct Snapshot {
     pub in_control: InControl,
 }
 
+impl Snapshot {
+    /// What still holds of it once the core that gave it is gone: this computer, its places, and the desk as it was
+    /// arranged. Which network this computer is on is not known, nobody is connected, nothing is heard and nobody is asked
+    /// anything, until the next core gives its own.
+    #[must_use]
+    pub fn without_core(self) -> Self {
+        Self {
+            sharing: Sharing::Stopped,
+            whereabouts: Whereabouts::Between {
+                last: self.whereabouts.place(),
+            },
+            elsewhere: self.elsewhere.into_iter().map(Far::out_of_reach).collect(),
+            joins: self
+                .joins
+                .into_iter()
+                .map(|joined| DeskJoin {
+                    live: false,
+                    round_trip: None,
+                    ..joined
+                })
+                .collect(),
+            desk: self.desk.into_iter().map(OnDesk::out_of_reach).collect(),
+            shelf: Vec::new(),
+            notice: None,
+            toast: None,
+            pairing: None,
+            trusting: None,
+            pairing_over_ssh: None,
+            discovery: DiscoveryStatus::Off,
+            listening: ListeningStatus::Off,
+            connections: Vec::new(),
+            key_exchange: None,
+            input: InputStatus::Checking,
+            airdrop_notice: false,
+            in_control: InControl::Here,
+            ..self
+        }
+    }
+}
+
+/// A place as the screen lists it.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct NamedPlace {
+    pub id: PlaceId,
+    pub name: PlaceName,
+    pub mark: Mark,
+    /// How many networks open it.
+    pub networks: usize,
+    /// The other computers on its desk. One that waits for its code is not among them yet.
+    pub computers: Vec<Computer>,
+}
+
+/// A paired computer that is not on the desk in sight.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct Far {
+    pub computer: Computer,
+    /// The first place it stands at. None when it stands on no desk, since its place was forgotten.
+    pub place: Option<PlaceId>,
+    pub reach: Reach,
+}
+
+impl Far {
+    fn out_of_reach(self) -> Self {
+        Self {
+            reach: Reach::OutOfReach,
+            ..self
+        }
+    }
+}
+
+/// Whether a paired computer that is not on the desk in sight can be reached.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum Reach {
+    /// It is on this network too, and a connection to it stands: the user can put it on this desk from the shelf.
+    Nearby,
+    /// There is no way to it from here.
+    OutOfReach,
+}
+
 /// Whose mouse and keyboard drive which computer, by the other computer's name.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum InControl {
@@ -73,10 +162,11 @@ pub struct LastClipboard {
     pub size: ClipboardSize,
 }
 
-/// Whether text crossed the connection or only its byte count did.
+/// What crossed the connection and its size in bytes, or that only the size did.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum ClipboardSize {
     Text { bytes: u64 },
+    Image { bytes: u64 },
     TooBig { bytes: u64 },
 }
 
@@ -106,6 +196,22 @@ pub struct OnDesk {
     /// Another computer on this desk with its name and system, and no connection now: maybe it under a key it had
     /// before. Pairing it over SSH takes that one's place, as the window says first.
     pub namesake: Option<Computer>,
+}
+
+impl OnDesk {
+    fn out_of_reach(self) -> Self {
+        Self {
+            status: match self.status {
+                ComputerStatus::ThisComputer => ComputerStatus::ThisComputer,
+                ComputerStatus::Connected
+                | ComputerStatus::Waiting(_)
+                | ComputerStatus::Offline => ComputerStatus::Offline,
+            },
+            round_trips: Vec::new(),
+            disagreement: None,
+            ..self
+        }
+    }
 }
 
 /// How the desks of two paired computers disagree on where they stand. Neither puts a computer over another, so only
@@ -182,6 +288,8 @@ pub enum Toast {
     Trusted { computer: Computer, how: Trusted },
     /// Each of the two computers trusts the other now, after swapping keys over SSH.
     PairedOverSsh { computer: Computer, host: Host },
+    /// This computer was asked to turn Remote Desktop on and it is still not on.
+    RemoteDesktopNotOn(Computer),
     /// A key was not trusted, or a pairing over SSH did not end in both computers trusting each other.
     Refused(Refusal),
 }
@@ -215,4 +323,27 @@ pub struct Connection {
     pub peer: Peer,
     pub address: SocketAddr,
     pub input: InputStatus,
+    pub remote_desktop: RemoteDesktopThere,
+    pub remote_desktop_certificate: CertificateThere,
+}
+
+/// Remote Desktop to the computer at the other end of a connection, as far as that computer said.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum RemoteDesktopThere {
+    /// Nothing yet, or its system has none.
+    NotSaid,
+    Said(RemoteDesktopStatus),
+    /// The user asked for it, and the answer has not come.
+    TurningOn,
+}
+
+/// How to know Remote Desktop to the computer at the other end of a connection from another's: by the certificate that
+/// its own Burrow says it shows. Asked for each time the user opens it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum CertificateThere {
+    NotAsked,
+    /// The answer has not come.
+    Asked,
+    /// None when that computer could not read it.
+    Said(Option<CertificateDigest>),
 }

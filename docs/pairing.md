@@ -6,14 +6,19 @@ Say the laptop is to the left of the desktop. Start Burrow on both and open **De
    the empty cell immediately to the right of the laptop. You can also drag the card there.
    Press Escape to cancel placement before choosing a cell.
 2. Read the six digits on the laptop's card or below the board. On the desktop, check the name
-   in the request and type those digits. If another app is in front, open the notification to
+   in the request and type or paste those digits. If another app is in front, open the notification to
    reach the dialog. Decline unexpected requests.
 3. Look at both desks. The desktop now appears to the right on the laptop. On the desktop,
    the laptop appears to the left. [Move across the shared edge](desk.md) to try it.
 
-Each end derives the code after establishing TLS. The code stays off the network.
-A connection awaiting approval can carry pairing messages only. Three wrong entries,
-two minutes, **Decline** or Escape end the request. The card returns to the shelf.
+The laptop makes up the code for this connection alone, and it never crosses the network. When you type it on
+the desktop, both computers find out whether it was right, and until then neither trusts the other. So a
+computer that only goes by the name of yours is not paired, whatever it answers: no request of its appears
+on the screen in front of you. A connection that waits for its code carries pairing messages only.
+
+Three wrong entries, two minutes, **Decline** or Escape end the request. The card returns to the shelf.
+A computer whose code was not typed yet is back on the shelf when Burrow starts again. If each of you placed
+the other, one of the two asks for the code.
 
 ## Pair without the code
 
@@ -28,7 +33,8 @@ in your known hosts), Burrow can swap the two keys through it.
 - **On the desk:** choose the computer's card. When a `Host` in `~/.ssh/config` has its name, the panel beside the
   board offers **Pair over SSH…** (the link button). Confirm the host in the dialog.
 - **In a terminal:** `burrow pair --ssh <host>`. On a Mac, the command is
-  `/Applications/Burrow.app/Contents/MacOS/burrow`.
+  `/Applications/Burrow.app/Contents/MacOS/burrow`. On Windows this is the way: Burrow's service has none of your SSH
+  keys and hosts, so the desk there does not offer it, and the terminal runs `ssh` as you.
 
 Burrow runs `ssh -T -o BatchMode=yes <host> burrow relay` with your own SSH config. SSH checks the host key as it
 always does and never asks anything. If it would ask, the pairing stops and says so: run `ssh <host>` once in a
@@ -36,15 +42,16 @@ terminal first. Only the two public keys cross; no private key leaves either com
 card, the key that comes back over SSH must be the key that computer proved on the network connection. Otherwise
 nothing is trusted. Each desk then has the other, beside each other, mirrored as with the code.
 
-The other computer needs `burrow` on its `PATH` for SSH sessions, or Burrow.app in `/Applications` on a Mac. On
-Windows, add the folder that holds `burrow.exe` to your user `Path`. SSH runs outside the signed-in session there;
-`burrow relay` still reaches the Burrow running in it.
+The other computer needs Burrow.app in `/Applications` on a Mac, Burrow's service on Windows, or `burrow` on its `PATH`
+for SSH sessions. On Windows whoever signs in to the computer over SSH can ask its Burrow, as at its screen.
 
 ### By key
 
 Each computer has a key: its fingerprint in full, shown in the panel beside the board in four lines.
 
-1. On one computer, choose **Copy this computer's key** (the copy button), or run `burrow key`.
+1. On one computer, choose **Copy this computer's key** (the copy button), or run `burrow key`. Over Remote
+   Desktop to a Windows computer, run the command: the button puts the key on the clipboard of the computer's own
+   screen, not on yours.
 2. Bring the text to the other computer, choose **Paste a key…** there, compare the key with the one the first
    computer shows, and confirm. Or run `burrow trust <key>`. `ssh <host> burrow key | burrow trust -` does both in one
    line.
@@ -77,7 +84,7 @@ Pairing again needs a new code. To change which computer arranges the pair, star
 from the other side.
 
 To remove a computer that is no longer heard nearby, choose its card on the board.
-Then choose the trash button in the panel beside the board and confirm. The computer leaves the desk and stops
+Then choose the red trash button in the panel beside the board and confirm. The computer leaves the desk and stops
 being trusted. For a computer still connected, ending the pairing removes it from both desks.
 
 **Ignore** leaves a new computer dimmed on the shelf and declines requests from it.

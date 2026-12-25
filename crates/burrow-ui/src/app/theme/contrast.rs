@@ -1,24 +1,26 @@
 //! The contrast of every pair of colours Burrow's own views pick on saseon's theme tokens, in light and dark, kept as a
-//! table (`saseon::testing::contrast_table`). saseon checks the pairs its controls draw; these are the ones Burrow chooses
+//! table (`saseon::test::contrast_table`). saseon checks the pairs its controls draw; these are the ones Burrow chooses
 //! itself. A disabled control, the logo and the lines that only divide (a panel's border, the board's grid, the corner
 //! marks) need no contrast (WCAG 2.2, 1.4.3 and 1.4.11), so they are not here.
 
 use std::collections::BTreeSet;
 
 use gpui::Hsla;
-use saseon::testing::{self, Need, Pair};
-use saseon::theme::{Look, Theme};
+use saseon::test::{self, Need, Pair};
+use saseon::theme::{Theme, ThemeMode};
 
 use super::SCHEME;
 use crate::shared::theme::{accent_on_panel2, accent_text};
 
-const LOOKS: [(Look, &str); 2] = [(Look::Light, "light"), (Look::Dark, "dark")];
+const LOOKS: [(ThemeMode, &str); 2] = [(ThemeMode::Light, "light"), (ThemeMode::Dark, "dark")];
 
 const INK_TEXT: &str = "ink on panel: names, titles, values, the log's lines, a typed code";
 const INK_HEAD: &str = "ink on panel2: the debug window's head, the desk window's title on hover";
 const MUTED_TEXT: &str = "muted on panel: details, micro lines, a log line's time, a name offline, placed or ignored, a code to type";
 const MUTED_ON_PANEL2: &str = "muted on panel2: a number field's unit, a join's latency";
-const ACCENT_TEXT: &str = "accent text on panel, 700 in light: the log's count of warnings";
+const ACCENT_TEXT: &str =
+    "accent text on panel, 700 in light: the log's count of warnings, why there is no screen";
+const ACCENT_ON_HEAD: &str = "accent text on panel2: not reachable, on the strip under the pointer";
 const ONACCENT_TEXT: &str =
     "onaccent on accent: this computer's card, the Place button pressed, a notice's icon";
 const ONPLATE_TEXT: &str = "onplate on plate: a notice's name, the chosen port";
@@ -49,93 +51,94 @@ const TAKEN_CROSS: &str =
 const FAINT_RING: f32 = 0.75;
 
 /// The pairs Burrow's views draw, in the colours and shares the draft gives them.
-fn pairs_drawn(theme: &Theme) -> [Pair; 23] {
-    let pair = |what, fore, back, need| Pair {
-        what,
-        fore,
-        back,
-        need,
-    };
+fn pairs_drawn(theme: &Theme) -> [Pair; 24] {
+    let pair = Pair::new;
     // What a translucent fill shows over what it covers, as the pair's ground.
     let over = |under: Hsla, fill: Hsla| under.blend(fill);
     [
-        pair(INK_TEXT, theme.ink, theme.panel, Need::Text),
-        pair(INK_HEAD, theme.ink, theme.panel2, Need::Text),
-        pair(MUTED_TEXT, theme.muted, theme.panel, Need::Text),
-        pair(MUTED_ON_PANEL2, theme.muted, theme.panel2, Need::Text),
-        pair(ACCENT_TEXT, accent_text(theme), theme.panel, Need::Text),
-        pair(ONACCENT_TEXT, theme.onaccent, theme.accent, Need::Text),
-        pair(ONPLATE_TEXT, theme.onplate, theme.plate, Need::Text),
+        pair(INK_TEXT, theme.ink(), theme.panel(), Need::Text),
+        pair(INK_HEAD, theme.ink(), theme.panel2(), Need::Text),
+        pair(MUTED_TEXT, theme.muted(), theme.panel(), Need::Text),
+        pair(MUTED_ON_PANEL2, theme.muted(), theme.panel2(), Need::Text),
+        pair(ACCENT_TEXT, accent_text(theme), theme.panel(), Need::Text),
+        pair(
+            ACCENT_ON_HEAD,
+            accent_text(theme),
+            theme.panel2(),
+            Need::Text,
+        ),
+        pair(ONACCENT_TEXT, theme.onaccent(), theme.accent(), Need::Text),
+        pair(ONPLATE_TEXT, theme.onplate(), theme.plate(), Need::Text),
         pair(
             ONPLATE_LINE,
-            theme.onplate.opacity(0.7),
-            theme.plate,
+            theme.onplate().opacity(0.7),
+            theme.plate(),
             Need::Text,
         ),
         pair(
             OVER_NAME,
-            theme.ink,
-            over(theme.panel2, theme.accent.opacity(0.2)),
+            theme.ink(),
+            over(theme.panel2(), theme.accent().opacity(0.2)),
             Need::Text,
         ),
-        pair(INK_MARK, theme.ink, theme.panel, Need::Graphic),
+        pair(INK_MARK, theme.ink(), theme.panel(), Need::Graphic),
         pair(
             FAINT_INK,
-            theme.ink.opacity(FAINT_RING),
-            theme.panel,
+            theme.ink().opacity(FAINT_RING),
+            theme.panel(),
             Need::Graphic,
         ),
         pair(
             FAINT_ONACCENT,
-            theme.onaccent.opacity(FAINT_RING),
-            theme.accent,
+            theme.onaccent().opacity(FAINT_RING),
+            theme.accent(),
             Need::Graphic,
         ),
-        pair(MUTED_MARK, theme.muted, theme.panel, Need::Graphic),
-        pair(ACCENT_MARK, theme.accent, theme.panel, Need::Graphic),
+        pair(MUTED_MARK, theme.muted(), theme.panel(), Need::Graphic),
+        pair(ACCENT_MARK, theme.accent(), theme.panel(), Need::Graphic),
         pair(
             ACCENT_ON_PANEL2,
             accent_on_panel2(theme),
-            theme.panel2,
+            theme.panel2(),
             Need::Graphic,
         ),
-        pair(INK_ON_PANEL2, theme.ink, theme.panel2, Need::Graphic),
-        pair(HAIR_MARK, theme.hair, theme.panel, Need::Graphic),
+        pair(INK_ON_PANEL2, theme.ink(), theme.panel2(), Need::Graphic),
+        pair(HAIR_MARK, theme.hair(), theme.panel(), Need::Graphic),
         pair(
             IGNORED_RING,
-            theme.muted.opacity(FAINT_RING),
-            theme.panel,
+            theme.muted().opacity(FAINT_RING),
+            theme.panel(),
             Need::Graphic,
         ),
         pair(
             DOWN_JOIN,
-            theme.muted.opacity(FAINT_RING),
-            theme.panel2,
+            theme.muted().opacity(FAINT_RING),
+            theme.panel2(),
             Need::Graphic,
         ),
         pair(
             TAKEN_HATCH,
-            theme.muted.opacity(0.8),
-            theme.panel2,
+            theme.muted().opacity(0.8),
+            theme.panel2(),
             Need::Graphic,
         ),
         // saseon's status mark draws in muted, and the card's icon row shows it at 80%.
         pair(
             DISAGREE_MARK,
-            theme.muted.opacity(0.8),
-            theme.panel,
+            theme.muted().opacity(0.8),
+            theme.panel(),
             Need::Graphic,
         ),
         pair(
             DISAGREE_MARK_OFFLINE,
-            theme.muted.opacity(0.8),
-            theme.panel2,
+            theme.muted().opacity(0.8),
+            theme.panel2(),
             Need::Graphic,
         ),
         pair(
             TAKEN_CROSS,
             Theme::ON_VEIL,
-            over(theme.panel2, Theme::VEIL),
+            over(theme.panel2(), Theme::VEIL),
             Need::Graphic,
         ),
     ]
@@ -143,9 +146,9 @@ fn pairs_drawn(theme: &Theme) -> [Pair; 23] {
 
 /// The pairs under what they need today, by look, with why and where they are to be fixed. A pair that falls under its
 /// need fails the test, and so does one of these once it passes. None is: #27 fixed the last five.
-const UNDER: [(Look, &str, &str); 0] = [];
+const UNDER: [(ThemeMode, &str, &str); 0] = [];
 
-fn look_named(look: Look) -> &'static str {
+fn look_named(look: ThemeMode) -> &'static str {
     LOOKS
         .into_iter()
         .find(|(each, _)| *each == look)
@@ -162,12 +165,12 @@ fn every_pair_burrow_draws_has_the_contrast_it_needs_or_is_known_not_to() {
         table.push(' ');
         table.push_str(look_name);
         table.push('\n');
-        table.push_str(&testing::contrast_table(&pairs));
+        table.push_str(&test::contrast_table(&pairs));
         under.extend(
             pairs
                 .iter()
                 .filter(|pair| !pair.passes())
-                .map(|pair| (look_name, pair.what)),
+                .map(|pair| (look_name, pair.what())),
         );
     }
     // The table first, so a change to it shows even when the list is wrong too.

@@ -27,7 +27,7 @@ Window
         Button "Copy fingerprint"
 
 story                0,0 320x291
-debug                0,0 320x291
+debug                1,1 318x289
 debug-handle         1,1 286x35
 debug-close          287,4.5 28x28
 debug-computer       13,77 294x20

@@ -1,0 +1,9 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 99eac3539098fa25e5dd7ac74d05294f3878cefa2c0ee5ed5edc36197c25dd00 # shrinks to steps = [NetworkSettled(Some(1)), Hear(4), Place(4, Cell { column: 4, row: 0 })]
+cc 956b360dba31a0eae1d2c0e1e9e416691cdc6cb3c8903d9886e29b6c988f3d0d # shrinks to steps = [NetworkSettled(Some(1)), Stand(4), Say(4, Pair { cell: Cell { column: 0, row: 0 }, trusts: true })]
+cc 1f8e3514422ebdf79e51416c2e80fac7d346272a250752df5ac77c0e705e3688 # shrinks to steps = [NetworkSettled(Some(1)), NetworkSettled(Some(1)), PasteKey(4), NetworkLeft, PasteKey(8), NetworkSettled(Some(1)), TrustPastedKey]

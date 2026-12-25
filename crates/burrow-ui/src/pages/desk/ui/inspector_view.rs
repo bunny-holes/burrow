@@ -1,16 +1,18 @@
+use crate::shared::callback::Callback;
 use burrow_domain::Os;
 use gpui::{
     App, ClickEvent, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
     SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, svg,
 };
-use saseon::assets::Icon;
-use saseon::callback::Callback;
+use saseon::Disableable as _;
+use saseon::IconName;
+use saseon::button::{Button, ButtonVariants as _};
 use saseon::draw::{Corner, Cut, marks_inside_plate, plate};
 use saseon::text::NO_VALUE;
 use saseon::theme::{DISPLAY, MONO, Theme};
-use saseon::ui::button::Button;
 
-use crate::pages::desk::lib::{os_icon, os_name};
+use crate::entities::computer::os_icon;
+use crate::pages::desk::lib::os_name;
 
 #[derive(Clone, PartialEq, Debug)]
 pub(crate) struct InspectorState {
@@ -20,9 +22,9 @@ pub(crate) struct InspectorState {
     pub(crate) address: Option<SharedString>,
     /// How the link to it is protected; none when there is no secured link.
     pub(crate) encryption: Option<SharedString>,
-    /// The computer that arranges the two, when that is the other one: the card does not move here, and Remove ends
-    /// the pairing instead.
-    pub(crate) arranged_on: Option<SharedString>,
+    /// What stands in the way of moving its card here: the computer that arranges the two, or that its card is on other
+    /// desks. Then Remove ends the pairing instead.
+    pub(crate) note: Option<SharedString>,
     /// Whether it can be taken off the desk. The draft dims Remove for this computer.
     pub(crate) removable: bool,
     /// Its key, as four lines of four groups of four hex digits: the same lines the other computer shows for itself,
@@ -121,12 +123,12 @@ impl RenderOnce for InspectorView {
             os,
             address,
             encryption,
-            arranged_on,
+            note,
             removable,
             key,
             ssh,
         } = self.state;
-        let ends_pairing = arranged_on.is_some();
+        let ends_pairing = note.is_some();
         div()
             .debug_selector(|| "inspector".into())
             .relative()
@@ -139,12 +141,12 @@ impl RenderOnce for InspectorView {
             .p(px(PADDING))
             .child(plate(
                 Cut::bottom_right(18.),
-                Some(theme.panel),
-                Some(theme.ink),
+                Some(theme.panel()),
+                Some(theme.ink()),
             ))
             .child(marks_inside_plate(
                 &[Corner::TopLeft, Corner::TopRight, Corner::BottomLeft],
-                theme.hair,
+                theme.hair(),
             ))
             .child(
                 div()
@@ -154,7 +156,7 @@ impl RenderOnce for InspectorView {
                     .child(address_line(os, address, &theme))
                     .child(encryption_line(encryption, &theme))
                     .child(key_lines(key, &theme))
-                    .child(arranged_line(arranged_on, &theme)),
+                    .child(note_line(note, &theme)),
             )
             .child(
                 div()
@@ -169,13 +171,13 @@ impl RenderOnce for InspectorView {
                             .gap(px(BUTTON_GAP))
                             .children(ssh.map(|offer| ssh_button(&offer, self.on_pair_over_ssh)))
                             .child(with_action(
-                                Button::icon_only("inspector-copy-key", Icon::Copy, COPY_KEY),
+                                Button::icon_only("inspector-copy-key", IconName::Copy, COPY_KEY),
                                 self.on_copy_key,
                             ))
                             .child(with_action(
                                 Button::icon_only(
                                     "inspector-paste-key",
-                                    Icon::Clipboard,
+                                    IconName::Clipboard,
                                     PASTE_KEY,
                                 ),
                                 self.on_paste_key,
@@ -197,12 +199,12 @@ fn heading(name: SharedString, theme: &Theme) -> impl IntoElement {
         .text_size(px(26.))
         .font_weight(FontWeight::SEMIBOLD)
         .line_height(px(32.5))
-        .text_color(theme.ink)
+        .text_color(theme.ink())
         .child(name)
 }
 
 /// A line under the name: an icon and a value in the mono font.
-fn line(icon: Icon, text: SharedString, color: gpui::Hsla) -> gpui::Div {
+fn line(icon: IconName, text: SharedString, color: gpui::Hsla) -> gpui::Div {
     div()
         .mt(px(4.))
         .flex()
@@ -225,7 +227,7 @@ fn line(icon: Icon, text: SharedString, color: gpui::Hsla) -> gpui::Div {
 
 fn address_line(os: Os, address: Option<SharedString>, theme: &Theme) -> impl IntoElement {
     let address = address.unwrap_or_else(|| NO_VALUE.into());
-    line(os_icon(os), address.clone(), theme.muted)
+    line(os_icon(os), address.clone(), theme.muted())
         .id("inspector-address")
         .role(Role::Label)
         .aria_label(SharedString::from(format!("{}, {address}", os_name(os))))
@@ -234,12 +236,12 @@ fn address_line(os: Os, address: Option<SharedString>, theme: &Theme) -> impl In
 /// Ink when a link is secured, muted when none is.
 fn encryption_line(encryption: Option<SharedString>, theme: &Theme) -> impl IntoElement {
     let color = if encryption.is_some() {
-        theme.ink
+        theme.ink()
     } else {
-        theme.muted
+        theme.muted()
     };
     let how = encryption.unwrap_or_else(|| NO_VALUE.into());
-    line(Icon::Lock, how.clone(), color)
+    line(IconName::Lock, how.clone(), color)
         .id("inspector-encryption")
         .role(Role::Label)
         .aria_label(SharedString::from(format!("Encryption: {how}")))
@@ -261,40 +263,35 @@ fn key_lines(key: [SharedString; 4], theme: &Theme) -> impl IntoElement {
         .text_size(px(LINE_SIZE))
         .font_weight(FontWeight::NORMAL)
         .line_height(px(LINE_SIZE * 1.5))
-        .text_color(theme.ink)
+        .text_color(theme.ink())
         .child(
             // The icon sits on the first line's middle, as on the lines above.
             div().flex().items_center().h(px(LINE_SIZE * 1.5)).child(
                 svg()
-                    .path(Icon::Keycap.path())
+                    .path(IconName::Keycap.path())
                     .size(px(LINE_ICON))
                     .flex_none()
-                    .text_color(theme.ink),
+                    .text_color(theme.ink()),
             ),
         )
         .child(div().flex().flex_col().children(key))
 }
 
-/// Why the card does not move here: the other computer arranges the two. The line is kept for every computer, hidden
-/// when none arranges it elsewhere, so choosing another moves nothing.
-fn arranged_line(arranged_on: Option<SharedString>, theme: &Theme) -> impl IntoElement {
-    let shown = arranged_on.is_some();
-    let on = arranged_on.unwrap_or_default();
-    line(
-        Icon::Layout,
-        SharedString::from(format!("Arranged on {on}")),
-        theme.muted,
-    )
-    .id("inspector-arranged")
-    .debug_selector(|| "inspector-arranged".into())
-    .map(|line| {
-        if shown {
-            line.role(Role::Label)
-                .aria_label(SharedString::from(format!("Arranged on {on}")))
-        } else {
-            line.invisible()
-        }
-    })
+/// Why the card does not move here. The line is kept for every computer, hidden when there is nothing to say, so choosing
+/// another moves nothing.
+fn note_line(note: Option<SharedString>, theme: &Theme) -> impl IntoElement {
+    let shown = note.is_some();
+    let note = note.unwrap_or_default();
+    line(IconName::Layout, note.clone(), theme.muted())
+        .id("inspector-arranged")
+        .debug_selector(|| "inspector-arranged".into())
+        .map(|line| {
+            if shown {
+                line.role(Role::Label).aria_label(note)
+            } else {
+                line.invisible()
+            }
+        })
 }
 
 const COPY_KEY: &str = "Copy this computer's key";
@@ -313,7 +310,7 @@ fn ssh_name(offer: &SshOffer) -> SharedString {
 }
 
 fn ssh_button(offer: &SshOffer, on_pair: Option<Callback<ClickEvent>>) -> Button {
-    let button = Button::icon_only("inspector-pair-ssh", Icon::Link, ssh_name(offer))
+    let button = Button::icon_only("inspector-pair-ssh", IconName::Link, ssh_name(offer))
         .disabled(!matches!(offer, SshOffer::Ready { .. }));
     with_action(button, on_pair)
 }
@@ -321,7 +318,7 @@ fn ssh_button(offer: &SshOffer, on_pair: Option<Callback<ClickEvent>>) -> Button
 fn with_action(button: Button, action: Option<Callback<ClickEvent>>) -> Button {
     match action {
         Some(action) => button.on_click(move |event, window, cx| action(event, window, cx)),
-        None => button,
+        None => button.disabled(true),
     }
 }
 
@@ -336,18 +333,24 @@ fn remove_name(ends_pairing: bool) -> &'static str {
 }
 
 /// Taking the computer off the desk, or for one arranged on the other computer, ending the pairing: saseon's square
-/// button with the trash glyph, its name in its tip. Dimmed for this computer, which never comes off its desk, and
-/// drawn only without an action.
+/// button with the trash glyph in the danger look, its name in its tip. Dimmed for this computer, which never comes
+/// off its desk, and drawn only without an action.
 fn remove_button(
     removable: bool,
     ends_pairing: bool,
     on_remove: Option<Callback<ClickEvent>>,
 ) -> Button {
-    let button = Button::icon_only("inspector-remove", Icon::Trash, remove_name(ends_pairing))
-        .disabled(!removable);
+    let button = Button::icon_only(
+        "inspector-remove",
+        IconName::Trash,
+        remove_name(ends_pairing),
+    )
+    .danger()
+    .outline()
+    .disabled(!removable);
     match on_remove {
         Some(on_remove) => button.on_click(move |event, window, cx| on_remove(event, window, cx)),
-        None => button,
+        None => button.disabled(true),
     }
 }
 

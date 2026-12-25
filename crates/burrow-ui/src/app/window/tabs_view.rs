@@ -2,16 +2,16 @@
 
 use std::rc::Rc;
 
+use crate::shared::callback::Callback;
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     App, ClickEvent, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, Orientation,
     ParentElement, RenderOnce, Role, StatefulInteractiveElement, Styled, Window, div, px, svg,
 };
-use saseon::assets::Icon;
-use saseon::callback::Callback;
+use saseon::IconName;
 use saseon::draw::{Cut, focus_ring, focus_visible};
 use saseon::theme::Theme;
-use saseon::ui::tip::{Tip, TipAt};
+use saseon::tooltip::{Placement, Tooltip};
 
 use crate::shared::theme::accent_on_panel2;
 
@@ -43,11 +43,11 @@ impl Page {
         }
     }
 
-    pub(crate) fn icon(self) -> Icon {
+    pub(crate) fn icon(self) -> IconName {
         match self {
-            Page::Desk => Icon::Layout,
-            Page::Settings => Icon::Settings,
-            Page::Log => Icon::Log,
+            Page::Desk => IconName::Layout,
+            Page::Settings => IconName::Settings,
+            Page::Log => IconName::Log,
         }
     }
 
@@ -162,7 +162,7 @@ impl RenderOnce for TabsView {
                     .absolute()
                     .inset_0()
                     .border_r_1()
-                    .border_color(theme.hair),
+                    .border_color(theme.hair()),
             )
     }
 }
@@ -215,7 +215,7 @@ impl RenderOnce for Tab {
         let hovered = window.use_keyed_state(("tab-hover", page.index()), cx, |_, _| false);
         let ring = focus_visible(&handle, window);
         let named = *hovered.read(cx) || ring;
-        let icon_color = if open { theme.ink } else { theme.muted };
+        let icon_color = if open { theme.ink() } else { theme.muted() };
         let pressed = handle.clone();
         div()
             .id(page.key())
@@ -235,7 +235,7 @@ impl RenderOnce for Tab {
             .w_full()
             .h(px(TAB_HEIGHT))
             .cursor_pointer()
-            .when(open, |tab| tab.bg(theme.panel2).child(bar(&theme)))
+            .when(open, |tab| tab.bg(theme.panel2()).child(bar(&theme)))
             .when(dot, |tab| tab.child(news_dot(&theme)))
             // A press does not move the focus by itself, as the draft's button does.
             .on_click(move |_: &ClickEvent, window, cx| {
@@ -262,17 +262,17 @@ impl RenderOnce for Tab {
                             // The icon is what changes colour, so the hover is the tab's but the style is the icon's.
                             .when(!open, |icon| {
                                 icon.group_hover(page.key(), move |style| {
-                                    style.text_color(theme.ink)
+                                    style.text_color(theme.ink())
                                 })
                             }),
                     )
                     // The tab touches the frame, so put the keyboard ring around the icon inside it.
                     .when(ring, |icon| {
-                        icon.child(focus_ring(Cut::default(), accent_on_panel2(&theme)))
+                        icon.child(focus_ring(Cut::default(), theme.ring()))
                     }),
             )
             .when(named, |tab| {
-                tab.child(Tip::new(page.name()).at(TipAt::Right))
+                tab.child(Tooltip::new(page.name()).placement(Placement::Right))
             })
     }
 }
@@ -297,7 +297,7 @@ fn news_dot(theme: &Theme) -> impl IntoElement {
         .top(px(DOT_INSET))
         .right(px(DOT_INSET))
         .size(px(DOT_SIZE))
-        .bg(theme.accent)
+        .bg(theme.accent())
 }
 
 #[cfg(test)]

@@ -19,6 +19,10 @@ use crate::app_bundle;
 /// refused to take is said by `burrow-input` instead, at `warn`, by kind only. Its discovery module is left as it is.
 const INPUT_QUIET: &str = "jeopseon::input=error,jeopseon::input::capture=info";
 
+/// Remote Desktop's engine writes at `debug` who signs in and what is sent and drawn. Burrow says itself what became of a
+/// screen, so the engine says only what goes wrong, unless `BURROW_LOG` names it.
+const SCREEN_QUIET: &str = "ironrdp=warn,sspi=error";
+
 /// The log of this run, and of the run before it, in the log folder.
 const LOG_FILE: &str = "burrow.log";
 const PREVIOUS_LOG_FILE: &str = "burrow.previous.log";
@@ -44,6 +48,18 @@ pub(crate) fn start() {
         tracing::warn!(%error, "no log file: the log goes to stderr only");
     }
     log_panics();
+}
+
+/// Starts the log on stderr alone, for a command in a terminal: it leaves the log of the Burrow that runs as it is.
+#[cfg_attr(
+    not(windows),
+    expect(dead_code, reason = "only Windows has the service's commands")
+)]
+pub(crate) fn start_in_terminal() {
+    tracing_subscriber::fmt()
+        .with_env_filter(filter(env::var("BURROW_LOG").ok().as_deref()))
+        .with_writer(io::stderr)
+        .init();
 }
 
 /// Starts the log in `file` alone, for a process with nobody to read its stderr: on Windows the service and its core.
@@ -103,10 +119,10 @@ fn open_file(folder: &Path) -> io::Result<RollingFileAppender> {
         .map_err(io::Error::other)
 }
 
-/// `info` with the input module quiet, then what was `asked`: a directive for a target replaces the one before it for the
+/// `info` with the input module and the screens' engine quiet, then what was `asked`: a directive for a target replaces the one before it for the
 /// same target, so naming the input module opens it and a wider level does not.
 fn filter(asked: Option<&str>) -> EnvFilter {
-    let quiet = format!("info,{INPUT_QUIET}");
+    let quiet = format!("info,{INPUT_QUIET},{SCREEN_QUIET}");
     asked
         .and_then(|asked| EnvFilter::try_new(format!("{quiet},{asked}")).ok())
         .unwrap_or_else(|| EnvFilter::new(quiet))
@@ -195,6 +211,19 @@ mod tests {
             assert!(!tracing::enabled!(target: "jeopseon::input::emulator", Level::WARN));
             assert!(tracing::enabled!(target: "burrow_net", Level::DEBUG));
         });
+    }
+
+    /// Who signs in to another computer, and what is typed there, is in no log.
+    #[test]
+    fn a_wider_level_leaves_the_screens_engine_quiet() {
+        for asked in [None, Some("debug"), Some("trace")] {
+            under(asked, || {
+                assert!(!tracing::enabled!(target: "ironrdp_connector::connection", Level::INFO));
+                assert!(tracing::enabled!(target: "ironrdp_session::fast_path", Level::WARN));
+                assert!(!tracing::enabled!(target: "sspi::ntlm", Level::WARN));
+                assert!(tracing::enabled!(target: "burrow_rdp", Level::INFO));
+            });
+        }
     }
 
     #[test]

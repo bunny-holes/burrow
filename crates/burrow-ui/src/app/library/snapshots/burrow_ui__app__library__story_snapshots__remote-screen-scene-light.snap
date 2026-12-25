@@ -1,0 +1,10 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: frame
+---
+window 1600x1200
+quad   #f5f5f3  0,0 1118x400
+image  -        203.5,0 355.5x200
+image  -        559,0 355.5x200
+image  -        203.5,200 355.5x200
+image  -        559,200 355.5x200

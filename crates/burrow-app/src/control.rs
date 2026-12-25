@@ -7,7 +7,7 @@
 
 use std::time::Duration;
 
-use burrow_domain::{ComputerId, Edge, Fingerprint, Input, Timestamp};
+use burrow_domain::{Along, ComputerId, Edge, Fingerprint, Input, Timestamp};
 
 use crate::effect::Effect;
 use crate::logged::{Beyond, Short, name_of, side};
@@ -18,10 +18,6 @@ use crate::state::{Control, Phase, State};
 /// How long to wait for the computer in control before releasing keys and buttons and cancelling its gesture.
 /// Longer than a hiccup of a LAN, short enough that a stuck key types little.
 const QUIET: Duration = Duration::from_millis(400);
-
-/// How long after the pointer came onto this computer over an edge crossing that edge again is not believed. Both
-/// cursors sit at the edge they met at, so a hand that wobbles there would send the pointer to and fro.
-const ARRIVAL_GRACE: Duration = Duration::from_millis(300);
 
 /// More inputs than this from the computer in control within one second is no person: a mouse that reports a thousand
 /// times a second, typing and scrolling at once stay well below it.
@@ -50,34 +46,17 @@ impl Flood {
     }
 }
 
-/// The edge the pointer last came onto this computer over, and when.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) struct Arrival {
-    over: Edge,
-    at: Timestamp,
-}
-
-impl Arrival {
-    fn holds_back(self, edge: Edge, now: Timestamp) -> bool {
-        self.over == edge && now.since(self.at) < ARRIVAL_GRACE
-    }
-}
-
-/// This computer's own pointer crossed `edge` of its screen and is captured.
-pub(crate) fn crossed(state: &mut State, now: Timestamp, edge: Edge, effects: &mut Vec<Effect>) {
-    if state
-        .arrived
-        .is_some_and(|arrival| arrival.holds_back(edge, now))
-    {
-        tracing::debug!(
-            edge = side(edge),
-            "crossed back over the edge the pointer just came in over: given back"
-        );
-        effects.push(Effect::ReleaseCapture);
-        return;
-    }
+/// This computer's own pointer crossed `edge` of its screen, there `along` it, and is captured. The edge it just came in
+/// over is crossed again at once too: a hand that keeps moving is not stopped there.
+pub(crate) fn crossed(
+    state: &mut State,
+    now: Timestamp,
+    edge: Edge,
+    along: Along,
+    effects: &mut Vec<Effect>,
+) {
     match state.control {
-        Control::Here => cross_toward_neighbour(state, now, edge, effects),
+        Control::Here => cross_toward_neighbour(state, now, edge, along, effects),
         // Using this computer's own mouse takes control back first (`own_input`), so this is a hand here racing it.
         Control::Receiving { .. } => {
             tracing::debug!(
@@ -92,9 +71,9 @@ pub(crate) fn crossed(state: &mut State, now: Timestamp, edge: Edge, effects: &m
     }
 }
 
-/// The pointer put in from the computer in control reached `edge` of this computer's screen: that computer decides
-/// where it goes next. Nothing is captured, so nothing is given back.
-pub(crate) fn reached(state: &mut State, now: Timestamp, edge: Edge, effects: &mut Vec<Effect>) {
+/// The pointer put in from the computer in control reached `edge` of this computer's screen, there `along` it: that
+/// computer decides where it goes next. Nothing is captured, so nothing is given back.
+pub(crate) fn reached(state: &mut State, edge: Edge, along: Along, effects: &mut Vec<Effect>) {
     let Control::Receiving { from } = state.control else {
         tracing::debug!(
             edge = side(edge),
@@ -102,30 +81,22 @@ pub(crate) fn reached(state: &mut State, now: Timestamp, edge: Edge, effects: &m
         );
         return;
     };
-    if state
-        .arrived
-        .is_some_and(|arrival| arrival.holds_back(edge, now))
-    {
-        tracing::debug!(
-            edge = side(edge),
-            "the put-in pointer reached the edge it just came in over: staying"
-        );
-        return;
-    }
     tracing::info!(
         fingerprint = %Short(from),
         "the put-in pointer reached this computer's {} edge: telling {}, which is in control",
         side(edge),
         name_of(state, from)
     );
-    tell(state, from, Message::ReachedEdge { edge }, effects);
+    tell(state, from, Message::ReachedEdge { edge, along }, effects);
 }
 
 /// An edge is captured only when the computer beyond it is watched for, so a capture that comes anyway is given back.
+/// The pointer comes in over that computer's facing edge at the same place along it.
 fn cross_toward_neighbour(
     state: &mut State,
     now: Timestamp,
     edge: Edge,
+    along: Along,
     effects: &mut Vec<Effect>,
 ) {
     let Some(to) = connected_neighbour(state, &state.this_computer.id, edge) else {
@@ -147,6 +118,7 @@ fn cross_toward_neighbour(
         to,
         Message::Enter {
             edge: edge.opposite(),
+            along,
         },
         effects,
     );
@@ -310,10 +282,12 @@ pub(crate) fn received(
         return;
     };
     match *message {
-        Message::Enter { edge } => entered(state, now, sender, edge, effects),
+        Message::Enter { edge, along } => entered(state, now, sender, edge, along, effects),
         Message::Input(input) => put_in(state, now, sender, input, effects),
         Message::Leave => left(state, now, sender, effects),
-        Message::ReachedEdge { edge } => reached_edge(state, now, sender, edge, effects),
+        Message::ReachedEdge { edge, along } => {
+            reached_edge(state, now, sender, edge, along, effects);
+        }
         Message::Probe(probe) => {
             if state.control == (Control::Receiving { from: sender }) {
                 state.last_input = now;
@@ -325,8 +299,13 @@ pub(crate) fn received(
                 state.return_home.answered(now, probe, put_in);
             }
         }
-        // Pairing is `pairing`'s, which `update` hands them to.
+        // `update` hands these to `pairing` and `remote_desktop`.
         Message::Access(_)
+        | Message::RemoteDesktop(_)
+        | Message::TurnOnRemoteDesktop
+        | Message::TriedRemoteDesktop(_)
+        | Message::OpenRemoteDesktop
+        | Message::RemoteDesktopShows(_)
         | Message::Pair { .. }
         | Message::Accepted
         | Message::Taken { .. }
@@ -410,13 +389,14 @@ fn left(state: &mut State, now: Timestamp, sender: Fingerprint, effects: &mut Ve
     set_control(state, now, Control::Here);
 }
 
-/// Only a computer the user placed on the desk may take control: a connection alone is not trusted (`PLAN.md` §0). Where
-/// along the edge it came in does not matter: the pointer goes on from this computer's own cursor.
+/// Only a computer the user placed on the desk may take control: a connection alone is not trusted (`PLAN.md` §0). The
+/// cursor comes in over `edge` at the same place `along` it as it left the sender's screen.
 fn entered(
     state: &mut State,
     now: Timestamp,
     sender: Fingerprint,
     edge: Edge,
+    along: Along,
     effects: &mut Vec<Effect>,
 ) {
     if !state.input.controllable()
@@ -436,7 +416,8 @@ fn entered(
                 "both crossed at once: giving way to {}",
                 name_of(state, sender)
             );
-            effects.push(Effect::ReleaseCapture);
+            // Given back where the pointer comes in, so it does not land where it crossed after the entry.
+            effects.push(Effect::ReleaseCaptureTo { edge, along });
             tell(state, to, Message::Leave, effects);
         }
         Control::Receiving { from } if from == sender => return,
@@ -448,10 +429,8 @@ fn entered(
         name_of(state, sender)
     );
     set_control(state, now, Control::Receiving { from: sender });
-    state.arrived = Some(Arrival {
-        over: edge,
-        at: now,
-    });
+    state.arrived = Some(edge);
+    effects.push(Effect::Enter { edge, along });
 }
 
 /// Where the pointer goes on from, once it reached an edge of the computer it was sent to.
@@ -460,12 +439,14 @@ enum Past {
     Computer(Fingerprint),
 }
 
-/// The computer in control decides where the pointer goes next: back here, on to a third computer, or nowhere.
+/// The computer in control decides where the pointer goes next: back here, on to a third computer, or nowhere. Wherever
+/// it goes, it comes in over the facing edge at the same place `along` it.
 fn reached_edge(
     state: &mut State,
     now: Timestamp,
     sender: Fingerprint,
     edge: Edge,
+    along: Along,
     effects: &mut Vec<Effect>,
 ) {
     let Control::Sending { to } = state.control else {
@@ -490,13 +471,12 @@ fn reached_edge(
                 name_of(state, to),
                 side(edge)
             );
-            effects.push(Effect::ReleaseCapture);
+            effects.push(Effect::ReleaseCaptureTo {
+                edge: edge.opposite(),
+                along,
+            });
             tell(state, to, Message::Leave, effects);
             set_control(state, now, Control::Here);
-            state.arrived = Some(Arrival {
-                over: edge.opposite(),
-                at: now,
-            });
         }
         Some(Past::Computer(next)) => {
             tracing::info!(
@@ -512,6 +492,7 @@ fn reached_edge(
                 next,
                 Message::Enter {
                     edge: edge.opposite(),
+                    along,
                 },
                 effects,
             );
@@ -529,12 +510,12 @@ fn reached_edge(
 }
 
 fn beyond(state: &State, of: Fingerprint, edge: Edge) -> Option<Past> {
-    let at = state
-        .desk
+    let desk = state.places.desk();
+    let at = desk
         .placed()
         .iter()
         .find(|placed| placed.computer.id.is_fingerprint(of))?;
-    let neighbour = state.desk.neighbour(&at.computer.id, edge)?;
+    let neighbour = desk.neighbour(&at.computer.id, edge)?;
     if neighbour.computer.id == state.this_computer.id {
         return Some(Past::ThisComputer);
     }
@@ -611,7 +592,7 @@ pub(crate) fn watch_edges(state: &mut State, effects: &mut Vec<Effect>) {
         .filter(|_| matches!(state.control, Control::Receiving { .. }));
     let wanted = Edge::ALL.map(|edge| {
         sharing
-            && (return_edge.is_some_and(|arrival| arrival.over == edge)
+            && (return_edge == Some(edge)
                 || connected_neighbour(state, &state.this_computer.id, edge).is_some())
     });
     if wanted == state.watched {
@@ -653,7 +634,7 @@ fn connected_neighbour(state: &State, of: &ComputerId, edge: Edge) -> Option<Fin
     if !state.input.controllable() {
         return None;
     }
-    let neighbour = state.desk.neighbour(of, edge)?;
+    let neighbour = state.places.desk().neighbour(of, edge)?;
     state.connections.controllable(&neighbour.computer.id)
 }
 

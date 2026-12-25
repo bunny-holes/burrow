@@ -1,0 +1,11 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Label  value="Remote Desktop is on"
+  Label  value="able-tei takes Remote Desktop connections. Sign in with an account of able-tei that has a password."
+  Button "Open Remote Desktop"  on_action=Click,Focus
+
+story           0,0 260x180
+remote-desktop  0,0 260x180

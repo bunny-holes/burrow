@@ -1,5 +1,5 @@
 ---
 source: crates/burrow-net/src/wire.rs
-expression: hex(&clipboard_frame(&copied))
+expression: hex(&clipboard_stream(&copied))
 ---
-0000000400026869
+00000000026869

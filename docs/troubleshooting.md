@@ -9,7 +9,7 @@ If a card is visible but dimmed, choose **Restore**. If the problem persists, ch
 
 ## The computers appear but cannot connect
 
-Run the same build on both ends. The development protocol is `burrow/8`.
+Run the same build on both ends. The development protocol is `burrow/13`.
 Builds with different protocol versions cannot connect. If the card returns to the shelf
 with a decline message, [place it again](pairing.md) and enter the new code within two minutes.
 
@@ -19,12 +19,23 @@ Check that the cards share an edge and both are connected. Look for **No access*
 **In control**. Check both desks for a missing permission. On the affected Mac, open
 **System Settings → Privacy & Security** and enable **Burrow** under Accessibility and
 Input Monitoring. The buttons below the inspector and the **Burrow** menu open those panes.
-Burrow retries every two seconds. If macOS requests a restart, quit and reopen Burrow.
+Burrow retries every two seconds. macOS counts Input Monitoring only once Burrow starts again: choose
+**Quit & Reopen** when it asks, or **Restart Burrow** on the desk.
 If macOS asks again after a rebuild, or System Settings lists more than one Burrow,
-install with [`cargo xtask try`](build.md). It keeps one signed copy and says which
+install with [`cargo dev`](build.md). It keeps one signed copy and says which
 permissions are on. Add `--reset-permissions` to start over.
 When testing between Macs, check whether Universal Control is also moving the pointer.
-Linux input sharing is unavailable.
+Linux is not supported yet.
+
+## The clipboard works but the pointer does not cross
+
+This happens on a Mac after you replace Burrow with a new preview. The computers connect and copied text
+arrives, but the pointer stops at the edge. The [log](diagnostics.md) says `input access changed status=MissingBoth`.
+macOS still holds Accessibility and Input Monitoring for the old build, even when both switches look on.
+
+Open **System Settings → Privacy & Security → Accessibility**, select **Burrow** and remove it with **−**.
+Add Burrow.app from Applications with **+** and turn it on. Do the same under **Input Monitoring**.
+If macOS asks for it, quit and reopen Burrow. [Install Burrow](install.md) says why this comes back with each preview.
 
 ## The pointer stutters or jumps from a Mac on Wi-Fi
 

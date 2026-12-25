@@ -291,3 +291,314 @@ describe("Desk", () => {
     expect(d.lead?.id).toBe("studio");
   });
 });
+
+describe("Places", () => {
+  const at = (scene: string) => Desk.fromScene(scene);
+  const cells = (d: Desk) => Object.fromEntries(d.machines.map((m) => [m.id, [m.col, m.row]]));
+  const reach = (d: Desk) => Object.fromEntries(d.elsewhere.map((f) => [f.machine.id, f.reach]));
+
+  it("without places is the desk the app has today: nothing elsewhere, and links are what is shared", () => {
+    for (const d of [new Desk(), at("app")]) {
+      expect([d.hasPlaces, d.places]).toEqual([false, []]);
+      expect(d.elsewhere).toEqual([]);
+      expect(d.outside).toBe(false);
+      expect([d.linked, d.paired]).toEqual([d.live, d.peers]);
+    }
+  });
+
+  it("opens at a place, and an unknown scene is the office", () => {
+    expect(at("").here?.name).toBe("Office");
+    expect(at("nowhere").here?.name).toBe("Office");
+    expect(at("home").here?.name).toBe("Home");
+    expect(at("outside").outside).toBe(true);
+  });
+
+  it("keeps the view the address names on top of the scene", () => {
+    const d = Desk.fromScene("office", "desk-settings");
+    expect([d.meId, d.tab]).toEqual(["desk", "settings"]);
+  });
+
+  it("gives every place a desk of its own, with this computer in the middle of each", () => {
+    const office = at("office");
+    const home = at("home");
+    expect(cells(office)).toEqual({ studio: [2, 1], desk: [3, 1], thinkpad: [1, 1] });
+    // thinkpad is a laptop: it stands on both, in a cell of its own on each.
+    expect(cells(home)).toEqual({
+      studio: [2, 1],
+      surface: [1, 1],
+      kiosk: [2, 0],
+      thinkpad: [0, 1],
+    });
+  });
+
+  it("keeps an arrangement while this computer is away", () => {
+    const d = at("office");
+    d.move("desk", 2, 2);
+    d.arrive("home");
+    expect(d.at(2, 2)).toBeUndefined();
+    d.arrive("office");
+    expect(d.at(2, 2)?.id).toBe("desk");
+    expect(d.at(2, 2)?.status).toBe("connected");
+  });
+
+  it("shares nothing and links nothing while the network is not known yet", () => {
+    const d = at("office");
+    d.takeControl("desk");
+    d.leave();
+    expect([d.between, d.live, d.linked, d.leadId]).toEqual([true, 0, 0, "studio"]);
+    expect(reach(d)).toEqual({ surface: "none", kiosk: "none" });
+    d.arrive("home");
+    expect([d.between, d.live, d.linked]).toEqual([false, 1, 2]);
+  });
+
+  it("ends a pairing that was still waiting when the network goes", () => {
+    const d = at("office");
+    d.place("air");
+    d.arrive("home");
+    d.arrive("office");
+    expect(d.machines.some((m) => m.id === "air")).toBe(false);
+    expect(d.entry("air")?.state).toBe("new");
+  });
+
+  it("lists a paired computer once, on the desk or elsewhere", () => {
+    for (const scene of ["office", "home", "outside"]) {
+      const d = at(scene);
+      const ids = [...d.machines, ...d.elsewhere.map((f) => f.machine)].map((m) => m.id).sort();
+      expect(ids).toEqual(["desk", "kiosk", "studio", "surface", "thinkpad"]);
+      expect(d.paired).toBe(4);
+    }
+  });
+
+  it("is alone outside, where only the links go on", () => {
+    const d = at("outside");
+    expect(d.machines.map((m) => m.id)).toEqual(["studio"]);
+    expect([d.live, d.peers, d.linked, d.found.length]).toEqual([0, 0, 2, 0]);
+    expect(d.worst).toBeNull();
+    expect(d.latency("surface")).toBeGreaterThan(0);
+    expect(d.far(d.selectedId)?.reach).toBe("linked");
+  });
+
+  it("tells a computer that does not answer from one there is no way to", () => {
+    expect(reach(at("office"))).toEqual({ surface: "linked", kiosk: "silent" });
+    expect(reach(at("tailscale-off"))).toEqual({ surface: "none", kiosk: "none" });
+    expect(reach(at("tailscale-none"))).toEqual({ surface: "none", kiosk: "none" });
+  });
+
+  it("goes on sharing at a place without Tailscale", () => {
+    const [on, off] = [at("office"), at("tailscale-off")];
+    expect([off.live, off.peers, off.links]).toEqual([on.live, on.peers, on.links]);
+    expect(off.remote("desk")).toBe("on");
+    expect(off.remote("surface")).toBe("unknown");
+  });
+
+  it("opens Remote Desktop to a linked Windows computer, here or elsewhere, and to nothing else", () => {
+    const d = at("office");
+    expect(d.openRemote("desk")).toBe(true);
+    expect(d.openRemote("surface")).toBe(true);
+    expect(d.remoteId).toBe("surface");
+    for (const id of ["thinkpad", "kiosk", "studio", "air"]) expect(d.openRemote(id)).toBe(false);
+    d.running = false;
+    expect(d.remote("desk")).toBe("unknown");
+    // A Mac is linked like any other; it only takes no Remote Desktop.
+    const mac = Desk.fromScene("home");
+    mac.places[0].machines[1].os = "macOS 27";
+    expect([mac.isLinked("desk"), mac.remote("desk")]).toEqual([true, "never"]);
+  });
+
+  it("turns Remote Desktop on where it is off, and only then opens it", () => {
+    const d = at("remote-off");
+    expect([d.outside, d.selectedId, d.remote("surface"), d.remote("desk")]).toEqual([
+      true,
+      "surface",
+      "off",
+      "on",
+    ]);
+    expect(d.openRemote("surface")).toBe(false);
+    expect(d.turnOnRemote("desk")).toBe(false);
+    expect(d.turnOnRemote("surface")).toBe(true);
+    expect(d.remote("surface")).toBe("turningOn");
+    expect([d.turnOnRemote("surface"), d.openRemote("surface")]).toEqual([false, false]);
+    expect(d.remoteTurnedOn()?.id).toBe("surface");
+    expect(d.remoteTurnedOn()).toBeUndefined();
+    expect(d.openRemote("surface")).toBe(true);
+    // It is the same computer wherever this one is.
+    const home = at("remote-off");
+    home.arrive("home");
+    expect([home.at(1, 1)?.id, home.remote("surface")]).toEqual(["surface", "off"]);
+  });
+
+  it("offers nothing for a computer that does not answer, that a policy holds off or that has Windows Home", () => {
+    const d = at("office");
+    for (const id of ["kiosk", "thinkpad"]) {
+      expect(d.remote(id)).toBe("unknown");
+      expect([d.turnOnRemote(id), d.openRemote(id)]).toEqual([false, false]);
+    }
+    for (const status of ["heldOff", "noHost"] as const) {
+      d.remoteSays("surface", status);
+      expect(d.remote("surface")).toBe(status);
+      expect([d.turnOnRemote("surface"), d.openRemote("surface")]).toEqual([false, false]);
+    }
+  });
+
+  it("does not take Remote Desktop for on when the link went while it was being turned on", () => {
+    const d = at("remote-off");
+    d.turnOnRemote("surface");
+    d.tailscale = "off";
+    expect(d.remoteTurnedOn()).toBeUndefined();
+    d.tailscale = "on";
+    expect(d.remote("surface")).toBe("off");
+  });
+
+  it("keeps the cell of a computer that was taken along, and lists it elsewhere while it is linked", () => {
+    const d = at("office");
+    expect(d.takeAway("studio")).toBe(false);
+    expect(d.takeAway("thinkpad")).toBe(true);
+    expect(d.takeAway("thinkpad")).toBe(false);
+    expect(d.at(1, 1)).toMatchObject({ id: "thinkpad", status: "offline" });
+    expect(d.far("thinkpad")).toMatchObject({ reach: "linked", place: { name: "Home" } });
+    expect(d.latency("thinkpad")).toBeGreaterThan(0);
+    // One computer, counted once; sharing is still with those that are here.
+    expect([d.linked, d.paired, d.live, d.peers]).toEqual([3, 4, 1, 2]);
+    // It stands on this desk only: listed without a place.
+    d.takeAway("desk");
+    expect([d.far("desk")?.reach, d.far("desk")?.place]).toEqual(["linked", undefined]);
+    // Without a way there its cell says it all.
+    d.tailscale = "off";
+    expect([d.far("thinkpad"), d.far("desk")]).toEqual([undefined, undefined]);
+    d.tailscale = "on";
+    expect(d.linkUp("thinkpad")).toBe(true);
+    expect([d.at(1, 1)?.status, d.far("thinkpad")]).toEqual(["connected", undefined]);
+  });
+
+  it("makes a place only outside, with a name of its own, and starts it with this computer alone", () => {
+    expect(at("office").makePlace("Studio")).toBe(false);
+    const d = at("outside");
+    for (const name of ["", "  ", "office", " HOME "]) expect(d.makePlace(name)).toBe(false);
+    expect(d.makePlace(" Studio ")).toBe(true);
+    expect(d.here?.name).toBe("Studio");
+    expect(cells(d)).toEqual({ studio: [2, 1] });
+    expect(d.elsewhere.length).toBe(4);
+    d.arrive("office");
+    d.arrive("guest");
+    expect(d.here?.name).toBe("Studio");
+  });
+
+  it("gives a place one more network, and opens its desk there", () => {
+    expect(at("office").joinPlace("home")).toBe(false);
+    const d = at("outside");
+    expect(d.joinPlace("nowhere")).toBe(false);
+    expect(d.joinPlace("home")).toBe(true);
+    expect([d.here?.name, d.here?.networks.length, d.places.length]).toEqual(["Home", 2, 2]);
+    expect(cells(d)).toEqual(cells(at("home")));
+  });
+
+  it("forgets a place and keeps its pairings, listed without a place", () => {
+    const d = at("office");
+    expect(d.forgetPlace("nowhere")).toBe(false);
+    expect(d.onlyAt("home").map((m) => m.id)).toEqual(["surface", "kiosk"]);
+    expect(d.forgetPlace("home")).toBe(true);
+    expect([d.here?.name, d.places.length, d.paired]).toEqual(["Office", 1, 4]);
+    expect(d.elsewhere.map((f) => [f.machine.id, f.place, f.reach])).toEqual([
+      ["surface", undefined, "linked"],
+      ["kiosk", undefined, "silent"],
+    ]);
+    expect(d.placesOf("surface")).toEqual([]);
+    expect(d.openRemote("surface")).toBe(true);
+    expect(d.removeFar("surface")).toBe(true);
+    expect(d.far("surface")).toBeUndefined();
+  });
+
+  it("is outside at once when the place it is at is forgotten, even the last one", () => {
+    const d = at("office");
+    d.forgetPlace("office");
+    expect([d.outside, d.live, d.placeId]).toEqual([true, 0, null]);
+    expect(d.far("desk")).toMatchObject({ reach: "linked" });
+    expect(d.far("desk")?.place).toBeUndefined();
+    expect(d.far("thinkpad")?.place?.name).toBe("Home");
+    d.forgetPlace("home");
+    expect([d.outside, d.hasPlaces, d.places.length, d.elsewhere.length]).toEqual([
+      true,
+      true,
+      0,
+      4,
+    ]);
+    expect(d.makePlace("Studio")).toBe(true);
+    expect(d.here?.name).toBe("Studio");
+  });
+
+  it("keeps this computer in the middle when correcting a match from the other sample view", () => {
+    const d = Desk.fromScene("office", "desk-settings");
+    d.forgetNetwork();
+    expect(d.joinPlace("home")).toBe(true);
+    expect(d.at(2, 1)?.id).toBe("desk");
+    expect(d.me?.id).toBe("desk");
+    expect(d.forgetNetwork()).toBe(true);
+  });
+
+  it("remembers both networks, forgets only this one and reuses a desk on return", () => {
+    const d = at("outside");
+    expect(d.joinPlace("home")).toBe(true);
+    expect(d.joinPlace("office")).toBe(false);
+    expect(d.here?.networks).toEqual(["home", "guest"]);
+    d.move("surface", 2, 2);
+    d.arrive("home");
+    expect(d.at(2, 2)?.id).toBe("surface");
+    expect(d.forgetNetwork()).toBe(true);
+    expect([d.outside, d.live]).toEqual([true, 0]);
+    d.arrive("guest");
+    expect(d.here?.name).toBe("Home");
+    d.arrive("home");
+    expect(d.outside).toBe(true);
+    expect(d.joinPlace("office")).toBe(true);
+    expect(d.here?.name).toBe("Office");
+  });
+
+  it("keeps marks through renames and rejects stale network choices and duplicate marks", () => {
+    const d = at("outside");
+    d.leave();
+    expect(d.joinPlace("home")).toBe(false);
+    expect(d.makePlace("Studio")).toBe(false);
+    d.arrive("new");
+    expect(d.makePlace("Studio", "Steps")).toBe(false);
+    expect(d.makePlace("Studio", "Kite")).toBe(true);
+    d.renamePlace(d.here!.id, "Field");
+    expect(d.here?.mark).toBe("Kite");
+    expect(d.renamePlace(d.here!.id, "Taken", "Ears")).toBe(false);
+    expect(d.here?.name).toBe("Field");
+    expect(d.renamePlace(d.here!.id, "Field", "Clover")).toBe(true);
+    expect(d.here?.mark).toBe("Clover");
+    for (let i = 0; i < 12; i++) {
+      d.arrive(`network-${i}`);
+      expect(d.makePlace(`Desk ${i}`)).toBe(true);
+    }
+    expect(new Set(d.places.map((p) => p.mark)).size).toBe(15);
+  });
+
+  it("renames a place, but not to nothing or to another's name", () => {
+    const d = at("office");
+    expect(d.renamePlace("home", " ")).toBe(false);
+    expect(d.renamePlace("home", "Office")).toBe(false);
+    expect(d.renamePlace("home", "home")).toBe(true);
+    expect(d.renamePlace("home", "Flat")).toBe(true);
+    expect(d.elsewhere[0].place?.name).toBe("Flat");
+  });
+
+  it("ends the pairing with a computer elsewhere on its place's desk too", () => {
+    const d = at("office");
+    d.openRemote("surface");
+    expect(d.removeFar("surface")).toBe(true);
+    expect(d.removeFar("desk")).toBe(false);
+    expect([d.remoteId, d.far("surface"), d.selectedId]).toEqual([null, undefined, "studio"]);
+    d.arrive("home");
+    expect(d.at(1, 1)).toBeUndefined();
+  });
+
+  it("ends the pairing with a computer of two desks on both", () => {
+    const d = at("office");
+    expect(d.placesOf("thinkpad").map((p) => p.name)).toEqual(["Office", "Home"]);
+    d.remove("thinkpad");
+    expect(d.placesOf("thinkpad")).toEqual([]);
+    d.arrive("home");
+    expect(d.at(0, 1)).toBeUndefined();
+  });
+});

@@ -14,7 +14,7 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::runtime::Handle;
 use tokio::sync::{broadcast, watch};
 
-use crate::wire::{self, FromWindow, Hello, Refusal, ToWindow};
+use crate::wire::{self, FromWindow, Hello, ToWindow};
 
 /// How long a window that opened the pipe has to say its hello.
 const HELLO_PATIENCE: Duration = Duration::from_secs(5);
@@ -22,8 +22,8 @@ const HELLO_PATIENCE: Duration = Duration::from_secs(5);
 /// How long to wait before listening again after the pipe failed to take a window.
 const AFTER_A_FAILURE: Duration = Duration::from_secs(1);
 
-/// How many notices wait for a slow window before the oldest are dropped.
-const NOTICES_WAITING: usize = 64;
+/// How many of what is said beside the snapshot wait for a slow window before the oldest are dropped.
+const ASIDES_WAITING: usize = 64;
 
 /// Where windows come from: the named pipe on Windows, streams in a test.
 pub trait Listen: Send + Sync + 'static {
@@ -32,34 +32,46 @@ pub trait Listen: Send + Sync + 'static {
     /// Waits for the next window to open the pipe.
     fn accept(&mut self) -> impl Future<Output = io::Result<Self::Window>> + Send;
 
-    /// Whether the window may stay: who opened the pipe. Asked once the window said its hello.
-    fn admit(&self, window: &Self::Window) -> Result<(), Refusal>;
-
     /// Hangs up on a window, so the next can open the pipe.
     fn hang_up(&mut self, window: Self::Window);
+}
+
+/// What the core says to the window beside the snapshot. Unlike it, each is said once and to a window that is open.
+#[derive(Clone, Debug)]
+enum Aside {
+    Notice(Notice),
+    BringForward,
 }
 
 /// What the core holds to show the screen: it keeps only the newest snapshot, which a window gets when it opens the
 /// pipe and then each time it changes.
 pub struct PipePresenter {
     newest: watch::Sender<Option<Arc<Snapshot>>>,
+    asides: broadcast::Sender<Aside>,
 }
 
 impl Presenter for PipePresenter {
     fn present(&mut self, snapshot: Snapshot) {
         self.newest.send_replace(Some(Arc::new(snapshot)));
     }
+
+    /// Burrow was opened again beside the window that is open (#72).
+    fn bring_forward(&mut self) {
+        if self.asides.send(Aside::BringForward).is_err() {
+            tracing::debug!("no window to bring forward");
+        }
+    }
 }
 
 /// What the core holds to tell the OS: the window's process shows each notice, as the core's own process cannot
 /// show one in the user's session. With no window open there is nobody to tell, and the notice is dropped.
 pub struct PipeNotifier {
-    notices: broadcast::Sender<Notice>,
+    asides: broadcast::Sender<Aside>,
 }
 
 impl Notifier for PipeNotifier {
     fn notify(&mut self, notice: &Notice) {
-        if self.notices.send(notice.clone()).is_err() {
+        if self.asides.send(Aside::Notice(notice.clone())).is_err() {
             tracing::debug!(kind = ?notice.kind, "no window to show a notice");
         }
     }
@@ -72,21 +84,25 @@ pub struct CoreEnd {
 }
 
 /// Serves the windows that open `listen`, one at a time, on `runtime`. Each gets the newest snapshot, then every
-/// change and notice; what each says goes to `to_core`. The task ends with the core, when the presenter is dropped.
+/// change and what is said beside it; what each says goes to `to_core`. The task ends with the core, when the presenter
+/// is dropped.
 pub fn serve<L: Listen>(runtime: &Handle, listen: L, to_core: Outbox) -> CoreEnd {
     let (newest, watching) = watch::channel(None);
-    let (notices, hearing) = broadcast::channel(NOTICES_WAITING);
+    let (asides, hearing) = broadcast::channel(ASIDES_WAITING);
     runtime.spawn(serve_windows(listen, watching, hearing, to_core));
     CoreEnd {
-        presenter: PipePresenter { newest },
-        notifier: PipeNotifier { notices },
+        presenter: PipePresenter {
+            newest,
+            asides: asides.clone(),
+        },
+        notifier: PipeNotifier { asides },
     }
 }
 
 async fn serve_windows<L: Listen>(
     mut listen: L,
     mut newest: watch::Receiver<Option<Arc<Snapshot>>>,
-    notices: broadcast::Receiver<Notice>,
+    asides: broadcast::Receiver<Aside>,
     to_core: Outbox,
 ) {
     loop {
@@ -102,14 +118,8 @@ async fn serve_windows<L: Listen>(
                 continue;
             }
         };
-        let served = serve_window(
-            &listen,
-            &mut window,
-            newest.clone(),
-            notices.resubscribe(),
-            &to_core,
-        )
-        .await;
+        let served =
+            serve_window(&mut window, newest.clone(), asides.resubscribe(), &to_core).await;
         if let Err(error) = served {
             tracing::info!(%error, "the window's pipe ended");
         }
@@ -124,33 +134,31 @@ async fn core_ended(newest: &mut watch::Receiver<Option<Arc<Snapshot>>>) {
     while newest.changed().await.is_ok() {}
 }
 
-/// Hears the window's hello and asks whether it may stay; then carries what the core shows to it, and what it says to
-/// the core, until either end is over.
-async fn serve_window<L: Listen>(
-    listen: &L,
-    window: &mut L::Window,
+/// Hears the window's hello, which must be of this build; then carries what the core shows to it, and what it says to the
+/// core, until either end is over.
+async fn serve_window(
+    window: &mut (impl AsyncRead + AsyncWrite + Unpin),
     mut newest: watch::Receiver<Option<Arc<Snapshot>>>,
-    mut notices: broadcast::Receiver<Notice>,
+    mut asides: broadcast::Receiver<Aside>,
     to_core: &Outbox,
 ) -> io::Result<()> {
     let hello = tokio::time::timeout(HELLO_PATIENCE, wire::read::<FromWindow>(window))
         .await
         .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "the window said no hello"))??;
-    let admitted = match hello {
-        FromWindow::Hello(hello) if hello == Hello::this_build() => listen.admit(window),
-        FromWindow::Hello(_) => Err(Refusal::OtherBuild),
+    match hello {
+        FromWindow::Hello(hello) if hello == Hello::this_build() => {}
+        FromWindow::Hello(_) => {
+            tracing::info!("a window of another build was refused");
+            return wire::write(window, &ToWindow::OtherBuild).await;
+        }
         _ => return Err(out_of_turn("something before its hello")),
-    };
-    if let Err(refusal) = admitted {
-        tracing::info!(%refusal, "a window was refused");
-        return wire::write(window, &ToWindow::Refused(refusal)).await;
     }
     wire::write(window, &ToWindow::Welcome(Hello::this_build())).await?;
     tracing::info!("a window opened the desk");
     let (mut reading, mut writing) = tokio::io::split(window);
     tokio::select! {
         heard = hear(&mut reading, to_core) => heard,
-        told = tell(&mut writing, &mut newest, &mut notices) => told,
+        told = tell(&mut writing, &mut newest, &mut asides) => told,
     }
 }
 
@@ -165,11 +173,11 @@ async fn hear(window: &mut (impl AsyncRead + Unpin), to_core: &Outbox) -> io::Re
     }
 }
 
-/// Carries the newest snapshot and then each change and notice to the window, until the core is over.
+/// Carries the newest snapshot, then each change and what is said beside it to the window, until the core is over.
 async fn tell(
     window: &mut (impl AsyncWrite + Unpin),
     newest: &mut watch::Receiver<Option<Arc<Snapshot>>>,
-    notices: &mut broadcast::Receiver<Notice>,
+    asides: &mut broadcast::Receiver<Aside>,
 ) -> io::Result<()> {
     let shown = newest.borrow_and_update().clone();
     if let Some(snapshot) = shown {
@@ -185,10 +193,11 @@ async fn tell(
                 let Some(snapshot) = shown else { continue };
                 ToWindow::Snapshot(Box::new((*snapshot).clone()))
             }
-            notice = notices.recv() => match notice {
-                Ok(notice) => ToWindow::Notice(notice),
+            aside = asides.recv() => match aside {
+                Ok(Aside::Notice(notice)) => ToWindow::Notice(notice),
+                Ok(Aside::BringForward) => ToWindow::BringForward,
                 Err(broadcast::error::RecvError::Lagged(missed)) => {
-                    tracing::debug!(missed, "notices a slow window missed");
+                    tracing::debug!(missed, "a slow window missed what was said");
                     continue;
                 }
                 Err(broadcast::error::RecvError::Closed) => return Ok(()),

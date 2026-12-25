@@ -16,6 +16,7 @@ tracing.workspace = true
 
 [dev-dependencies]
 burrow-testkit.workspace = true
+proptest.workspace = true
 
 [lints]
 workspace = true

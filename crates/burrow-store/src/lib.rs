@@ -11,23 +11,42 @@ mod desk_file;
 )]
 mod this_computer;
 
-use std::fs;
+use std::fs::{self, File, TryLockError};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use burrow_app::port::store::{Error, IdentityKey, Store};
-use burrow_domain::Placed;
+use burrow_domain::KeptPlaces;
 use etcetera::app_strategy::{AppStrategy, AppStrategyArgs, choose_native_strategy};
 use tempfile::NamedTempFile;
 
 const IDENTITY_KEY_FILE: &str = "identity.key";
 const DESK_FILE: &str = "desk.toml";
+/// Empty: only the lock on it says anything.
+const CLAIM_FILE: &str = "burrow.lock";
 const TOP_LEVEL_DOMAIN: &str = "io.github";
 const AUTHOR: &str = "bunny-holes";
 
 /// A `Store` of files in one folder.
 pub struct FileStore {
     folder: PathBuf,
+}
+
+/// A folder kept to one process, for as long as this is held. The system lets go of it when the process ends, however it
+/// ends, so none is left behind.
+#[derive(Debug)]
+pub struct Claim {
+    _locked: File,
+}
+
+/// Why a folder was not claimed.
+#[derive(Debug, thiserror::Error)]
+pub enum ClaimError {
+    #[error("another process has the folder")]
+    Taken,
+    /// Whether another has it cannot be told, as on a disk without locks.
+    #[error(transparent)]
+    Failed(#[from] Error),
 }
 
 impl FileStore {
@@ -51,6 +70,25 @@ impl FileStore {
     /// The folder this store keeps its files in.
     pub fn folder(&self) -> &Path {
         &self.folder
+    }
+
+    /// Keeps the folder to this process until the claim is dropped (#72). It holds no other process off the files: a
+    /// Burrow asks for it before it uses them.
+    pub fn claim(&self) -> Result<Claim, ClaimError> {
+        let path = self.folder.join(CLAIM_FILE);
+        let failed = |error: &io::Error| ClaimError::Failed(translate(&path, error));
+        make_private_folder(&self.folder).map_err(|error| failed(&error))?;
+        let file = File::options()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(&path)
+            .map_err(|error| failed(&error))?;
+        match file.try_lock() {
+            Ok(()) => Ok(Claim { _locked: file }),
+            Err(TryLockError::WouldBlock) => Err(ClaimError::Taken),
+            Err(TryLockError::Error(error)) => Err(failed(&error)),
+        }
     }
 
     fn identity_key_path(&self) -> PathBuf {
@@ -88,18 +126,18 @@ impl Store for FileStore {
             .map_err(|error| translate(&path, &error))
     }
 
-    fn desk(&mut self) -> Result<Vec<Placed>, Error> {
+    fn places(&mut self) -> Result<KeptPlaces, Error> {
         let path = self.desk_path();
         match fs::read_to_string(&path) {
             Ok(text) => desk_file::read(&text, &path),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(KeptPlaces::default()),
             Err(error) => Err(translate(&path, &error)),
         }
     }
 
-    fn keep_desk(&mut self, desk: &[Placed]) -> Result<(), Error> {
+    fn keep_places(&mut self, places: &KeptPlaces) -> Result<(), Error> {
         let path = self.desk_path();
-        let text = desk_file::write(desk, &path)?;
+        let text = desk_file::write(places, &path)?;
         self.write_whole(&path, text.as_bytes())
             .map_err(|error| translate(&path, &error))
     }
@@ -169,9 +207,27 @@ mod tests {
         let folder = root.path().join("burrow");
         let mut store = FileStore::at(folder.clone());
 
-        store.keep_desk(&[]).expect("the folder takes a desk");
+        store
+            .keep_places(&KeptPlaces::default())
+            .expect("the folder takes the places");
 
         assert_eq!(mode_of(&folder.join(DESK_FILE)), 0o600);
+    }
+
+    #[test]
+    fn a_folder_is_claimed_once_until_the_claim_is_let_go_of() {
+        let root = tempfile::TempDir::new().expect("a temporary folder is made");
+        let folder = root.path().join("burrow");
+
+        let claim = FileStore::at(folder.clone()).claim();
+        assert!(claim.is_ok(), "{claim:?}");
+        let another = FileStore::at(folder.clone()).claim();
+        assert!(matches!(another, Err(ClaimError::Taken)), "{another:?}");
+        assert_eq!(mode_of(&folder), 0o700);
+
+        drop(claim);
+        let next = FileStore::at(folder).claim();
+        assert!(next.is_ok(), "{next:?}");
     }
 
     #[test]

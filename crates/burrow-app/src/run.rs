@@ -11,16 +11,20 @@ use crate::port::commands::Commands;
 use crate::port::discovery::Discovery;
 use crate::port::input_capture::InputCapture;
 use crate::port::input_emulation::InputEmulation;
+use crate::port::network::Network;
 use crate::port::notifier::Notifier;
 use crate::port::presenter::Presenter;
 use crate::port::remote::Remote;
+use crate::port::remote_desktop::RemoteDesktop;
+use crate::port::shown_certificate::ShownCertificate;
 use crate::port::store::Store;
 use crate::port::transport::Transport;
-use crate::state::State;
+use crate::state::{Ending, State};
 use crate::update::{Changed, update};
 
 /// The adapters the loop drives: the real ones in the bin, fakes in the tests.
 pub struct Ports {
+    pub network: Box<dyn Network>,
     pub discovery: Box<dyn Discovery>,
     pub transport: Box<dyn Transport>,
     pub presenter: Box<dyn Presenter>,
@@ -30,6 +34,8 @@ pub struct Ports {
     pub input_emulation: Box<dyn InputEmulation>,
     pub clipboard: Box<dyn Clipboard>,
     pub airdrop: Box<dyn AirDrop>,
+    pub remote_desktop: Box<dyn RemoteDesktop>,
+    pub shown_certificate: Box<dyn ShownCertificate>,
     pub commands: Box<dyn Commands>,
     pub remote: Box<dyn Remote>,
     pub clock: Box<dyn Clock>,
@@ -37,11 +43,14 @@ pub struct Ports {
 
 /// The core loop, on the thread that calls it. For each message it reads the clock once, calls `update`, hands each
 /// effect to its port and, when something changed, a snapshot to the screen. When the state asks to be woken at a
-/// moment and nothing comes by then, the message is `Msg::Woke`. It returns after `Msg::Quit`, once every port is
-/// stopped.
-pub fn run(mut state: State, mut ports: Ports, inbox: &Inbox) {
+/// moment and nothing comes by then, the message is `Msg::Woke`. It returns after `Msg::Quit` or `Msg::StartAgain`, once
+/// every port is stopped, and says which.
+pub fn run(mut state: State, mut ports: Ports, inbox: &Inbox) -> Ending {
     if ports.airdrop.exists() {
         state.watch_airdrop();
+    }
+    if ports.remote_desktop.exists() {
+        state.watch_remote_desktop();
     }
     let mut effects = Vec::new();
     // What a port answers at once is handled before anything else in the mailbox.
@@ -56,8 +65,8 @@ pub fn run(mut state: State, mut ports: Ports, inbox: &Inbox) {
         if changed == Changed::Yes {
             ports.presenter.present(state.snapshot());
         }
-        if state.has_quit() {
-            return;
+        if let Some(ending) = state.ending() {
+            return ending;
         }
         msg = replies.pop_front().unwrap_or_else(|| {
             let wait = state.wake_at().map(|at| at.since(now));
@@ -70,6 +79,14 @@ pub fn run(mut state: State, mut ports: Ports, inbox: &Inbox) {
 /// answers twice.
 fn perform(effect: Effect, ports: &mut Ports, outbox: &Outbox, replies: &mut VecDeque<Msg>) {
     match effect {
+        Effect::WatchNetwork => replies.extend(
+            ports
+                .network
+                .start(sink_to_core(outbox))
+                .err()
+                .map(Msg::NetworkFailed),
+        ),
+        Effect::StopNetwork => ports.network.stop(),
         Effect::StartDiscovery {
             this_computer,
             port,
@@ -98,10 +115,14 @@ fn perform(effect: Effect, ports: &mut Ports, outbox: &Outbox, replies: &mut Vec
                 .map(Msg::ClipboardFailed),
         ),
         Effect::StopClipboard => ports.clipboard.stop(),
+        Effect::CheckCode { connection, code } => ports.transport.check_code(connection, code),
+        Effect::ExpectCode(connection) => ports.transport.expect_code(connection),
         Effect::SendClipboard { connection, copied } => {
             ports.transport.send_clipboard(connection, copied);
         }
-        Effect::WriteClipboard(text) => ports.clipboard.write(&text),
+        Effect::TakeClipboards(connection) => ports.transport.take_clipboards(connection),
+        Effect::RefuseClipboards(connection) => ports.transport.refuse_clipboards(connection),
+        Effect::WriteClipboard(contents) => ports.clipboard.write(&contents),
         Effect::StartInput => {
             let capture = ports.input_capture.start(sink_to_core(outbox));
             // There is no use for a running emulator without a capture to see the way back.
@@ -121,6 +142,11 @@ fn perform(effect: Effect, ports: &mut Ports, outbox: &Outbox, replies: &mut Vec
         Effect::OpenInputSettings(permission) => ports.input_capture.open_settings(permission),
         Effect::OpenAirDropSettings => ports.airdrop.open_settings(),
         Effect::CheckAirDrop => ports.airdrop.check(sink_to_core(outbox)),
+        Effect::CheckRemoteDesktop => ports.remote_desktop.check(sink_to_core(outbox)),
+        Effect::TurnOnRemoteDesktop => ports.remote_desktop.turn_on(sink_to_core(outbox)),
+        Effect::ReadRemoteDesktopCertificate => {
+            ports.shown_certificate.read(sink_to_core(outbox));
+        }
         Effect::CheckWifi { check, connections } => ports.transport.check_wifi(check, connections),
         Effect::ReadProgress { connection, probe } => replies.push_back(Msg::ProgressRead {
             connection,
@@ -137,14 +163,23 @@ fn perform(effect: Effect, ports: &mut Ports, outbox: &Outbox, replies: &mut Vec
             message,
         } => ports.transport.send(connection, message),
         Effect::ReleaseCapture => ports.input_capture.release(),
+        Effect::ReleaseCaptureTo { edge, along } => ports.input_capture.release_to(edge, along),
         Effect::KeepCapture => ports.input_capture.keep(),
         Effect::WatchOwnInput(watch) => ports.input_capture.watch_own_input(watch),
+        Effect::Enter { edge, along } => ports.input_emulation.enter(edge, along),
         Effect::Emulate(input) => ports.input_emulation.emulate(input),
         Effect::ReleaseEmulated => ports.input_emulation.release_all(),
+        Effect::BringForward => ports.presenter.bring_forward(),
         Effect::Notify(notice) => ports.notifier.notify(&notice),
-        Effect::RecallDesk => replies.push_back(Msg::DeskRecalled(ports.store.desk())),
-        Effect::KeepDesk(placed) => {
-            replies.extend(ports.store.keep_desk(&placed).err().map(Msg::DeskNotKept));
+        Effect::RecallPlaces => replies.push_back(Msg::PlacesRecalled(ports.store.places())),
+        Effect::KeepPlaces(places) => {
+            replies.extend(
+                ports
+                    .store
+                    .keep_places(&places)
+                    .err()
+                    .map(Msg::PlacesNotKept),
+            );
         }
         Effect::StartCommands => replies.extend(
             ports

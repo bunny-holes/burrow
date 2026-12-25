@@ -2,10 +2,10 @@
 
 use burrow_domain::Os;
 use gpui::{Div, FontWeight, Hsla, IntoElement, ParentElement, SharedString, Styled, div, px, svg};
-use saseon::assets::Icon;
+use saseon::IconName;
 use saseon::theme::DISPLAY;
 
-use crate::pages::desk::lib::os_icon;
+use crate::entities::computer::os_icon;
 
 /// How much the card's top right corner is cut: the draft's `cut-tr-11`.
 pub(super) const PLATE_CUT: f32 = 11.;
@@ -23,7 +23,7 @@ const ICON_SIZE: f32 = 14.;
 const NAME_SIZE: f32 = 17.;
 
 /// A 14px glyph.
-pub(super) fn glyph(icon: Icon, color: Hsla) -> impl IntoElement {
+pub(super) fn glyph(icon: IconName, color: Hsla) -> impl IntoElement {
     svg()
         .path(icon.path())
         .size(px(ICON_SIZE))

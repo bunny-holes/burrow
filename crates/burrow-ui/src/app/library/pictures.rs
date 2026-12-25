@@ -1,6 +1,6 @@
 //! Draws every Library story to a PNG, in light and dark, for the side-by-side check with the draft (`design/UI.md`,
 //! "Porting the draft"). macOS only: the pictures come from Metal and CoreText, the same renderer the app uses there.
-//! `scripts/ui-compare.mjs` runs the test and puts the draft's picture of the same part beside each one.
+//! `cargo compare` runs the test and puts the draft's picture of the same part beside each one.
 
 use std::cell::Cell;
 use std::fs;
@@ -14,7 +14,7 @@ use gpui::{
     ParentElement, Pixels, PlatformInput, Render, Styled, Window, WindowAppearance, canvas, div,
     point, px, size,
 };
-use saseon::assets::{self, Assets};
+use saseon::assets::Assets;
 use saseon::theme::Theme;
 
 use super::{STORIES, Story, framed};
@@ -64,12 +64,12 @@ impl Render for StoryPicture {
 
 fn context_for(appearance: WindowAppearance) -> HeadlessAppContext {
     let mut cx = HeadlessAppContext::with_platform(
-        Arc::new(gpui_platform_apple::AppleTextSystem::new()),
+        Arc::new(saseon::platform::AppleTextSystem::new()),
         Arc::new(Assets),
-        gpui_platform::current_headless_renderer,
+        saseon::platform::current_headless_renderer,
     );
     cx.update(|cx| {
-        assets::load_fonts(cx);
+        saseon::init(cx);
         cx.set_global(Theme::new(SCHEME, appearance.into()));
         // The draft's pictures are taken with `reducedMotion: 'reduce'`, so the stories are drawn the same way; that is
         // also why a new ring's outer circle stands whole, as it does in the draft's pictures.
@@ -153,7 +153,7 @@ fn draw(
 }
 
 #[test]
-#[ignore = "draws the stories to pictures for the side-by-side check with the draft; scripts/ui-compare.mjs runs it"]
+#[ignore = "draws the stories to pictures for the side-by-side check with the draft; cargo compare runs it"]
 fn story_pictures() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/ui-compare/app");
     // Removed first, so the picture of a story that no longer exists does not stay.

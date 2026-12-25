@@ -1,8 +1,8 @@
 //! Starting and stopping the mouse and keyboard with sharing, and what the core does with what they tell. `update` only.
 
 use burrow_app::{Changed, Effect, InputStatus, Msg, State, update};
-use burrow_domain::{Button, Edge, Input, Press};
-use burrow_testkit::build::{at, computer, fingerprint, port};
+use burrow_domain::{Along, Button, Edge, Input, Press};
+use burrow_testkit::build::{at, come_home, computer, fingerprint, port};
 
 fn new_state() -> State {
     State::new(computer("studio", "studio-mac"), fingerprint(5))
@@ -18,6 +18,9 @@ fn apply_at(state: &mut State, secs: u64, msg: Msg) -> (Changed, Vec<Effect>) {
 fn started() -> State {
     let mut state = new_state();
     let _ = apply_at(&mut state, 0, Msg::Started);
+    for msg in come_home(Vec::new()) {
+        let _ = apply_at(&mut state, 0, msg);
+    }
     let _ = apply_at(&mut state, 0, Msg::Listening(port(24800)));
     state
 }
@@ -31,20 +34,41 @@ fn click() -> Input {
 
 fn told_while_captured() -> [Msg; 4] {
     [
-        Msg::Crossed(Edge::Right),
-        Msg::Reached(Edge::Left),
+        Msg::Crossed {
+            edge: Edge::Right,
+            along: Along::MIDDLE,
+        },
+        Msg::Reached {
+            edge: Edge::Left,
+            along: Along::MIDDLE,
+        },
         Msg::Captured(click()),
         Msg::CaptureReleased,
     ]
 }
 
 #[test]
-fn sharing_starts_the_mouse_and_keyboard() {
+fn sharing_starts_the_mouse_and_keyboard_before_it_is_known_where_this_computer_is() {
     let mut state = new_state();
 
     let (_, effects) = apply_at(&mut state, 0, Msg::Started);
 
     assert!(effects.contains(&Effect::StartInput), "{effects:?}");
+    assert!(
+        !effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Listen(_))),
+        "it listens at a place: {effects:?}"
+    );
+}
+
+#[test]
+fn sharing_started_again_listens_before_it_readies_them() {
+    let mut state = started();
+    let _ = apply_at(&mut state, 1, Msg::StopSharing);
+
+    let (_, effects) = apply_at(&mut state, 2, Msg::StartSharing);
+
     let listen = effects
         .iter()
         .position(|effect| matches!(effect, Effect::Listen(_)))
@@ -54,16 +78,6 @@ fn sharing_starts_the_mouse_and_keyboard() {
         .position(|effect| *effect == Effect::StartInput)
         .expect("it starts the input");
     assert!(listen < input, "listening comes first: {effects:?}");
-}
-
-#[test]
-fn sharing_started_again_starts_them_again() {
-    let mut state = started();
-    let _ = apply_at(&mut state, 1, Msg::StopSharing);
-
-    let (_, effects) = apply_at(&mut state, 2, Msg::StartSharing);
-
-    assert!(effects.contains(&Effect::StartInput), "{effects:?}");
 }
 
 #[test]
@@ -142,7 +156,7 @@ fn what_capture_tells_with_nobody_beside_changes_nothing_on_the_screen() {
         let (changed, effects) = apply_at(&mut state, 2, msg.clone());
 
         let expected: &[Effect] = match msg {
-            Msg::Crossed(_) => &[Effect::ReleaseCapture],
+            Msg::Crossed { .. } => &[Effect::ReleaseCapture],
             _ => &[],
         };
         assert_eq!(changed, Changed::No, "{msg:?}");

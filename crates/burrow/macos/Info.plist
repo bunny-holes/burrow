@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- The Info.plist of Burrow.app. cargo xtask bundle replaces @VERSION@ with the numeric version, and @APP_ID@ and
+<!-- The Info.plist of Burrow.app. cargo mac replaces @VERSION@ with the numeric version, and @APP_ID@ and
      @APP_NAME@ with the same id and name for both profiles.
      GPUI on macOS ignores set_app_identity and reads the bundle's identifier, so OS notifications only work from a bundle. -->
 <plist version="1.0">
@@ -11,7 +11,7 @@
 	<string>@APP_NAME@</string>
 	<key>CFBundleDisplayName</key>
 	<string>@APP_NAME@</string>
-	<!-- Contents/Resources/Burrow.icns, which cargo xtask bundle renders from icon.svg. -->
+	<!-- Contents/Resources/Burrow.icns, which cargo mac renders from icon.svg. -->
 	<key>CFBundleIconFile</key>
 	<string>Burrow</string>
 	<key>CFBundleExecutable</key>

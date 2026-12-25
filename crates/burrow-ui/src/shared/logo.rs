@@ -125,10 +125,10 @@ fn stroke(
 
 fn paint(frame: Frame, theme: &Theme, window: &mut Window) {
     let logo = logo_colors();
-    fill(window, theme.accent, |builder| {
+    fill(window, theme.accent(), |builder| {
         polygon(&plate_corners(frame), builder)
     });
-    stroke(frame, window, theme.ink, |builder| {
+    stroke(frame, window, theme.ink(), |builder| {
         polygon(&plate_corners(frame), builder)
     });
     fill(window, logo.hole, |builder| {
@@ -145,7 +145,7 @@ fn paint(frame: Frame, theme: &Theme, window: &mut Window) {
         fill(window, logo.ear, |builder| {
             ellipse(frame, center, EAR_RADII, axis, builder)
         });
-        stroke(frame, window, theme.onaccent, |builder| {
+        stroke(frame, window, theme.onaccent(), |builder| {
             ellipse(frame, center, EAR_RADII, axis, builder)
         });
     }
@@ -174,6 +174,62 @@ pub(crate) fn logo(size: f32, theme: &Theme) -> impl IntoElement {
     )
     .size(px(size))
     .flex_none()
+}
+
+/// The side of `mark`, in pixels: one for each unit of the draft's square with two units of air around it, which is the
+/// menu bar's 18 points on a screen of twice the density.
+#[cfg(target_os = "macos")]
+pub(crate) const MARK_SIDE: u32 = 36;
+
+/// The burrow mark in one colour, for the menu bar, as RGBA rows: the plate with the ears and the hole cut out of it.
+/// The system colours it, so only how much of each pixel the mark covers counts.
+#[cfg(target_os = "macos")]
+pub(crate) fn mark() -> Vec<u8> {
+    const AIR: f32 = (MARK_SIDE as f32 - UNITS) / 2.;
+    /// Points looked at along each side of a pixel, for smooth edges.
+    const POINTS: u32 = 4;
+    let place = |pixel: u32, point: u32| pixel as f32 + (point as f32 + 0.5) / POINTS as f32 - AIR;
+    let mut rgba = Vec::with_capacity((MARK_SIDE * MARK_SIDE * 4) as usize);
+    for row in 0..MARK_SIDE {
+        for column in 0..MARK_SIDE {
+            let covered = (0..POINTS * POINTS)
+                .filter(|point| {
+                    mark_covers((place(column, point % POINTS), place(row, point / POINTS)))
+                })
+                .count() as u32;
+            rgba.extend([0, 0, 0, (covered * 255 / (POINTS * POINTS)) as u8]);
+        }
+    }
+    rgba
+}
+
+/// Whether the one-colour mark covers a point of the draft's square. The plate fills the whole square, as its border
+/// does in the logo.
+#[cfg(target_os = "macos")]
+fn mark_covers((x, y): (f32, f32)) -> bool {
+    /// How far the cut corner reaches: the outer edge of the border from (25, 0.5) to (31.5, 7).
+    const CUT: f32 = 25.2;
+    let on_plate = (0. ..UNITS).contains(&x) && (0. ..UNITS).contains(&y) && x - y <= CUT;
+    let in_hole = in_ellipse((x, y), HOLE_CENTER, HOLE_RADII, 0.);
+    let in_ear = EARS
+        .into_iter()
+        .any(|(center, tilt)| in_ellipse((x, y), center, EAR_RADII, ear_axis_degrees(tilt)));
+    on_plate && !in_hole && !in_ear
+}
+
+/// Whether a point is inside an ellipse whose long axis is turned `degrees` clockwise from pointing right.
+#[cfg(target_os = "macos")]
+fn in_ellipse(
+    (x, y): (f32, f32),
+    center: (f32, f32),
+    (long, short): (f32, f32),
+    degrees: f32,
+) -> bool {
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    let (dx, dy) = (x - center.0, y - center.1);
+    let along = (dx * cos + dy * sin) / long;
+    let across = (dy * cos - dx * sin) / short;
+    along * along + across * across <= 1.
 }
 
 #[cfg(test)]
@@ -217,5 +273,34 @@ mod tests {
         let [top, bottom] = axis_ends((12., 14.5), 8.3, 90.);
         assert_near(top, (12., 14.5 - 8.3));
         assert_near(bottom, (12., 14.5 + 8.3));
+    }
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_mark_is_the_plate_with_the_ears_and_the_hole_cut_out() {
+        assert!(mark_covers((2., 2.)), "the plate");
+        assert!(!mark_covers((31., 1.)), "the cut corner");
+        assert!(!mark_covers(HOLE_CENTER), "the hole");
+        for (center, tilt) in EARS {
+            assert!(!mark_covers(center), "the ear");
+            let [top, bottom] = axis_ends(center, EAR_RADII.0 - 0.1, ear_axis_degrees(tilt));
+            assert!(!mark_covers(top) && !mark_covers(bottom), "the ear's ends");
+        }
+        assert!(mark_covers((16., 10.)), "between the ears");
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_mark_has_clear_air_around_it() {
+        let rgba = mark();
+        let alpha = |column: u32, row: u32| rgba[((row * MARK_SIDE + column) * 4 + 3) as usize];
+
+        assert_eq!(rgba.len(), (MARK_SIDE * MARK_SIDE * 4) as usize);
+        for edge in 0..MARK_SIDE {
+            for air in [0, 1, MARK_SIDE - 2, MARK_SIDE - 1] {
+                assert_eq!(alpha(edge, air), 0);
+                assert_eq!(alpha(air, edge), 0);
+            }
+        }
+        assert_eq!(alpha(2, 2), 255);
     }
 }

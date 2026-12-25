@@ -1,6 +1,6 @@
 //! Putting input from the computer in control into this one, as if the user did it here.
 
-use burrow_domain::Input;
+use burrow_domain::{Along, Edge, Input};
 
 #[derive(Clone, PartialEq, Eq, Debug, thiserror::Error)]
 pub enum Error {
@@ -22,6 +22,11 @@ pub trait InputEmulation: Send {
     /// `Input::KeyRepeat` and is put in as this computer's OS's own. A down for a key or button that is down already, a
     /// repeat or an up of one that is not, change nothing.
     fn emulate(&mut self, input: Input);
+
+    /// Puts the cursor at this computer's screen's `edge`, `along` it, before the input that follows: where the pointer
+    /// comes in from the computer in control. Returns at once. Reaching the edge it stands at is told again after it
+    /// (`input_capture::Event::Reached`).
+    fn enter(&mut self, edge: Edge, along: Along);
 
     /// Cancels any open gesture and releases all keys and buttons (`PLAN.md` §0: when control leaves or the connection ends).
     fn release_all(&mut self);

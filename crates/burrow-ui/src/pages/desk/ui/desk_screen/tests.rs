@@ -1,18 +1,25 @@
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
-use burrow_app::{ComputerStatus, InputStatus, Msg, OnDesk, Sharing, State};
+use burrow_app::port::transport::{KeyExchange, Peer};
+use burrow_app::{
+    ComputerStatus, Connection, InputStatus, Msg, OnDesk, RemoteDesktopThere, Sharing, State,
+};
 #[cfg(target_os = "macos")]
 use burrow_domain::InputPermission;
-use burrow_domain::{Arranger, Cell, DESK_COLUMNS, DESK_ROWS, Edge};
-use burrow_testkit::build::{computer, fingerprint, id, ignored, placed, waiting};
+use burrow_domain::{Arranger, Cell, DESK_COLUMNS, DESK_ROWS, Edge, Os, RemoteDesktopStatus};
+use burrow_testkit::build::{
+    computer, computer_with_fingerprint, fingerprint, id, ignored, pairing_code, placed, waiting,
+};
 use gpui::{
     Bounds, Entity, Modifiers, MouseButton, Pixels, Point, TestAppContext, VisualTestContext, point,
 };
-use saseon::theme::{Look, Scheme, Theme};
+use saseon::theme::{Scheme, Theme, ThemeMode};
 
 use super::super::toast_screen::ToastNews;
-use super::DeskScreen;
+use super::{Asking, DeskScreen, MakeThisAPlace, OpenRemoteDesktop, Snapshot, SshAsk};
 
 fn cell(column: u8, row: u8) -> Cell {
     Cell::new(column, row).expect("the test cell is on the board")
@@ -27,7 +34,17 @@ fn desk(cx: &mut TestAppContext) -> (&mut VisualTestContext, Receiver<Msg>) {
 
 /// The desk of [`desk`], with the screen itself.
 fn opened(cx: &mut TestAppContext) -> (Entity<DeskScreen>, &mut VisualTestContext, Receiver<Msg>) {
+    opened_with(cx, |_| {})
+}
+
+/// The same, with the snapshot it shows changed first.
+fn opened_with(
+    cx: &mut TestAppContext,
+    change: impl FnOnce(&mut Snapshot),
+) -> (Entity<DeskScreen>, &mut VisualTestContext, Receiver<Msg>) {
     let mut snapshot = State::new(computer("studio", "studio-mac"), fingerprint(1)).snapshot();
+    snapshot.whereabouts = burrow_testkit::build::at_home();
+    snapshot.places = vec![burrow_testkit::build::home()];
     snapshot.desk.push(OnDesk {
         computer: computer("pc", "desk-pc"),
         cell: cell(3, 1),
@@ -53,8 +70,9 @@ fn opened(cx: &mut TestAppContext) -> (Entity<DeskScreen>, &mut VisualTestContex
         ignored("pi", "pi-zero"),
         placed("pc", "desk-pc"),
     ];
+    change(&mut snapshot);
     let (sent, messages) = mpsc::channel();
-    cx.update(|cx| cx.set_global(Theme::new(&Scheme::SASEON, Look::Light)));
+    cx.update(|cx| cx.set_global(Theme::new(&Scheme::SASEON, ThemeMode::Light)));
     let (screen, window) = cx.add_window_view(|window, cx| {
         let mut screen = DeskScreen::new(
             move |msg| sent.send(msg).expect("the test is listening"),
@@ -65,6 +83,12 @@ fn opened(cx: &mut TestAppContext) -> (Entity<DeskScreen>, &mut VisualTestContex
         screen
     });
     (screen, window, messages)
+}
+
+fn press(window: &mut VisualTestContext, key: &'static str) {
+    let at = bounds(window, key).center();
+    window.simulate_click(at, Modifiers::none());
+    window.run_until_parked();
 }
 
 fn bounds(window: &mut VisualTestContext, key: &'static str) -> Bounds<Pixels> {
@@ -373,6 +397,13 @@ fn asked(screen: &Entity<DeskScreen>, window: &mut VisualTestContext) -> Option<
     })
 }
 
+/// Whether the question standing is asked in saseon's danger look; none while nothing is asked.
+fn asked_in_danger(screen: &Entity<DeskScreen>, window: &mut VisualTestContext) -> Option<bool> {
+    screen.read_with(window, |screen, _| {
+        screen.question().map(|question| question.destroys)
+    })
+}
+
 #[gpui::test]
 fn a_card_pressed_is_the_one_the_inspector_describes(cx: &mut TestAppContext) {
     let (screen, window, messages) = opened(cx);
@@ -418,7 +449,7 @@ fn show_input(
 /// What the permissions on this computer read to assistive technology, line by line.
 #[cfg(target_os = "macos")]
 fn permission_lines(window: &mut VisualTestContext) -> Vec<String> {
-    saseon::testing::a11y_tree(window)
+    saseon::test::a11y_tree(window)
         .lines()
         .map(str::trim)
         .filter(|line| {
@@ -427,6 +458,7 @@ fn permission_lines(window: &mut VisualTestContext) -> Vec<String> {
                 "Input Monitoring",
                 "This computer",
                 "Permissions",
+                "Restart",
             ]
             .iter()
             .any(|word| line.contains(word))
@@ -491,6 +523,26 @@ fn each_permission_button_asks_for_its_own_settings_pane_in_every_state(cx: &mut
     }
 }
 
+/// macOS gives Accessibility to a Burrow that runs, and Input Monitoring only to one that starts after it was turned on.
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn starting_again_is_offered_only_while_input_monitoring_is_off(cx: &mut TestAppContext) {
+    let (screen, window, messages) = opened(cx);
+    for (sharing, input) in EVERY_INPUT {
+        show_input(&screen, window, sharing, input);
+        let offered = window.debug_bounds("start-again");
+        let is_off = matches!(
+            input,
+            InputStatus::MissingInputMonitoring | InputStatus::MissingBoth
+        );
+        assert_eq!(offered.is_some(), is_off, "{sharing:?} {input:?}");
+        if let Some(button) = offered {
+            window.simulate_click(button.center(), Modifiers::none());
+            assert_eq!(messages.try_recv(), Ok(Msg::StartAgain));
+        }
+    }
+}
+
 #[cfg(target_os = "macos")]
 #[gpui::test]
 fn the_permissions_follow_what_the_system_says_without_a_restart(cx: &mut TestAppContext) {
@@ -516,6 +568,8 @@ fn the_permissions_follow_what_the_system_says_without_a_restart(cx: &mut TestAp
             r#"Button "Open Accessibility"  on_action=Click,Focus"#,
             r#"Label  value="Input Monitoring: off""#,
             r#"Button "Open Input Monitoring"  on_action=Click,Focus"#,
+            r#"Label  value="macOS counts Input Monitoring once Burrow starts again.""#,
+            r#"Button "Restart Burrow"  on_action=Click,Focus"#,
         ]
     );
 
@@ -553,7 +607,7 @@ fn remove_asks_first_and_yes_takes_the_computer_off(cx: &mut TestAppContext) {
     let remove = bounds(window, "inspector-remove");
     window.simulate_click(remove.center(), Modifiers::none());
     assert_eq!(asked(&screen, window).as_deref(), Some("Remove desk-pc?"));
-    assert!(screen.update(window, |screen, cx| screen.ask_dialog(cx).is_some()));
+    assert_eq!(asked_in_danger(&screen, window), Some(true));
     assert!(
         messages.try_iter().next().is_none(),
         "nothing comes off before the answer"
@@ -579,6 +633,23 @@ fn remove_of_a_computer_arranged_on_the_other_ends_the_pairing(cx: &mut TestAppC
         asked(&screen, window).as_deref(),
         Some("End pairing with thinkpad?")
     );
+    assert_eq!(asked_in_danger(&screen, window), Some(true));
+}
+
+#[test]
+fn pairing_over_ssh_is_not_asked_in_the_danger_look() {
+    let ask = |replace| {
+        Asking::PairOverSsh(SshAsk {
+            computer: id("pc"),
+            title: "Pair with desk-pc over SSH?".into(),
+            detail: "Burrow runs ssh with your SSH config and keys.".into(),
+            yes: "Pair".into(),
+            replace,
+        })
+    };
+
+    assert!(!ask(false).destroys());
+    assert!(!ask(true).destroys());
 }
 
 #[gpui::test]
@@ -588,7 +659,7 @@ fn cancel_takes_nothing_off(cx: &mut TestAppContext) {
     let remove = bounds(window, "inspector-remove");
     window.simulate_click(remove.center(), Modifiers::none());
 
-    screen.update(window, DeskScreen::stop_asking);
+    screen.update(window, |screen, cx| screen.answer(false, cx));
 
     assert_eq!(asked(&screen, window), None);
     assert!(messages.try_iter().next().is_none());
@@ -603,4 +674,252 @@ fn this_computer_cannot_be_removed(cx: &mut TestAppContext) {
 
     assert_eq!(asked(&screen, window), None);
     assert!(messages.try_iter().next().is_none());
+}
+
+/// Shows the desk with able-tei, a connected Windows computer that said `there` of Remote Desktop, in A1.
+fn show_windows(
+    screen: &Entity<DeskScreen>,
+    window: &mut VisualTestContext,
+    there: RemoteDesktopThere,
+) {
+    screen.update(window, |desk, cx| {
+        let mut snapshot = desk.snapshot.clone().expect("a desk is shown");
+        let mut computer = computer_with_fingerprint(7, "able-tei");
+        computer.os = Os::Windows;
+        snapshot.desk.retain(|on_desk| on_desk.computer != computer);
+        snapshot.desk.push(OnDesk {
+            computer,
+            cell: cell(0, 0),
+            status: ComputerStatus::Connected,
+            round_trips: Vec::new(),
+            disagreement: None,
+            arranger: Arranger::ThisComputer,
+            ssh_host: None,
+            namesake: None,
+        });
+        snapshot.connections = vec![Connection {
+            peer: Peer {
+                fingerprint: fingerprint(7),
+                key_exchange: KeyExchange::PostQuantum,
+                code: pairing_code(0),
+            },
+            address: "192.168.0.40:24800".parse().expect("an address"),
+            input: InputStatus::Allowed,
+            remote_desktop: there,
+            remote_desktop_certificate: burrow_app::CertificateThere::NotAsked,
+        }];
+        desk.show(&snapshot, cx);
+    });
+    window.run_until_parked();
+}
+
+#[gpui::test]
+fn turning_on_remote_desktop_asks_first_and_waits_for_the_other_computer(cx: &mut TestAppContext) {
+    let (screen, window, messages) = opened(cx);
+    let able_tei = computer_with_fingerprint(7, "able-tei").id;
+    show_windows(
+        &screen,
+        window,
+        RemoteDesktopThere::Said(RemoteDesktopStatus::Off),
+    );
+    assert_eq!(
+        window.debug_bounds("remote-desktop"),
+        None,
+        "this computer is the one chosen"
+    );
+    screen.update(window, |desk, cx| desk.choose(&able_tei, cx));
+    window.run_until_parked();
+
+    let turn_on = bounds(window, "remote-desktop-button").center();
+    window.simulate_click(turn_on, Modifiers::none());
+    assert_eq!(
+        asked(&screen, window).as_deref(),
+        Some("Turn on Remote Desktop to able-tei?")
+    );
+    assert!(
+        messages.try_iter().next().is_none(),
+        "nothing is turned on before the answer"
+    );
+    screen.update(window, |desk, cx| desk.answer(true, cx));
+    assert_eq!(
+        messages.try_iter().collect::<Vec<_>>(),
+        [Msg::TurnOnRemoteDesktop(able_tei)]
+    );
+
+    show_windows(&screen, window, RemoteDesktopThere::TurningOn);
+    let turning_on = bounds(window, "remote-desktop-button").center();
+    window.simulate_click(turning_on, Modifiers::none());
+    assert_eq!(asked(&screen, window), None, "it is under way already");
+
+    show_windows(
+        &screen,
+        window,
+        RemoteDesktopThere::Said(RemoteDesktopStatus::On),
+    );
+    let opened = Rc::new(RefCell::new(Vec::new()));
+    let heard = Rc::clone(&opened);
+    window.update(|_, cx| {
+        cx.subscribe(&screen, move |_, open: &OpenRemoteDesktop, _| {
+            heard.borrow_mut().push(open.computer.name.to_string());
+        })
+        .detach();
+    });
+    let open = bounds(window, "remote-desktop-button").center();
+    window.simulate_click(open, Modifiers::none());
+    assert_eq!(*opened.borrow(), ["able-tei"]);
+    assert_eq!(asked(&screen, window), None, "opening asks nothing");
+}
+
+/// The desk opens with this computer chosen, and the other's screen is one press away all the same.
+#[gpui::test]
+fn a_screen_is_opened_without_choosing_its_card(cx: &mut TestAppContext) {
+    let (screen, window, messages) = opened(cx);
+    let opened = Rc::new(RefCell::new(Vec::new()));
+    let heard = Rc::clone(&opened);
+    window.update(|_, cx| {
+        cx.subscribe(&screen, move |_, open: &OpenRemoteDesktop, _| {
+            heard.borrow_mut().push(open.computer.name.to_string());
+        })
+        .detach();
+    });
+    show_windows(
+        &screen,
+        window,
+        RemoteDesktopThere::Said(RemoteDesktopStatus::On),
+    );
+
+    press(window, "remote-desktop-offer-0");
+    assert_eq!(*opened.borrow(), ["able-tei"]);
+
+    show_windows(
+        &screen,
+        window,
+        RemoteDesktopThere::Said(RemoteDesktopStatus::Off),
+    );
+    press(window, "remote-desktop-offer-0");
+    assert_eq!(
+        asked(&screen, window).as_deref(),
+        Some("Turn on Remote Desktop to able-tei?"),
+        "turning it on is asked first"
+    );
+    assert_eq!(messages.try_iter().count(), 0);
+}
+
+#[gpui::test]
+fn the_question_goes_when_it_was_turned_on_meanwhile(cx: &mut TestAppContext) {
+    let (screen, window, _) = opened(cx);
+    let able_tei = computer_with_fingerprint(7, "able-tei").id;
+    let off = RemoteDesktopThere::Said(RemoteDesktopStatus::Off);
+    show_windows(&screen, window, off);
+    screen.update(window, |desk, cx| {
+        desk.ask_to_turn_on_remote_desktop(&able_tei, cx);
+    });
+    assert!(asked(&screen, window).is_some());
+
+    show_windows(
+        &screen,
+        window,
+        RemoteDesktopThere::Said(RemoteDesktopStatus::On),
+    );
+
+    assert_eq!(asked(&screen, window), None);
+}
+
+/// Mini stands on the desk at home alone, and this computer is at the office.
+fn with_mini_elsewhere(snapshot: &mut Snapshot) {
+    let mini = computer("mini", "mini-mac");
+    let mut home = burrow_testkit::build::home();
+    home.id = burrow_domain::PlaceId::new(2);
+    home.computers = vec![mini.clone()];
+    let place = Some(home.id);
+    snapshot.places.push(home);
+    snapshot.elsewhere = vec![burrow_app::Far {
+        computer: mini,
+        place,
+        reach: burrow_app::Reach::OutOfReach,
+    }];
+}
+
+#[gpui::test]
+fn a_computer_of_another_place_is_described_and_its_pairing_ended_everywhere(
+    cx: &mut TestAppContext,
+) {
+    let (screen, window, messages) = opened_with(cx, with_mini_elsewhere);
+    press(window, "far-0-0");
+
+    let tree = saseon::test::a11y_tree(window);
+    assert!(tree.contains("Heading \"mini-mac\""), "{tree}");
+    assert!(tree.contains("On the Home desk"), "{tree}");
+    screen.read_with(window, |screen, _| {
+        assert!(
+            screen.board.cards.iter().all(|card| !card.selected),
+            "no card on the board is the one described"
+        );
+    });
+
+    press(window, "inspector-remove");
+    screen.update(window, |screen, cx| {
+        let asking = screen.asking.as_ref().map(Asking::title).cloned();
+        assert_eq!(asking, Some("End pairing with mini-mac?".into()));
+        screen.answer(true, cx);
+    });
+
+    assert_eq!(
+        messages.try_iter().collect::<Vec<_>>(),
+        [Msg::EndPairing(computer("mini", "mini-mac").id)]
+    );
+}
+
+#[gpui::test]
+fn outside_there_is_no_desk_and_the_network_can_be_made_a_place(cx: &mut TestAppContext) {
+    let (screen, window, messages) = opened_with(cx, |snapshot| {
+        with_mini_elsewhere(snapshot);
+        snapshot.whereabouts = burrow_domain::Whereabouts::Outside {
+            network: Some(burrow_testkit::build::network(9)),
+        };
+    });
+    assert_eq!(window.debug_bounds("board"), None);
+    assert_eq!(window.debug_bounds("shelf"), None);
+    assert!(window.debug_bounds("outside").is_some());
+    let asked = std::rc::Rc::new(std::cell::Cell::new(0));
+    let heard = std::rc::Rc::clone(&asked);
+    let _subscription = window.update(|_, cx| {
+        cx.subscribe(&screen, move |_, _: &MakeThisAPlace, _| {
+            heard.set(heard.get() + 1);
+        })
+    });
+
+    press(window, "make-a-place");
+
+    assert_eq!(asked.get(), 1, "the window asks what the network is");
+    assert_eq!(messages.try_iter().count(), 0);
+}
+
+/// Nothing tells such a network from another, so it cannot be a place.
+#[gpui::test]
+fn a_network_that_cannot_be_told_is_not_offered(cx: &mut TestAppContext) {
+    let (screen, window, _messages) = opened_with(cx, |snapshot| {
+        snapshot.whereabouts = burrow_domain::Whereabouts::Outside { network: None };
+    });
+    let asked = std::rc::Rc::new(std::cell::Cell::new(false));
+    let heard = std::rc::Rc::clone(&asked);
+    let _subscription = window
+        .update(|_, cx| cx.subscribe(&screen, move |_, _: &MakeThisAPlace, _| heard.set(true)));
+
+    press(window, "make-a-place");
+
+    assert!(!asked.get());
+}
+
+/// The desk of the last place stays in sight until the next network is known, so a short loss moves nothing.
+#[gpui::test]
+fn the_desk_stays_while_the_network_is_found_out(cx: &mut TestAppContext) {
+    let (_screen, window, _messages) = opened_with(cx, |snapshot| {
+        snapshot.whereabouts = burrow_domain::Whereabouts::Between {
+            last: Some(burrow_testkit::build::home().id),
+        };
+    });
+
+    assert!(window.debug_bounds("board").is_some());
+    assert_eq!(window.debug_bounds("outside"), None);
 }

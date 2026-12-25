@@ -1,21 +1,27 @@
 use std::rc::Rc;
 
+use burrow_app::remote_screen::There;
 use burrow_app::{Msg, Snapshot};
-use burrow_domain::{Cell, ComputerId, InputPermission};
+use burrow_domain::{Cell, Computer, ComputerId, ComputerKey, InputPermission};
 use gpui::{
-    AppContext as _, ClickEvent, Context, Entity, FocusHandle, IntoElement, Render, SharedString,
-    Subscription, Window, div, prelude::*, px,
+    AppContext as _, ClickEvent, Context, Entity, EventEmitter, FocusHandle, IntoElement, Render,
+    SharedString, Subscription, Window, div, prelude::*, px,
 };
-use saseon::assets::Icon;
-use saseon::ui::ask_dialog::{AskDialog, Question};
+use saseon::IconName;
+use saseon::WindowExt as _;
+use saseon::button::ButtonVariant;
+use saseon::dialog::DialogId;
 
 use super::access_view::AccessView;
 use super::airdrop_notice_view::AirDropNoticeView;
 use super::board_card_view::BoardCardState;
 use super::board_view::{BoardInput, BoardPicking, BoardState, BoardView};
+use super::elsewhere_view::{ElsewhereActions, ElsewhereView};
 use super::inspector_view::{InspectorState, InspectorView};
+use super::outside_view::OutsideView;
 use super::pairing_hint_view::{PairingHintState, PairingHintView};
 use super::permissions_view::PermissionsView;
+use super::remote_desktop_view::{RemoteDesktopOffersView, RemoteDesktopView};
 use super::shelf_card_view::ShelfCardLook;
 use super::shelf_view::{ShelfActions, ShelfState, ShelfView};
 use super::toast_screen::{ToastNews, ToastScreen};
@@ -43,6 +49,8 @@ pub(crate) struct RemoveAsk {
     pub(crate) title: SharedString,
     pub(crate) detail: SharedString,
     pub(crate) yes: SharedString,
+    /// Yes ends the pairing at every place, for a computer that is not on the desk in sight.
+    pub(crate) everywhere: bool,
 }
 
 /// What the user is asked before Burrow pairs a computer over SSH.
@@ -55,6 +63,30 @@ pub(crate) struct SshAsk {
     /// The computer of the same name on the desk is this one under an old key, as the detail says.
     pub(crate) replace: bool,
 }
+
+/// What the user is asked before Remote Desktop to a computer is turned on.
+#[derive(Clone, PartialEq, Debug)]
+pub(crate) struct RemoteDesktopAsk {
+    pub(crate) computer: ComputerId,
+    pub(crate) title: SharedString,
+    pub(crate) detail: SharedString,
+    pub(crate) yes: SharedString,
+}
+
+/// The user opens the screen of a computer, which gets a window of its own: the window's root opens it.
+#[derive(Clone, PartialEq, Debug)]
+pub(crate) struct OpenRemoteDesktop {
+    pub(crate) computer: Computer,
+    pub(crate) there: There,
+}
+
+impl EventEmitter<OpenRemoteDesktop> for DeskScreen {}
+
+/// The user says the network this computer is on is a place: the window asks which.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct MakeThisAPlace;
+
+impl EventEmitter<MakeThisAPlace> for DeskScreen {}
 
 /// What the user is asked about a pasted key before it is trusted. The core holds the key, so the question stands as
 /// long as the snapshot has it.
@@ -70,6 +102,26 @@ pub(crate) struct TrustAsk {
 enum Asking {
     Remove(RemoveAsk),
     PairOverSsh(SshAsk),
+    TurnOnRemoteDesktop(RemoteDesktopAsk),
+}
+
+/// A question as saseon's ask dialog puts it, and whose answer it is: the core's, for a pasted key, or the desk's.
+#[derive(Clone, PartialEq, Debug)]
+struct Question {
+    icon: IconName,
+    title: SharedString,
+    detail: SharedString,
+    yes: SharedString,
+    trust: bool,
+    /// Whether yes cannot be undone, so the question is asked in saseon's danger look.
+    destroys: bool,
+}
+
+impl Asking {
+    /// Whether yes cannot be undone: removing a computer, or ending its pairing.
+    fn destroys(&self) -> bool {
+        matches!(self, Self::Remove(_))
+    }
 }
 
 #[cfg(test)]
@@ -78,6 +130,7 @@ impl Asking {
         match self {
             Self::Remove(ask) => &ask.title,
             Self::PairOverSsh(ask) => &ask.title,
+            Self::TurnOnRemoteDesktop(ask) => &ask.title,
         }
     }
 }
@@ -90,8 +143,11 @@ pub(crate) struct DeskScreen {
     /// The card the user chose last; the board and the inspector fall back to this computer while it is not on the
     /// desk. How the desk looks, so never sent to the core.
     chosen: Option<ComputerId>,
-    /// The question Remove or Pair over SSH asks, while it stands over the window.
+    /// The question Remove, Pair over SSH or Turn on Remote Desktop asks, while it stands over the window.
     asking: Option<Asking>,
+    /// The question saseon's dialog over the window puts, and the dialog while it is open: answered, it closes itself,
+    /// and the question is kept until it goes, so a pasted key the core has not yet forgotten is not asked again.
+    put: Option<(Question, Option<DialogId>)>,
     board: BoardState,
     shelf: ShelfState,
     /// None until the first snapshot, so that no name is made up.
@@ -135,6 +191,7 @@ impl DeskScreen {
             snapshot: None,
             chosen: None,
             asking: None,
+            put: None,
             board: BoardState::default(),
             shelf: ShelfState::default(),
             inspector: None,
@@ -155,6 +212,9 @@ impl DeskScreen {
             Asking::Remove(ask) => api::remove_ask(snapshot, &ask.computer).map(Asking::Remove),
             Asking::PairOverSsh(ask) => {
                 api::ssh_ask(snapshot, &ask.computer).map(Asking::PairOverSsh)
+            }
+            Asking::TurnOnRemoteDesktop(ask) => {
+                api::remote_desktop_ask(snapshot, &ask.computer).map(Asking::TurnOnRemoteDesktop)
             }
         });
         self.toast.update(cx, |toast, cx| toast.show(snapshot, cx));
@@ -194,8 +254,18 @@ impl DeskScreen {
         cx.notify();
     }
 
-    /// The computer the inspector describes, when it is a card on the board.
+    /// The computer the inspector describes, when it is a card on the board or a computer elsewhere.
     fn shown(&self) -> Option<ComputerId> {
+        let is_elsewhere = |id: &&ComputerId| {
+            let elsewhere = self
+                .snapshot
+                .iter()
+                .flat_map(|snapshot| &snapshot.elsewhere);
+            elsewhere.into_iter().any(|far| &&far.computer.id == id)
+        };
+        if let Some(far) = self.chosen.as_ref().filter(is_elsewhere) {
+            return Some(far.clone());
+        }
         self.board
             .cards
             .iter()
@@ -227,14 +297,114 @@ impl DeskScreen {
         cx.notify();
     }
 
-    /// The inspector's Paste a key: what the clipboard holds goes to the core, which asks about a key and says when
-    /// there is none.
+    /// A Remote Desktop button: opens the screen of `computer` in a window of its own, or asks to turn it on there first.
+    /// It does nothing while that is under way.
+    fn press_remote_desktop(&mut self, computer: &ComputerId, cx: &mut Context<Self>) {
+        let Some(snapshot) = &self.snapshot else {
+            return;
+        };
+        match api::open_remote_desktop(snapshot, computer) {
+            Some(open) => cx.emit(open),
+            None => self.ask_to_turn_on_remote_desktop(computer, cx),
+        }
+    }
+
+    /// Turn on Remote Desktop: asks first, since it opens that computer to its network.
+    fn ask_to_turn_on_remote_desktop(&mut self, computer: &ComputerId, cx: &mut Context<Self>) {
+        let Some(snapshot) = &self.snapshot else {
+            return;
+        };
+        self.asking = api::remote_desktop_ask(snapshot, computer).map(Asking::TurnOnRemoteDesktop);
+        cx.notify();
+    }
+
+    /// The inspector's Paste a key: the key the clipboard holds goes to the core, which asks about it and says when
+    /// there is none. Anything else the clipboard holds stays here.
     fn paste_key(&mut self, cx: &mut Context<Self>) {
-        let text = cx
+        let key = cx
             .read_from_clipboard()
             .and_then(|item| item.text())
-            .unwrap_or_default();
-        (self.to_core)(Msg::KeyPasted(text));
+            .and_then(|text| ComputerKey::parse(&text).ok());
+        (self.to_core)(Msg::KeyPasted(key));
+    }
+
+    /// The question that stands now: a pasted key first, since the core holds it until it is answered.
+    fn question(&self) -> Option<Question> {
+        if let Some(trust) = self.trust_ask() {
+            return Some(Question {
+                icon: IconName::Lock,
+                title: trust.title,
+                detail: trust.detail,
+                yes: trust.yes,
+                trust: true,
+                destroys: false,
+            });
+        }
+        let asking = self.asking.clone()?;
+        let destroys = asking.destroys();
+        let (icon, title, detail, yes) = match asking {
+            Asking::Remove(ask) => (IconName::Trash, ask.title, ask.detail, ask.yes),
+            Asking::PairOverSsh(ask) => (IconName::Link, ask.title, ask.detail, ask.yes),
+            Asking::TurnOnRemoteDesktop(ask) => (IconName::Power, ask.title, ask.detail, ask.yes),
+        };
+        Some(Question {
+            icon,
+            title,
+            detail,
+            yes,
+            trust: false,
+            destroys,
+        })
+    }
+
+    /// Puts the question that stands now over the window in saseon's ask dialog, in place of the one put before, or
+    /// takes that one away when none stands. The window's root calls it once each frame is drawn.
+    pub(crate) fn put_question(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let question = self.question();
+        if question.as_ref() == self.put.as_ref().map(|(put, _)| put) {
+            return;
+        }
+        if let Some((_, Some(open))) = self.put.take() {
+            window.close_dialog_by_id(open, cx);
+        }
+        self.put = question.map(|question| {
+            let desk = cx.entity().downgrade();
+            let asked = question.clone();
+            let open = window.open_alert_dialog(cx, move |dialog, _, _| {
+                let (yes, no) = (desk.clone(), desk.clone());
+                dialog
+                    .icon(asked.icon)
+                    .title(asked.title.clone())
+                    .description(asked.detail.clone())
+                    .ok_text(asked.yes.clone())
+                    .show_cancel(true)
+                    .when(asked.destroys, |dialog| {
+                        dialog.ok_variant(ButtonVariant::Danger)
+                    })
+                    .on_ok(move |_, _, cx| {
+                        yes.update(cx, |desk, cx| desk.answered(true, cx)).ok();
+                        true
+                    })
+                    .on_cancel(move |_, _, cx| {
+                        no.update(cx, |desk, cx| desk.answered(false, cx)).ok();
+                        true
+                    })
+            });
+            (question, Some(open))
+        });
+    }
+
+    /// The ask dialog was answered, and has closed itself: the answer goes where the question came from.
+    fn answered(&mut self, yes: bool, cx: &mut Context<Self>) {
+        let Some((question, open)) = &mut self.put else {
+            return;
+        };
+        *open = None;
+        if question.trust {
+            self.answer_trust(yes);
+        } else {
+            self.answer(yes, cx);
+        }
     }
 
     /// The answer to the question asked: yes does what was pressed, which the core decides; either way the question
@@ -245,11 +415,13 @@ impl DeskScreen {
         };
         if yes {
             (self.to_core)(match asking {
+                Asking::Remove(ask) if ask.everywhere => Msg::EndPairing(ask.computer),
                 Asking::Remove(ask) => Msg::UndoPlace(ask.computer),
                 Asking::PairOverSsh(ask) => Msg::PairOverSsh {
                     computer: ask.computer,
                     replace: ask.replace,
                 },
+                Asking::TurnOnRemoteDesktop(ask) => Msg::TurnOnRemoteDesktop(ask.computer),
             });
         }
         cx.notify();
@@ -266,51 +438,6 @@ impl DeskScreen {
 
     fn trust_ask(&self) -> Option<TrustAsk> {
         self.snapshot.as_ref().and_then(api::trust_ask)
-    }
-
-    /// Whether a question stands over the window.
-    pub(crate) fn is_asking(&self) -> bool {
-        self.asking.is_some() || self.trust_ask().is_some()
-    }
-
-    /// Escape while a question stands: as Cancel, nothing is done.
-    pub(crate) fn stop_asking(&mut self, cx: &mut Context<Self>) {
-        if self.trust_ask().is_some() {
-            self.answer_trust(false);
-            return;
-        }
-        self.answer(false, cx);
-    }
-
-    /// The question as saseon's ask dialog, for the window to stand over everything; none while nothing is asked. A
-    /// pasted key is asked about first: the core holds it until it is answered.
-    pub(crate) fn ask_dialog(&self, cx: &mut Context<Self>) -> Option<AskDialog> {
-        if let Some(trust) = self.trust_ask() {
-            let answer = cx.listener(|desk, yes: &bool, _, _| desk.answer_trust(*yes));
-            return Some(
-                AskDialog::new(Question {
-                    icon: Icon::Lock,
-                    title: trust.title,
-                    detail: Some(trust.detail),
-                    yes: trust.yes,
-                })
-                .on_answer(answer),
-            );
-        }
-        let (icon, title, detail, yes) = match self.asking.clone()? {
-            Asking::Remove(ask) => (Icon::Trash, ask.title, ask.detail, ask.yes),
-            Asking::PairOverSsh(ask) => (Icon::Link, ask.title, ask.detail, ask.yes),
-        };
-        let answer = cx.listener(|desk, yes: &bool, _, cx| desk.answer(*yes, cx));
-        Some(
-            AskDialog::new(Question {
-                icon,
-                title,
-                detail: Some(detail),
-                yes,
-            })
-            .on_answer(answer),
-        )
     }
 
     fn new_on_shelf(&self, id: &ComputerId) -> bool {
@@ -526,6 +653,23 @@ impl Render for DeskScreen {
             Some(picking) => board.picking(picking),
             None => board,
         };
+        let outside = self.snapshot.as_ref().and_then(api::outside_state);
+        let desk = match outside {
+            // Nothing is heard nearby either, so there is no shelf.
+            Some(state) => OutsideView { state }.into_any_element(),
+            None => div()
+                .child(board)
+                .child(div().mt(px(16.)).child(shelf_view))
+                .into_any_element(),
+        };
+        let offers = self
+            .snapshot
+            .as_ref()
+            .map(|snapshot| api::remote_desktop_offers(snapshot, self.chosen.as_ref()));
+        let elsewhere = self
+            .snapshot
+            .as_ref()
+            .map(|snapshot| api::elsewhere_state(snapshot, self.chosen.as_ref()));
         // The draft's frame: the board and the shelf in the left column, the inspector at the right.
         div()
             .size_full()
@@ -538,12 +682,7 @@ impl Render for DeskScreen {
                     .flex()
                     .flex_col()
                     .gap(px(20.))
-                    .child(
-                        div()
-                            .pb(px(8.))
-                            .child(board)
-                            .child(div().mt(px(16.)).child(shelf_view)),
-                    )
+                    .child(div().pb(px(8.)).child(desk))
                     // The line under the board: the code a computer placed here waits for. A removed computer is said
                     // here too once taking one off comes (slice 3).
                     .child(PairingHintView::new(self.pairing_hint.clone())),
@@ -579,6 +718,44 @@ impl Render for DeskScreen {
                             .flex()
                             .flex_col()
                             .gap(px(20.))
+                            .children(
+                                self.snapshot
+                                    .as_ref()
+                                    .and_then(|snapshot| {
+                                        api::remote_desktop_state(snapshot, self.chosen.as_ref())
+                                    })
+                                    .map(|state| RemoteDesktopView {
+                                        state,
+                                        press: cx.listener(|desk, _: &ClickEvent, _, cx| {
+                                            if let Some(computer) = desk.shown() {
+                                                desk.press_remote_desktop(&computer, cx);
+                                            }
+                                        }),
+                                    }),
+                            )
+                            .children(offers.filter(|offers| !offers.is_empty()).map(|offers| {
+                                RemoteDesktopOffersView {
+                                    offers,
+                                    press: Box::new(cx.listener(
+                                        |desk, computer: &ComputerId, _, cx| {
+                                            desk.press_remote_desktop(computer, cx);
+                                        },
+                                    )),
+                                }
+                            }))
+                            .children(elsewhere.into_iter().flatten().map(|state| ElsewhereView {
+                                state,
+                                actions: ElsewhereActions {
+                                    select: Box::new(cx.listener(
+                                        |desk, computer: &ComputerId, _, cx| {
+                                            desk.choose(computer, cx);
+                                        },
+                                    )),
+                                    make_a_place: Box::new(cx.listener(
+                                        |_, _: &ClickEvent, _, cx| cx.emit(MakeThisAPlace),
+                                    )),
+                                },
+                            }))
                             .when(
                                 self.snapshot
                                     .as_ref()
@@ -599,6 +776,11 @@ impl Render for DeskScreen {
                                         open: Rc::new(cx.listener(
                                             |desk, permission: &InputPermission, _, _| {
                                                 (desk.to_core)(Msg::OpenInputSettings(*permission));
+                                            },
+                                        )),
+                                        start_again: Box::new(cx.listener(
+                                            |desk, _: &ClickEvent, _, _| {
+                                                (desk.to_core)(Msg::StartAgain);
                                             },
                                         )),
                                     }

@@ -1,0 +1,10 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Label  value="No Remote Desktop"
+  Label  value="able-tei has Windows Home, which takes no Remote Desktop connections."
+
+story           0,0 260x110
+remote-desktop  0,0 260x110

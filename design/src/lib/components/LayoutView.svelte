@@ -3,15 +3,24 @@
 	import Icon from './Icon.svelte';
 	import Ring from './Ring.svelte';
 	import Tip from './Tip.svelte';
-		import { getDesk } from '../context';
+	import Plate from './Plate.svelte';
+	import RemoteAction from './RemoteAction.svelte';
+	import OutsideView from './OutsideView.svelte';
+	import SidePanel from './SidePanel.svelte';
+	import { fade } from 'svelte/transition';
+	import { getDesk } from '../context';
 	import { COLS, ROWS, spaced, type Machine } from '../desk.svelte';
 	import { osIcon } from '../os';
 	import { toast } from './notice.svelte';
 	import { asker } from './ask.svelte';
+	import { listed, remoteNote } from './reach';
+	import { travel } from './travel.svelte';
 
 	const desk = getDesk();
 	// The inspector says how the link to the selected computer is protected; TLS is always 1.3, the key exchange is what can differ.
-	const secured = $derived(desk.running && desk.selected?.status === 'connected');
+	const secured = $derived(!!desk.selected && desk.isLinked(desk.selected.id));
+	// Without places (the desk the app has today, which the site draws) there is one desk and nothing beside it.
+	const places = $derived(desk.hasPlaces);
 
 	let board = $state<HTMLDivElement>();
 	// The site can draw the same 80:36 board before the browser measures it.
@@ -33,6 +42,9 @@
 	const colAt = ['col-start-1', 'col-start-2', 'col-start-3', 'col-start-4', 'col-start-5'];
 	const rowAt = ['row-start-1', 'row-start-2', 'row-start-3'];
 	const sel = $derived(desk.selected);
+	const far = $derived(sel && desk.far(sel.id));
+	const desks = $derived(sel ? desk.placesOf(sel.id).map((p) => p.name) : []);
+	const note = $derived(sel ? remoteNote(desk, sel) : '');
 	// Placing a found computer, by its Place button or by dragging it: the board shows where it can go.
 	let picking = $state<string | null>(null);
 	const target = $derived(picking ?? (drag?.tray ? drag.id : null));
@@ -86,10 +98,18 @@
 	// Taking a computer off the desk is asked first.
 	// A computer arranged on the other side can only end the pairing, which takes it off both desks.
 	async function removeAsk(m: Machine) {
+		// The pairing is one for every place, so ending it takes the computer off the desks of the others too.
+		const others = desk.placesOf(m.id).filter((p) => p.id !== desk.placeId).map((p) => p.name);
+		const too = others.length ? `It comes off the ${listed(others)} ${others.length > 1 ? 'desks' : 'desk'} too. ` : '';
+		if (!desk.onDesk(m.id)) {
+			const end = await asker.ask({ icon: 'trash', title: `End pairing with ${m.name}?`, detail: `${too}Pairing again starts with a new code, with the two in one place.`, yes: 'End pairing' });
+			if (end) desk.removeFar(m.id);
+			return;
+		}
 		const yes = await asker.ask(
 			m.arrangedOn
-				? { icon: 'trash', title: `End pairing with ${m.name}?`, detail: `It comes off the desk here and on ${m.name}. Pairing again starts with a new code.`, yes: 'End pairing' }
-				: { icon: 'trash', title: `Remove ${m.name}?`, detail: 'It goes back to the shelf, where it can be placed again.', yes: 'Remove' },
+				? { icon: 'trash', title: `End pairing with ${m.name}?`, detail: `It comes off the desk here and on ${m.name}. ${too}Pairing again starts with a new code.`, yes: 'End pairing' }
+				: { icon: 'trash', title: `Remove ${m.name}?`, detail: `${too}It goes back to the shelf, where it can be placed again.`, yes: 'Remove' },
 		);
 		if (yes) desk.remove(m.id);
 	}
@@ -149,6 +169,9 @@
 	<div class="flex min-w-0 flex-col gap-5">
 		<div class="overflow-x-auto pb-2">
 			<div class="grid min-w-[620px]">
+				{#if desk.outside}
+				<OutsideView />
+				{:else}
 				<div bind:this={board} bind:clientWidth={width} bind:clientHeight={height} class="relative grid aspect-[80/36] grid-cols-5 grid-rows-3 border border-hair bg-panel2" data-anchor="board">
 					{#if bw}
 						<svg class="absolute inset-0" viewBox="0 0 {bw} {bh}" width={width || '100%'} height={height || '100%'} aria-hidden="true">
@@ -164,6 +187,9 @@
 								{@const y = Math.floor(i / (COLS + 1)) * ch}
 								<path d="M{x - 4} {y}H{x + 4}M{x} {y - 4}V{y + 4}" class="stroke-hair" />
 							{/each}
+							<!-- The joins are drawn once the computers of a new place have arrived. -->
+							{#if !travel.on}
+							<g in:fade={{ duration: 180 }}>
 							{#each desk.links as k (k.key)}
 								{@const a = box(k.from.col, k.from.row)}
 								{@const b = box(k.to.col, k.to.row)}
@@ -176,6 +202,8 @@
 								{#if k.live}<circle {cx} {cy} r="2.5" class="fill-accent-on-panel2" />{/if}
 								{#if lat !== null}<text x={cx} y={k.dir === 'h' ? cy - 14 : cy} dx={k.dir === 'h' ? 0 : 14} dy={k.dir === 'h' ? 0 : 4} text-anchor={k.dir === 'h' ? 'middle' : 'start'} class="fill-muted font-mono text-[11px] tabular-nums">{lat} ms</text>{/if}
 							{/each}
+							</g>
+							{/if}
 						</svg>
 
 						{#each desk.machines as m (m.id)}
@@ -195,20 +223,19 @@
 								onpointerup={up}
 								onpointercancel={() => (drag = null)}
 								onkeydown={(e) => key(e, m)}
+								style:view-transition-name={travel.name(m.id)}
+								style:view-transition-class={m.status === 'this' ? 'still' : 'computer'}
+								data-computer={m.id}
 								data-anchor="card-{m.id}"
 							>
-								<div class="flex h-full flex-col border border-ink cut-tr-11 {l.plate}">
-									<div class="flex items-center justify-between px-2 pt-1.5 font-mono text-[11px] opacity-80">
-										<Icon name={osIcon(m.os)} size={14} />
+								<Plate name={m.name} os={m.os} class="border-ink {l.plate}" top="opacity-80">
+									{#snippet corner()}
 										<!-- In control: this computer's own mouse and keyboard are the ones in use. Any computer can be. -->
 										<span class={lead ? '' : 'invisible'} data-lead={lead || undefined}><Icon name="cursor" size={14} /></span>
-									</div>
-									<div class="grid flex-1 place-content-center px-1 pb-2 text-center">
-										<div class="truncate font-display text-[17px] leading-tight font-semibold">{m.name}</div>
-										<!-- Placed here and waiting: the code its user types there. -->
-										{#if m.code}<div class="mt-0.5 font-mono text-[12px] tabular-nums text-muted" data-code>{spaced(m.code)}</div>{/if}
-									</div>
-								</div>
+									{/snippet}
+									<!-- Placed here and waiting: the code its user types there. -->
+									{#if m.code}<div class="mt-0.5 font-mono text-[12px] tabular-nums text-muted" data-code>{spaced(m.code)}</div>{/if}
+								</Plate>
 								<!-- The stand under the screen. -->
 								<span class="absolute top-full left-1/2 h-[9px] w-px bg-ink {dragging ? 'invisible' : ''}" aria-hidden="true"></span>
 								<span class="absolute top-[calc(100%+9px)] left-1/2 h-px w-[30px] -translate-x-1/2 bg-ink {dragging ? 'invisible' : ''}" aria-hidden="true"></span>
@@ -265,23 +292,20 @@
 								{@const m = f.machine}
 								{@const s = shelf[f.state]}
 								<div class="relative {cell}" data-state={f.state}>
-									<div
+									<Plate
+										name={m.name}
+										os={m.os}
 										role="presentation"
-																				class="flex h-full touch-none flex-col border select-none cut-tr-11 {s.plate} {f.state === 'new' ? 'cursor-grab' : ''} {drag?.id === m.id ? 'opacity-40' : ''}"
+										class="touch-none select-none {s.plate} {f.state === 'new' ? 'cursor-grab' : ''} {drag?.id === m.id ? 'opacity-40' : ''}"
+										top={f.state === 'new' ? 'text-muted' : f.state === 'ignored' ? 'text-hair' : ''}
 										onpointerdown={(e) => f.state === 'new' && trayDown(e, m.id)}
 										onpointermove={move}
 										onpointerup={up}
 										onpointercancel={() => (drag = null)}
 									>
-										<div class="flex items-center justify-between px-2 pt-1.5 {f.state === 'new' ? 'text-muted' : f.state === 'ignored' ? 'text-hair' : ''}">
-											<Icon name={osIcon(m.os)} size={14} />
-											<Ring kind={s.ring} size={14} class={f.state === 'ignored' ? 'text-muted' : ''} />
-										</div>
-										<div class="grid flex-1 place-content-center px-1 pb-2 text-center">
-											<div class="truncate font-display text-[17px] leading-tight font-semibold">{m.name}</div>
-											<span class="sr-only">{m.os}, {f.state === 'new' ? 'waiting' : f.state}</span>
-										</div>
-									</div>
+										{#snippet corner()}<Ring kind={s.ring} size={14} class={f.state === 'ignored' ? 'text-muted' : ''} />{/snippet}
+										<span class="sr-only">{m.os}, {f.state === 'new' ? 'waiting' : f.state}</span>
+									</Plate>
 									{#if target === m.id}<span class="brackets pointer-events-none absolute -inset-[6px]" aria-hidden="true"></span>{/if}
 									<div class="absolute top-[calc(100%+5px)] left-1/2 flex -translate-x-1/2 gap-1">
 										{#if f.state === 'new'}
@@ -308,6 +332,7 @@
 						</div>
 					{/each}
 				</section>
+				{/if}
 			</div>
 		</div>
 
@@ -323,26 +348,33 @@
 		</div>
 	</div>
 
-	<div class="relative flex flex-col gap-5 self-start border border-ink bg-panel p-5 cut-br-18" data-anchor="inspector">
+	<div class="flex min-w-0 flex-col gap-6">
+	<div class="relative flex flex-col gap-5 border border-ink bg-panel p-5 cut-br-18" data-anchor="inspector">
 		<Marks at={['tl', 'tr', 'bl']} />
 		{#if sel}
-			<div>
+			<div style:view-transition-name={travel.words('inspector')} style:view-transition-class="words">
 				<h3 class="truncate font-display text-[26px] leading-tight font-semibold">{sel.name}</h3>
-				<p class="mt-1 flex items-center gap-2 font-mono text-[12px] text-muted"><Icon name={osIcon(sel.os)} size={15} /><span class="sr-only">{sel.os}</span>{sel.addr}</p>
+				<p class="mt-1 flex items-center gap-2 font-mono text-[12px] text-muted"><Icon name={osIcon(sel.os)} size={15} /><span class="sr-only">{sel.os}</span>{far ? (secured ? sel.tail : '—') : sel.addr}</p>
 				<p class="mt-1 flex items-center gap-2 font-mono text-[12px] {secured ? '' : 'text-muted'}">
 					<Icon name="lock" size={15} /><span class="sr-only">Encryption:</span>{secured ? 'TLS 1.3 · ML-KEM' : '—'}
 				</p>
 				<!-- Why it does not move here: the computer whose user placed the other arranges the two. The line is kept for
 				     every computer, so choosing another moves nothing. -->
-				<p class="mt-1 flex items-center gap-2 font-mono text-[12px] text-muted {sel.arrangedOn ? '' : 'invisible'}" data-anchor="inspector-arranged">
-					<Icon name="layout" size={15} /><span class="truncate">Arranged on {sel.arrangedOn ? (desk.machines.find((x) => x.id === sel.arrangedOn)?.name ?? sel.name) : ''}</span>
+				<p class="mt-1 flex items-center gap-2 font-mono text-[12px] text-muted {sel.arrangedOn || far ? '' : 'invisible'}" data-anchor="inspector-arranged">
+					<Icon name="layout" size={15} /><span class="truncate">{far ? (desks.length > 1 ? `On ${desks.length} desks: ${desks.join(', ')}` : desks.length ? `On the ${desks[0]} desk` : 'On no desk') : `Arranged on ${sel.arrangedOn ? (desk.machines.find((x) => x.id === sel.arrangedOn)?.name ?? sel.name) : ''}`}</span>
 				</p>
 			</div>
-			<div class="flex items-center gap-2">
-				<button type="button" aria-label={sel.arrangedOn ? 'End pairing' : 'Remove from layout'} class="group relative cmd cmd-line ml-auto size-11 px-0 cut-br-9" disabled={sel.status === 'this'} onclick={() => removeAsk(sel)} data-anchor="inspector-remove">
-					<Icon name="trash" size={20} /><Tip text={sel.arrangedOn ? 'End pairing' : 'Remove'} at="top" />
+			<div class="grid gap-2.5">
+				<!-- Remote Desktop to it, or in words why there is none. Three lines are kept, which the longest of them takes. -->
+				<div class="h-[54px]" style:view-transition-name={travel.words('remote')} style:view-transition-class="words" data-anchor="inspector-remote">
+					{#if note}<p class="text-[13px] leading-[18px] text-muted">{note}</p>{:else}<RemoteAction id={sel.id} look="line" />{/if}
+				</div>
+				<button type="button" aria-label={sel.arrangedOn || far ? 'End pairing' : 'Remove from layout'} class="group relative cmd cmd-line justify-self-end size-11 px-0 cut-br-9" disabled={sel.status === 'this'} onclick={() => removeAsk(sel)} data-anchor="inspector-remove">
+					<Icon name="trash" size={20} /><Tip text={sel.arrangedOn || far ? 'End pairing' : 'Remove'} at="top" />
 				</button>
 			</div>
 		{/if}
+	</div>
+	{#if places}<SidePanel />{/if}
 	</div>
 </div>

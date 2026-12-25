@@ -1,21 +1,24 @@
 use std::time::Duration;
 
 use burrow_domain::{
-    Arranger, Cell, Computer, ComputerKey, Desk, Edge, Fingerprint, Join, Placed, ReturnHome,
-    Shelf, Timestamp, WindowFocus,
+    Arranger, Cell, Computer, ComputerKey, Edge, Fingerprint, Join, Place, Placed, Places,
+    ReturnHome, Shelf, Timestamp, WindowFocus,
 };
 
 use crate::airdrop::{self, AirDropWatch};
 use crate::connections::Connections;
-use crate::control::{self, Arrival, Flood};
+use crate::control::{self, Flood};
 use crate::dialing::Dialing;
 use crate::held::Held;
 use crate::keys::{self, Introducing};
-use crate::pairing::{self, Ask, Unsettled};
+use crate::news::News;
+use crate::pairing::{self, Ask, Unsettled, Waiting};
 use crate::port::remote::Host;
+use crate::remote_desktop::RemoteDesktopWatch;
 use crate::snapshot::{
-    ComputerStatus, DeskJoin, DiscoveryStatus, InputStatus, LastClipboard, ListeningStatus, OnDesk,
-    PairingAsk, Sharing, Snapshot, TrustAsk, WindowNotice, WindowToast,
+    ComputerStatus, DeskJoin, DiscoveryStatus, Far, InputStatus, LastClipboard, ListeningStatus,
+    NamedPlace, OnDesk, PairingAsk, Reach, Sharing, Snapshot, Toast, TrustAsk, WindowNotice,
+    WindowToast,
 };
 
 /// Everything the core knows. Only `update` changes it.
@@ -23,13 +26,18 @@ pub struct State {
     pub(crate) this_computer: Computer,
     pub(crate) this_fingerprint: Fingerprint,
     pub(crate) phase: Phase,
-    pub(crate) desk: Desk,
+    /// The places and which one this computer is at. The desk in sight is the one there.
+    pub(crate) places: Places,
     pub(crate) shelf: Shelf,
     pub(crate) window: WindowFocus,
     pub(crate) notice: Option<WindowNotice>,
+    /// News that is held for a moment before it is told.
+    pub(crate) news: News,
     pub(crate) toast: Option<WindowToast>,
     /// Computers that placed this one and ask the user to place them too, the oldest first.
     pub(crate) asks: Vec<Ask>,
+    /// Computers the user placed on the desk in sight whose code has not been typed there yet.
+    pub(crate) waiting: Vec<Waiting>,
     /// Paired computers whose desks and this one's disagree on where the two stand.
     pub(crate) unsettled: Vec<Unsettled>,
     /// The key the user pasted, while the window asks whether to trust it.
@@ -58,8 +66,9 @@ pub struct State {
     pub(crate) last_input: Timestamp,
     /// The inputs put in during the current second, to tell a person from a flood.
     pub(crate) flood: Flood,
-    /// Where and when the pointer last came onto this computer, so a wobble at that edge does not send it straight back.
-    pub(crate) arrived: Option<Arrival>,
+    /// The edge the pointer last came onto this computer over. While receiving it is watched, so the computer in
+    /// control hears the pointer reach it even when the way back runs through a computer not beside this one.
+    pub(crate) arrived: Option<Edge>,
     /// Whether this computer's own mouse and keyboard are watched now.
     pub(crate) watching_own_input: bool,
     /// Whether the OS lets Burrow use the mouse and keyboard.
@@ -68,6 +77,8 @@ pub struct State {
     pub(crate) input_retry_at: Option<Timestamp>,
     /// `AirDrop`, and which connections go over Wi-Fi, for the notice that `AirDrop` slows them.
     pub(crate) airdrop: AirDropWatch,
+    /// Remote Desktop to this computer, for the paired ones to hear of and turn on.
+    pub(crate) remote_desktop: RemoteDesktopWatch,
 }
 
 /// Who holds the mouse and keyboard the user is touching, and where the pointer is.
@@ -94,27 +105,38 @@ impl Control {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Phase {
     NotStarted,
-    /// Sharing since the last start, at launch or by the user.
+    /// The user has sharing on. `since` is the last start, at launch or by the user, or when this computer came to the
+    /// place it is at, if that was later.
     Sharing {
         since: Timestamp,
     },
     /// The user stopped sharing. The app runs on: the desk can still be changed.
     Stopped,
+    Over(Ending),
+}
+
+/// How the core ended, and so what becomes of the app.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Ending {
     Quit,
+    /// It ends to be started again at once.
+    StartAgain,
 }
 
 impl State {
     pub fn new(this_computer: Computer, this_fingerprint: Fingerprint) -> Self {
         Self {
-            desk: Desk::new(this_computer.clone()),
+            places: Places::new(this_computer.clone()),
             shelf: Shelf::new(this_computer.id.clone()),
             this_computer,
             this_fingerprint,
             phase: Phase::NotStarted,
             window: WindowFocus::default(),
             notice: None,
+            news: News::default(),
             toast: None,
             asks: Vec::new(),
+            waiting: Vec::new(),
             unsettled: Vec::new(),
             pasted: None,
             ssh_hosts: Vec::new(),
@@ -138,6 +160,7 @@ impl State {
             input: InputStatus::Checking,
             input_retry_at: None,
             airdrop: AirDropWatch::new(),
+            remote_desktop: RemoteDesktopWatch::new(),
         }
     }
 
@@ -147,12 +170,21 @@ impl State {
         self.airdrop.exists();
     }
 
+    /// This system can have Remote Desktop: the core reads whether it is on and says so to every paired computer, and
+    /// turns it on when one asks.
+    pub fn watch_remote_desktop(&mut self) {
+        self.remote_desktop.exists();
+    }
+
     /// When the core wants to be woken if nothing else comes first (`Msg::Woke`); `None` when it waits for news only.
     pub fn wake_at(&self) -> Option<Timestamp> {
         [
             control::wake_at(self),
             self.input_retry_at,
             self.airdrop.wake_at(),
+            self.remote_desktop.wake_at(),
+            self.dialing.wake_at(self.places.desk()),
+            self.news.wake_at(),
         ]
         .into_iter()
         .flatten()
@@ -161,7 +193,8 @@ impl State {
 
     pub fn snapshot(&self) -> Snapshot {
         let desk: Vec<OnDesk> = self
-            .desk
+            .places
+            .desk()
             .placed()
             .iter()
             .map(|placed| self.on_desk(placed))
@@ -170,9 +203,30 @@ impl State {
             this_computer: self.this_computer.clone(),
             this_fingerprint: self.this_fingerprint,
             sharing: self.sharing(),
+            whereabouts: self.places.whereabouts(),
+            places: self
+                .places
+                .iter()
+                .map(|place| self.named_place(place))
+                .collect(),
+            suggested_mark: self.places.suggested_mark(),
+            elsewhere: self
+                .places
+                .elsewhere()
+                .into_iter()
+                .map(|(computer, place)| Far {
+                    computer: computer.clone(),
+                    place,
+                    reach: if self.connections.is_connected_to(&computer.id) {
+                        Reach::Nearby
+                    } else {
+                        Reach::OutOfReach
+                    },
+                })
+                .collect(),
             joins: self.desk_joins(&desk),
             desk,
-            shelf: self.shelf.computers(&self.desk),
+            shelf: self.shelf.computers(self.places.desk()),
             notice: self.notice.clone(),
             toast: self.toast.clone(),
             pairing: self.asks.first().map(|ask| PairingAsk {
@@ -201,10 +255,26 @@ impl State {
         }
     }
 
+    fn named_place(&self, place: &Place) -> NamedPlace {
+        NamedPlace {
+            id: place.id(),
+            name: place.name().clone(),
+            mark: place.mark(),
+            networks: place.networks().len(),
+            computers: place
+                .desk()
+                .others()
+                .map(|placed| &placed.computer)
+                .filter(|computer| !pairing::waits(self, &computer.id))
+                .cloned()
+                .collect(),
+        }
+    }
+
     fn sharing(&self) -> Sharing {
         match self.phase {
             Phase::Sharing { .. } => Sharing::On,
-            Phase::NotStarted | Phase::Stopped | Phase::Quit => Sharing::Stopped,
+            Phase::NotStarted | Phase::Stopped | Phase::Over(_) => Sharing::Stopped,
         }
     }
 
@@ -221,7 +291,8 @@ impl State {
                     _ => false,
                 })
         };
-        self.desk
+        self.places
+            .desk()
             .joins()
             .into_iter()
             .map(|join| {
@@ -268,17 +339,31 @@ impl State {
         }
     }
 
-    /// Only a placed computer with this proved fingerprint is trusted with input or clipboard data.
+    pub(crate) fn show_toast(&mut self, toast: Toast) {
+        self.toasts_shown += 1;
+        self.toast = Some(WindowToast {
+            number: self.toasts_shown,
+            toast,
+        });
+    }
+
+    /// The computer on the desk in sight with this proved fingerprint. Only one that is there is trusted with input or
+    /// clipboard data: paired at another place alone, it shares nothing here.
     pub(crate) fn computer_on_desk(&self, fingerprint: Fingerprint) -> Option<&Computer> {
-        self.desk
+        self.places
+            .desk()
             .placed()
             .iter()
             .map(|placed| &placed.computer)
             .find(|computer| computer.id.is_fingerprint(fingerprint))
     }
 
-    pub fn has_quit(&self) -> bool {
-        self.phase == Phase::Quit
+    /// How the core ended; none while it runs.
+    pub fn ending(&self) -> Option<Ending> {
+        match self.phase {
+            Phase::Over(ending) => Some(ending),
+            Phase::NotStarted | Phase::Sharing { .. } | Phase::Stopped => None,
+        }
     }
 }
 

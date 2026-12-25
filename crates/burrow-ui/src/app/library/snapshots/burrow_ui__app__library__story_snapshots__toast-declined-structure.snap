@@ -3,7 +3,7 @@ source: crates/burrow-ui/src/app/library/story_snapshots.rs
 expression: light
 ---
 Window
-  Status "air-13 declined."
+  Alert "air-13 declined."
 
 story         0,0 218x50
 toast         0,0 218x50

@@ -13,8 +13,8 @@ use burrow_domain::{
     Cell, Copied, Nearby, Notice, NoticeKind, PortRange, STARTUP_QUIET, WindowFocus,
 };
 use burrow_testkit::build::{
-    accepted_on, at, computer, computer_with_fingerprint, fingerprint, id, ignored, nearby,
-    pairing_code, port,
+    accepted_on, at, code_typed_there, come_home, computer, computer_with_fingerprint, fingerprint,
+    id, ignored, keeps, nearby, pairing_code, port,
 };
 
 fn new_state() -> State {
@@ -31,6 +31,9 @@ fn apply_at(state: &mut State, secs: u64, msg: Msg) -> (Changed, Vec<Effect>) {
 fn started() -> State {
     let mut state = new_state();
     let _ = apply_at(&mut state, 0, Msg::Started);
+    for msg in come_home(Vec::new()) {
+        let _ = apply_at(&mut state, 0, msg);
+    }
     let _ = apply_at(&mut state, 0, Msg::Listening(port(24800)));
     state
 }
@@ -103,8 +106,8 @@ fn stopping_stops_listening_and_looking_nearby() {
         [
             Effect::StopDiscovery,
             Effect::StopListening,
-            Effect::StopInput,
-            Effect::StopClipboard
+            Effect::StopClipboard,
+            Effect::StopInput
         ]
     );
     let snapshot = state.snapshot();
@@ -120,6 +123,7 @@ fn stopping_lets_go_of_every_connection_without_a_notice() {
     let _ = apply_at(&mut state, 10, heard_air());
     let _ = apply_at(&mut state, 10, place_air());
     let _ = apply_at(&mut state, 20, connected_to_air(0));
+    let _ = apply_at(&mut state, 20, code_typed_there(ConnectionId::new(0)));
     let _ = apply_at(&mut state, 20, accepted_on(ConnectionId::new(0)));
     let ready = burrow_app::InputStatus::Allowed;
     let _ = apply_at(&mut state, 20, Msg::InputChecked(ready));
@@ -139,6 +143,7 @@ fn stopping_lets_go_of_every_connection_without_a_notice() {
             round_trip: Duration::from_millis(12),
         },
     );
+    let _ = apply_at(&mut state, 23, Msg::Woke);
     let before = state.snapshot();
     assert_eq!(before.desk[1].status, ComputerStatus::Connected);
     assert_eq!(before.desk[1].round_trips, [Duration::from_millis(12)]);
@@ -215,8 +220,8 @@ fn starting_again_listens_and_then_tells_nearby() {
         effects,
         [
             Effect::Listen(PortRange::AUTO),
-            Effect::StartInput,
-            Effect::StartClipboard
+            Effect::StartClipboard,
+            Effect::StartInput
         ]
     );
     assert_eq!(state.snapshot().sharing, Sharing::On);
@@ -299,10 +304,7 @@ fn the_desk_can_still_be_changed_while_stopped() {
     let (changed, effects) = apply_at(&mut state, 3, Msg::UndoPlace(id("air")));
 
     assert_eq!(changed, Changed::Yes);
-    assert!(
-        matches!(effects.as_slice(), [Effect::KeepDesk(placed)] if placed.len() == 1),
-        "{effects:?}"
-    );
+    assert_eq!(effects, [keeps(Vec::new())]);
     assert_eq!(state.snapshot().desk.len(), 1);
 }
 
@@ -317,12 +319,13 @@ fn computers_heard_right_after_starting_again_are_not_news() {
     assert!(!quiet.iter().any(is_notify), "{quiet:?}");
 
     let later = 100 + STARTUP_QUIET.as_secs() + 1;
-    let (_, news) = apply_at(&mut state, later, Msg::NearbyHeard(nearby("pi", "pi-zero")));
+    let _ = apply_at(&mut state, later, Msg::NearbyHeard(nearby("pi", "pi-zero")));
+    let (_, news) = apply_at(&mut state, later + 3, Msg::Woke);
     assert!(
-        news.contains(&Effect::Notify(Notice {
-            kind: NoticeKind::FoundNearby,
-            computer: computer("pi", "pi-zero"),
-        })),
+        news.contains(&Effect::Notify(Notice::of(
+            NoticeKind::FoundNearby,
+            computer("pi", "pi-zero")
+        ))),
         "{news:?}"
     );
 }
@@ -361,6 +364,7 @@ fn quitting_while_stopped_still_stops_the_ports() {
     assert_eq!(
         effects,
         [
+            Effect::StopNetwork,
             Effect::StopDiscovery,
             Effect::StopListening,
             Effect::StopInput,

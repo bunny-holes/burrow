@@ -8,11 +8,12 @@ does not mean clipboard sharing is off**.
 | --- | --- |
 | Network | Burrow selects an available UDP port from 24800–24809 and advertises it through mDNS. Read the selected port in the toolbar or Debug. |
 | Switching screens | The [desk layout](desk.md) determines which edges connect. Edge delay, double tap, relative movement and Scroll Lock controls are unavailable. |
-| Clipboard | [Text sharing](clipboard.md) and oversized-copy notices are active during sharing on supported platforms. |
+| Clipboard | [Text and picture sharing](clipboard.md) and oversized-copy notices are active during sharing on supported platforms. |
 
 ## What survives a restart
 
-Burrow keeps the desk in `desk.toml` and its private identity in `identity.key` in the app data folder.
+Burrow keeps your [places](desk.md) with their desks in `desk.toml` and its private identity in `identity.key` in the app
+data folder.
 The startup log shows the folder. Debug and release builds share it, so switching between them
 keeps the same desk and fingerprint.
 
