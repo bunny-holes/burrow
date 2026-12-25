@@ -39,8 +39,8 @@ use crate::pages::debug::{
 use crate::pages::desk::{
     AccessState, AccessView, AirDropNoticeView, BoardCardState, BoardPicking, BoardState,
     BoardView, CardLook, ElsewhereActions, ElsewhereState, ElsewhereView, FarGroup, FarState,
-    InspectorState, InspectorView, JoinLook, JoinState, NoticeCardActions, NoticeCardState,
-    NoticeCardView, NoticeMotion, OutsideState, OutsideView, PairingDialogActions,
+    InspectorState, InspectorView, JoinLook, JoinState, LockScreen, NoticeCardActions,
+    NoticeCardState, NoticeCardView, NoticeMotion, OutsideState, OutsideView, PairingDialogActions,
     PairingDialogState, PairingDialogView, PairingHintState, PairingHintView, PermissionsState,
     PermissionsView, RemoteDesktopOffer, RemoteDesktopOffersView, RemoteDesktopState,
     RemoteDesktopSwitch, RemoteDesktopView, ShelfActions, ShelfCardLook, ShelfCardState,
@@ -104,7 +104,7 @@ struct Story {
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 108] = [
+const STORIES: [Story; 109] = [
     Story {
         key: "window",
         title: "Window: the frame and its rows, with the toolbar sharing and an empty panel",
@@ -356,6 +356,13 @@ const STORIES: [Story; 108] = [
         frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
         pointer: None,
         view: inspector_this_computer,
+    },
+    Story {
+        key: "inspector-lock-screen",
+        title: "Inspector: this computer, whose lock screen other computers cannot use",
+        frame: StoryFrame::Own,
+        pointer: None,
+        view: inspector_lock_screen,
     },
     Story {
         key: "inspector-arranged",
@@ -1245,6 +1252,7 @@ fn inspector_elsewhere(_: &Theme) -> AnyElement {
         address: Some("100.64.0.31".into()),
         encryption: Some("TLS 1.3 \u{b7} ML-KEM".into()),
         note: Some("On the Home desk".into()),
+        lock_screen: None,
         removable: true,
         key: sample_key("91f0 6c2b e730 a85d"),
         ssh: None,
@@ -1484,6 +1492,7 @@ fn inspector(_: &Theme) -> AnyElement {
         address: Some("192.168.0.21".into()),
         encryption: Some("TLS 1.3 \u{b7} ML-KEM".into()),
         note: None,
+        lock_screen: None,
         removable: true,
         key: sample_key("4f1c 9a20 77de 03b5"),
         ssh: None,
@@ -1499,6 +1508,7 @@ fn inspector_airdrop(show: bool) -> AnyElement {
         address: None,
         encryption: Some("TLS 1.3 \u{b7} ML-KEM".into()),
         note: None,
+        lock_screen: None,
         removable: true,
         key: Default::default(),
         ssh: None,
@@ -1523,8 +1533,28 @@ fn inspector_this_computer(_: &Theme) -> AnyElement {
         address: Some("192.168.0.12".into()),
         encryption: None,
         note: None,
+        lock_screen: None,
         removable: false,
         key: sample_key("0b6e 51c3 9d82 fa47"),
+        ssh: None,
+    })
+    .into_any_element()
+}
+
+fn inspector_lock_screen(_: &Theme) -> AnyElement {
+    InspectorView::new(InspectorState {
+        name: "desk-pc".into(),
+        os: Os::Windows,
+        address: None,
+        encryption: None,
+        note: None,
+        lock_screen: Some(LockScreen {
+            short: "Lock screen shut to others".into(),
+            whole: "Only whoever is at this computer can use the lock screen, the sign-in screen and elevation prompts."
+                .into(),
+        }),
+        removable: false,
+        key: sample_key("4f1c 9a20 77de 03b5"),
         ssh: None,
     })
     .into_any_element()
@@ -2022,6 +2052,7 @@ fn inspector_unheard(_: &Theme) -> AnyElement {
         address: None,
         encryption: None,
         note: Some("Arranged on macpro-xiyo".into()),
+        lock_screen: None,
         removable: true,
         key: sample_key("e2a9 6b10 c4f7 3d58"),
         ssh: Some(SshOffer::NoHost),
@@ -2050,6 +2081,7 @@ fn inspector_arranged(_: &Theme) -> AnyElement {
         address: Some("192.168.0.33".into()),
         encryption: Some("TLS 1.3 \u{b7} ML-KEM".into()),
         note: Some("Arranged on thinkpad".into()),
+        lock_screen: None,
         removable: true,
         key: sample_key("7d04 e8b2 19af 6c35"),
         ssh: None,
@@ -2066,6 +2098,7 @@ fn inspector_ssh(_: &Theme) -> AnyElement {
         address: Some("192.168.0.40".into()),
         encryption: None,
         note: None,
+        lock_screen: None,
         removable: true,
         key: sample_key("9c3e 0a71 f25b 84d6"),
         ssh: Some(SshOffer::Ready {

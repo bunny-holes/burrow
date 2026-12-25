@@ -163,6 +163,7 @@ mod tests {
                 .collect(),
             key_exchange,
             input: burrow_app::InputStatus::Allowed,
+            secure_desktop: None,
             airdrop_notice: false,
             in_control: burrow_app::InControl::Here,
         }

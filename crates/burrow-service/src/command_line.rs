@@ -12,6 +12,19 @@ pub fn command_line(program: &str, arguments: &[&str]) -> String {
     line
 }
 
+/// Whether this command line runs `program`. Windows gives back the one it was handed: the program in quotes or, where it
+/// has no space, as it is.
+#[cfg_attr(
+    not(any(windows, test)),
+    expect(dead_code, reason = "only Windows has the service")
+)]
+pub(crate) fn runs(line: &str, program: &str) -> bool {
+    [command_line(program, &[]).as_str(), program]
+        .into_iter()
+        .filter_map(|start| line.strip_prefix(start))
+        .any(|arguments| arguments.is_empty() || arguments.starts_with(' '))
+}
+
 fn push_argument(line: &mut String, argument: &str) {
     if !argument.is_empty() && !argument.contains([' ', '\t', '\n', '"']) {
         line.push_str(argument);
@@ -44,7 +57,24 @@ fn push_backslashes(line: &mut String, count: usize) {
 
 #[cfg(test)]
 mod tests {
-    use super::command_line;
+    use super::{command_line, runs};
+
+    #[test]
+    fn a_command_line_runs_the_program_it_starts_with() {
+        let program = r"C:\Program Files\Burrow\burrow.exe";
+        let run = ["service", "run"];
+
+        assert!(runs(&command_line(program, &run), program));
+        assert!(runs(program, program));
+        assert!(runs(r"D:\burrow.exe service run", r"D:\burrow.exe"));
+        for other in [
+            command_line(r"C:\Program Files\Burrow 1\burrow.exe", &run),
+            command_line(r"D:\burrow.exe", &run),
+            format!("{program}.old service run"),
+        ] {
+            assert!(!runs(&other, program), "{other}");
+        }
+    }
 
     #[test]
     fn the_program_is_quoted_and_plain_arguments_are_not() {

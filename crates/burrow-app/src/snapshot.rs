@@ -64,6 +64,9 @@ pub struct Snapshot {
     pub key_exchange: Option<KeyExchange>,
     /// Whether the OS lets Burrow use the mouse and keyboard.
     pub input: InputStatus,
+    /// Whether other computers can use the lock screen here, as Burrow's service on Windows was installed. None on
+    /// another system, where nobody chose.
+    pub secure_desktop: Option<SecureDesktop>,
     /// Whether to say that `AirDrop` slows the connection: it lets nearby devices find this computer, and a connection
     /// that stands goes over Wi-Fi.
     pub airdrop_notice: bool,
@@ -109,6 +112,15 @@ impl Snapshot {
             ..self
         }
     }
+}
+
+/// Whether other computers can use what Windows shows on its secure desktop: the lock screen, the sign-in screen and
+/// elevation prompts.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum SecureDesktop {
+    Open,
+    /// Left to whoever is at the computer.
+    Shut,
 }
 
 /// A place as the screen lists it.

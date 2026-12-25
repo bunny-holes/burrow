@@ -7,8 +7,9 @@ use saseon::draw::{Corner, Cut, marks_inside_plate, plate};
 use saseon::text::NO_VALUE;
 use saseon::theme::{DISPLAY, MONO, Theme};
 use saseon::{
-    App, ClickEvent, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, svg,
+    AnyElement, App, ClickEvent, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div,
+    prelude::FluentBuilder, px, svg,
 };
 
 use crate::entities::computer::os_icon;
@@ -25,6 +26,8 @@ pub(crate) struct InspectorState {
     /// What stands in the way of moving its card here: the computer that arranges the two, or that its card is on other
     /// desks. Then Remove ends the pairing instead.
     pub(crate) note: Option<SharedString>,
+    /// Whether other computers can use its lock screen; none for another computer, and where nobody chose.
+    pub(crate) lock_screen: Option<LockScreen>,
     /// Whether it can be taken off the desk. The draft dims Remove for this computer.
     pub(crate) removable: bool,
     /// Its key, as four lines of four groups of four hex digits: the same lines the other computer shows for itself,
@@ -32,6 +35,14 @@ pub(crate) struct InspectorState {
     pub(crate) key: [SharedString; 4],
     /// Pairing it over SSH, for a computer not paired now; none for this computer and for one paired.
     pub(crate) ssh: Option<SshOffer>,
+}
+
+/// Whether other computers can use the lock screen of this one: a few words, and the whole sentence for assistive
+/// technology.
+#[derive(Clone, PartialEq, Debug)]
+pub(crate) struct LockScreen {
+    pub(crate) short: SharedString,
+    pub(crate) whole: SharedString,
 }
 
 /// What the inspector's Pair over SSH can do for the chosen computer.
@@ -124,6 +135,7 @@ impl RenderOnce for InspectorView {
             address,
             encryption,
             note,
+            lock_screen,
             removable,
             key,
             ssh,
@@ -156,7 +168,7 @@ impl RenderOnce for InspectorView {
                     .child(address_line(os, address, &theme))
                     .child(encryption_line(encryption, &theme))
                     .child(key_lines(key, &theme))
-                    .child(note_line(note, &theme)),
+                    .child(last_line(note, lock_screen, &theme)),
             )
             .child(
                 div()
@@ -277,9 +289,21 @@ fn key_lines(key: [SharedString; 4], theme: &Theme) -> impl IntoElement {
         .child(div().flex().flex_col().children(key))
 }
 
-/// Why the card does not move here. The line is kept for every computer, hidden when there is nothing to say, so choosing
-/// another moves nothing.
-fn note_line(note: Option<SharedString>, theme: &Theme) -> impl IntoElement {
+/// Why the card does not move here, or whether other computers can use the lock screen here. The line is kept for every
+/// computer, hidden when there is nothing to say, so choosing another moves nothing.
+fn last_line(
+    note: Option<SharedString>,
+    lock_screen: Option<LockScreen>,
+    theme: &Theme,
+) -> AnyElement {
+    if let Some(LockScreen { short, whole }) = lock_screen {
+        return line(IconName::Cursor, short, theme.muted())
+            .id("inspector-lock-screen")
+            .debug_selector(|| "inspector-lock-screen".into())
+            .role(Role::Label)
+            .aria_label(whole)
+            .into_any_element();
+    }
     let shown = note.is_some();
     let note = note.unwrap_or_default();
     line(IconName::Layout, note.clone(), theme.muted())
@@ -292,6 +316,7 @@ fn note_line(note: Option<SharedString>, theme: &Theme) -> impl IntoElement {
                 line.invisible()
             }
         })
+        .into_any_element()
 }
 
 const COPY_KEY: &str = "Copy this computer's key";

@@ -7,7 +7,7 @@ use anyhow::{Context, anyhow};
 use burrow_app::port::notifier::Notifier;
 use burrow_app::port::presenter::Presenter;
 use burrow_app::port::store::IdentityKey;
-use burrow_app::{Ports, State, identity_key};
+use burrow_app::{Ports, SecureDesktop, State, identity_key};
 use burrow_commands::{LocalCommands, SshRemote};
 use burrow_discovery::MdnsDiscovery;
 use burrow_input::{LetGo, SystemInputCapture, SystemInputEmulation};
@@ -33,6 +33,7 @@ pub(crate) struct Core {
     commands: LocalCommands,
     remote: SshRemote,
     shown_certificate: RdpCertificate,
+    input_emulation: SystemInputEmulation,
 }
 
 impl Core {
@@ -67,7 +68,17 @@ impl Core {
             commands,
             remote,
             shown_certificate: RdpCertificate::new(runtime),
+            input_emulation: SystemInputEmulation::new(),
         })
+    }
+
+    /// Whether other computers can use the lock screen here, as Burrow's service was installed.
+    pub(crate) fn with_secure_desktop(mut self, choice: SecureDesktop) -> Self {
+        self.state.secure_desktop_is(choice);
+        if choice == SecureDesktop::Shut {
+            self.input_emulation = SystemInputEmulation::without_secure_desktop();
+        }
+        self
     }
 
     /// The core's ports, with the window's `presenter` and `notifier`. A panic lets go of what was put in first.
@@ -76,8 +87,7 @@ impl Core {
         presenter: Box<dyn Presenter>,
         notifier: Box<dyn Notifier>,
     ) -> (State, Ports) {
-        let input_emulation = SystemInputEmulation::new();
-        let_go_on_panic(input_emulation.letting_go());
+        let_go_on_panic(self.input_emulation.letting_go());
         let ports = Ports {
             network: Box::new(self.network),
             discovery: Box::new(MdnsDiscovery::new()),
@@ -90,7 +100,7 @@ impl Core {
             remote_desktop: Box::new(burrow_remote_desktop::SystemRemoteDesktop::default()),
             shown_certificate: Box::new(self.shown_certificate),
             input_capture: Box::new(SystemInputCapture::new()),
-            input_emulation: Box::new(input_emulation),
+            input_emulation: Box::new(self.input_emulation),
             commands: Box::new(self.commands),
             remote: Box::new(self.remote),
             clock: Box::new(SystemClock::start()),

@@ -25,6 +25,9 @@ to move.
   Windows takes for public; `burrow service install` and `burrow service status` say so when this computer is on one.
   `--networks all` or `private`, and `--allow-from <addresses>`, choose whom to let in, and what you leave out stays as the
   rule there has it, one you narrowed by hand included. (#127)
+- On Windows, `burrow service install --secure-desktop off` leaves the lock screen, the sign-in screen and elevation
+  prompts to whoever is at the computer. Otherwise a paired computer can use them too, as before. A newer build keeps the
+  choice, and `burrow service status` and the window say how it is. (#128)
 
 ### Added
 
@@ -93,8 +96,8 @@ to move.
   itself on, so there nothing changes. On any other network open Burrow once and say which place it is. (#135)
 - **`desk.toml` holds your places, each with its desk, and an earlier build cannot read it.** The desk of an earlier
   build is read and kept anew by itself. (#135)
-- **On Windows, the window and Burrow's service speak pipe protocol 11, and refuse a build that speaks another.** Run
-  `burrow service install` from the new build, as after every build. (#72, #130, #133, #135, #146, #157, #185)
+- **On Windows, the window and Burrow's service speak pipe protocol 12, and refuse a build that speaks another.** Run
+  `burrow service install` from the new build, as after every build. (#72, #128, #130, #133, #135, #146, #157, #185)
 - On Windows, `burrow service install` puts Burrow's folder on the system's `Path`, and beside `burrow.exe` a `burrow.com`,
   the same program for a terminal. `burrow` then works in every terminal opened from then on: the shell waits for it,
   shows what it says and gets its exit code. Without anything more it opens the desk and leaves the terminal. Before,

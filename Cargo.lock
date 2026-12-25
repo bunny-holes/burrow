@@ -4550,7 +4550,7 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 [[package]]
 name = "jeopseon"
 version = "0.2.0"
-source = "git+https://github.com/bunny-holes/jeopseon?branch=XIYO%2Fissue-40-gesture-meaning#fcb75db82b2e8064e55e58e85b61168fe3fe4bd9"
+source = "git+https://github.com/bunny-holes/jeopseon?branch=XIYO%2Fburrow-integration#5d5b4996bea915a2d98334723a1a17c51c351cae"
 dependencies = [
  "astro-dnssd",
  "core-foundation",
@@ -4568,7 +4568,7 @@ dependencies = [
 [[package]]
 name = "jeopseon-network"
 version = "0.2.0"
-source = "git+https://github.com/bunny-holes/jeopseon?branch=XIYO%2Fissue-66-tailscale#ceb7f80f7e3ef14dc45c4ec22dbd42c5391c2cee"
+source = "git+https://github.com/bunny-holes/jeopseon?branch=XIYO%2Fburrow-integration#5d5b4996bea915a2d98334723a1a17c51c351cae"
 dependencies = [
  "core-foundation",
  "system-configuration",
