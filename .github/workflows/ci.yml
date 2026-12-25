@@ -15,9 +15,13 @@ concurrency:
 
 jobs:
   check:
-    # macOS checks run locally. Five burrow-ui tests fail on Windows: four of a pressed banner and
-    # the_core_and_the_window_together. Fix them and restore that job before shipping a Windows build.
-    runs-on: ubuntu-22.04
+    name: check (${{ matrix.os }})
+    # macOS is checked on a Mac before each push: GitHub often has no macOS runner free (#151).
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-2025]
+    runs-on: ${{ matrix.os }}
     env:
       CARGO_PROFILE_DEV_DEBUG: 0
       # Every run starts without our own crates (rust-cache leaves them out), so what is kept to build them again is waste.
@@ -35,6 +39,7 @@ jobs:
         with:
           tool: cargo-nextest,cargo-deny
       - name: Install the system libraries GPUI links on Linux
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libfontconfig-dev

@@ -29,7 +29,7 @@ crates, builds the dependencies a second time, with other features.
 Use Git to check out `main` and rustup to install the toolchain in `rust-toolchain.toml`.
 For the workspace checks, install cargo-nextest and cargo-deny. The Ubuntu CI job also installs
 `libxkbcommon-x11-dev`, `libwayland-dev`, `libx11-xcb-dev` and `libfontconfig-dev` for GPUI.
-CI runs the checks on Linux, but Burrow does not support Linux yet.
+CI runs the checks on Linux and Windows, but Burrow does not support Linux yet.
 
 ```sh
 git clone --branch main https://github.com/bunny-holes/burrow.git

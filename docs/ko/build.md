@@ -28,7 +28,7 @@
 Git으로 `main` 브랜치를 체크아웃하세요. rustup으로 `rust-toolchain.toml`의 도구 모음을 사용하세요.
 워크스페이스 검사를 위해 cargo-nextest와 cargo-deny를 설치하세요. Ubuntu CI에서는 GPUI에 필요한
 `libxkbcommon-x11-dev`, `libwayland-dev`, `libx11-xcb-dev`와 `libfontconfig-dev`도 설치합니다.
-CI는 Linux에서 검사를 돌리지만 Burrow는 아직 Linux를 지원하지 않습니다.
+CI는 Linux와 Windows에서 검사를 돌리지만 Burrow는 아직 Linux를 지원하지 않습니다.
 
 ```sh
 git clone --branch main https://github.com/bunny-holes/burrow.git
