@@ -9,9 +9,12 @@ Window
   Button "kiosk, Not answering"  on_action=Click,Focus selected=true
   Button "thinkpad, Nearby, on the shelf"  on_action=Click,Focus selected=false
   Button "old-mini, Not reachable"  on_action=Click,Focus selected=false
+  Label  value="Tailscale: On"
+  Label  value="Not found yet: old-mini. Have it at one place with this computer once, with Tailscale on both."
 
-story      0,0 260x264
-elsewhere  0,0 260x264
+story      0,0 260x373
+elsewhere  0,0 260x373
 far-0-0    0,55 260x48
 far-0-1    0,103 260x48
 far-1-0    0,216 260x48
+tailscale  0,276 260x97

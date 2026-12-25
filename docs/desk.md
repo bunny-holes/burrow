@@ -34,7 +34,8 @@ from home, or either from a café. **Elsewhere** lists the computers of your oth
   open its screen, or to turn Remote Desktop on there first, as the sections below say.
 - **Not answering:** this computer knows where it is, but gets no answer. It is off or asleep, Burrow does not run there,
   or Tailscale is off there. Burrow tries again by itself.
-- **Not reachable:** Tailscale is off on this computer, or that computer never said where it answers.
+- **Not reachable:** Tailscale is off on this computer, or that computer never said where it answers. The line below the
+  list says which.
 - **Nearby, on the shelf:** it is on this network. Place it to share with it here.
 
 Nothing needs to be set up. Two computers tell each other where they answer over Tailscale while they are connected at one

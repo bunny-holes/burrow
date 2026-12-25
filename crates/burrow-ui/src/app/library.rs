@@ -44,7 +44,7 @@ use crate::pages::desk::{
     PairingDialogState, PairingDialogView, PairingHintState, PairingHintView, PermissionsState,
     PermissionsView, RemoteDesktopOffer, RemoteDesktopOffersView, RemoteDesktopState,
     RemoteDesktopSwitch, RemoteDesktopView, ShelfActions, ShelfCardLook, ShelfCardState,
-    ShelfState, ShelfView, SshOffer, ToastNews, code_field, toast as answer,
+    ShelfState, ShelfView, SshOffer, TailscaleState, ToastNews, code_field, toast as answer,
 };
 use crate::pages::log::{LogLevel, LogLine, LogState, LogView};
 use crate::pages::remote_screen::{
@@ -104,7 +104,7 @@ struct Story {
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 107] = [
+const STORIES: [Story; 108] = [
     Story {
         key: "window",
         title: "Window: the frame and its rows, with the toolbar sharing and an empty panel",
@@ -866,6 +866,13 @@ const STORIES: [Story; 107] = [
         view: elsewhere,
     },
     Story {
+        key: "elsewhere-tailscale-off",
+        title: "Desk: other places while Tailscale is off here",
+        frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
+        pointer: None,
+        view: elsewhere_tailscale_off,
+    },
+    Story {
         key: "elsewhere-outside",
         title: "Desk: what makes this network a place",
         frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
@@ -1178,7 +1185,7 @@ fn elsewhere(_: &Theme) -> AnyElement {
         reach: SharedString::new_static(reach),
         is_selected,
     };
-    elsewhere_as(ElsewhereState::Computers(vec![
+    let groups = vec![
         FarGroup {
             place: Some(("Home".into(), Mark::Ears)),
             computers: vec![
@@ -1201,7 +1208,37 @@ fn elsewhere(_: &Theme) -> AnyElement {
             place: None,
             computers: vec![far("old", "old-mini", (false, "Not reachable"), false)],
         },
-    ]))
+    ];
+    elsewhere_as(ElsewhereState::Computers {
+        groups,
+        tailscale: Some(TailscaleState {
+            status: "On".into(),
+            note: "Not found yet: old-mini. Have it at one place with this computer once, with Tailscale on both."
+                .into(),
+            is_on: true,
+        }),
+    })
+}
+
+fn elsewhere_tailscale_off(_: &Theme) -> AnyElement {
+    elsewhere_as(ElsewhereState::Computers {
+        groups: vec![FarGroup {
+            place: Some(("Home".into(), Mark::Ears)),
+            computers: vec![FarState {
+                id: ComputerId::from_claim("surface").expect("a sample id is letters"),
+                name: "surface-7".into(),
+                is_reached: false,
+                reach: "Not reachable".into(),
+                is_selected: false,
+            }],
+        }],
+        tailscale: Some(TailscaleState {
+            status: "Off".into(),
+            note: "Until it is on, other places can\u{2019}t be reached. Sharing here goes on."
+                .into(),
+            is_on: false,
+        }),
+    })
 }
 
 fn elsewhere_outside(_: &Theme) -> AnyElement {

@@ -9,7 +9,11 @@ use saseon::a11y::static_text;
 use saseon::button::Button;
 use saseon::draw::{live_ring, offline_ring};
 use saseon::label::Label;
-use saseon::theme::{DISPLAY, MONO, SANS, Theme};
+use saseon::space::Space;
+use saseon::styled::Side;
+use saseon::text::Step;
+use saseon::theme::{DISPLAY, MONO, SANS, Theme, Tone};
+use saseon::{ThemeStyled as _, h_flex, v_flex};
 
 use super::card_face::brackets;
 use crate::entities::place::PlaceMark;
@@ -19,11 +23,23 @@ use crate::shared::callback::Callback;
 /// makes this network a place.
 #[derive(Clone, PartialEq, Debug)]
 pub(crate) enum ElsewhereState {
-    Computers(Vec<FarGroup>),
-    /// Whether the network can become a place now: not while it is being found out, or when nothing tells it from others.
-    Outside {
-        can_ask: bool,
+    Computers {
+        groups: Vec<FarGroup>,
+        /// None where the system does not say how it is.
+        tailscale: Option<TailscaleState>,
     },
+    /// Whether the network can become a place now: not while it is being found out, or when nothing tells it from others.
+    Outside { can_ask: bool },
+}
+
+/// The Tailscale on this computer, which is the way to them.
+#[derive(Clone, PartialEq, Debug)]
+pub(crate) struct TailscaleState {
+    /// Whether it is on.
+    pub(crate) status: SharedString,
+    /// What that means for the computers above.
+    pub(crate) note: SharedString,
+    pub(crate) is_on: bool,
 }
 
 /// The computers of one place, under its name.
@@ -64,7 +80,14 @@ impl RenderOnce for ElsewhereView {
             make_a_place,
         } = self.actions;
         let (title, body) = match self.state {
-            ElsewhereState::Computers(groups) => ("Elsewhere", groups_of(groups, select, &theme)),
+            ElsewhereState::Computers { groups, tailscale } => (
+                "Elsewhere",
+                v_flex()
+                    .gap_by(Space::Gap)
+                    .child(groups_of(groups, select, &theme))
+                    .children(tailscale.map(|tailscale| the_way(tailscale, &theme)))
+                    .into_any_element(),
+            ),
             ElsewhereState::Outside { can_ask } => ("Here", here(can_ask, make_a_place)),
         };
         div()
@@ -98,6 +121,41 @@ fn here(can_ask: bool, make_a_place: Callback<ClickEvent>) -> gpui::AnyElement {
                 .on_click(move |event, window, cx| make_a_place(event, window, cx)),
         )
         .into_any_element()
+}
+
+/// How the Tailscale here is, under the computers it leads to.
+fn the_way(tailscale: TailscaleState, theme: &Theme) -> impl IntoElement {
+    let TailscaleState {
+        status,
+        note,
+        is_on,
+    } = tailscale;
+    let tone = if is_on { Tone::Muted } else { Tone::Signal };
+    let line = h_flex()
+        .justify_between()
+        .step(Step::Strong)
+        .child("Tailscale")
+        .child(
+            div()
+                .step(Step::Mono)
+                .tone(tone, theme)
+                .child(status.clone()),
+        );
+    v_flex()
+        .debug_selector(|| "tailscale".to_owned())
+        .gap_by(Space::Tight)
+        .pad_y(Space::Gap)
+        .rule(Side::Top, Tone::Hair, theme)
+        .child(static_text(
+            "tailscale-status",
+            SharedString::from(format!("Tailscale: {status}")),
+            line,
+        ))
+        .child(static_text(
+            "tailscale-note",
+            note.clone(),
+            div().step(Step::Small).tone(Tone::Muted, theme).child(note),
+        ))
 }
 
 fn groups_of(

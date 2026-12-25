@@ -131,8 +131,7 @@ somewhere else now keeps its cell, hatched as any that is offline. While Tailsca
 it, the panel lists it too. A laptop you carry can stand on the desks of several places.
 Burrow uses the Tailscale already on this computer and only says how it is. Outside, the two
 change sides. The room of the board goes to the computers elsewhere, and the panel holds this
-computer, alone. The app links them, and says so in the list. The line about Tailscale at the foot of
-the panel and the changed sides outside are in the draft only.
+computer, alone. In the app they do not change sides yet: outside, the list stays in the panel.
 
 ### Remote Desktop
 

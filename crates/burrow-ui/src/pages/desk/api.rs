@@ -10,7 +10,7 @@ use burrow_app::{
 };
 use burrow_domain::{
     Arranger, Computer, ComputerId, ComputerName, OnShelf, Os, PAIRING_TRIES, RemoteDesktopStatus,
-    Standing, Whereabouts,
+    Standing, Tailscale, Whereabouts,
 };
 use gpui::SharedString;
 use saseon::IconName;
@@ -23,7 +23,7 @@ use super::ui::{
     InspectorState, JoinLook, JoinState, Namesake, NoticeCardState, OpenRemoteDesktop,
     OutsideState, PairingAskState, PairingHintState, PermissionsState, RemoteDesktopAsk,
     RemoteDesktopOffer, RemoteDesktopState, RemoteDesktopSwitch, RemoveAsk, ShelfCardLook,
-    ShelfCardState, ShelfState, SshAsk, SshOffer, ToastNews, ToastState, TrustAsk,
+    ShelfCardState, ShelfState, SshAsk, SshOffer, TailscaleState, ToastNews, ToastState, TrustAsk,
 };
 
 /// This computer's permissions, whatever they are. While sharing is stopped nothing asks the system, so no answer stands.
@@ -213,8 +213,58 @@ pub(super) fn elsewhere_state(
     };
     outside
         .into_iter()
-        .chain((!groups.is_empty()).then_some(ElsewhereState::Computers(groups)))
+        .chain((!groups.is_empty()).then(|| ElsewhereState::Computers {
+            groups,
+            tailscale: tailscale_state(snapshot),
+        }))
         .collect()
+}
+
+/// How the Tailscale on this computer is, and what that means for the computers elsewhere: why they cannot be reached, or
+/// what is missing for those that are not yet. None where the system does not say.
+fn tailscale_state(snapshot: &Snapshot) -> Option<TailscaleState> {
+    let here = snapshot.tailscale?;
+    let is_at_a_place = matches!(
+        snapshot.whereabouts,
+        Whereabouts::At { .. } | Whereabouts::Between { last: Some(_) }
+    );
+    let goes_on = if is_at_a_place {
+        " Sharing here goes on."
+    } else {
+        ""
+    };
+    let (status, note) = match here {
+        Tailscale::On(_) => {
+            let not_met: Vec<&str> = snapshot
+                .elsewhere
+                .iter()
+                .filter(|far| far.reach == Reach::OutOfReach)
+                .map(|far| far.computer.name.as_str())
+                .collect();
+            let note = if not_met.is_empty() {
+                "The way to computers at other places.".to_owned()
+            } else {
+                format!(
+                    "Not found yet: {}. Have it at one place with this computer once, with Tailscale on both.",
+                    not_met.join(", ")
+                )
+            };
+            ("On", note)
+        }
+        Tailscale::Off => (
+            "Off",
+            format!("Until it is on, other places can\u{2019}t be reached.{goes_on}"),
+        ),
+        Tailscale::NotInstalled => (
+            "Not installed",
+            format!("Without it, other places can\u{2019}t be reached.{goes_on}"),
+        ),
+    };
+    Some(TailscaleState {
+        status: status.into(),
+        note: note.into(),
+        is_on: here.is_on(),
+    })
 }
 
 fn join_state(desk_join: DeskJoin) -> JoinState {
@@ -908,7 +958,7 @@ mod tests {
     use burrow_domain::{Cell, Computer, Desk, Notice, NoticeKind, Os, PairingCode, Toward};
     use burrow_testkit::build::{
         computer, computer_with_fingerprint, fingerprint, id, ignored, pairing_code, placed,
-        waiting,
+        tailscale_on, waiting,
     };
 
     use super::*;
@@ -1738,7 +1788,7 @@ mod tests {
         let said = |reach| {
             let (snapshot, _) = with_far(reach);
             let states = elsewhere_state(&snapshot, None);
-            let Some(ElsewhereState::Computers(groups)) = states.last() else {
+            let Some(ElsewhereState::Computers { groups, .. }) = states.last() else {
                 panic!("it is listed: {states:?}");
             };
             let far = &groups[0].computers[0];
@@ -1756,6 +1806,46 @@ mod tests {
         );
         assert_eq!(said(Reach::Silent), (false, "Not answering".to_owned()));
         assert_eq!(said(Reach::OutOfReach), (false, "Not reachable".to_owned()));
+    }
+
+    #[test]
+    fn the_list_says_why_other_places_cannot_be_reached() {
+        let said = |tailscale, reach, whereabouts| {
+            let (mut snapshot, _) = with_far(reach);
+            snapshot.tailscale = tailscale;
+            snapshot.whereabouts = whereabouts;
+            tailscale_state(&snapshot).map(|state| (state.status, state.note.to_string()))
+        };
+        let home = burrow_testkit::build::at_home();
+        let outside = Whereabouts::Outside { network: None };
+        let words = |status: &'static str, note: &str| Some((status.into(), note.to_owned()));
+
+        assert_eq!(
+            said(Some(tailscale_on(1)), LINKED, home),
+            words("On", "The way to computers at other places.")
+        );
+        assert_eq!(
+            said(Some(tailscale_on(1)), Reach::OutOfReach, home),
+            words(
+                "On",
+                "Not found yet: office-pc. Have it at one place with this computer once, with Tailscale on both."
+            )
+        );
+        assert_eq!(
+            said(Some(Tailscale::Off), Reach::OutOfReach, home),
+            words(
+                "Off",
+                "Until it is on, other places can\u{2019}t be reached. Sharing here goes on."
+            )
+        );
+        assert_eq!(
+            said(Some(Tailscale::NotInstalled), Reach::OutOfReach, outside),
+            words(
+                "Not installed",
+                "Without it, other places can\u{2019}t be reached."
+            )
+        );
+        assert_eq!(said(None, Reach::OutOfReach, home), None);
     }
 
     #[test]

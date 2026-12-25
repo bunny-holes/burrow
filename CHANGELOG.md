@@ -36,7 +36,8 @@ to move.
   Computers of other places are listed under **Elsewhere**. (#135)
 - **Paired computers reach each other over Tailscale**, from wherever they are. Two computers that both have Tailscale on
   tell each other their addresses there while they are together, and find each other again when they are apart, from any
-  network. **Elsewhere** says how long the way takes, or that a computer does not answer. Remote Desktop opens over it.
+  network. **Elsewhere** says how long the way takes, or that a computer does not answer, and below the list whether
+  Tailscale is on here. Remote Desktop opens over it.
   The mouse, the keyboard and the clipboard are not shared over it: nobody sees the other screen. Burrow uses the
   Tailscale you have and contains none, and a computer you have not paired gets no connection over it. Connect the two at
   one place once with this build, so that each hears where the other is. (#185)

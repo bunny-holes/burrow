@@ -1,0 +1,15 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Label  value=Elsewhere
+  Heading "Home"  level=4
+  Button "surface-7, Not reachable"  on_action=Click,Focus selected=false
+  Label  value="Tailscale: Off"
+  Label  value="Until it is on, other places can’t be reached. Sharing here goes on."
+
+story      0,0 260x196
+elsewhere  0,0 260x196
+far-0-0    0,55 260x48
+tailscale  0,115 260x81
