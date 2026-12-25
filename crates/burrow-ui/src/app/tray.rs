@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use burrow_app::{Msg, Outbox};
-use gpui::{App, Global};
+use saseon::{App, Global};
 use tray_icon::menu::{self, IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 
@@ -137,7 +137,7 @@ fn answer(item: Item, to_core: &Outbox, cx: &mut App) {
 #[cfg(test)]
 mod tests {
     use burrow_app::mailbox;
-    use gpui::TestAppContext;
+    use saseon::TestAppContext;
 
     use super::*;
     use crate::app::window::open_desk;
@@ -156,7 +156,7 @@ mod tests {
         assert!(Icon::from_rgba(mark(), MARK_SIDE, MARK_SIDE).is_ok());
     }
 
-    #[gpui::test]
+    #[saseon::test]
     fn open_brings_the_desk_forward(cx: &mut TestAppContext) {
         let (to_core, _inbox) = mailbox();
         let _ui = cx.update(|cx| open_desk(cx, to_core.clone(), no_remote_screens()));
@@ -166,7 +166,7 @@ mod tests {
             desk.update(cx, |_, window, _| window.is_window_active())
                 .expect("the desk window is open")
         };
-        gpui::VisualTestContext::from_window(desk, cx).deactivate_window();
+        saseon::VisualTestContext::from_window(desk, cx).deactivate_window();
         assert!(!is_active(cx));
 
         cx.update(|cx| answer(Item::Open, &to_core, cx));

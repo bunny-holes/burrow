@@ -1,15 +1,15 @@
 use crate::shared::callback::Callback;
 use burrow_domain::Os;
-use gpui::{
-    App, ClickEvent, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, svg,
-};
 use saseon::Disableable as _;
 use saseon::IconName;
 use saseon::button::{Button, ButtonVariants as _};
 use saseon::draw::{Corner, Cut, marks_inside_plate, plate};
 use saseon::text::NO_VALUE;
 use saseon::theme::{DISPLAY, MONO, Theme};
+use saseon::{
+    App, ClickEvent, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, svg,
+};
 
 use crate::entities::computer::os_icon;
 use crate::pages::desk::lib::os_name;
@@ -204,7 +204,7 @@ fn heading(name: SharedString, theme: &Theme) -> impl IntoElement {
 }
 
 /// A line under the name: an icon and a value in the mono font.
-fn line(icon: IconName, text: SharedString, color: gpui::Hsla) -> gpui::Div {
+fn line(icon: IconName, text: SharedString, color: saseon::Hsla) -> saseon::Div {
     div()
         .mt(px(4.))
         .flex()

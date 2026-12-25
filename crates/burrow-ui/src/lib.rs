@@ -2,6 +2,10 @@
 
 #![forbid(unsafe_code)]
 
+// GPUI's macros (`#[derive(IntoElement)]`, `actions!`, `#[saseon::test]`) write `::gpui`, and saseon is GPUI here: it
+// re-exports GPUI whole. Our own code says `saseon::`.
+extern crate saseon as gpui;
+
 mod app;
 mod entities;
 mod pages;

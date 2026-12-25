@@ -1,8 +1,8 @@
 //! Burrow's own colours beside saseon's theme tokens (`saseon::theme`): the logo's, and the accent's deeper shades where
 //! Burrow sets it on `panel2` or as text. The only file in this crate that makes colours.
 
-use gpui::{Hsla, rgb};
 use saseon::theme::{Role, Shade, Theme};
+use saseon::{Hsla, rgb};
 
 /// The colours of the burrow mark that are not theme tokens. They are the same in both appearances.
 #[derive(Clone, Copy)]

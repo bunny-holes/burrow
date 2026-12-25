@@ -2,17 +2,17 @@ use std::rc::Rc;
 
 use crate::shared::callback::Callback;
 use burrow_domain::{ComputerId, Os};
-use gpui::{
-    AnyElement, App, ClickEvent, Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    RenderOnce, Role, SharedString, Stateful, StatefulInteractiveElement, StyleRefinement, Styled,
-    Toggled, Window, div, prelude::FluentBuilder, px, svg,
-};
 use saseon::IconName;
 use saseon::draw::{
     Border, Cut, NewRing, edged_plate, empty_ring, focus_ring, focus_visible, live_ring,
 };
 use saseon::theme::Theme;
 use saseon::tooltip::{Placement, Tooltip};
+use saseon::{
+    AnyElement, App, ClickEvent, Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement,
+    RenderOnce, Role, SharedString, Stateful, StatefulInteractiveElement, StyleRefinement, Styled,
+    Toggled, Window, div, prelude::FluentBuilder, px, svg,
+};
 
 use super::card_face::{PLATE_CUT, brackets, icon_row, name_label};
 use super::shelf_view::ShelfActions;
@@ -338,7 +338,7 @@ impl Button {
     }
 
     /// The button without its focus, which needs the window.
-    fn frame(&self) -> Stateful<gpui::Div> {
+    fn frame(&self) -> Stateful<saseon::Div> {
         let Control {
             kind: _,
             label,
@@ -385,7 +385,7 @@ impl Button {
     /// What a screen reader is told of the button.
     #[cfg(test)]
     fn reported(&self, node: &mut accesskit::Node) {
-        use gpui::Element;
+        use saseon::Element;
 
         self.frame().write_a11y_info(node);
     }

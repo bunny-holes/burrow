@@ -3,7 +3,7 @@
 use burrow_app::port::transport::KeyExchange;
 use burrow_app::{ComputerStatus, InputStatus, ListeningStatus, Sharing, Snapshot};
 use burrow_domain::Whereabouts;
-use gpui::SharedString;
+use saseon::SharedString;
 
 use super::toolbar_view::{Running, SharingState, ToolbarFacts};
 use crate::shared::text::whole_milliseconds;

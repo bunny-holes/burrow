@@ -9,13 +9,13 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use gpui::{
+use saseon::assets::Assets;
+use saseon::theme::Theme;
+use saseon::{
     AppContext as _, Bounds, Context, HeadlessAppContext, IntoElement, Modifiers, MouseMoveEvent,
     ParentElement, Pixels, PlatformInput, Render, Styled, Window, WindowAppearance, canvas, div,
     point, px, size,
 };
-use saseon::assets::Assets;
-use saseon::theme::Theme;
 
 use super::{STORIES, Story, framed};
 use crate::app::theme::SCHEME;

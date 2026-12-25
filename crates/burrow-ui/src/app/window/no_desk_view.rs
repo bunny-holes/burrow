@@ -2,13 +2,13 @@
 //! type and the room of its dialogs.
 
 use crate::shared::callback::Callback;
-use gpui::{
-    App, ClickEvent, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, px,
-};
 use saseon::a11y::static_text;
 use saseon::button::{Button, ButtonVariants as _};
 use saseon::theme::{DISPLAY, SANS, Theme};
+use saseon::{
+    App, ClickEvent, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, px,
+};
 
 const TITLE: &str = "Burrow cannot show the desk";
 

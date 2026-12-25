@@ -1,10 +1,10 @@
 use burrow_domain::PairingCode;
-use gpui::{
+use saseon::IconName;
+use saseon::theme::{MONO, SANS, Theme};
+use saseon::{
     App, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
     SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, svg,
 };
-use saseon::IconName;
-use saseon::theme::{MONO, SANS, Theme};
 
 /// What the line under the board says of pairing.
 #[derive(Clone, PartialEq, Debug)]
@@ -55,7 +55,7 @@ impl RenderOnce for PairingHintView {
 }
 
 /// The line's icon and words, read by the eye; a screen reader hears `said`.
-fn hint(icon: IconName, said: SharedString, theme: &Theme) -> gpui::Stateful<gpui::Div> {
+fn hint(icon: IconName, said: SharedString, theme: &Theme) -> saseon::Stateful<saseon::Div> {
     div()
         .id("pairing-hint")
         .role(Role::Status)
@@ -79,7 +79,11 @@ fn hint(icon: IconName, said: SharedString, theme: &Theme) -> gpui::Stateful<gpu
         )
 }
 
-fn code_hint(name: &SharedString, code: PairingCode, theme: &Theme) -> gpui::Stateful<gpui::Div> {
+fn code_hint(
+    name: &SharedString,
+    code: PairingCode,
+    theme: &Theme,
+) -> saseon::Stateful<saseon::Div> {
     hint(
         IconName::Link,
         SharedString::from(format!("Enter {code} on {name} to pair.")),
@@ -91,7 +95,7 @@ fn code_hint(name: &SharedString, code: PairingCode, theme: &Theme) -> gpui::Sta
 }
 
 /// The whole sentence, wrapped rather than cut, since what settles it comes last; the icon stays by its first line.
-fn disagreeing_hint(said: SharedString, theme: &Theme) -> gpui::Stateful<gpui::Div> {
+fn disagreeing_hint(said: SharedString, theme: &Theme) -> saseon::Stateful<saseon::Div> {
     hint(IconName::Warn, said.clone(), theme)
         .items_start()
         .child(div().flex_1().min_w_0().child(said))

@@ -1,11 +1,6 @@
 //! The debug window's view.
 
 use crate::shared::callback::Callback;
-use gpui::{
-    App, ClickEvent, CursorStyle, Div, FontWeight, InteractiveElement as _, IntoElement,
-    MouseButton, ParentElement as _, Pixels, RenderOnce, Role, SharedString, Size, Stateful,
-    StatefulInteractiveElement as _, Styled as _, Window, div, px, size, svg,
-};
 use saseon::IconName;
 use saseon::WindowBorder;
 use saseon::a11y::{disabled, static_text};
@@ -13,6 +8,11 @@ use saseon::draw::{Cut, focus_ring, focus_visible, live_ring, offline_ring, plat
 use saseon::label::Label;
 use saseon::text::NO_VALUE;
 use saseon::theme::{MONO, SANS, Theme};
+use saseon::{
+    App, ClickEvent, CursorStyle, Div, FontWeight, InteractiveElement as _, IntoElement,
+    MouseButton, ParentElement as _, Pixels, RenderOnce, Role, SharedString, Size, Stateful,
+    StatefulInteractiveElement as _, Styled as _, Window, div, px, size, svg,
+};
 
 use super::sparkline::sparkline;
 
@@ -184,7 +184,7 @@ fn head(actions: DebugActions, theme: &Theme) -> impl IntoElement {
                 .left_0()
                 .size_full()
                 .invisible()
-                .group_hover("debug-head", gpui::Styled::visible)
+                .group_hover("debug-head", saseon::Styled::visible)
                 .child(plate(Cut::top_right(HEAD_CUT), Some(theme.panel2()), None)),
         )
         .child(
@@ -484,7 +484,7 @@ mod tests {
     use std::cell::Cell;
     use std::rc::Rc;
 
-    use gpui::{
+    use saseon::{
         Bounds, Context, Element as _, Modifiers, Pixels, Render, TestAppContext, VisualTestContext,
     };
     use serde_json::Value;
@@ -631,7 +631,7 @@ mod tests {
             .collect()
     }
 
-    #[gpui::test]
+    #[saseon::test]
     fn the_draft_window_is_its_size(cx: &mut TestAppContext) {
         let mut window = the_window(cx, draft_state());
 
@@ -647,7 +647,7 @@ mod tests {
         );
     }
 
-    #[gpui::test]
+    #[saseon::test]
     fn with_nothing_from_the_core_the_window_keeps_its_padding(cx: &mut TestAppContext) {
         let mut window = the_window(cx, DebugState::default());
 
@@ -663,7 +663,7 @@ mod tests {
         assert_eq!(labels_with_role(&nodes, "Definition"), [NO_VALUE; 7]);
     }
 
-    #[gpui::test]
+    #[saseon::test]
     fn a_computer_row_has_the_drafts_columns(cx: &mut TestAppContext) {
         let state = DebugState {
             computers: vec![desk_pc()],
@@ -678,7 +678,7 @@ mod tests {
         assert_part(&mut window, "debug-latency", (260.75, 50., 46.25, 18.));
     }
 
-    #[gpui::test]
+    #[saseon::test]
     fn the_facts_stand_in_the_drafts_columns(cx: &mut TestAppContext) {
         let mut window = the_window(cx, draft_state());
 
@@ -696,7 +696,7 @@ mod tests {
         assert_part(&mut window, "debug-copy", (283., 254., 24., 24.));
     }
 
-    #[gpui::test]
+    #[saseon::test]
     fn a_computer_being_measured_shows_a_live_ring_and_a_dash(cx: &mut TestAppContext) {
         let state = DebugState {
             computers: vec![DebugComputer {
@@ -716,7 +716,7 @@ mod tests {
         );
     }
 
-    #[gpui::test]
+    #[saseon::test]
     fn an_offline_computer_says_it_has_no_round_trip(cx: &mut TestAppContext) {
         let mut window = the_window(cx, draft_state());
 
@@ -743,7 +743,7 @@ mod tests {
         assert_eq!(copy.label(), Some("Copy fingerprint"));
     }
 
-    #[gpui::test]
+    #[saseon::test]
     fn pressing_close_tells_the_owner(cx: &mut TestAppContext) {
         let closed = Rc::new(Cell::new(0));
         let mut window = the_window_counting_closes(cx, DebugState::default(), Rc::clone(&closed));
@@ -756,7 +756,7 @@ mod tests {
         assert_eq!(closed.get(), 1);
     }
 
-    #[gpui::test]
+    #[saseon::test]
     fn the_handle_and_the_button_share_the_head(cx: &mut TestAppContext) {
         let mut window = the_window(cx, DebugState::default());
 
@@ -767,7 +767,7 @@ mod tests {
         assert_part(&mut window, "debug-close", (287., 4.5, 28., 28.));
     }
 
-    #[gpui::test]
+    #[saseon::test]
     fn the_window_size_follows_its_computers(cx: &mut TestAppContext) {
         for (state, expected) in [
             (DebugState::default(), (320., 243.)),

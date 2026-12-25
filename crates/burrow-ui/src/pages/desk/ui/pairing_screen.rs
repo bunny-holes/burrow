@@ -1,10 +1,10 @@
 use burrow_app::{Msg, Snapshot};
 use burrow_domain::{ComputerId, PairingCode};
-use gpui::{
+use saseon::input::{InputEvent, InputState};
+use saseon::{
     AppContext as _, ClickEvent, Context, Entity, FocusHandle, Focusable as _, IntoElement, Render,
     SharedString, Subscription, Window, div,
 };
-use saseon::input::{InputEvent, InputState};
 
 use super::pairing_dialog_view::{
     PairingDialogActions, PairingDialogState, PairingDialogView, code_field,
@@ -203,8 +203,8 @@ mod tests {
 
     use burrow_app::{PairingAsk, State};
     use burrow_testkit::build::{computer, fingerprint, id, pairing_code};
-    use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext};
     use saseon::theme::{Scheme, Theme, ThemeMode};
+    use saseon::{Entity, Modifiers, TestAppContext, VisualTestContext};
 
     use super::*;
 
@@ -267,7 +267,7 @@ mod tests {
         })
     }
 
-    #[gpui::test]
+    #[saseon::test]
     fn the_code_has_the_focus_when_the_dialog_comes(cx: &mut TestAppContext) {
         let (screen, window, _) = asked(cx);
 
@@ -277,7 +277,7 @@ mod tests {
         assert!(focused);
     }
 
-    #[gpui::test]
+    #[saseon::test]
     fn the_sixth_digit_sends_the_code_and_empties_the_field(cx: &mut TestAppContext) {
         let (screen, window, messages) = asked(cx);
 
@@ -297,7 +297,7 @@ mod tests {
         assert_eq!(typed(&screen, window), "");
     }
 
-    #[gpui::test]
+    #[saseon::test]
     fn backspace_takes_a_digit_back_and_other_keys_type_nothing(cx: &mut TestAppContext) {
         let (screen, window, messages) = asked(cx);
 
@@ -310,7 +310,7 @@ mod tests {
     }
 
     /// The keys of the Edit menu, whose items send the same.
-    #[gpui::test]
+    #[saseon::test]
     fn the_code_is_edited_as_any_text(cx: &mut TestAppContext) {
         let (screen, window, messages) = asked(cx);
         let main = if cfg!(target_os = "macos") {
@@ -332,7 +332,7 @@ mod tests {
         assert!(messages.try_iter().next().is_none());
     }
 
-    #[gpui::test]
+    #[saseon::test]
     fn a_pasted_code_is_sent_however_it_is_written(cx: &mut TestAppContext) {
         let (screen, window, messages) = asked(cx);
         let paste = if cfg!(target_os = "macos") {
@@ -342,7 +342,7 @@ mod tests {
         };
 
         for copied in ["482913", "482 913"] {
-            window.write_to_clipboard(gpui::ClipboardItem::new_string(copied.to_owned()));
+            window.write_to_clipboard(saseon::ClipboardItem::new_string(copied.to_owned()));
             window.simulate_keystrokes(paste);
 
             assert_eq!(
@@ -358,7 +358,7 @@ mod tests {
         }
     }
 
-    #[gpui::test]
+    #[saseon::test]
     fn decline_says_no_to_the_computer_that_asks(cx: &mut TestAppContext) {
         let (_, window, messages) = asked(cx);
         let decline = window
@@ -373,7 +373,7 @@ mod tests {
         );
     }
 
-    #[gpui::test]
+    #[saseon::test]
     fn the_focus_goes_between_the_code_and_decline(cx: &mut TestAppContext) {
         let (screen, window, messages) = asked(cx);
         let move_focus = |window: &mut VisualTestContext| {
@@ -392,7 +392,7 @@ mod tests {
         assert!(messages.try_iter().next().is_none());
     }
 
-    #[gpui::test]
+    #[saseon::test]
     fn no_namesake_offers_nothing_to_replace(cx: &mut TestAppContext) {
         let (_, window, _) = asked(cx);
 
@@ -400,7 +400,7 @@ mod tests {
         assert!(window.debug_bounds("pairing-namesake").is_none());
     }
 
-    #[gpui::test]
+    #[saseon::test]
     fn the_code_replaces_the_namesake_only_once_the_user_says_so(cx: &mut TestAppContext) {
         let (_, window, messages) = asked_with(cx, &asked_with_namesake());
         window.simulate_keystrokes("4 8 2 9 1 3");
@@ -428,7 +428,7 @@ mod tests {
         );
     }
 
-    #[gpui::test]
+    #[saseon::test]
     fn pressed_twice_the_offer_replaces_nothing(cx: &mut TestAppContext) {
         let (_, window, messages) = asked_with(cx, &asked_with_namesake());
         let replace = window
@@ -449,7 +449,7 @@ mod tests {
         );
     }
 
-    #[gpui::test]
+    #[saseon::test]
     fn the_focus_goes_round_the_code_the_offer_and_decline(cx: &mut TestAppContext) {
         let (screen, window, _) = asked_with(cx, &asked_with_namesake());
         let focused = |window: &mut VisualTestContext| {
@@ -483,7 +483,7 @@ mod tests {
         assert_eq!(stops, [Some(0), Some(1), Some(2), Some(0), Some(2)]);
     }
 
-    #[gpui::test]
+    #[saseon::test]
     fn another_namesake_takes_back_replacing(cx: &mut TestAppContext) {
         let (screen, window, _) = asked_with(cx, &asked_with_namesake());
         screen.update(window, |screen, _| screen.replacing = true);
@@ -495,7 +495,7 @@ mod tests {
         assert!(!screen.read_with(window, |screen, _| screen.replacing));
     }
 
-    #[gpui::test]
+    #[saseon::test]
     fn another_ask_starts_with_an_empty_code(cx: &mut TestAppContext) {
         let (screen, window, _) = asked(cx);
         window.simulate_keystrokes("1 2");
@@ -506,7 +506,7 @@ mod tests {
         assert_eq!(typed(&screen, window), "");
     }
 
-    #[gpui::test]
+    #[saseon::test]
     fn the_same_ask_again_keeps_what_was_typed(cx: &mut TestAppContext) {
         let (screen, window, _) = asked(cx);
         window.simulate_keystrokes("1 2");

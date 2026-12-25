@@ -1,14 +1,14 @@
 //! Burrow's logo and name on the desk window's title bar.
 
 use crate::shared::callback::Callback;
-use gpui::{
-    App, ClickEvent, InteractiveElement, IntoElement, ParentElement, RenderOnce, Styled, Window,
-    div,
-};
 use saseon::TitleBar;
 use saseon::a11y::static_text;
 use saseon::label::Label;
 use saseon::theme::Theme;
+use saseon::{
+    App, ClickEvent, InteractiveElement, IntoElement, ParentElement, RenderOnce, Styled, Window,
+    div,
+};
 
 use crate::shared::logo::logo;
 

@@ -6,18 +6,18 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use crate::shared::callback::Callback;
-use gpui::prelude::FluentBuilder as _;
-use gpui::{
+use saseon::IconName;
+use saseon::draw::{Cut, focus_ring, focus_visible};
+use saseon::motion;
+use saseon::prelude::FluentBuilder as _;
+use saseon::theme::Theme;
+use saseon::tooltip::Tooltip;
+use saseon::{
     AnchoredPositionMode, Animation, AnimationExt as _, AnyElement, App, Div, FocusHandle,
     HoverListenerMode, InteractiveElement as _, IntoElement, Keystroke, MouseButton,
     ParentElement as _, Pixels, Point, RenderOnce, Role, Stateful, StatefulInteractiveElement as _,
     Styled as _, Window, anchored, deferred, div, point, px, svg,
 };
-use saseon::IconName;
-use saseon::draw::{Cut, focus_ring, focus_visible};
-use saseon::motion;
-use saseon::theme::Theme;
-use saseon::tooltip::Tooltip;
 
 use super::hold_cursor_view::HoldCursorView;
 use super::toolbar_view::Running;
@@ -398,7 +398,7 @@ pub(crate) fn nudge_offset(progress: f32) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use gpui::Element as _;
+    use saseon::Element as _;
 
     use super::*;
     use saseon::theme::{Scheme, ThemeMode};

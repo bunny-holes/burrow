@@ -1,11 +1,11 @@
-use gpui::{
-    App, ClickEvent, InteractiveElement, IntoElement, ParentElement, RenderOnce, Styled, Window,
-    div, px,
-};
 use saseon::a11y::static_text;
 use saseon::button::Button;
 use saseon::label::Label;
 use saseon::theme::{SANS, Theme};
+use saseon::{
+    App, ClickEvent, InteractiveElement, IntoElement, ParentElement, RenderOnce, Styled, Window,
+    div, px,
+};
 
 const TITLE: &str = "AirDrop is on";
 const HELP: &str = "On Wi-Fi, AirDrop can make the pointer stutter on the other computer. Turn AirDrop off while using Burrow.";

@@ -5,7 +5,7 @@ use std::time::Duration;
 use burrow_app::port::transport::KeyExchange;
 use burrow_app::{ClipboardSize, ComputerStatus, LastClipboard, ListeningStatus, OnDesk, Snapshot};
 use burrow_domain::Fingerprint;
-use gpui::SharedString;
+use saseon::SharedString;
 
 use crate::shared::text::whole_milliseconds;
 

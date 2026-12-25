@@ -1,9 +1,4 @@
 use burrow_domain::{ComputerId, Mark};
-use gpui::{
-    App, ClickEvent, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
-    prelude::FluentBuilder as _, px,
-};
 use saseon::Disableable as _;
 use saseon::a11y::static_text;
 use saseon::button::Button;
@@ -13,7 +8,11 @@ use saseon::space::Space;
 use saseon::styled::Side;
 use saseon::text::Step;
 use saseon::theme::{DISPLAY, MONO, SANS, Theme, Tone};
-use saseon::{ThemeStyled as _, h_flex, v_flex};
+use saseon::{
+    App, ClickEvent, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _, ThemeStyled as _,
+    Window, div, h_flex, prelude::FluentBuilder as _, px, v_flex,
+};
 
 use super::card_face::brackets;
 use crate::entities::place::PlaceMark;
@@ -107,7 +106,7 @@ impl RenderOnce for ElsewhereView {
     }
 }
 
-fn here(can_ask: bool, make_a_place: Callback<ClickEvent>) -> gpui::AnyElement {
+fn here(can_ask: bool, make_a_place: Callback<ClickEvent>) -> saseon::AnyElement {
     let help = "Sharing is off. Add this network to a new or existing place.";
     div()
         .flex()
@@ -162,7 +161,7 @@ fn groups_of(
     groups: Vec<FarGroup>,
     select: Callback<ComputerId>,
     theme: &Theme,
-) -> gpui::AnyElement {
+) -> saseon::AnyElement {
     let select = std::rc::Rc::new(select);
     let theme = *theme;
     div()

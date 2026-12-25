@@ -1,12 +1,12 @@
 use burrow_domain::Os;
-use gpui::{
-    App, ClickEvent, FocusHandle, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled, Window, div, px, svg,
-};
 use saseon::a11y::static_text;
 use saseon::button::{Button, Toggle, ToggleGroup};
 use saseon::component::Size;
 use saseon::theme::{DISPLAY, MONO, Theme};
+use saseon::{
+    App, ClickEvent, FocusHandle, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled, Window, div, px, svg,
+};
 use saseon::{Disableable as _, Sizable as _, TitleBar};
 
 use crate::entities::computer::os_icon;

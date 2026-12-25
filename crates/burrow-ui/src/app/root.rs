@@ -3,7 +3,7 @@
 use std::mem;
 
 use burrow_app::{Msg, Outbox, Snapshot};
-use gpui::{
+use saseon::{
     AnyElement, AnyWindowHandle, App, AppContext as _, ClickEvent, Context, Entity, FocusHandle,
     IntoElement, Pixels, Point, Render, Subscription, Task, Window,
 };
@@ -237,7 +237,7 @@ impl Root {
 
     fn debug_window_opened(
         &mut self,
-        opened: gpui::Result<(AnyWindowHandle, Entity<DebugWindow>)>,
+        opened: saseon::Result<(AnyWindowHandle, Entity<DebugWindow>)>,
         cx: &mut Context<Self>,
     ) {
         self.debug = match opened {
@@ -364,17 +364,17 @@ impl Root {
     }
 
     #[cfg(test)]
-    pub(crate) fn shelf_is_focused(&self, window: &Window, cx: &gpui::App) -> bool {
+    pub(crate) fn shelf_is_focused(&self, window: &Window, cx: &saseon::App) -> bool {
         self.desk.read(cx).shelf_is_focused(window)
     }
 
     #[cfg(test)]
-    pub(crate) fn notice_is_focused(&self, window: &Window, cx: &gpui::App) -> bool {
+    pub(crate) fn notice_is_focused(&self, window: &Window, cx: &saseon::App) -> bool {
         self.notice.read(cx).notice_is_focused(window)
     }
 
     #[cfg(test)]
-    pub(crate) fn card_names(&self, cx: &gpui::App) -> Vec<String> {
+    pub(crate) fn card_names(&self, cx: &saseon::App) -> Vec<String> {
         self.desk.read(cx).card_names()
     }
 }

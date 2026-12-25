@@ -2,16 +2,16 @@
 //! and the footer. The tabs choose the page the panel shows.
 
 use crate::shared::callback::Callback;
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, App, ClickEvent, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
-    StatefulInteractiveElement, Styled, Window, div, px,
-};
 use saseon::a11y::static_text;
 use saseon::draw::{Cut, plate};
 use saseon::label::Label;
+use saseon::prelude::FluentBuilder;
 use saseon::theme::Theme;
 use saseon::window_border::WINDOW_CUT;
+use saseon::{
+    AnyElement, App, ClickEvent, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
+    StatefulInteractiveElement, Styled, Window, div, px,
+};
 
 use super::debug_button::DebugButton;
 use super::run_button_view::RunActions;

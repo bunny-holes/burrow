@@ -1,8 +1,3 @@
-use gpui::{
-    AnyElement, App, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px,
-    svg,
-};
 use saseon::Disableable as _;
 use saseon::IconName;
 use saseon::a11y::static_text;
@@ -10,6 +5,11 @@ use saseon::draw::{Corner, Cut, marks_inside_plate, plate};
 use saseon::label::Label;
 use saseon::switch::Switch;
 use saseon::theme::{DISPLAY, Theme};
+use saseon::{
+    AnyElement, App, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px,
+    svg,
+};
 
 use super::controls::{labelled_number, number_field, port_choice, range_box};
 
@@ -261,7 +261,7 @@ fn clipboard(state: &SettingsState) -> impl IntoElement {
 
 #[cfg(test)]
 mod tests {
-    use gpui::{Context, Element as _, Render, TestAppContext, VisualTestContext};
+    use saseon::{Context, Element as _, Render, TestAppContext, VisualTestContext};
     use serde_json::Value;
 
     use super::super::controls::{field, radio};
@@ -324,7 +324,7 @@ mod tests {
             .filter(move |node| node["aria"]["role"] == role)
     }
 
-    #[gpui::test]
+    #[saseon::test]
     fn the_draft_values_show_in_the_controls(cx: &mut TestAppContext) {
         let nodes = nodes_of(cx, draft_values());
 
@@ -366,7 +366,7 @@ mod tests {
         );
     }
 
-    #[gpui::test]
+    #[saseon::test]
     fn with_no_settings_from_the_core_nothing_is_checked_and_no_field_has_a_value(
         cx: &mut TestAppContext,
     ) {
@@ -401,7 +401,7 @@ mod tests {
         );
     }
 
-    #[gpui::test]
+    #[saseon::test]
     fn a_manual_port_shows_its_number(cx: &mut TestAppContext) {
         let nodes = nodes_of(
             cx,
@@ -430,7 +430,7 @@ mod tests {
         );
     }
 
-    #[gpui::test]
+    #[saseon::test]
     fn every_control_has_a_name(cx: &mut TestAppContext) {
         let nodes = nodes_of(cx, draft_values());
 

@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use burrow_app::Snapshot;
 use burrow_domain::NoticeKind;
-use gpui::{
+use saseon::{
     ClickEvent, Context, EventEmitter, FocusHandle, IntoElement, Render, Subscription, Task,
     Window, div, prelude::*, px,
 };

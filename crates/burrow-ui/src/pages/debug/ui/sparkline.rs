@@ -1,6 +1,6 @@
 //! The little graph of a computer's recent round trips.
 
-use gpui::{
+use saseon::{
     App, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, PathBuilder, Pixels,
     Point, Styled as _, Window, canvas, div, point, px,
 };

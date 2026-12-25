@@ -105,6 +105,17 @@ fn a_ui_rule_that_reads_no_file_fails() -> anyhow::Result<()> {
 }
 
 #[test]
+fn gpui_of_its_own_fails_and_gpui_through_saseon_passes() -> anyhow::Result<()> {
+    let violations = check(&fixture(Rule::GpuiOutsideSaseon.name()))?;
+    assert_eq!(
+        report(&violations),
+        "✗ GPUI_OUTSIDE_SASEON crates/burrow-ui/Cargo.toml:9 — burrow-ui depends on gpui: reach GPUI through saseon, \
+         which re-exports it"
+    );
+    Ok(())
+}
+
+#[test]
 fn a_window_framed_by_hand_fails_and_one_saseon_opens_passes() -> anyhow::Result<()> {
     let violations = check(&fixture(Rule::WindowFrameOutsideSaseon.name()))?;
     assert_eq!(

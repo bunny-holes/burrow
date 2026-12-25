@@ -1,15 +1,15 @@
 use burrow_domain::{Mark, NetworkId, PlaceId, PlaceName};
-use gpui::{
-    App, ClickEvent, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
-    prelude::FluentBuilder as _, px,
-};
 use saseon::a11y::static_text;
 use saseon::button::{Button, ButtonVariants as _};
 use saseon::component::Size;
 use saseon::draw::{Cut, plate};
 use saseon::label::Label;
 use saseon::theme::{DISPLAY, SANS, Theme};
+use saseon::{
+    App, ClickEvent, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
+    prelude::FluentBuilder as _, px,
+};
 use saseon::{IconName, Sizable as _};
 
 use crate::entities::place::{PlaceMark, networks_text};
@@ -193,7 +193,7 @@ fn this_network(
     forget: Callback<ClickEvent>,
     add: Callback<ClickEvent>,
     theme: &Theme,
-) -> gpui::AnyElement {
+) -> saseon::AnyElement {
     let row = div().mt(px(12.)).flex().items_center().gap(px(8.));
     match at {
         At::Between => row

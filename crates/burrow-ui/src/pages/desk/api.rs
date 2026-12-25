@@ -12,8 +12,8 @@ use burrow_domain::{
     Arranger, Computer, ComputerId, ComputerName, OnShelf, Os, PAIRING_TRIES, RemoteDesktopStatus,
     Standing, Tailscale, Whereabouts,
 };
-use gpui::SharedString;
 use saseon::IconName;
+use saseon::SharedString;
 
 use crate::entities::notice::who;
 use crate::shared::text::whole_milliseconds;

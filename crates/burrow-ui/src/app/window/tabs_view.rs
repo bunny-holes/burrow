@@ -3,15 +3,15 @@
 use std::rc::Rc;
 
 use crate::shared::callback::Callback;
-use gpui::prelude::FluentBuilder as _;
-use gpui::{
+use saseon::IconName;
+use saseon::draw::{Cut, focus_ring, focus_visible};
+use saseon::prelude::FluentBuilder as _;
+use saseon::theme::Theme;
+use saseon::tooltip::{Placement, Tooltip};
+use saseon::{
     App, ClickEvent, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, Orientation,
     ParentElement, RenderOnce, Role, StatefulInteractiveElement, Styled, Window, div, px, svg,
 };
-use saseon::IconName;
-use saseon::draw::{Cut, focus_ring, focus_visible};
-use saseon::theme::Theme;
-use saseon::tooltip::{Placement, Tooltip};
 
 use crate::shared::theme::accent_on_panel2;
 

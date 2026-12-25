@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use gpui::{
+use saseon::{
     AnyWindowHandle, App, AppContext as _, Bounds, Context, Entity, IntoElement, Pixels,
     PlatformDisplay, Render, Size, Subscription, Task, Window, WindowBounds, WindowKind,
     WindowOptions, point, px,
@@ -87,7 +87,7 @@ pub(crate) fn open_debug(
     display: Option<Rc<dyn PlatformDisplay>>,
     screen: Entity<DebugScreen>,
     cx: &mut App,
-) -> Task<gpui::Result<(AnyWindowHandle, Entity<DebugWindow>)>> {
+) -> Task<saseon::Result<(AnyWindowHandle, Entity<DebugWindow>)>> {
     let options = debug_window_options(display, screen.read(cx).window_size(), cx);
     saseon::open_window(options, cx, |window, cx| {
         set_window_border(window, cx, debug_border);
@@ -97,7 +97,7 @@ pub(crate) fn open_debug(
 
 #[cfg(test)]
 mod tests {
-    use gpui::size;
+    use saseon::size;
 
     use super::*;
 

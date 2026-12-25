@@ -2,17 +2,17 @@ use std::rc::Rc;
 
 use burrow_app::Msg;
 use burrow_domain::{Mark, NetworkId, PlaceId, PlaceName};
-use gpui::{
-    AnyElement, App, AppContext as _, Context, Entity, Focusable as _, InteractiveElement as _,
-    IntoElement, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _,
-    Styled as _, Subscription, Window, div, prelude::FluentBuilder as _, px,
-};
 use saseon::a11y::static_text;
 use saseon::button::{Button, ButtonVariants as _, Toggle, ToggleGroup};
 use saseon::input::{Input, InputEvent, InputState};
 use saseon::label::Label;
 use saseon::radio::{Radio, RadioGroup};
 use saseon::theme::{SANS, Theme};
+use saseon::{
+    AnyElement, App, AppContext as _, Context, Entity, Focusable as _, InteractiveElement as _,
+    IntoElement, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _,
+    Styled as _, Subscription, Window, div, prelude::FluentBuilder as _, px,
+};
 use saseon::{Disableable as _, Selectable as _, WindowExt as _};
 
 use super::list_view::{At, PlacesState};

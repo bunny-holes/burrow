@@ -1,15 +1,15 @@
 use std::rc::Rc;
 
 use burrow_domain::{InputPermission, InputStatus};
-use gpui::{
-    App, ClickEvent, InteractiveElement, IntoElement, ParentElement, RenderOnce, Styled, Window,
-    div, prelude::FluentBuilder, px,
-};
 use saseon::a11y::static_text;
 use saseon::button::{Button, ButtonVariants as _};
 use saseon::label::Label;
 use saseon::text::NO_VALUE;
 use saseon::theme::{MONO, SANS, Theme};
+use saseon::{
+    App, ClickEvent, InteractiveElement, IntoElement, ParentElement, RenderOnce, Styled, Window,
+    div, prelude::FluentBuilder, px,
+};
 
 use crate::shared::callback::Callback;
 

@@ -4,12 +4,12 @@
 
 use std::f32::consts::TAU;
 
-use gpui::{
+use saseon::draw::circle;
+use saseon::theme::Theme;
+use saseon::{
     App, InteractiveElement as _, IntoElement, ParentElement as _, PathBuilder, Pixels, Point,
     RenderOnce, Styled as _, Window, canvas, div, point, px,
 };
-use saseon::draw::circle;
-use saseon::theme::Theme;
 
 /// The draft's 48 by 48 `svg`, whose circles all share its middle.
 const SIZE: f32 = 48.;
@@ -94,7 +94,7 @@ fn arc_end(center: Point<Pixels>, held: f32) -> Point<Pixels> {
 
 /// The accent arc: `held` of the ring, clockwise from the top. Nothing is drawn before the hold starts, and the whole
 /// ring once it is done.
-fn arc(center: Point<Pixels>, held: f32) -> Option<gpui::Path> {
+fn arc(center: Point<Pixels>, held: f32) -> Option<saseon::Path> {
     if held <= 0. {
         return None;
     }
@@ -116,7 +116,7 @@ fn arc(center: Point<Pixels>, held: f32) -> Option<gpui::Path> {
 
 #[cfg(test)]
 mod tests {
-    use gpui::{Context, Render, TestAppContext, VisualTestContext};
+    use saseon::{Context, Render, TestAppContext, VisualTestContext};
 
     use super::*;
     use saseon::theme::{Scheme, ThemeMode};
@@ -133,7 +133,7 @@ mod tests {
         }
     }
 
-    #[gpui::test]
+    #[saseon::test]
     fn the_hold_cursor_is_the_drafts_size(cx: &mut TestAppContext) {
         cx.update(|cx| cx.set_global(Theme::new(&Scheme::SASEON, ThemeMode::Light)));
         let (_probe, window) = cx.add_window_view(|_, _| Probe);

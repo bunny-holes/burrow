@@ -1,6 +1,6 @@
 //! Reduced motion, which saseon reads from the system and follows.
 
-use gpui::{App, Context, Window};
+use saseon::{App, Context, Window};
 
 /// Keeps GPUI's reduced motion with the system's. Called once, after `saseon::init`.
 pub(crate) fn follow_the_system(cx: &mut App) {

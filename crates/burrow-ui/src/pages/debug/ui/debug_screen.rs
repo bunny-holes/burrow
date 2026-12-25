@@ -1,5 +1,5 @@
 use burrow_app::Snapshot;
-use gpui::{Context, IntoElement, Pixels, Render, Size, Window};
+use saseon::{Context, IntoElement, Pixels, Render, Size, Window};
 
 use super::debug_view::{DebugActions, DebugState, DebugView, debug_window_size};
 use crate::pages::debug::api;
