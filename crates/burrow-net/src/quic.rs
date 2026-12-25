@@ -14,7 +14,7 @@ use burrow_app::port::transport::{
 use burrow_domain::{Copied, Fingerprint, PairingCode, PortNumber, PortRange};
 use quinn::crypto::rustls::{HandshakeData, QuicClientConfig, QuicServerConfig};
 use quinn::{
-    ClientConfig, Connection, Endpoint, EndpointConfig, IdleTimeout, Runtime as _, ServerConfig,
+    AsyncUdpSocket, ClientConfig, Connection, Endpoint, EndpointConfig, IdleTimeout, ServerConfig,
     TokioRuntime, TransportConfig, VarInt,
 };
 use rustls::pki_types::CertificateDer;
@@ -25,7 +25,7 @@ use tokio::sync::{Notify, Semaphore, watch};
 use crate::identity::Identity;
 use crate::pairing;
 use crate::peer::{PeerError, Proved, peer_from};
-use crate::socket;
+use crate::socket::Listening;
 use crate::tls::{TlsError, client_config, server_config};
 use crate::wifi;
 
@@ -79,15 +79,22 @@ pub struct QuicTransport {
     identity: Identity,
     runtime: Handle,
     running: Option<Running>,
-    /// The endpoint `stop` closed, kept so that dropping the transport can wait for those closes to go out.
-    closing: Option<Endpoint>,
+    /// What `stop` closed. Dropping the transport waits for those closes to go out, and the next start listens on its
+    /// port.
+    closing: Option<Closing>,
     /// Kept across starts, so a number is never handed out twice (the port promises it).
     next_connection: Arc<AtomicU64>,
 }
 
 struct Running {
     endpoint: Endpoint,
+    listening: Arc<Listening>,
     shared: Arc<Shared>,
+}
+
+struct Closing {
+    endpoint: Endpoint,
+    listening: Arc<Listening>,
 }
 
 impl QuicTransport {
@@ -116,6 +123,19 @@ impl QuicTransport {
         }
     }
 
+    /// Listens on the port of the start before, whose socket is still there, or else on the first free one.
+    fn listen(&mut self, ports: PortRange, callers: Callers) -> Result<Arc<Listening>, Error> {
+        let before = self.closing.as_ref().map(|closing| &closing.listening);
+        if let Some(before) = before.filter(|before| ports.contains(before.port())) {
+            if let Some(listening) = before.hand_on(callers) {
+                return Ok(listening);
+            }
+            // It failed, so no close goes out on it either. Without it its port is free.
+            self.closing = None;
+        }
+        Listening::begin(ports, callers)
+    }
+
     fn configs(&self) -> Result<(ServerConfig, ClientConfig), Error> {
         let quiet = Arc::new(transport_config());
         let server = QuicServerConfig::try_from(Arc::new(failed(server_config(&self.identity))?))
@@ -139,18 +159,18 @@ impl Transport for QuicTransport {
     ) -> Result<PortNumber, Error> {
         self.stop();
         let (server, client) = self.configs()?;
-        let (socket, port) = socket::listen(ports)?;
-        // The runtime wraps the socket for quinn, which it can only do from inside.
-        let _entered = self.runtime.enter();
-        let io = |error: std::io::Error| Error::Failed(error.to_string());
-        let socket = TokioRuntime.wrap_udp_socket(socket).map_err(io)?;
+        // Sockets and endpoints are made inside the runtime they run on.
+        let runtime = self.runtime.clone();
+        let _entered = runtime.enter();
+        let listening = self.listen(ports, callers)?;
+        let socket: Arc<dyn AsyncUdpSocket> = Arc::<Listening>::clone(&listening);
         let mut endpoint = Endpoint::new_with_abstract_socket(
             EndpointConfig::default(),
             Some(server),
-            socket::heard_by(callers, socket),
+            socket,
             Arc::new(TokioRuntime),
         )
-        .map_err(io)?;
+        .map_err(|error| Error::Failed(error.to_string()))?;
         endpoint.set_default_client_config(client);
         let shared = Arc::new(Shared::new(
             sink,
@@ -162,7 +182,12 @@ impl Transport for QuicTransport {
             Arc::clone(&shared),
             Arc::new(Semaphore::new(HANDSHAKES)),
         ));
-        self.running = Some(Running { endpoint, shared });
+        let port = listening.port();
+        self.running = Some(Running {
+            endpoint,
+            listening,
+            shared,
+        });
         Ok(port)
     }
 
@@ -277,15 +302,19 @@ impl Transport for QuicTransport {
         // First, so that no task of this computer tells the core about the closes it is about to cause.
         running.shared.outlet.close();
         running.endpoint.close(CLOSE_STOPPED, b"stopped");
-        self.closing = Some(running.endpoint);
+        running.listening.stop();
+        self.closing = Some(Closing {
+            endpoint: running.endpoint,
+            listening: running.listening,
+        });
     }
 }
 
 impl Drop for QuicTransport {
     fn drop(&mut self) {
         self.stop();
-        if let Some(endpoint) = self.closing.take() {
-            wait_for_closes(&self.runtime, &endpoint);
+        if let Some(closing) = self.closing.take() {
+            wait_for_closes(&self.runtime, &closing.endpoint);
         }
     }
 }

@@ -28,7 +28,7 @@ use crate::logged::{Short, name_of, name_of_id};
 use crate::port::transport::{ConnectionId, Direction, Message};
 use crate::snapshot::{ListeningStatus, Reach};
 use crate::state::{Phase, State};
-use crate::update::{Changed, STEADY, record_key_exchange};
+use crate::update::{Changed, STEADY, connection_closed, record_key_exchange};
 use crate::{pairing, places, remote_desktop};
 
 /// How long a computer that answered at none of its addresses is left alone.
@@ -43,6 +43,10 @@ const PATIENCE: Duration = Duration::from_secs(3);
 /// How many of those stand at once. Anybody on the same Tailscale network can open one.
 const STRANGERS: usize = 8;
 
+/// How much is said on one of those before it is let go of at once: a word of each kind that goes over Tailscale, as a
+/// computer that was trusted until now may have some on their way.
+const WORDS: u8 = 8;
+
 /// What the core knows of Tailscale: how it is here, and what goes over it.
 pub(crate) struct OverTailscale {
     /// How it is on this computer. None until it was told, and for good on a system that does not say.
@@ -52,8 +56,26 @@ pub(crate) struct OverTailscale {
     /// What stands, at most one to each computer.
     pub(crate) connections: Connections,
     dialing: Dialing,
-    /// The connections to computers this one does not trust, and when each is let go of.
-    leaving: Vec<(ConnectionId, Timestamp)>,
+    /// The connections to computers this one does not trust.
+    leaving: Vec<Leaving>,
+}
+
+struct Leaving {
+    connection: ConnectionId,
+    /// When it is let go of.
+    at: Timestamp,
+    /// How much was said on it.
+    words: u8,
+}
+
+impl Leaving {
+    fn new(connection: ConnectionId, now: Timestamp) -> Self {
+        Self {
+            connection,
+            at: now + PATIENCE,
+            words: 0,
+        }
+    }
 }
 
 impl OverTailscale {
@@ -116,7 +138,10 @@ pub(crate) fn told(
         }
     }
     state.tailscale.here = Some(here);
-    state.tailscale.was_on |= here.is_on();
+    if here.is_on() && !state.tailscale.was_on {
+        state.tailscale.was_on = true;
+        let_go_of_early(state, now, effects);
+    }
     if here.is_on() && !was_on && !has_a_desk {
         places::open(state, now, effects);
     } else {
@@ -125,6 +150,19 @@ pub(crate) fn told(
         }
     }
     Changed::Yes
+}
+
+/// Lets go of the connections that came over Tailscale faster than the word that it is on here. They were taken for ones
+/// nearby, and the other ends know better, so nothing said on them would be understood. Where the two are paired on one,
+/// they did understand each other: that one is nearby, on a network that uses the same range.
+fn let_go_of_early(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>) {
+    let nearby = state.connections.iter();
+    let early = nearby.filter(|kept| is_of_tailscale(kept.address.ip()) && !kept.paired);
+    let early: Vec<ConnectionId> = early.map(|kept| kept.id).collect();
+    for connection in early {
+        effects.push(Effect::CloseConnection(connection));
+        let _ = connection_closed(state, now, connection, effects);
+    }
 }
 
 /// Nothing goes over it any more, though each end would learn that only once the connections went quiet.
@@ -138,9 +176,9 @@ fn close_all(state: &mut State, effects: &mut Vec<Effect>) {
 /// reach here alone.
 pub(crate) fn watch(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>) {
     let leaving = &mut state.tailscale.leaving;
-    for (connection, _) in leaving.extract_if(.., |(_, at)| *at <= now) {
-        if state.tailscale.connections.close(connection).is_some() {
-            effects.push(Effect::CloseConnection(connection));
+    for due in leaving.extract_if(.., |leaving| leaving.at <= now) {
+        if state.tailscale.connections.close(due.connection).is_some() {
+            effects.push(Effect::CloseConnection(due.connection));
         }
     }
     while let Some(connection) = stands_twice(state) {
@@ -154,14 +192,15 @@ pub(crate) fn watch(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>
         let Some(address) = dialing.start(computer, way.addresses_to_dial()) else {
             return;
         };
-        tracing::info!(%name, "dialing over Tailscale");
+        // Once a minute for as long as it is away, so this stays out of the log as it usually is.
+        tracing::debug!(%name, "dialing over Tailscale");
         effects.push(Effect::Connect(address));
     }
 }
 
 /// When there is something to let go of, or somebody to dial.
 pub(crate) fn wake_at(state: &State) -> Option<Timestamp> {
-    let leaving = state.tailscale.leaving.iter().map(|(_, at)| *at);
+    let leaving = state.tailscale.leaving.iter().map(|leaving| leaving.at);
     let dials = wanted(state).map(|(_, _, at)| at);
     leaving.chain(dials).min()
 }
@@ -236,12 +275,14 @@ pub(crate) fn connected(
         standing.since,
     );
     if direction == Direction::Dialed {
-        state.tailscale.dialing.reached(address);
+        answered(state, now, address, peer.fingerprint, effects);
     }
+    // Anybody on the same Tailscale network can connect, again and again. So nothing of those this computer does not
+    // trust goes into the log as it usually is.
     let is_trusted = pairing::trusts(state, &ComputerId::from_fingerprint(peer.fingerprint));
     let is_one_too_many = !is_trusted && state.tailscale.leaving.len() >= STRANGERS;
     if is_one_too_many || !is_open(state) {
-        tracing::info!(fingerprint = %Short(peer.fingerprint), "a connection over Tailscale was not taken");
+        tracing::debug!(fingerprint = %Short(peer.fingerprint), "a connection over Tailscale was not taken");
         effects.push(Effect::CloseConnection(id));
         return Changed::No;
     }
@@ -257,38 +298,59 @@ pub(crate) fn connected(
             return Changed::No;
         }
     }
-    record_key_exchange(state, peer, direction, address);
     if is_trusted {
+        record_key_exchange(state, peer, direction, address);
         effects.push(Effect::Send {
             connection: id,
             message: Message::Trusts,
         });
     } else {
-        tracing::info!(fingerprint = %Short(peer.fingerprint), "it is not paired with this computer: only one nearby can be");
-        state.tailscale.leaving.push((id, now + PATIENCE));
+        tracing::debug!(fingerprint = %Short(peer.fingerprint), "it is not paired with this computer: only one nearby can be");
+        state.tailscale.leaving.push(Leaving::new(id, now));
     }
     Changed::Yes
+}
+
+/// The computer with this proved fingerprint answered at `address`. When it is not the one meant, that one was missed: its
+/// address is another computer's by now, or another account on it has the port.
+fn answered(
+    state: &mut State,
+    now: Timestamp,
+    address: SocketAddr,
+    by: Fingerprint,
+    effects: &mut Vec<Effect>,
+) {
+    let dialing = &mut state.tailscale.dialing;
+    let Some(meant) = dialing.computer_at(address) else {
+        return;
+    };
+    if meant.is_fingerprint(by) {
+        dialing.reached(address);
+    } else {
+        missed(state, now, address, "another computer answered", effects);
+    }
 }
 
 /// A connection closed. None when it is not one over Tailscale.
 pub(crate) fn closed(state: &mut State, now: Timestamp, id: ConnectionId) -> Option<Changed> {
     let ended = state.tailscale.connections.close(id)?;
-    state
-        .tailscale
-        .leaving
-        .retain(|(leaving, _)| *leaving != id);
+    let leaving = &mut state.tailscale.leaving;
+    leaving.retain(|leaving| leaving.connection != id);
+    let computer = ComputerId::from_fingerprint(ended.fingerprint);
+    if !pairing::trusts(state, &computer) {
+        return Some(Changed::Yes);
+    }
     let seconds = now.since(ended.since).as_secs();
     tracing::info!(name = %name_of(state, ended.fingerprint), seconds, "the connection over Tailscale closed");
     if now.since(ended.since) < STEADY {
         // It may close again right after it stood.
-        let computer = ComputerId::from_fingerprint(ended.fingerprint);
         state.tailscale.dialing.pause(computer, now);
     }
     Some(Changed::Yes)
 }
 
-/// Dialing `address`, one of Tailscale's, reached no Burrow.
-pub(crate) fn unreachable(
+/// Dialing `address`, one of Tailscale's, did not reach the computer that was meant.
+pub(crate) fn missed(
     state: &mut State,
     now: Timestamp,
     address: SocketAddr,
@@ -299,7 +361,7 @@ pub(crate) fn unreachable(
         return;
     };
     let name = name_of_id(state, &computer).to_owned();
-    tracing::info!(%name, reason, "dialing over Tailscale reached no Burrow");
+    tracing::debug!(%name, reason, "dialing over Tailscale did not reach it");
     if state.tailscale.connections.is_connected_to(&computer) {
         // It dialed this one meanwhile.
         state.tailscale.dialing.forget(&computer);
@@ -317,6 +379,10 @@ pub(crate) fn received(
     message: &Message,
     effects: &mut Vec<Effect>,
 ) -> Changed {
+    if !pairing::trusts(state, &ComputerId::from_fingerprint(fingerprint)) {
+        heard_from_a_stranger(state, now, connection, message, effects);
+        return Changed::No;
+    }
     match *message {
         Message::Trusts => trusted_by(state, connection, fingerprint, effects),
         Message::Unpair => pairing::received_unpair(state, now, fingerprint, effects),
@@ -352,22 +418,42 @@ pub(crate) fn received(
     }
 }
 
-/// It trusts this computer. When this one trusts it too, the two are paired on the connection, and each says what goes
-/// over it.
+/// A computer this one does not trust, or no more, said `message`. One that still trusts this one hears that it is not
+/// trusted. Nothing else is heard, and whoever goes on is let go of before its time: each word takes its place in the
+/// mailbox, and the next may be on its way faster than this one is read.
+fn heard_from_a_stranger(
+    state: &mut State,
+    now: Timestamp,
+    connection: ConnectionId,
+    message: &Message,
+    effects: &mut Vec<Effect>,
+) {
+    if matches!(message, Message::Trusts) {
+        tracing::debug!(
+            ?connection,
+            "it trusts this computer, which does not trust it: told so"
+        );
+        effects.push(Effect::Send {
+            connection,
+            message: Message::Unpair,
+        });
+    }
+    let mut leaving = state.tailscale.leaving.iter_mut();
+    if let Some(leaving) = leaving.find(|leaving| leaving.connection == connection) {
+        leaving.words = leaving.words.saturating_add(1);
+        if leaving.words > WORDS {
+            leaving.at = now;
+        }
+    }
+}
+
+/// It trusts this computer, as this one trusts it: the two are paired on the connection, and each says what goes over it.
 fn trusted_by(
     state: &mut State,
     connection: ConnectionId,
     fingerprint: Fingerprint,
     effects: &mut Vec<Effect>,
 ) -> Changed {
-    if !pairing::trusts(state, &ComputerId::from_fingerprint(fingerprint)) {
-        tracing::info!(fingerprint = %Short(fingerprint), "it trusts this computer, which does not trust it: told so");
-        effects.push(Effect::Send {
-            connection,
-            message: Message::Unpair,
-        });
-        return Changed::No;
-    }
     if !state.tailscale.connections.pair(fingerprint) {
         return Changed::No;
     }
@@ -389,7 +475,8 @@ pub(crate) fn trust_no_more(state: &mut State, now: Timestamp, id: &ComputerId) 
         return;
     };
     state.tailscale.connections.unpair(fingerprint);
-    state.tailscale.leaving.push((connection, now + PATIENCE));
+    let leaving = Leaving::new(connection, now);
+    state.tailscale.leaving.push(leaving);
 }
 
 /// Tells a computer just paired, on this connection, where this one answers over Tailscale, so that it finds this one
@@ -415,7 +502,7 @@ pub(crate) fn learn(
     effects: &mut Vec<Effect>,
 ) -> Changed {
     let Some(fingerprint) = pairing::paired_on(state, connection) else {
-        tracing::warn!(
+        tracing::debug!(
             ?connection,
             "a computer not paired with this one said where it answers: left out"
         );
@@ -440,7 +527,9 @@ pub(crate) fn reach(state: &State, id: &ComputerId) -> Reach {
             round_trip: linked.round_trips.back().copied(),
         };
     }
-    if is_open(state) && state.places.way_to(id).is_some() {
+    if state.places.way_to(id).is_none() {
+        Reach::NoWay
+    } else if is_open(state) {
         Reach::Silent
     } else {
         Reach::OutOfReach

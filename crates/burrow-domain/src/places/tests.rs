@@ -527,6 +527,18 @@ fn where_a_computer_answers_is_remembered_as_long_as_it_is_known() {
     assert_eq!(places.ways().count(), 0);
 }
 
+/// Two accounts of one computer share its addresses, and whichever runs Burrow alone takes the first port.
+#[test]
+fn of_two_that_answer_at_the_same_address_the_later_to_say_so_is_right() {
+    let mut places = at(OFFICE);
+    places.learn_way(&id("desk"), way(1));
+
+    assert!(places.learn_way(&id("surface"), way(1)));
+
+    assert_eq!(places.way_to(&id("desk")), None);
+    assert_eq!(places.way_to(&id("surface")), Some(way(1)));
+}
+
 #[test]
 fn a_way_to_a_computer_not_trusted_is_not_kept() {
     let mut places = at(OFFICE);
@@ -774,6 +786,7 @@ proptest! {
             for kept in places.ways() {
                 prop_assert!(places.knows(&kept.computer));
                 prop_assert_eq!(places.ways().filter(|other| other.computer == kept.computer).count(), 1);
+                prop_assert_eq!(places.ways().filter(|other| other.way == kept.way).count(), 1);
             }
             match places.whereabouts() {
                 Whereabouts::At { place, network } => {

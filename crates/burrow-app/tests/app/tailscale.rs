@@ -517,6 +517,20 @@ fn a_computer_that_is_not_paired_is_told_so_and_let_go_of() {
     assert_eq!(state.snapshot().connections, []);
 }
 
+/// Anybody on the same Tailscale network can connect, and what they say must not go on for as long as they like.
+#[test]
+fn a_stranger_that_goes_on_talking_is_let_go_of_at_once() {
+    let mut state = studio(OFFICE, tailscale_on(STUDIO), places(&[]));
+    let stranger = connected(1, STRANGER, Direction::Accepted, far(STRANGER));
+    step(&mut state, CAME + 1, stranger);
+
+    let said = (0..100).map(|_| step(&mut state, CAME + 1, says(1, Message::Leave)));
+    let said: Vec<_> = said.take_while(Vec::is_empty).collect();
+
+    assert_eq!(said.len(), 8, "as many words as there are over Tailscale");
+    assert_eq!(state.snapshot().connections, []);
+}
+
 #[test]
 fn strangers_cannot_pile_up() {
     let mut state = studio(OFFICE, tailscale_on(STUDIO), places(&[]));
@@ -582,6 +596,24 @@ fn a_pairing_ended_there_ends_here_too_and_the_user_hears_of_it() {
     );
 }
 
+/// Whoever comes back to the network hears at once what happened meanwhile. The computer would go from the list without a
+/// word.
+#[test]
+fn a_pairing_that_ended_meanwhile_is_told_right_after_the_start_too() {
+    let mut state = studio(GUEST, tailscale_on(STUDIO), places(&[MINI]));
+    step(&mut state, CAME, Msg::WindowFocus(WindowFocus::Active));
+    step(
+        &mut state,
+        CAME,
+        connected(1, MINI, Direction::Dialed, far(MINI)),
+    );
+
+    step(&mut state, CAME, says(1, Message::Unpair));
+
+    let notice = state.snapshot().notice.expect("it is told").notice;
+    assert_eq!(notice.kind, NoticeKind::PairingEnded);
+}
+
 #[test]
 fn an_address_that_does_not_answer_is_tried_again_after_a_minute() {
     let mut state = studio(OFFICE, tailscale_on(STUDIO), places(&[MINI]));
@@ -598,6 +630,31 @@ fn an_address_that_does_not_answer_is_tried_again_after_a_minute() {
         step(&mut state, CAME + 65, Msg::Woke),
         [Effect::Connect(far(MINI))]
     );
+}
+
+/// Its address went to another computer, or another account on it has the port by now.
+#[test]
+fn one_at_whose_address_somebody_else_answers_is_tried_again_after_a_minute() {
+    for (number, let_go_of) in [(STRANGER, vec![close(1)]), (AIR, vec![])] {
+        let mut state = studio(OFFICE, tailscale_on(STUDIO), places(&[MINI]));
+        step(&mut state, CAME + 3, Msg::Woke);
+
+        let somebody_else = connected(1, number, Direction::Dialed, far(MINI));
+        let stood = step(&mut state, CAME + 3, somebody_else);
+
+        let dialed = |effects: &[Effect]| {
+            let mut effects = effects.iter();
+            effects.any(|effect| matches!(effect, Effect::Connect(_)))
+        };
+        assert!(!dialed(&stood), "{stood:?}");
+        assert_eq!(reaches(&state), [(MINI, Reach::Silent)]);
+        assert_eq!(step(&mut state, CAME + 6, Msg::Woke), let_go_of);
+        assert_eq!(state.wake_at(), Some(at(CAME + 63)));
+        assert_eq!(
+            step(&mut state, CAME + 63, Msg::Woke),
+            [Effect::Connect(far(MINI))]
+        );
+    }
 }
 
 #[test]
@@ -642,7 +699,7 @@ fn a_computer_that_is_nearby_again_is_not_linked_twice() {
     );
     step(&mut state, CAME + 20, says(16, Message::Accepted));
     assert_eq!(status(&state, PC), Some(ComputerStatus::Connected));
-    assert_eq!(reaches(&state), [(MINI, Reach::OutOfReach)]);
+    assert_eq!(reaches(&state), [(MINI, Reach::NoWay)]);
 }
 
 #[test]
@@ -651,7 +708,7 @@ fn a_laptop_of_this_desk_that_was_taken_along_is_listed_while_it_is_linked() {
     let mini = Far {
         computer: computer(MINI),
         place: Some(state.snapshot().places[1].id),
-        reach: Reach::OutOfReach,
+        reach: Reach::NoWay,
     };
     assert_eq!(state.snapshot().elsewhere, std::slice::from_ref(&mini));
 
@@ -813,6 +870,38 @@ fn a_connection_told_of_after_tailscale_went_off_is_not_taken_for_one_nearby() {
     );
 }
 
+/// The other computer can be faster than the word that Tailscale is on here. Nothing said on such a connection is meant
+/// as it is taken, and as long as it stood neither would dial the other again.
+#[test]
+fn a_connection_told_of_before_tailscale_was_known_to_be_on_makes_room_for_one_over_it() {
+    let mut state = studio(OFFICE, Tailscale::Off, places(&[PC]));
+    let early = connected(1, PC, Direction::Accepted, far(PC));
+    step(&mut state, CAME + 9, early);
+    pair_nearby(&mut state, CAME + 9, AIR);
+
+    let on = Msg::TailscaleTold(tailscale_on(STUDIO));
+
+    assert_eq!(
+        step(&mut state, CAME + 9, on),
+        [close(1), send(18, own_way()), Effect::Connect(far(PC))]
+    );
+    let closed = Msg::ConnectionClosed(ConnectionId::new(1));
+    assert_eq!(step(&mut state, CAME + 9, closed), []);
+}
+
+#[test]
+fn two_that_share_on_a_network_of_that_range_go_on_when_tailscale_comes_on() {
+    let mut state = studio(OFFICE, Tailscale::Off, places(&[]));
+    let nearby = connected(1, PC, Direction::Accepted, far(PC));
+    step(&mut state, CAME + 1, nearby);
+    step(&mut state, CAME + 1, says(1, Message::Accepted));
+
+    let on = Msg::TailscaleTold(tailscale_on(STUDIO));
+
+    assert_eq!(step(&mut state, CAME + 9, on), [send(1, own_way())]);
+    assert_eq!(status(&state, PC), Some(ComputerStatus::Connected));
+}
+
 /// A provider's NAT and some networks at home hand out addresses of the same range.
 #[test]
 fn without_tailscale_here_an_address_of_its_range_is_one_nearby() {
@@ -864,7 +953,15 @@ fn nobody_is_dialed_while_sharing_is_stopped() {
     let stopped = step(&mut state, CAME + 9, Msg::StopSharing);
 
     assert!(stopped.contains(&Effect::StopListening), "{stopped:?}");
-    assert_eq!(reaches(&state)[0], (PC, Reach::OutOfReach));
+    assert_eq!(
+        reaches(&state),
+        [
+            (PC, Reach::NoWay),
+            (AIR, Reach::NoWay),
+            (MINI, Reach::OutOfReach)
+        ],
+        "where mini answers is known all the same"
+    );
     assert_eq!(state.wake_at(), None);
     assert_eq!(
         step(

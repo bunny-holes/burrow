@@ -220,7 +220,8 @@ pub enum Error {
 
 pub trait Transport: Send {
     /// Listens on the first free port of `ports`, on IPv6 and IPv4 at once, and takes the connections of `callers` from
-    /// now on. What happens goes to `sink`. Returns the port it listens on. Starting again stops first.
+    /// now on. What happens goes to `sink`. Returns the port it listens on. Starting again stops first, and listens on
+    /// the port it had when that is one of `ports`: a computer that is far away knows no other.
     fn start(
         &mut self,
         ports: PortRange,
@@ -272,7 +273,7 @@ pub trait Transport: Send {
     /// nothing when not started.
     fn check_wifi(&mut self, check: WifiCheck, connections: Vec<ConnectionId>);
 
-    /// Closes every connection, so each other computer hears `Closed` at once, and stops listening. Nothing reaches
-    /// the sink after it returns. Calling it when nothing was started does nothing.
+    /// Closes every connection, so each other computer hears `Closed` at once, and stops listening: nobody is answered
+    /// any more. Nothing reaches the sink after it returns. Calling it when nothing was started does nothing.
     fn stop(&mut self);
 }

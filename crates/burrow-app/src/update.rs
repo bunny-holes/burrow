@@ -575,7 +575,7 @@ fn lost(state: &mut State, now: Timestamp, ended: Ended, effects: &mut Vec<Effec
 }
 
 /// A connection that was let go for another one closes without a trace here; only a kept one is followed up.
-fn connection_closed(
+pub(crate) fn connection_closed(
     state: &mut State,
     now: Timestamp,
     id: ConnectionId,
@@ -625,7 +625,7 @@ fn unreachable(
     effects: &mut Vec<Effect>,
 ) -> Changed {
     if tailscale::goes_over(state, address) {
-        tailscale::unreachable(state, now, address, reason, effects);
+        tailscale::missed(state, now, address, reason, effects);
         return Changed::No;
     }
     let computer = state.dialing.computer_at(address).cloned();

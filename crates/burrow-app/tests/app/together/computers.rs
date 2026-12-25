@@ -12,8 +12,8 @@ use burrow_app::port::transport::{Callers, ConnectionId, Event, Message, Transpo
 use burrow_app::{ComputerStatus, Effect, InputStatus, Msg, State, update};
 use burrow_domain::{
     Along, Arranger, Button, Cell, Computer, ComputerId, ComputerKey, Copied, Edge, Input,
-    KeptPlaces, KeyCode, Nearby, Notice, NoticeKind, PlaceName, Placed, PortNumber, Press,
-    RemoteDesktopStatus, Tailscale, Timestamp, is_of_tailscale,
+    KeptPlaces, KeyCode, Nearby, Notice, NoticeKind, PlaceName, Placed, PortNumber, PortRange,
+    Press, RemoteDesktopStatus, Tailscale, Timestamp, is_of_tailscale,
 };
 use burrow_testkit::build::{
     computer_with_fingerprint, fingerprint, kept_at_home, network, pairing_code, tailscale_on,
@@ -26,6 +26,8 @@ use super::{Case, NAMES, NUMBERS, Step, status};
 /// How long a connection hears nothing before it is over, and how long a dial waits for an answer, as in `burrow-net`.
 const QUIET_LIMIT: u64 = 5_000;
 const DIAL_PATIENCE: u64 = 2_000;
+/// How long after Tailscale went on or off the system tells of it. The network can be faster.
+const TOLD_AFTER: u64 = 300;
 
 /// What a system is set to, which outlives a start of Burrow.
 #[derive(Clone, Copy)]
@@ -57,6 +59,8 @@ pub(super) struct One {
     far: Vec<ConnectionId>,
     /// What it learns only after a while, and when: that a connection went quiet, or that a dial had no answer.
     later: Vec<(u64, Event)>,
+    /// When it learns how its Tailscale is now.
+    tailscale_told_at: Option<u64>,
     /// The port it listens on, while it does, and for whom. For everyone, it is told nearby and hears the others.
     listens: Option<(PortNumber, Callers)>,
 
@@ -176,6 +180,7 @@ impl One {
             connections: Vec::new(),
             far: Vec::new(),
             later: Vec::new(),
+            tailscale_told_at: None,
             listens: None,
             watched: Vec::new(),
             captured_until: None,
@@ -323,6 +328,7 @@ impl One {
         let later = self.later.iter().map(|(until, _)| *until);
         wake.into_iter()
             .chain(self.captured_until)
+            .chain(self.tailscale_told_at)
             .chain(later)
             .min()
     }
@@ -390,6 +396,9 @@ impl Together {
             }
             Effect::Listen { ports, callers } => {
                 one.stop_listening();
+                // The wire tells computers by the port alone, so each has another one, and has it at every start.
+                let own = ports.numbers().nth(index).expect("one for each");
+                let ports = PortRange::new(own, own).expect("one port");
                 let queue = Arc::clone(&one.on_its_way);
                 let sink = Sink::new(move |event| {
                     queue.lock().expect("one thread").push_back(event);
@@ -525,8 +534,7 @@ impl Together {
         for connection in over_tailscale {
             one.transport.close(connection);
         }
-        let told = one.tailscale();
-        one.mailbox.push_back(told);
+        one.tailscale_told_at = Some(self.now + TOLD_AFTER);
         for each in 0..self.all.len() {
             self.lose_closes(each);
         }
@@ -825,6 +833,10 @@ impl Together {
             if one.captured_until.is_some_and(|until| until <= now) {
                 one.end_capture();
             }
+            if one.tailscale_told_at.take_if(|at| *at <= now).is_some() {
+                let told = one.tailscale();
+                one.mailbox.push_back(told);
+            }
             let due = one.later.extract_if(.., |(until, _)| *until <= now);
             let mut on_its_way = one.on_its_way.lock().expect("one thread");
             on_its_way.extend(due.map(|(_, event)| event));
@@ -886,12 +898,11 @@ impl Together {
         self.did_something.clear();
     }
 
-    /// Whether the computer at `index` remembers where the other answers over Tailscale now.
+    /// Whether the computer at `index` was told where the other answers over Tailscale.
     pub(super) fn knows_the_way(&self, index: usize, other: usize) -> bool {
         let id = self.id(other);
         let mut ways = self.all[index].kept.ways.iter();
-        let way = ways.find(|kept| kept.computer == id);
-        way.is_some_and(|kept| kept.way.addresses_to_dial() == self.all[other].far_addresses())
+        ways.any(|kept| kept.computer == id)
     }
 
     /// The computer that a card or a connection of another one is about.

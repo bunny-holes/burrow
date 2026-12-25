@@ -89,6 +89,12 @@ fn one_that_is_there_over_tailscale_alone_is_connected_with_nobody_else() {
 
 #[test]
 #[ignore = "needs UDP sockets on loopback"]
+fn one_that_starts_again_listens_on_the_port_it_had() {
+    transport::one_that_starts_again_listens_on_the_port_it_had(join);
+}
+
+#[test]
+#[ignore = "needs UDP sockets on loopback"]
 fn stopping_what_never_started_does_nothing() {
     transport::stopping_what_never_started_does_nothing(join);
 }

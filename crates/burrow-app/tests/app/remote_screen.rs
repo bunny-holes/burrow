@@ -299,7 +299,8 @@ fn a_computer_linked_over_tailscale_is_opened_at_its_address_there() {
     assert_ne!(There::of(&desk, &id), nothing);
     desk.desk.pop();
     assert_ne!(There::of(&desk, &id), nothing);
-    for reach in [Reach::Silent, Reach::OutOfReach, Reach::Nearby] {
+    let unreached = [Reach::Silent, Reach::OutOfReach, Reach::NoWay];
+    for reach in unreached.into_iter().chain([Reach::Nearby]) {
         desk.elsewhere = vec![far(reach)];
         assert_eq!(There::of(&desk, &id), nothing, "{reach:?}");
     }

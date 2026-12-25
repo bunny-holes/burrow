@@ -77,6 +77,12 @@ fn one_that_is_there_over_tailscale_alone_is_connected_with_nobody_else() {
 }
 
 #[test]
+fn one_that_starts_again_listens_on_the_port_it_had() {
+    let wire = Wire::new();
+    transport::one_that_starts_again_listens_on_the_port_it_had(|| join(&wire));
+}
+
+#[test]
 fn stopping_what_never_started_does_nothing() {
     let wire = Wire::new();
     transport::stopping_what_never_started_does_nothing(|| join(&wire));
