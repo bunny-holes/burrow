@@ -19,7 +19,7 @@ use burrow_domain::{
     PortRange, Press, Standing, Whereabouts, WindowFocus,
 };
 use burrow_testkit::build::{
-    at, computer_with_fingerprint, fingerprint, kept_place, network, pairing_code, port,
+    at, computer_with_fingerprint, fingerprint, kept_place, listens, network, pairing_code, port,
 };
 
 const STUDIO: u8 = 5;
@@ -328,10 +328,7 @@ fn the_network_opens_the_desk_of_its_place_and_goes_on_the_network() {
     let (changed, opened) = apply(&mut state, settled(OFFICE));
 
     assert_eq!(changed, Changed::Yes);
-    assert_eq!(
-        opened,
-        [Effect::Listen(PortRange::AUTO), Effect::StartClipboard]
-    );
+    assert_eq!(opened, [listens(), Effect::StartClipboard]);
     assert_eq!(
         desk(&state),
         [(STUDIO, Cell::MIDDLE), (PC, cell(3, 1)), (AIR, cell(1, 1)),]
@@ -482,10 +479,7 @@ fn another_network_opens_another_desk_and_the_first_is_there_again_on_return() {
 
     let _ = apply(&mut state, Msg::NetworkLeft);
     let arrived = effects(&mut state, settled(HOME));
-    assert_eq!(
-        arrived,
-        [Effect::Listen(PortRange::AUTO), Effect::StartClipboard]
-    );
+    assert_eq!(arrived, [listens(), Effect::StartClipboard]);
     assert_eq!(
         desk(&state),
         [
@@ -594,11 +588,7 @@ fn the_desk_follows_the_network_while_sharing_is_stopped_and_opens_when_it_start
 
     assert_eq!(
         effects(&mut state, Msg::StartSharing),
-        [
-            Effect::Listen(PortRange::AUTO),
-            Effect::StartClipboard,
-            Effect::StartInput,
-        ]
+        [listens(), Effect::StartClipboard, Effect::StartInput,]
     );
 }
 
@@ -610,7 +600,7 @@ fn sharing_started_outside_waits_for_a_place() {
     assert_eq!(effects(&mut state, Msg::StartSharing), [Effect::StartInput]);
     assert_eq!(
         effects(&mut state, settled(OFFICE)),
-        [Effect::Listen(PortRange::AUTO), Effect::StartClipboard]
+        [listens(), Effect::StartClipboard]
     );
 }
 
@@ -636,11 +626,7 @@ fn a_new_place_opens_with_this_computer_alone_and_is_kept() {
         .push(kept_place("Studio", Mark::Peak, &[GUEST], Vec::new()));
     assert_eq!(
         made,
-        [
-            Effect::KeepPlaces(kept),
-            Effect::Listen(PortRange::AUTO),
-            Effect::StartClipboard,
-        ]
+        [Effect::KeepPlaces(kept), listens(), Effect::StartClipboard,]
     );
     assert_eq!(desk(&state), [(STUDIO, Cell::MIDDLE)]);
     assert_eq!(state.snapshot().elsewhere.len(), 3);
@@ -663,11 +649,7 @@ fn a_network_added_to_a_place_opens_its_desk_and_is_kept() {
     kept.places[1].networks = vec![network(HOME), network(GUEST)];
     assert_eq!(
         joined,
-        [
-            Effect::KeepPlaces(kept),
-            Effect::Listen(PortRange::AUTO),
-            Effect::StartClipboard,
-        ]
+        [Effect::KeepPlaces(kept), listens(), Effect::StartClipboard,]
     );
     assert!(desk(&state).contains(&(MINI, cell(1, 1))));
     assert_eq!(state.snapshot().places[1].networks, 2);
@@ -832,7 +814,7 @@ fn a_desk_kept_before_there_were_places_becomes_one_on_the_first_network() {
                 places: vec![main],
                 ..KeptPlaces::default()
             }),
-            Effect::Listen(PortRange::AUTO),
+            listens(),
             Effect::StartClipboard,
         ]
     );

@@ -9,9 +9,9 @@ use std::time::Duration;
 
 use burrow_app::port::Sink;
 use burrow_app::port::transport::{
-    ConnectionId, Direction, Error, Event, Message, Peer, Transport, Typed, WifiCheck,
+    Callers, ConnectionId, Direction, Error, Event, Message, Peer, Transport, Typed, WifiCheck,
 };
-use burrow_domain::{Copied, Fingerprint, PairingCode, PortNumber, PortRange};
+use burrow_domain::{Copied, Fingerprint, PairingCode, PortNumber, PortRange, is_of_tailscale};
 use quinn::crypto::rustls::{HandshakeData, QuicClientConfig, QuicServerConfig};
 use quinn::{
     ClientConfig, Connection, Endpoint, EndpointConfig, IdleTimeout, ServerConfig, TokioRuntime,
@@ -131,7 +131,12 @@ impl QuicTransport {
 }
 
 impl Transport for QuicTransport {
-    fn start(&mut self, ports: PortRange, sink: Sink<Event>) -> Result<PortNumber, Error> {
+    fn start(
+        &mut self,
+        ports: PortRange,
+        callers: Callers,
+        sink: Sink<Event>,
+    ) -> Result<PortNumber, Error> {
         self.stop();
         let (server, client) = self.configs()?;
         let (socket, port) = socket::listen(ports)?;
@@ -152,6 +157,7 @@ impl Transport for QuicTransport {
         ));
         self.runtime.spawn(accept(
             endpoint.clone(),
+            callers,
             Arc::clone(&shared),
             Arc::new(Semaphore::new(HANDSHAKES)),
         ));
@@ -430,9 +436,28 @@ impl Side {
     }
 }
 
-/// Takes the connections others dial, as many at once on their way to standing as `handshakes` has places.
-async fn accept(endpoint: Endpoint, shared: Arc<Shared>, handshakes: Arc<Semaphore>) {
+/// Whether a connection that comes from `address` is one to take. Whoever makes that address up hears no answer: it goes
+/// to Tailscale.
+fn takes(callers: Callers, address: SocketAddr) -> bool {
+    match callers {
+        Callers::Everyone => true,
+        Callers::OverTailscale => is_of_tailscale(canonical(address).ip()),
+    }
+}
+
+/// Takes the connections `callers` dial, as many at once on their way to standing as `handshakes` has places.
+async fn accept(
+    endpoint: Endpoint,
+    callers: Callers,
+    shared: Arc<Shared>,
+    handshakes: Arc<Semaphore>,
+) {
     while let Some(incoming) = endpoint.accept().await {
+        if !takes(callers, incoming.remote_address()) {
+            tracing::debug!("a connection that does not come over Tailscale was not answered");
+            incoming.ignore();
+            continue;
+        }
         let Ok(handshake) = Arc::clone(&handshakes).try_acquire_owned() else {
             tracing::debug!(
                 "a connection from {} was refused: {HANDSHAKES} others are on their way to standing",
@@ -906,6 +931,20 @@ mod tests {
     }
 
     #[test]
+    fn outside_a_place_only_who_comes_over_tailscale_is_answered() {
+        let from = |address: &str| address.parse().expect("a test address");
+        let over_tailscale = |address| takes(Callers::OverTailscale, from(address));
+
+        assert!(over_tailscale("100.64.0.7:24800"));
+        assert!(over_tailscale("[fd7a:115c:a1e0::7]:24800"));
+        // As the dual-stack socket writes an IPv4 address.
+        assert!(over_tailscale("[::ffff:100.64.0.7]:24800"));
+        assert!(!over_tailscale("[::ffff:192.168.0.7]:24800"));
+        assert!(!over_tailscale("127.0.0.1:24800"));
+        assert!(takes(Callers::Everyone, from("192.168.0.7:24800")));
+    }
+
+    #[test]
     #[ignore = "needs UDP sockets on loopback"]
     fn a_connection_that_finds_no_place_on_its_way_to_standing_is_refused() {
         on_loopback(async {
@@ -914,6 +953,7 @@ mod tests {
             let places = Arc::new(Semaphore::new(1));
             let accepting = tokio::spawn(accept(
                 loopback.listener.clone(),
+                Callers::Everyone,
                 shared,
                 Arc::clone(&places),
             ));

@@ -14,8 +14,8 @@ use burrow_app::remote_screen::{
     self, Effect, Msg, Ports, ScreenPresenter, Snapshot, Stage, State, There, Trouble, update,
 };
 use burrow_app::{
-    CertificateThere, Changed, ComputerStatus, Connection, InputStatus, OnDesk, RemoteDesktopThere,
-    mailbox,
+    CertificateThere, Changed, ComputerStatus, Connection, Far, InputStatus, OnDesk, Reach,
+    RemoteDesktopThere, mailbox,
 };
 use burrow_domain::{
     Arranger, Button, Cell, CertificateDigest, ComputerId, KeyCode, Press, RemoteDesktopStatus,
@@ -268,6 +268,41 @@ fn what_an_unpaired_computer_or_one_without_it_says_is_nothing() {
     assert_eq!(There::of(&off, &id), nothing);
 
     assert_ne!(There::of(&on(answer), &id), nothing);
+}
+
+/// Linked over Tailscale it is on no desk here, or on this one and somewhere else now.
+#[test]
+fn a_computer_linked_over_tailscale_is_opened_at_its_address_there() {
+    let id = ComputerId::from_fingerprint(fingerprint(2));
+    let answer = CertificateThere::Said(Some(CERTIFICATE));
+    let round_trip = Some(Duration::from_millis(18));
+    let mut desk = on(answer);
+    let there = desk.desk.last().expect("computer 2").computer.clone();
+    let far = |reach| Far {
+        computer: there.clone(),
+        place: None,
+        reach,
+    };
+    set_status(&mut desk, ComputerStatus::Offline);
+    desk.connections[0].address = SocketAddr::from(([100, 64, 0, 2], 24800));
+    let nothing = There::of(&desk, &id);
+
+    desk.elsewhere = vec![far(Reach::Tailscale { round_trip })];
+    let mut linked = window();
+    step(&mut linked, 0, told(&desk));
+
+    assert_eq!(
+        step(&mut linked, 1, Msg::SignIn(ada())).len(),
+        1,
+        "it connects"
+    );
+    assert_ne!(There::of(&desk, &id), nothing);
+    desk.desk.pop();
+    assert_ne!(There::of(&desk, &id), nothing);
+    for reach in [Reach::Silent, Reach::OutOfReach, Reach::Nearby] {
+        desk.elsewhere = vec![far(reach)];
+        assert_eq!(There::of(&desk, &id), nothing, "{reach:?}");
+    }
 }
 
 #[test]

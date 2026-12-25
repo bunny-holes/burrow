@@ -12,13 +12,10 @@ fn system() -> SystemNetwork {
 
 #[test]
 #[ignore = "reads the network this computer is on"]
-fn every_start_tells_the_network_first() {
-    let on = network::every_start_tells_the_network_first(&mut system());
+fn every_start_tells_the_network() {
+    let on = network::every_start_tells_the_network(&mut system());
     // The same id after the app started again.
-    assert_eq!(
-        network::every_start_tells_the_network_first(&mut system()),
-        on
-    );
+    assert_eq!(network::every_start_tells_the_network(&mut system()), on);
 }
 
 #[test]

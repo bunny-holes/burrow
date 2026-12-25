@@ -19,8 +19,9 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 /// computer is on, and the window can ask to turn it on (#133). 7: a connection says which certificate that Remote Desktop
 /// shows, and the window can ask for it (#130). 8: the snapshot says where this computer is and what its places are, and
 /// the window makes, joins, renames and deletes them (#135). 9: a notice says how many computers it is about (#157).
-/// 10: the core has the window come forward (#72).
-const PROTOCOL: u32 = 10;
+/// 10: the core has the window come forward (#72). 11: the snapshot says how the Tailscale on this computer is, and which
+/// computers are reached over it (#185).
+const PROTOCOL: u32 = 11;
 
 /// The longest frame. A snapshot with a full shelf and a full desk is far below it.
 const LONGEST: u32 = 4 * 1024 * 1024;
@@ -163,6 +164,7 @@ impl FromWindow {
             | Msg::NetworkLeft
             | Msg::NetworkSettled(_)
             | Msg::NetworkFailed(_)
+            | Msg::TailscaleTold(_)
             | Msg::NearbyHeard(_)
             | Msg::NearbyGone(_)
             | Msg::DiscoveryFailed(_)

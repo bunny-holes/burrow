@@ -8,15 +8,16 @@ use std::time::Duration;
 use burrow_app::port::Sink;
 use burrow_app::port::airdrop::Visibility;
 use burrow_app::port::input_capture::KEEP_FOR;
-use burrow_app::port::transport::{ConnectionId, Event, Message, Transport};
+use burrow_app::port::transport::{Callers, ConnectionId, Event, Message, Transport};
 use burrow_app::{ComputerStatus, Effect, InputStatus, Msg, State, update};
 use burrow_domain::{
     Along, Arranger, Button, Cell, Computer, ComputerId, ComputerKey, Copied, Edge, Input,
     KeptPlaces, KeyCode, Nearby, Notice, NoticeKind, PlaceName, Placed, PortNumber, Press,
-    RemoteDesktopStatus, Timestamp,
+    RemoteDesktopStatus, Tailscale, Timestamp, is_of_tailscale,
 };
 use burrow_testkit::build::{
-    computer_with_fingerprint, fingerprint, kept_at_home, network, pairing_code,
+    computer_with_fingerprint, fingerprint, kept_at_home, network, pairing_code, tailscale_on,
+    tailscale_way,
 };
 use burrow_testkit::{FakeTransport, Wire};
 
@@ -35,6 +36,7 @@ pub(super) struct System {
     pub(super) airdrop: Visibility,
     /// None for a system that has none.
     pub(super) remote_desktop: Option<RemoteDesktopStatus>,
+    pub(super) has_tailscale_on: bool,
 }
 
 /// One computer: its core, and its ports as they stand.
@@ -51,10 +53,12 @@ pub(super) struct One {
     on_its_way: Arc<Mutex<VecDeque<Event>>>,
     /// Its connections as far as it heard of them, each with the number of the computer at the other end.
     connections: Vec<(ConnectionId, u8)>,
+    /// Those of them that go over Tailscale.
+    far: Vec<ConnectionId>,
     /// What it learns only after a while, and when: that a connection went quiet, or that a dial had no answer.
     later: Vec<(u64, Event)>,
-    /// The port it listens on, while it does. That long it is told nearby, and hears the others.
-    port: Option<PortNumber>,
+    /// The port it listens on, while it does, and for whom. For everyone, it is told nearby and hears the others.
+    listens: Option<(PortNumber, Callers)>,
 
     watched: Vec<Edge>,
     /// Until when the capture holds without being kept, while there is one.
@@ -170,8 +174,9 @@ impl One {
             transport: wire.join(fingerprint(number)).over_wifi(),
             on_its_way: Arc::default(),
             connections: Vec::new(),
+            far: Vec::new(),
             later: Vec::new(),
-            port: None,
+            listens: None,
             watched: Vec::new(),
             captured_until: None,
             hand: Vec::new(),
@@ -190,12 +195,49 @@ impl One {
     fn addresses(&self) -> Vec<SocketAddr> {
         let hosts = [[192, 0, 2, self.number], [198, 51, 100, self.number]];
         let on = |port: PortNumber| hosts.map(|host| SocketAddr::from((host, port.get())));
-        self.port.map_or_else(Vec::new, |port| on(port).to_vec())
+        self.port().map_or_else(Vec::new, |port| on(port).to_vec())
+    }
+
+    fn port(&self) -> Option<PortNumber> {
+        self.listens.map(|(port, _)| port)
+    }
+
+    /// Whether it is told nearby.
+    fn is_told(&self) -> bool {
+        matches!(self.listens, Some((_, Callers::Everyone)))
+    }
+
+    /// Where it answers over Tailscale, from any network, while that is on.
+    fn far_addresses(&self) -> Vec<SocketAddr> {
+        let port = self.port().filter(|_| self.system.has_tailscale_on);
+        port.map_or_else(Vec::new, |port| {
+            tailscale_way(self.number, port).addresses_to_dial()
+        })
+    }
+
+    /// How its Tailscale is, as the system tells it.
+    fn tailscale(&self) -> Msg {
+        Msg::TailscaleTold(if self.system.has_tailscale_on {
+            tailscale_on(self.number)
+        } else {
+            Tailscale::Off
+        })
     }
 
     /// What was told before the port stopped is not read any more, as in `run`.
     fn forget(&mut self, stale: fn(&Msg) -> bool) {
         self.mailbox.retain(|msg| !stale(msg));
+    }
+
+    /// Its transport stops, as it does before it starts again.
+    fn stop_listening(&mut self) {
+        self.transport.stop();
+        self.listens = None;
+        self.on_its_way.lock().expect("one thread").clear();
+        self.connections.clear();
+        self.far.clear();
+        self.later.clear();
+        self.forget(is_of_the_transport);
     }
 
     /// The capture ends: first the ups of what its person holds, then the word that it did.
@@ -300,6 +342,7 @@ impl Together {
                 refuses_input: false,
                 airdrop: Visibility::Hidden,
                 remote_desktop: (index > 0).then_some(RemoteDesktopStatus::Off),
+                has_tailscale_on: case.tailscale,
             };
             One::new(index, &wire, kept, system)
         };
@@ -340,25 +383,28 @@ impl Together {
         match effect {
             Effect::RecallPlaces => replies.push_back(Msg::PlacesRecalled(Ok(one.kept.clone()))),
             Effect::KeepPlaces(kept) => one.kept = kept,
-            Effect::WatchNetwork => self.settle_network(index),
-            Effect::Listen(ports) => {
+            Effect::WatchNetwork => {
+                let tailscale = one.tailscale();
+                one.mailbox.push_back(tailscale);
+                self.settle_network(index);
+            }
+            Effect::Listen { ports, callers } => {
+                one.stop_listening();
                 let queue = Arc::clone(&one.on_its_way);
                 let sink = Sink::new(move |event| {
                     queue.lock().expect("one thread").push_back(event);
                 });
-                let port = one.transport.start(ports, sink).expect("a port is free");
-                one.port = Some(port);
+                let port = one
+                    .transport
+                    .start(ports, callers, sink)
+                    .expect("a port is free");
+                one.listens = Some((port, callers));
                 replies.push_back(Msg::Listening(port));
             }
-            Effect::StopListening => {
-                one.transport.stop();
-                one.port = None;
-                one.on_its_way.lock().expect("one thread").clear();
-                one.connections.clear();
-                one.later.clear();
-                one.forget(is_of_the_transport);
+            Effect::StopListening => one.stop_listening(),
+            Effect::StartDiscovery { .. } => {
+                self.hear_each_other();
             }
-            Effect::StartDiscovery { .. } => self.hear_each_other(),
             Effect::StopDiscovery => {
                 one.forget(is_of_the_discovery);
                 self.is_gone(index);
@@ -435,10 +481,15 @@ impl Together {
         }
     }
 
-    /// Reaches the computer that listens at the address, on the same network, unless its own dials are kept back.
+    /// Reaches the computer that listens at the address, on the same network or over Tailscale, unless its own dials are
+    /// kept back.
     fn dial(&mut self, index: usize, address: SocketAddr) {
-        let on = self.all[index].system.on;
+        let system = &self.all[index].system;
+        let (on, has_tailscale_on) = (system.on, system.has_tailscale_on);
         let answers = |other: &One| {
+            if is_of_tailscale(address.ip()) {
+                return has_tailscale_on && other.far_addresses().contains(&address);
+            }
             let mut addresses = other.addresses().into_iter().skip(self.detour.into());
             other.system.on == on && addresses.any(|there| there == address)
         };
@@ -453,12 +504,40 @@ impl Together {
         }
     }
 
+    /// Tailscale goes on or off on it. The connections over it end without a word.
+    fn turn_tailscale(&mut self, index: usize, on: bool) {
+        let one = &mut self.all[index];
+        if std::mem::replace(&mut one.system.has_tailscale_on, on) == on {
+            return;
+        }
+        // Those on their way to it too, which it has not heard of.
+        let on_its_way = one.on_its_way.lock().expect("one thread");
+        let stood = on_its_way.iter().filter_map(|event| match event {
+            Event::Connected {
+                connection,
+                address,
+                ..
+            } => is_of_tailscale(address.ip()).then_some(*connection),
+            _ => None,
+        });
+        let over_tailscale: Vec<_> = one.far.drain(..).chain(stood).collect();
+        drop(on_its_way);
+        for connection in over_tailscale {
+            one.transport.close(connection);
+        }
+        let told = one.tailscale();
+        one.mailbox.push_back(told);
+        for each in 0..self.all.len() {
+            self.lose_closes(each);
+        }
+    }
+
     /// Whoever is told nearby is heard by the others that are, on the same network.
     fn hear_each_other(&mut self) {
         for index in 0..self.all.len() {
             for other in self.others(index) {
                 let (one, other) = (&self.all[index], &self.all[other]);
-                let is_there = one.port.is_some() && other.port.is_some();
+                let is_there = one.is_told() && other.is_told();
                 if is_there && one.system.on == other.system.on {
                     let heard = Msg::NearbyHeard(Nearby {
                         computer: other.computer.clone(),
@@ -474,7 +553,7 @@ impl Together {
         let gone = self.id(index);
         for other in self.others(index) {
             let other = &mut self.all[other];
-            if other.port.is_some() {
+            if other.is_told() {
                 other.mailbox.push_back(Msg::NearbyGone(gone.clone()));
             }
         }
@@ -711,6 +790,7 @@ impl Together {
             Step::Refuse(index, refuses) => {
                 self.all[index % count].system.refuses_input = refuses;
             }
+            Step::Tailscale(index, on) => self.turn_tailscale(index % count, on),
             Step::AirDrop(index, on) => {
                 self.all[index % count].system.airdrop = if on {
                     Visibility::Discoverable
@@ -756,8 +836,14 @@ impl Together {
         let event = one.on_its_way.lock().expect("one thread").pop_front();
         match &event {
             Some(Event::Connected {
-                connection, peer, ..
+                connection,
+                peer,
+                address,
+                ..
             }) => {
+                if is_of_tailscale(address.ip()) {
+                    one.far.push(*connection);
+                }
                 let mut numbers = NUMBERS.into_iter();
                 let number = numbers.find(|number| fingerprint(*number) == peer.fingerprint);
                 one.connections
@@ -765,6 +851,7 @@ impl Together {
             }
             Some(Event::Closed { connection }) => {
                 one.connections.retain(|(known, _)| known != connection);
+                one.far.retain(|known| known != connection);
             }
             _ => {}
         }
@@ -797,6 +884,14 @@ impl Together {
             self.pass(next.clamp(self.now + 1, until) - self.now);
         }
         self.did_something.clear();
+    }
+
+    /// Whether the computer at `index` remembers where the other answers over Tailscale now.
+    pub(super) fn knows_the_way(&self, index: usize, other: usize) -> bool {
+        let id = self.id(other);
+        let mut ways = self.all[index].kept.ways.iter();
+        let way = ways.find(|kept| kept.computer == id);
+        way.is_some_and(|kept| kept.way.addresses_to_dial() == self.all[other].far_addresses())
     }
 
     /// The computer that a card or a connection of another one is about.

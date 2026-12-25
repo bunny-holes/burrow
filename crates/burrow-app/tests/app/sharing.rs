@@ -14,7 +14,7 @@ use burrow_domain::{
 };
 use burrow_testkit::build::{
     accepted_on, at, code_typed_there, come_home, computer, computer_with_fingerprint, fingerprint,
-    id, ignored, keeps, nearby, pairing_code, port,
+    id, ignored, keeps, listens, nearby, pairing_code, port,
 };
 
 fn new_state() -> State {
@@ -218,11 +218,7 @@ fn starting_again_listens_and_then_tells_nearby() {
     assert_eq!(changed, Changed::Yes);
     assert_eq!(
         effects,
-        [
-            Effect::Listen(PortRange::AUTO),
-            Effect::StartClipboard,
-            Effect::StartInput
-        ]
+        [listens(), Effect::StartClipboard, Effect::StartInput]
     );
     assert_eq!(state.snapshot().sharing, Sharing::On);
 

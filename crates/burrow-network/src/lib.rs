@@ -1,4 +1,5 @@
-//! The Network port over `jeopseon-network` (#135): which network this computer is on, by the router it goes out by.
+//! The Network port over `jeopseon-network`: which network this computer is on, by the router it goes out by (#135), and how
+//! the Tailscale on it is (#185).
 //!
 //! A router's hardware address can place a home on a map, so it goes no further than this crate: the app is told a keyed
 //! hash of it, and neither is logged.
@@ -15,6 +16,8 @@ use std::thread;
 use burrow_app::port::Sink;
 use burrow_app::port::network::{Error, Event, Network};
 use burrow_app::port::store::IdentityKey;
+use burrow_domain::{Tailscale, TailscaleAddresses};
+use jeopseon_network::tailscale::{self, Status};
 use jeopseon_network::{self as watched, Watcher};
 
 use crate::known::Naming;
@@ -28,10 +31,12 @@ pub struct SystemNetwork {
     running: Option<Running>,
 }
 
-/// Dropping the watcher closes its channel, which ends the listening thread.
+/// Dropping a watcher closes its channel, which ends the thread that listens to it.
 struct Running {
     sink: SharedSink,
     _watcher: Watcher,
+    /// None when the system would not tell of its Tailscale: then nobody is reached over it, and the rest goes on.
+    _tailscale: Option<tailscale::Watcher>,
 }
 
 impl SystemNetwork {
@@ -52,6 +57,9 @@ impl Network for SystemNetwork {
             error => failed(error),
         })?;
         let sink: SharedSink = Arc::new(Mutex::new(Some(sink)));
+        let tailscale = watch_tailscale(Arc::clone(&sink))
+            .inspect_err(|error| tracing::warn!(%error, "nobody is reached over Tailscale"))
+            .ok();
         let (listening, naming) = (Arc::clone(&sink), self.naming.clone());
         thread::Builder::new()
             .name("burrow-network".to_owned())
@@ -60,6 +68,7 @@ impl Network for SystemNetwork {
         self.running = Some(Running {
             sink,
             _watcher: watcher,
+            _tailscale: tailscale,
         });
         Ok(())
     }
@@ -91,9 +100,38 @@ fn listen(events: &Receiver<watched::Event>, naming: &Naming, sink: &SharedSink)
                     continue;
                 }
             };
-        if let Some(sink) = lock(sink).as_ref() {
-            sink.send(event);
+        tell(sink, event);
+    }
+}
+
+/// Tells how the Tailscale here is, from a thread of its own, until the watcher is dropped.
+fn watch_tailscale(sink: SharedSink) -> Result<tailscale::Watcher, Error> {
+    let (watcher, statuses) = tailscale::Watcher::start().map_err(failed)?;
+    thread::Builder::new()
+        .name("burrow-tailscale".to_owned())
+        .spawn(move || {
+            for status in statuses {
+                tell(&sink, Event::Tailscale(how_it_is(status)));
+            }
+        })
+        .map_err(failed)?;
+    Ok(watcher)
+}
+
+fn how_it_is(status: Status) -> Tailscale {
+    match status {
+        // It is on only with an address, so it is taken for off should there be none.
+        Status::On(addresses) => {
+            TailscaleAddresses::from_claim(addresses.iter()).map_or(Tailscale::Off, Tailscale::On)
         }
+        Status::Off => Tailscale::Off,
+        Status::NotInstalled => Tailscale::NotInstalled,
+    }
+}
+
+fn tell(sink: &SharedSink, event: Event) {
+    if let Some(sink) = lock(sink).as_ref() {
+        sink.send(event);
     }
 }
 

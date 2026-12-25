@@ -33,7 +33,13 @@ to move.
   keeps itself off it until you choose **Make this a place**, or add the network to a place you have. A computer you
   paired once stands on any desk without a new code. Places are renamed and deleted in the same list, and deleting one
   ends no pairing. No permission is needed: the router tells networks apart, and only a hash of its addresses is kept.
-  Computers of other places are listed, but not reached yet. (#135)
+  Computers of other places are listed under **Elsewhere**. (#135)
+- **Paired computers reach each other over Tailscale**, from wherever they are. Two computers that both have Tailscale on
+  tell each other their addresses there while they are together, and find each other again when they are apart, from any
+  network. **Elsewhere** says how long the way takes, or that a computer does not answer. Remote Desktop opens over it.
+  The mouse, the keyboard and the clipboard are not shared over it: nobody sees the other screen. Burrow uses the
+  Tailscale you have and contains none, and a computer you have not paired gets no connection over it. Connect the two at
+  one place once with this build, so that each hears where the other is. (#185)
 - Choosing the card of a connected Windows computer says whether it takes Remote Desktop connections, and **Turn on
   Remote Desktop** turns it on from there, after asking. The Burrow on that computer reads and changes Windows's own
   settings: connections allowed, the firewall's Remote Desktop rules on, and signing in before a session starts
@@ -68,18 +74,18 @@ to move.
   uses any more is removed, so the folder no longer grows by gigabytes; run `cargo xtask clean` once. The
   [build guide](docs/build.md) lists them. (#154, #170)
 - Building from source takes Rust 1.101.0, which rustup installs by itself. (#170)
-- **Burrow now connects with `burrow/13` and advertises `v=13` nearby. 2.0.0-next.1 and earlier builds cannot
+- **Burrow now connects with `burrow/14` and advertises `v=14` nearby. 2.0.0-next.1 and earlier builds cannot
   connect.** Install the same new build on every computer; on Windows run `burrow service install` from it. Your desk
   and pairings are kept. A computer you placed with an earlier build is trusted even if its code was never typed there,
-  so take any you do not know off the desk. (#126, #130, #133)
+  so take any you do not know off the desk. (#126, #130, #133, #185)
 - A computer whose code was not typed yet is back on the shelf when Burrow starts again. When each of two computers
   placed the other, one of them asks for the code; before, they were paired without one. (#126)
 - **Burrow shares only at a place.** The desk you have becomes a place named Main on the first network this build finds
   itself on, so there nothing changes. On any other network open Burrow once and say which place it is. (#135)
 - **`desk.toml` holds your places, each with its desk, and an earlier build cannot read it.** The desk of an earlier
   build is read and kept anew by itself. (#135)
-- **On Windows, the window and Burrow's service speak pipe protocol 10, and refuse a build that speaks another.** Run
-  `burrow service install` from the new build, as after every build. (#72, #130, #133, #135, #146, #157)
+- **On Windows, the window and Burrow's service speak pipe protocol 11, and refuse a build that speaks another.** Run
+  `burrow service install` from the new build, as after every build. (#72, #130, #133, #135, #146, #157, #185)
 - On Windows, `burrow service install` puts Burrow's folder on the system's `Path`, and beside `burrow.exe` a `burrow.com`,
   the same program for a terminal. `burrow` then works in every terminal opened from then on: the shell waits for it,
   shows what it says and gets its exit code. Without anything more it opens the desk and leaves the terminal. Before,

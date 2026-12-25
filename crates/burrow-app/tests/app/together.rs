@@ -9,9 +9,10 @@ mod computers;
 
 use burrow_app::port::airdrop::Visibility;
 use burrow_app::{
-    ComputerStatus, InControl, InputStatus, Msg, OnDesk, RemoteDesktopThere, Sharing, Snapshot,
+    ComputerStatus, Connection, InControl, InputStatus, Msg, OnDesk, Reach, RemoteDesktopThere,
+    Sharing, Snapshot,
 };
-use burrow_domain::{Cell, ComputerId, Copied, Edge, Input, Press, Whereabouts};
+use burrow_domain::{Cell, ComputerId, Copied, Edge, Input, Press, Whereabouts, is_of_tailscale};
 use burrow_testkit::build::fingerprint;
 use proptest::prelude::*;
 
@@ -88,6 +89,7 @@ enum Step {
     /// The system lets Burrow use the mouse and keyboard no more, or again: noticed when they are started.
     Refuse(usize, bool),
     AirDrop(usize, bool),
+    Tailscale(usize, bool),
     RemoteDesktop(usize, bool),
     /// Its person asks another one to turn Remote Desktop on.
     TurnOn(usize, usize),
@@ -102,6 +104,8 @@ struct Case {
     in_vain: Option<usize>,
     /// The first address that each tells answers nobody.
     detour: bool,
+    /// All have Tailscale on at the start.
+    tailscale: bool,
     steps: Vec<Step>,
 }
 
@@ -109,12 +113,14 @@ fn case() -> impl Strategy<Value = Case> {
     let steps = proptest::collection::vec(step(), 1..120);
     let in_vain = prop::option::weighted(0.2, which());
     let (paired, detour) = (prop::bool::weighted(0.7), prop::bool::weighted(0.3));
-    (2usize..=3, paired, in_vain, detour, steps).prop_map(
-        |(computers, paired, in_vain, detour, steps)| Case {
+    let tailscale = prop::bool::weighted(0.6);
+    (2usize..=3, paired, in_vain, detour, tailscale, steps).prop_map(
+        |(computers, paired, in_vain, detour, tailscale, steps)| Case {
             computers,
             paired,
             in_vain,
             detour,
+            tailscale,
             steps,
         },
     )
@@ -194,6 +200,7 @@ fn step() -> impl Strategy<Value = Step> {
     let system = prop_oneof![
         2 => (which(), flag()).prop_map(|(at, refused)| Step::Refuse(at, refused)),
         1 => (which(), flag()).prop_map(|(at, on)| Step::AirDrop(at, on)),
+        3 => (which(), flag()).prop_map(|(at, on)| Step::Tailscale(at, on)),
         1 => (which(), flag()).prop_map(|(at, on)| Step::RemoteDesktop(at, on)),
         2 => two().prop_map(|(at, other)| Step::TurnOn(at, other)),
     ];
@@ -214,6 +221,10 @@ fn card(snapshot: &Snapshot, id: &ComputerId) -> Option<OnDesk> {
 
 fn status(snapshot: &Snapshot, id: &ComputerId) -> Option<ComputerStatus> {
     card(snapshot, id).map(|card| card.status)
+}
+
+fn is_over_tailscale(connection: &Connection) -> bool {
+    is_of_tailscale(connection.address.ip())
 }
 
 /// What holds after every step.
@@ -282,13 +293,84 @@ fn holds_in_the_end(together: &Together) -> Result<(), TestCaseError> {
                 prop_assert!(one.down.iter().all(is_held), "a key stays down on {name}");
             }
         }
-        let is_slowed =
-            one.system.airdrop == Visibility::Discoverable && !snapshot.connections.is_empty();
+        let has_one_nearby = !snapshot.connections.iter().all(is_over_tailscale);
+        let is_slowed = one.system.airdrop == Visibility::Discoverable && has_one_nearby;
         prop_assert_eq!(snapshot.airdrop_notice, is_slowed, "AirDrop of {}", name);
     }
     for left in 0..snapshots.len() {
         for right in left + 1..snapshots.len() {
             two_agree(together, &snapshots, left, right)?;
+            two_are_linked(together, &snapshots, left, right)?;
+        }
+    }
+    Ok(())
+}
+
+/// Two paired computers that are not together are linked over Tailscale, on both sides or on none, and one that ended the
+/// pairing meanwhile told the other so.
+fn two_are_linked(
+    together: &Together,
+    snapshots: &[Snapshot],
+    left: usize,
+    right: usize,
+) -> Result<(), TestCaseError> {
+    let ways = [(left, right), (right, left)];
+    let names = [NAMES[left], NAMES[right]];
+    let to = |one: usize, other: usize| {
+        let other = fingerprint(NUMBERS[other]);
+        let connections = snapshots[one].connections.iter();
+        connections.filter(move |connection| connection.peer.fingerprint == other)
+    };
+    let linked = ways.map(|(one, other)| to(one, other).any(is_over_tailscale));
+    let nearby = ways.map(|(one, other)| to(one, other).any(|it| !is_over_tailscale(it)));
+    prop_assert_eq!(linked[0], linked[1], "{:?}: linked on one side", names);
+    let is_open = |index: usize| {
+        let snapshot = &snapshots[index];
+        let is_somewhere = !matches!(snapshot.whereabouts, Whereabouts::Between { .. });
+        let has_it_on = together.all[index].system.has_tailscale_on;
+        snapshot.sharing == Sharing::On && is_somewhere && has_it_on
+    };
+    let can_link = is_open(left) && is_open(right);
+    prop_assert!(can_link || !linked[0], "{names:?} cannot be linked");
+
+    let trusts = ways.map(|(one, other)| {
+        let id = together.id(other);
+        let mut elsewhere = snapshots[one].elsewhere.iter();
+        let on_desk = status(&snapshots[one], &id);
+        on_desk.is_some_and(|status| !matches!(status, ComputerStatus::Waiting(_)))
+            || elsewhere.any(|far| far.computer.id == id)
+    });
+    // It dials where the other one told that it answers, if it still does.
+    let dials = |way: usize| {
+        let (one, other) = ways[way];
+        trusts[way] && together.in_vain != Some(one) && together.knows_the_way(one, other)
+    };
+    if can_link && !nearby[0] && (dials(0) || dials(1)) {
+        prop_assert_eq!(
+            trusts[0],
+            trusts[1],
+            "{:?}: only one trusts the other",
+            names
+        );
+        prop_assert!(linked[0], "{names:?} are not linked");
+    }
+    for (way, (one, other)) in ways.into_iter().enumerate() {
+        let id = together.id(other);
+        let mut elsewhere = snapshots[one].elsewhere.iter();
+        let is_shown = elsewhere
+            .any(|far| far.computer.id == id && matches!(far.reach, Reach::Tailscale { .. }));
+        prop_assert_eq!(
+            is_shown,
+            linked[way] && !nearby[way],
+            "{:?}: what is shown of the link",
+            names
+        );
+        if linked[way] {
+            let mut over_tailscale = to(one, other).filter(|it| is_over_tailscale(it));
+            let said = over_tailscale.next().map(|it| it.remote_desktop);
+            let there = together.all[other].system.remote_desktop;
+            let there = there.map_or(RemoteDesktopThere::NotSaid, RemoteDesktopThere::Said);
+            prop_assert_eq!(said, Some(there), "{:?}", names);
         }
     }
     Ok(())
@@ -313,7 +395,9 @@ fn two_agree(
     let connections = ways.map(|(one, other)| {
         let mut connections = snapshots[one].connections.iter();
         let other = fingerprint(NUMBERS[other]);
-        connections.position(|connection| connection.peer.fingerprint == other)
+        connections.position(|connection| {
+            connection.peer.fingerprint == other && !is_over_tailscale(connection)
+        })
     });
     let is_connected = connections[0].is_some();
     prop_assert_eq!(
@@ -494,7 +578,8 @@ proptest! {
         together.settle(6_000);
         // mDNS asks again and again, so a computer that is there is heard in the end.
         together.take(Step::Heard);
-        together.settle(30_000);
+        // Whoever did not answer over Tailscale is tried again after a minute.
+        together.settle(75_000);
         for one in &mut together.all {
             one.said = 0;
         }

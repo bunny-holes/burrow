@@ -7,7 +7,7 @@ use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
 use burrow_app::port::Sink;
-use burrow_app::port::transport::{ConnectionId, Error, Event, Transport};
+use burrow_app::port::transport::{Callers, ConnectionId, Error, Event, Transport};
 use burrow_domain::{PortNumber, PortRange};
 use burrow_net::{Identity, QuicTransport};
 use socket2::{Domain, Protocol, Socket, Type};
@@ -87,10 +87,10 @@ fn a_computer_can_be_dialed_over_ipv6() {
     let (dialer_sink, dialer_ears) = ears();
     let ports = range(47900, 47949);
     let port = listener
-        .start(ports, listener_sink)
+        .start(ports, Callers::Everyone, listener_sink)
         .expect("a port in the range is free");
     dialer
-        .start(ports, dialer_sink)
+        .start(ports, Callers::Everyone, dialer_sink)
         .expect("a port in the range is free");
 
     dialer.connect(SocketAddr::from((Ipv6Addr::LOCALHOST, port.get())));
@@ -113,10 +113,10 @@ fn a_computer_dialed_over_ipv6_link_local_stands_on_the_address_dialed() {
     let (dialer_sink, dialer_ears) = ears();
     let ports = range(47900, 47949);
     let port = listener
-        .start(ports, listener_sink)
+        .start(ports, Callers::Everyone, listener_sink)
         .expect("a port in the range is free");
     dialer
-        .start(ports, dialer_sink)
+        .start(ports, Callers::Everyone, dialer_sink)
         .expect("a port in the range is free");
     let loopback = 1;
     let link_local = SocketAddr::from(SocketAddrV6::new(
@@ -162,10 +162,10 @@ fn a_dropped_transport_tells_the_other_computer_before_its_runtime_ends() {
     let (leaving_sink, leaving_ears) = ears();
     let ports = range(47900, 47949);
     let port = listener
-        .start(ports, listener_sink)
+        .start(ports, Callers::Everyone, listener_sink)
         .expect("a port in the range is free");
     leaving
-        .start(ports, leaving_sink)
+        .start(ports, Callers::Everyone, leaving_sink)
         .expect("a port in the range is free");
     leaving.connect(SocketAddr::from((Ipv4Addr::LOCALHOST, port.get())));
     wait_to_connect(&listener_ears);
@@ -192,7 +192,7 @@ fn a_port_another_program_holds_is_skipped() {
     let (sink, _ears) = ears();
 
     let port = computer
-        .start(range(held, held + 10), sink)
+        .start(range(held, held + 10), Callers::Everyone, sink)
         .expect("one of the ten ports above the held one is free");
 
     assert_ne!(port.get(), held);
@@ -207,7 +207,7 @@ fn a_range_whose_every_port_is_held_has_no_free_port() {
     let (sink, _ears) = ears();
     let only = range(held, held);
 
-    let result = computer.start(only, sink);
+    let result = computer.start(only, Callers::Everyone, sink);
 
     assert_eq!(result, Err(Error::NoFreePort(only)));
 }
@@ -224,7 +224,7 @@ fn a_dial_nobody_answers_ends_before_a_connection_would_be_taken_for_gone() {
     let mut dialer = transport();
     let (sink, ears) = ears();
     dialer
-        .start(range(port + 1, port + 10), sink)
+        .start(range(port + 1, port + 10), Callers::Everyone, sink)
         .expect("a port above the held one is free");
 
     let since = Instant::now();
@@ -269,10 +269,10 @@ fn a_standing_connection_tells_its_round_trip_about_every_second() {
     let (dialer_sink, dialer_ears) = ears();
     let ports = range(47900, 47949);
     let port = listener
-        .start(ports, listener_sink)
+        .start(ports, Callers::Everyone, listener_sink)
         .expect("a port in the range is free");
     dialer
-        .start(ports, dialer_sink)
+        .start(ports, Callers::Everyone, dialer_sink)
         .expect("a port in the range is free");
     dialer.connect(SocketAddr::from((Ipv4Addr::LOCALHOST, port.get())));
     let heard_by_listener = wait_to_connect(&listener_ears);

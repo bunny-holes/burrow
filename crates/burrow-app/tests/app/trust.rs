@@ -228,7 +228,7 @@ impl Studio {
         // The loop answers this at once.
         if effects
             .iter()
-            .any(|effect| matches!(effect, Effect::Listen(_)))
+            .any(|effect| matches!(effect, Effect::Listen { .. }))
         {
             let _ = update(
                 &mut self.state,
@@ -416,7 +416,7 @@ fn holds(steps: Vec<Step>) -> Result<(), TestCaseError> {
                         "{step:?}: {effect:?}"
                     );
                 }
-                Effect::Listen(_)
+                Effect::Listen { .. }
                 | Effect::StartDiscovery { .. }
                 | Effect::Connect(_)
                 | Effect::StartClipboard => {

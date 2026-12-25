@@ -5,11 +5,13 @@
 //! The types here are this crate's own, so the port's and the domain's carry no serde, and the bytes change only when
 //! this file does. What comes in is a claim: the length is read before the body, and the values after it.
 
+use std::net::IpAddr;
+
 use burrow_app::port::transport::{Message, Trust};
 use burrow_domain::{
     Along, Button, CLIPBOARD_LIMIT, Cell, CertificateDigest, ClipboardImage, ComputerName,
     Contents, Copied, Edge, Gesture, GesturePhase, IMAGE_LIMIT, Input, InputStatus, KeyCode, Os,
-    Press, RemoteDesktopStatus, SystemMotion,
+    PortNumber, Press, RemoteDesktopStatus, SystemMotion, TailscaleAddresses, TailscaleWay,
 };
 use bytes::Bytes;
 use serde::{Deserialize, Serialize};
@@ -186,6 +188,16 @@ enum Wire<'a> {
     TriedRemoteDesktop(WireRemoteDesktop),
     OpenRemoteDesktop,
     RemoteDesktopShows(Option<[u8; 32]>),
+    Trusts,
+    AnswersAt(WireWay),
+}
+
+/// Where a computer answers over Tailscale: the bytes of its addresses there, and its port.
+#[derive(Serialize, Deserialize)]
+struct WireWay {
+    ipv4: Option<[u8; 4]>,
+    ipv6: Option<[u8; 16]>,
+    port: u16,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -375,7 +387,32 @@ impl<'a> From<&'a Message> for Wire<'a> {
                 cell: (*cell).into(),
                 by: by.as_str(),
             },
+            Message::Trusts => Self::Trusts,
+            Message::AnswersAt(way) => Self::AnswersAt((*way).into()),
         }
+    }
+}
+
+impl From<TailscaleWay> for WireWay {
+    fn from(way: TailscaleWay) -> Self {
+        Self {
+            ipv4: way.addresses.ipv4().map(|address| address.octets()),
+            ipv6: way.addresses.ipv6().map(|address| address.octets()),
+            port: way.port.get(),
+        }
+    }
+}
+
+impl WireWay {
+    /// An address that is not Tailscale's is left out: nobody is to say whom this computer dials.
+    fn checked(self) -> Result<TailscaleWay, WireError> {
+        let ipv4 = self.ipv4.map(IpAddr::from);
+        let ipv6 = self.ipv6.map(IpAddr::from);
+        let addresses = TailscaleAddresses::from_claim(ipv4.into_iter().chain(ipv6));
+        Ok(TailscaleWay {
+            addresses: addresses.ok_or(WireError::Value("an address of Tailscale's"))?,
+            port: PortNumber::new(self.port).ok_or(WireError::Value("a port"))?,
+        })
     }
 }
 
@@ -577,6 +614,8 @@ impl Wire<'_> {
                 cell: cell.checked()?,
                 by: ComputerName::from_claim(by).ok_or(WireError::Value("a computer name"))?,
             },
+            Self::Trusts => Message::Trusts,
+            Self::AnswersAt(way) => Message::AnswersAt(way.checked()?),
         })
     }
 }
@@ -778,6 +817,15 @@ mod tests {
             ("accepted", Message::Accepted),
             ("decline", Message::Decline),
             ("unpair", Message::Unpair),
+            ("trusts", Message::Trusts),
+            (
+                "answers_at",
+                Message::AnswersAt(way(&["100.64.0.7", "fd7a:115c:a1e0::7"].map(ip), 24800)),
+            ),
+            (
+                "answers_at_ipv4",
+                Message::AnswersAt(way(&[ip("100.127.255.1")], 65535)),
+            ),
             (
                 "taken",
                 Message::Taken {
@@ -795,6 +843,18 @@ mod tests {
             os: Os::Other,
             cell: Cell::new(4, 2).expect("on the board"),
             trust: Trust::Given,
+        }
+    }
+
+    fn ip(text: &str) -> IpAddr {
+        text.parse().expect("a test address")
+    }
+
+    fn way(addresses: &[IpAddr], port: u16) -> TailscaleWay {
+        TailscaleWay {
+            addresses: TailscaleAddresses::from_claim(addresses.iter().copied())
+                .expect("Tailscale's"),
+            port: PortNumber::new(port).expect("a test port is not 0"),
         }
     }
 
@@ -848,6 +908,24 @@ mod tests {
         ));
         assert_eq!(body_length([0x02, 0x00]).expect("512 is the most"), 512);
         assert_eq!(body_length([0x00, 0x01]).expect("1 is the least"), 1);
+    }
+
+    #[test]
+    fn nobody_makes_this_computer_dial_an_address_that_is_not_of_tailscale() {
+        let told = |ipv4, ipv6, port| {
+            let way = Wire::AnswersAt(WireWay { ipv4, ipv6, port });
+            message(&postcard::to_stdvec(&way).expect("written"))
+        };
+        let home = Some([192, 168, 0, 7]);
+        let theirs = Some([100, 64, 0, 7]);
+
+        assert!(matches!(told(home, None, 24800), Err(WireError::Value(_))));
+        assert!(matches!(told(None, None, 24800), Err(WireError::Value(_))));
+        assert!(matches!(told(theirs, None, 0), Err(WireError::Value(_))));
+        assert_eq!(
+            told(theirs, Some([0xfe; 16]), 24800).expect("one of the two is Tailscale's"),
+            Message::AnswersAt(way(&[ip("100.64.0.7")], 24800))
+        );
     }
 
     #[test]

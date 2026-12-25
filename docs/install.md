@@ -78,7 +78,8 @@ burrow service install --networks all
 
 - `--networks private` leaves public networks out again.
 - `--allow-from 192.168.0.0/24,100.64.0.7` lets in only these addresses and subnets, and `--allow-from anyone` all again.
-  `LocalSubnet` stands for the networks this computer is on. Computers you reach over Tailscale are not on those.
+  `LocalSubnet` stands for the networks this computer is on. Computers you reach over Tailscale are not on those: add
+  `100.64.0.0/10` for them, or they cannot reach this one.
 
 What you leave out stays as it is, also when you narrowed the rule in Windows' own firewall settings. A rule made by an
 earlier build is open on every network and stays so until you say `--networks private`.

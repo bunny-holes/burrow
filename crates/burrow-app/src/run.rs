@@ -129,9 +129,12 @@ fn perform(
             ports.discovery.stop();
             runs.discovery.end();
         }
-        Effect::Listen(range) => {
+        Effect::Listen {
+            ports: range,
+            callers,
+        } => {
             let sink = sink_to_core(&begin(&mut runs.transport, outbox));
-            replies.push_back(match ports.transport.start(range, sink) {
+            replies.push_back(match ports.transport.start(range, callers, sink) {
                 Ok(port) => Msg::Listening(port),
                 Err(error) => Msg::ListeningFailed(error),
             });

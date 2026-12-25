@@ -11,7 +11,7 @@ use burrow_app::{
 };
 use burrow_domain::{Along, Arranger, Cell, Edge, Input, Os, Placed, PortNumber, PortRange};
 use burrow_testkit::build::{
-    at, come_home, computer, computer_with_fingerprint, fingerprint, pairing_code,
+    at, come_home, computer, computer_with_fingerprint, fingerprint, listens, pairing_code,
 };
 
 fn new_state() -> State {
@@ -108,7 +108,7 @@ fn starting_listens_on_the_automatic_range() {
             Effect::ReadSshHosts,
             Effect::StartInput,
             Effect::WatchNetwork,
-            Effect::Listen(PortRange::AUTO),
+            listens(),
             Effect::StartClipboard
         ]
     );

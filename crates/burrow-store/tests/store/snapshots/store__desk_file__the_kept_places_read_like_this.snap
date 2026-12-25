@@ -3,8 +3,8 @@ source: crates/burrow-store/tests/store/desk_file.rs
 expression: text
 ---
 # The places of this computer, each with its desk: the other computers and their cells. A computer here is trusted: it is
-# known by its id, the fingerprint of its key. A network is known by a hash only this computer can make. Burrow writes
-# this file whole each time a desk or a place changes.
+# known by its id, the fingerprint of its key. A network is known by a hash only this computer can make. Under tailscale is
+# where a computer said it answers over Tailscale. Burrow writes this file whole each time any of it changes.
 
 [[place]]
 name = "Office"
@@ -42,3 +42,13 @@ row = 1
 id = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"
 name = "studio-mac"
 os = "mac"
+
+[[tailscale]]
+id = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"
+addresses = ["100.64.0.13", "fd7a:115c:a1e0::13"]
+port = 24800
+
+[[tailscale]]
+id = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"
+addresses = ["100.64.0.27"]
+port = 24803

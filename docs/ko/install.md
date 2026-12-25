@@ -71,7 +71,8 @@ burrow service install --networks all
 
 - `--networks private`는 공용 네트워크를 다시 닫습니다.
 - `--allow-from 192.168.0.0/24,100.64.0.7`은 이 주소와 서브넷에서 오는 것만, `--allow-from anyone`은 다시 모두 들입니다.
-  `LocalSubnet`은 이 컴퓨터가 붙어 있는 네트워크를 뜻합니다. Tailscale로 닿는 컴퓨터는 여기에 들지 않습니다.
+  `LocalSubnet`은 이 컴퓨터가 붙어 있는 네트워크를 뜻합니다. Tailscale로 닿는 컴퓨터는 여기에 들지 않으니, 그들이 닿게 하려면
+  `100.64.0.0/10`도 더하세요.
 
 말하지 않은 것은 그대로 둡니다. Windows의 방화벽 설정에서 규칙을 직접 좁혔을 때도 그렇습니다. 이전 빌드가 만든 규칙은 모든
 네트워크에 열려 있고, `--networks private`를 줄 때까지 그대로입니다.

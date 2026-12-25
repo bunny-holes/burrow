@@ -4,8 +4,8 @@ use burrow_testkit::build::network;
 use burrow_testkit::{FakeNetwork, contract};
 
 #[test]
-fn every_start_tells_the_network_first() {
-    let told = contract::network::every_start_tells_the_network_first(&mut FakeNetwork::default());
+fn every_start_tells_the_network() {
+    let told = contract::network::every_start_tells_the_network(&mut FakeNetwork::default());
 
     assert_eq!(told, Some(network(1)));
 }

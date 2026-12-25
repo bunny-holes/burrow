@@ -4,9 +4,9 @@ use std::time::Duration;
 
 use burrow_domain::{ComputerId, Desk, Timestamp};
 
-/// How long a computer that answered at none of its addresses, or whose connection closed right after it stood, is left
-/// alone before it is dialed again.
-const PAUSE: Duration = Duration::from_secs(10);
+/// How long a computer nearby that answered at none of its addresses, or whose connection closed right after it stood, is
+/// left alone before it is dialed again.
+pub(crate) const PAUSE_NEARBY: Duration = Duration::from_secs(10);
 
 /// The computers being dialed, each at one address at a time.
 ///
@@ -17,6 +17,8 @@ pub(crate) struct Dialing {
     dials: Vec<Dial>,
     /// The computers left alone for now.
     paused: Vec<Paused>,
+    /// How long that is.
+    pause: Duration,
 }
 
 struct Dial {
@@ -36,11 +38,25 @@ struct Paused {
 }
 
 impl Dialing {
-    pub(crate) fn new() -> Self {
+    /// Nobody is being dialed. One that does not answer is left alone for `pause`.
+    pub(crate) fn new(pause: Duration) -> Self {
         Self {
             dials: Vec::new(),
             paused: Vec::new(),
+            pause,
         }
+    }
+
+    pub(crate) fn is_dialing(&self, computer: &ComputerId) -> bool {
+        self.dials.iter().any(|dial| &dial.computer == computer)
+    }
+
+    /// Until when a computer is left alone. None when it is not.
+    pub(crate) fn rests_until(&self, computer: &ComputerId) -> Option<Timestamp> {
+        let mut paused = self.paused.iter();
+        paused
+            .find(|one| &one.computer == computer)
+            .map(|one| one.again)
     }
 
     /// Starts dialing `computer` at the first of `addresses`. Returns the address to dial, or `None` when it has none
@@ -84,7 +100,7 @@ impl Dialing {
     }
 
     /// A dial to `address` reached no Burrow. Returns the next address of that computer to dial; when none is left,
-    /// it is no longer being dialed, and may be again after `PAUSE`.
+    /// it is no longer being dialed, and may be again after the pause.
     pub(crate) fn missed(&mut self, address: SocketAddr, now: Timestamp) -> Option<SocketAddr> {
         let index = self.dials.iter().position(|dial| dial.at == address)?;
         let dial = &mut self.dials[index];
@@ -98,12 +114,12 @@ impl Dialing {
         None
     }
 
-    /// Leaves `computer` alone for `PAUSE`.
+    /// Leaves `computer` alone for the pause.
     pub(crate) fn pause(&mut self, computer: ComputerId, now: Timestamp) {
         self.paused.retain(|one| one.computer != computer);
         self.paused.push(Paused {
             computer,
-            again: now + PAUSE,
+            again: now + self.pause,
         });
     }
 

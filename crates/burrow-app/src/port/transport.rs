@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use burrow_domain::{
     Along, Cell, CertificateDigest, ComputerName, Copied, Edge, Fingerprint, Input, InputStatus,
-    Os, PairingCode, PortNumber, PortRange, RemoteDesktopStatus,
+    Os, PairingCode, PortNumber, PortRange, RemoteDesktopStatus, TailscaleWay,
 };
 use serde::{Deserialize, Serialize};
 
@@ -82,6 +82,15 @@ pub enum KeyExchange {
     Classic,
 }
 
+/// Whose connections this computer takes.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Callers {
+    Everyone,
+    /// Only who comes from an address of Tailscale's (`burrow_domain::is_of_tailscale`). Nobody else learns that this
+    /// computer listens.
+    OverTailscale,
+}
+
 /// Which computer dialed a connection. Both ends of one connection see opposite sides, so two computers that each
 /// dialed the other can agree on which connection to keep.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -147,6 +156,12 @@ pub enum Message {
     /// The sender took the receiver off its desk and trusts it no more; the receiver takes the sender off too. The next
     /// pairing starts again with a code.
     Unpair,
+    /// The sender trusts the receiver. Said over Tailscale, where the two share nothing and no desk is meant, each time
+    /// a connection stands. A receiver that does not trust the sender answers `Unpair`.
+    Trusts,
+    /// Where the sender answers over Tailscale, on pairing and on every change: the receiver dials it there once it is
+    /// not nearby. Heard only from a paired computer.
+    AnswersAt(TailscaleWay),
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -204,9 +219,14 @@ pub enum Error {
 }
 
 pub trait Transport: Send {
-    /// Listens on the first free port of `ports`, on IPv6 and IPv4 at once, and takes connections from now on. What
-    /// happens goes to `sink`. Returns the port it listens on. Starting again stops first.
-    fn start(&mut self, ports: PortRange, sink: Sink<Event>) -> Result<PortNumber, Error>;
+    /// Listens on the first free port of `ports`, on IPv6 and IPv4 at once, and takes the connections of `callers` from
+    /// now on. What happens goes to `sink`. Returns the port it listens on. Starting again stops first.
+    fn start(
+        &mut self,
+        ports: PortRange,
+        callers: Callers,
+        sink: Sink<Event>,
+    ) -> Result<PortNumber, Error>;
 
     /// Dials `address`. Returns at once; `Connected` or `Unreachable` follows. Does nothing when not started.
     fn connect(&mut self, address: SocketAddr);

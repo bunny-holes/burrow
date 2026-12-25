@@ -1171,23 +1171,35 @@ fn elsewhere_as(state: ElsewhereState) -> AnyElement {
 }
 
 fn elsewhere(_: &Theme) -> AnyElement {
-    let far = |id: &str, name: &'static str, is_nearby, is_selected| FarState {
+    let far = |id: &str, name: &'static str, (is_reached, reach), is_selected| FarState {
         id: ComputerId::from_claim(id).expect("a sample id is letters"),
         name: name.into(),
-        is_nearby,
+        is_reached,
+        reach: SharedString::new_static(reach),
         is_selected,
     };
     elsewhere_as(ElsewhereState::Computers(vec![
         FarGroup {
             place: Some(("Home".into(), Mark::Ears)),
             computers: vec![
-                far("surface", "surface-7", true, false),
-                far("kiosk", "kiosk", false, true),
+                far(
+                    "surface",
+                    "surface-7",
+                    (true, "Tailscale \u{b7} 18 ms"),
+                    false,
+                ),
+                far("kiosk", "kiosk", (false, "Not answering"), true),
+                far(
+                    "thinkpad",
+                    "thinkpad",
+                    (true, "Nearby, on the shelf"),
+                    false,
+                ),
             ],
         },
         FarGroup {
             place: None,
-            computers: vec![far("old", "old-mini", false, false)],
+            computers: vec![far("old", "old-mini", (false, "Not reachable"), false)],
         },
     ]))
 }
@@ -1200,8 +1212,8 @@ fn inspector_elsewhere(_: &Theme) -> AnyElement {
     InspectorView::new(InspectorState {
         name: "surface-7".into(),
         os: Os::Windows,
-        address: None,
-        encryption: None,
+        address: Some("100.64.0.31".into()),
+        encryption: Some("TLS 1.3 \u{b7} ML-KEM".into()),
         note: Some("On the Home desk".into()),
         removable: true,
         key: sample_key("91f0 6c2b e730 a85d"),

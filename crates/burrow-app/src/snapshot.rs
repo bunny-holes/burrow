@@ -4,7 +4,7 @@ use std::time::Duration;
 use burrow_domain::{
     Arranger, Cell, CertificateDigest, Computer, ComputerKey, ComputerName, Fingerprint, Join,
     Mark, Notice, OnShelf, PairingCode, PlaceId, PlaceName, PortNumber, RemoteDesktopStatus,
-    Whereabouts,
+    Tailscale, Whereabouts,
 };
 use serde::{Deserialize, Serialize};
 
@@ -28,7 +28,11 @@ pub struct Snapshot {
     pub places: Vec<NamedPlace>,
     /// The mark to offer for one more place.
     pub suggested_mark: Mark,
-    /// The paired computers that are not on the desk in sight, in the order of their places.
+    /// How the Tailscale on this computer is, over which computers of other places are reached. None until it was told,
+    /// and for good on a system that does not say.
+    pub tailscale: Option<Tailscale>,
+    /// The paired computers that are not on the desk in sight, in the order of their places, and last those of it that
+    /// are linked from somewhere else.
     pub elsewhere: Vec<Far>,
     /// The computers on the desk in sight, this computer among them, and whether each can be reached. It is the desk of
     /// the place this computer is at, or was at until its network changed; outside, this computer is alone on it.
@@ -52,7 +56,8 @@ pub struct Snapshot {
     pub discovery: DiscoveryStatus,
     /// Where this computer listens for connections.
     pub listening: ListeningStatus,
-    /// The connections that stand, one to each computer, in the order they stood.
+    /// The connections that stand, in the order they stood: first those nearby, one to each computer, and then those over
+    /// Tailscale.
     pub connections: Vec<Connection>,
     /// How the connections that stand agreed their keys. One that fell back to classic makes it `Classic`, so the
     /// fall is seen (`PLAN.md` §1). `None` while no connection stands.
@@ -118,7 +123,7 @@ pub struct NamedPlace {
     pub computers: Vec<Computer>,
 }
 
-/// A paired computer that is not on the desk in sight.
+/// A paired computer that is not on the desk in sight, or is on it and somewhere else now.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct Far {
     pub computer: Computer,
@@ -141,7 +146,12 @@ impl Far {
 pub enum Reach {
     /// It is on this network too, and a connection to it stands: the user can put it on this desk from the shelf.
     Nearby,
-    /// There is no way to it from here.
+    /// It is linked over Tailscale: Remote Desktop to it opens, and nothing is shared. With the last round trip, once it
+    /// was measured.
+    Tailscale { round_trip: Option<Duration> },
+    /// There is a way to it over Tailscale, and it does not answer.
+    Silent,
+    /// There is no way to it from here: Tailscale is not on here, or it never said where it answers over it.
     OutOfReach,
 }
 

@@ -318,6 +318,7 @@ pub(crate) mod tests {
             whereabouts: burrow_testkit::build::at_home(),
             places: vec![burrow_testkit::build::home()],
             suggested_mark: burrow_domain::Mark::Ears,
+            tailscale: None,
             elsewhere: Vec::new(),
             // Just started: sharing is on before the core has a port.
             sharing: Sharing::On,

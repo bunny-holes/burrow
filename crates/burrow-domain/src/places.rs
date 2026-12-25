@@ -6,6 +6,7 @@ use crate::input::Edge;
 use crate::mark::Mark;
 use crate::network::NetworkId;
 use crate::place::{Place, PlaceId, PlaceName};
+use crate::tailscale::TailscaleWay;
 
 /// Where this computer is, as far as the network it is on says.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -48,6 +49,15 @@ pub struct KeptPlaces {
     /// The one desk an earlier build kept, which knew no places. Empty in what this build keeps, unless no network has
     /// come up since it was read.
     pub desk_without_a_place: Vec<Placed>,
+    /// Where the computers trusted answer over Tailscale, as each told last.
+    pub ways: Vec<KeptWay>,
+}
+
+/// Where one computer answers over Tailscale.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct KeptWay {
+    pub computer: ComputerId,
+    pub way: TailscaleWay,
 }
 
 /// One place as it is kept. This computer is not among `computers`: it stands in the middle of every desk.
@@ -77,6 +87,8 @@ pub struct Places {
     /// Computers left without a desk when their places were forgotten, in that order. One put on a desk since stays here
     /// too, so taking back that placing does not end a pairing it did not begin.
     unplaced: Vec<Computer>,
+    /// Where they answer over Tailscale, one for each at most. Only of computers known here.
+    ways: Vec<KeptWay>,
     /// The place made of the one desk an earlier build kept. It takes the first network this computer is on.
     takes_first_network: Option<PlaceId>,
     next_id: u32,
@@ -91,6 +103,7 @@ impl Places {
             all: Vec::new(),
             whereabouts: Whereabouts::Between { last: None },
             unplaced: Vec::new(),
+            ways: Vec::new(),
             takes_first_network: None,
             next_id: 1,
         }
@@ -120,6 +133,9 @@ impl Places {
             if computer.id != places.this_computer.id && !places.knows(&computer.id) {
                 places.unplaced.push(computer);
             }
+        }
+        for kept in kept.ways {
+            places.learn_way(&kept.computer, kept.way);
         }
         places
     }
@@ -174,6 +190,12 @@ impl Places {
                 .cloned()
                 .collect(),
             desk_without_a_place: waiting.map_or_default(computers),
+            ways: self
+                .ways
+                .iter()
+                .filter(|kept| trusted(&kept.computer))
+                .cloned()
+                .collect(),
         }
     }
 
@@ -362,6 +384,7 @@ impl Places {
                 self.unplaced.push(computer.clone());
             }
         }
+        self.forget_ways();
         if self.takes_first_network == Some(id) {
             self.takes_first_network = None;
         }
@@ -407,6 +430,38 @@ impl Places {
         elsewhere
     }
 
+    /// Where the computers known here answer over Tailscale, as far as they told.
+    pub fn ways(&self) -> impl Iterator<Item = &KeptWay> {
+        self.ways.iter()
+    }
+
+    /// Where a computer answers over Tailscale. None when it never told, or is not known.
+    pub fn way_to(&self, id: &ComputerId) -> Option<TailscaleWay> {
+        let kept = self.ways.iter().find(|kept| &kept.computer == id)?;
+        Some(kept.way)
+    }
+
+    /// Notes where a computer answers over Tailscale, in place of what it told before. Whether that is news: never of one
+    /// that is not known.
+    pub fn learn_way(&mut self, id: &ComputerId, way: TailscaleWay) -> bool {
+        if !self.knows(id) || self.way_to(id) == Some(way) {
+            return false;
+        }
+        self.ways.retain(|kept| &kept.computer != id);
+        self.ways.push(KeptWay {
+            computer: id.clone(),
+            way,
+        });
+        true
+    }
+
+    /// Forgets the ways to computers that are not known any more.
+    fn forget_ways(&mut self) {
+        let mut ways = std::mem::take(&mut self.ways);
+        ways.retain(|kept| self.knows(&kept.computer));
+        self.ways = ways;
+    }
+
     /// Puts a computer in a free cell of the desk in sight, as `Desk::place` does. Whether it was placed: never outside.
     pub fn place(&mut self, computer: Computer, cell: Cell) -> bool {
         self.desk_mut()
@@ -442,7 +497,9 @@ impl Places {
     /// Takes a computer off the desk in sight and no other. It is not known any more unless it was before it came on this
     /// one: from another desk, or without one. Whether it was there.
     pub fn take_off(&mut self, id: &ComputerId) -> bool {
-        self.desk_mut().is_some_and(|desk| desk.remove(id))
+        let was_there = self.desk_mut().is_some_and(|desk| desk.remove(id));
+        self.forget_ways();
+        was_there
     }
 
     /// Ends what this computer knows of another: it comes off every desk and is trusted no more. The pairing is one for
@@ -453,6 +510,7 @@ impl Places {
             place.desk.remove(id);
         }
         self.unplaced.retain(|computer| &computer.id != id);
+        self.forget_ways();
         known
     }
 }

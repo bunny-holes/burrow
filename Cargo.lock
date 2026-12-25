@@ -4579,7 +4579,7 @@ dependencies = [
 [[package]]
 name = "jeopseon-network"
 version = "0.2.0"
-source = "git+https://github.com/bunny-holes/jeopseon?branch=main#2e7722b0b4e3e267d48705eeeba1d8f792ff4d2e"
+source = "git+https://github.com/bunny-holes/jeopseon?branch=XIYO%2Fissue-66-tailscale#ceb7f80f7e3ef14dc45c4ec22dbd42c5391c2cee"
 dependencies = [
  "core-foundation",
  "system-configuration",

@@ -299,7 +299,7 @@ pub(crate) fn received(
                 state.return_home.answered(now, probe, put_in);
             }
         }
-        // `update` hands these to `pairing` and `remote_desktop`.
+        // `update` hands these to `pairing`, `remote_desktop` and `tailscale`.
         Message::Access(_)
         | Message::RemoteDesktop(_)
         | Message::TurnOnRemoteDesktop
@@ -310,7 +310,9 @@ pub(crate) fn received(
         | Message::Accepted
         | Message::Taken { .. }
         | Message::Decline
-        | Message::Unpair => {}
+        | Message::Unpair
+        | Message::Trusts
+        | Message::AnswersAt(_) => {}
     }
 }
 

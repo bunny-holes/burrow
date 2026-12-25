@@ -7,7 +7,7 @@ use burrow_domain::{
 
 use crate::port::commands::{Answer, CommandId};
 use crate::port::remote::Host;
-use crate::port::transport::{ConnectionId, Message, WifiCheck};
+use crate::port::transport::{Callers, ConnectionId, Message, WifiCheck};
 
 /// Everything the app wants done. The loop hands each one to a port.
 #[derive(Clone, PartialEq, Debug)]
@@ -23,8 +23,11 @@ pub enum Effect {
     },
     /// Take this computer off the network and stop listening.
     StopDiscovery,
-    /// Listen for connections on the first free port of the range.
-    Listen(PortRange),
+    /// Listen on the first free port of the range, for the connections of these callers.
+    Listen {
+        ports: PortRange,
+        callers: Callers,
+    },
     /// Close every connection and stop listening.
     StopListening,
     /// Dial a computer at this address.

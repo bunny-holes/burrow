@@ -25,6 +25,27 @@ After updating from a build without places, the desk you had becomes a place nam
 then. Burrow reads the router's addresses to tell networks apart. No permission is needed, and it keeps only a hash of
 them that means nothing on another computer. On Linux the system is not asked: one place holds for every network there.
 
+## Reach a computer at another place
+
+With [Tailscale](https://tailscale.com) on both, two paired computers find each other when they are apart: the one at work
+from home, or either from a café. **Elsewhere** lists the computers of your other places and says how each is reached.
+
+- **Tailscale · 18 ms:** it is linked, and that is how long the way there and back takes. Choose a Windows computer to
+  open its screen, or to turn Remote Desktop on there first, as the sections below say.
+- **Not answering:** this computer knows where it is, but gets no answer. It is off or asleep, Burrow does not run there,
+  or Tailscale is off there. Burrow tries again by itself.
+- **Not reachable:** Tailscale is off on this computer, or that computer never said where it answers.
+- **Nearby, on the shelf:** it is on this network. Place it to share with it here.
+
+Nothing needs to be set up. Two computers tell each other where they answer over Tailscale while they are connected at one
+place, so after an update bring them together once, with Tailscale on. Your mouse, keyboard and clipboard are shared only
+between computers at one place, never over Tailscale. Outside of every place Burrow still tells nobody on the network that
+it is there, and takes only connections that come over Tailscale.
+
+A laptop of this desk that you took along keeps its card here, hatched, and is listed under **Elsewhere** while it is
+linked. Burrow uses the Tailscale that is on your computer. It contains none, and a computer that is not paired with yours
+gets no connection over it.
+
 ## Move to another screen
 
 Put the two cards side by side or directly above and below each other. A join between the cards

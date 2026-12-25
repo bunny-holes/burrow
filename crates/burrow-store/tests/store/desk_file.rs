@@ -1,11 +1,12 @@
 //! The file that keeps the places and their desks: what it looks like, and what is made of one that is not as written.
 
 use std::fs;
+use std::net::IpAddr;
 
 use burrow_app::port::store::{Error, Store};
 use burrow_domain::{
-    Arranger, Cell, Computer, ComputerId, ComputerName, KeptPlace, KeptPlaces, Mark, NetworkId, Os,
-    PlaceName, Placed,
+    Arranger, Cell, Computer, ComputerId, ComputerName, KeptPlace, KeptPlaces, KeptWay, Mark,
+    NetworkId, Os, PlaceName, Placed, PortNumber, TailscaleAddresses, TailscaleWay,
 };
 use burrow_store::FileStore;
 use tempfile::TempDir;
@@ -28,6 +29,19 @@ fn placed(id: &str, name: &str, os: Os, column: u8, row: u8) -> Placed {
         computer: computer(id, name, os),
         cell: Cell::new(column, row).expect("a test cell is on the board"),
         arranger: Arranger::ThisComputer,
+    }
+}
+
+fn way(id: &str, addresses: &[&str], port: u16) -> KeptWay {
+    let addresses = addresses
+        .iter()
+        .map(|address| address.parse::<IpAddr>().expect("a test address is one"));
+    KeptWay {
+        computer: ComputerId::from_claim(id).expect("a test id is valid"),
+        way: TailscaleWay {
+            addresses: TailscaleAddresses::from_claim(addresses).expect("Tailscale's"),
+            port: PortNumber::new(port).expect("a test port is not 0"),
+        },
     }
 }
 
@@ -80,6 +94,10 @@ fn the_kept_places_read_like_this() {
         ],
         unplaced: vec![computer(STUDIO_ID, "studio-mac", Os::Mac)],
         desk_without_a_place: Vec::new(),
+        ways: vec![
+            way(AIR_ID, &["100.64.0.13", "fd7a:115c:a1e0::13"], 24800),
+            way(STUDIO_ID, &["100.64.0.27"], 24803),
+        ],
     };
 
     let text = keep(&folder, &places);
@@ -134,7 +152,7 @@ arranged_by = "it"
 }
 
 #[test]
-fn what_cannot_be_a_place_a_network_or_a_computer_is_left_out() {
+fn what_cannot_be_a_place_a_network_a_computer_or_a_way_is_left_out() {
     let folder = TempDir::new().expect("a temporary folder is made");
     write_by_hand(
         &folder,
@@ -183,6 +201,20 @@ os = "mac"
 id = "{PC_ID}"
 name = "desk-pc"
 os = "haiku"
+
+[[tailscale]]
+id = "{AIR_ID}"
+addresses = ["192.168.0.13", "100.64.0.13", "not an address"]
+port = 24801
+
+[[tailscale]]
+id = "{PC_ID}"
+addresses = ["8.8.8.8"]
+port = 24800
+
+[[tailscale]]
+id = "{STUDIO_ID}"
+addresses = ["100.64.0.27"]
 "#
         ),
     );
@@ -204,6 +236,8 @@ os = "haiku"
             // A system this version does not know is another one.
             unplaced: vec![computer(PC_ID, "desk-pc", Os::Other)],
             desk_without_a_place: Vec::new(),
+            // An address that is not Tailscale's is none, and a way without a port leads nowhere.
+            ways: vec![way(AIR_ID, &["100.64.0.13"], 24801)],
         }
     );
 }

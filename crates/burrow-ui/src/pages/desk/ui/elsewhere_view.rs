@@ -38,8 +38,10 @@ pub(crate) struct FarGroup {
 pub(crate) struct FarState {
     pub(crate) id: ComputerId,
     pub(crate) name: SharedString,
-    /// Whether it is on this network too, and only its card is missing here.
-    pub(crate) is_nearby: bool,
+    /// Whether it can be reached from here.
+    pub(crate) is_reached: bool,
+    /// How it is reached, or why it is not.
+    pub(crate) reach: SharedString,
     pub(crate) is_selected: bool,
 }
 
@@ -152,20 +154,16 @@ fn far_row(
     let FarState {
         id,
         name,
-        is_nearby,
+        is_reached,
+        reach,
         is_selected,
     } = far;
-    let reach = if is_nearby {
-        "Nearby, on the shelf"
-    } else {
-        "Not reachable"
-    };
-    let tone = if is_nearby {
+    let tone = if is_reached {
         theme.ink()
     } else {
         theme.muted()
     };
-    let ring = if is_nearby {
+    let ring = if is_reached {
         live_ring(20., theme.ink()).into_any_element()
     } else {
         offline_ring(20., theme.muted()).into_any_element()

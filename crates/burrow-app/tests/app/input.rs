@@ -57,7 +57,7 @@ fn sharing_starts_the_mouse_and_keyboard_before_it_is_known_where_this_computer_
     assert!(
         !effects
             .iter()
-            .any(|effect| matches!(effect, Effect::Listen(_))),
+            .any(|effect| matches!(effect, Effect::Listen { .. })),
         "it listens at a place: {effects:?}"
     );
 }
@@ -71,7 +71,7 @@ fn sharing_started_again_listens_before_it_readies_them() {
 
     let listen = effects
         .iter()
-        .position(|effect| matches!(effect, Effect::Listen(_)))
+        .position(|effect| matches!(effect, Effect::Listen { .. }))
         .expect("it listens");
     let input = effects
         .iter()

@@ -294,29 +294,27 @@ impl Connections {
         Some(self.standing.remove(at).ended())
     }
 
-    /// How the standing connections agreed their keys, as weak as the weakest: one that fell back to classic makes it
-    /// classic, so the fall is seen (`PLAN.md` §1). None while no connection stands.
-    pub(crate) fn weakest_key_exchange(&self) -> Option<KeyExchange> {
-        let exchanges = || self.standing.iter().map(|kept| kept.peer.key_exchange);
-        if exchanges().any(|exchange| exchange == KeyExchange::Classic) {
-            Some(KeyExchange::Classic)
-        } else {
-            exchanges().next()
-        }
+    pub(crate) fn snapshot(&self) -> impl Iterator<Item = Connection> {
+        self.standing.iter().map(|kept| Connection {
+            peer: kept.peer,
+            address: kept.address,
+            input: kept.input,
+            remote_desktop: kept.remote_desktop,
+            remote_desktop_certificate: kept.remote_desktop_certificate,
+        })
     }
+}
 
-    pub(crate) fn snapshot(&self) -> Vec<Connection> {
-        self.standing
-            .iter()
-            .map(|kept| Connection {
-                peer: kept.peer,
-                address: kept.address,
-                input: kept.input,
-                remote_desktop: kept.remote_desktop,
-                remote_desktop_certificate: kept.remote_desktop_certificate,
-            })
-            .collect()
-    }
+/// How the connections that stand agreed their keys, as weak as the weakest: one that fell back to classic makes it
+/// classic, so the fall is seen (`PLAN.md` §1). None while no connection stands.
+pub(crate) fn weakest_key_exchange<'a>(
+    standing: impl Iterator<Item = &'a Standing>,
+) -> Option<KeyExchange> {
+    let exchanges = standing.map(|kept| kept.peer.key_exchange);
+    exchanges.reduce(|weakest, exchange| match exchange {
+        KeyExchange::Classic => KeyExchange::Classic,
+        KeyExchange::PostQuantum => weakest,
+    })
 }
 
 impl Standing {

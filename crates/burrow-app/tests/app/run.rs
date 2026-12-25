@@ -11,7 +11,7 @@ use burrow_app::port::commands::{Answer, Command};
 use burrow_app::port::discovery::Discovery;
 use burrow_app::port::remote::Host;
 use burrow_app::port::store::Store;
-use burrow_app::port::transport::{ConnectionId, Direction, Event, Message, Transport};
+use burrow_app::port::transport::{Callers, ConnectionId, Direction, Event, Message, Transport};
 use burrow_app::port::{discovery, input_capture, input_emulation};
 use burrow_app::{
     ComputerStatus, Disagreement, DiscoveryStatus, Ending, InControl, ListeningStatus, Msg, Outbox,
@@ -388,7 +388,7 @@ fn a_computer_that_dials_twice_is_kept_on_the_second_connection() {
         let _ = events.send(event);
     });
     stranger
-        .start(PortRange::AUTO, sink)
+        .start(PortRange::AUTO, Callers::Everyone, sink)
         .expect("a port is free for the stranger too");
     let address = std::net::SocketAddr::new([192, 168, 0, 40].into(), studio_port.get());
     stranger.connect(address);
@@ -519,7 +519,7 @@ fn a_measured_round_trip_reaches_the_screen() {
         let _ = events.send(event);
     });
     stranger
-        .start(PortRange::AUTO, sink)
+        .start(PortRange::AUTO, Callers::Everyone, sink)
         .expect("a port is free for the stranger too");
     stranger.connect(std::net::SocketAddr::new(
         [192, 168, 0, 40].into(),

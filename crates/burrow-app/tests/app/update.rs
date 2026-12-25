@@ -8,7 +8,7 @@ use burrow_domain::{
     Arranger, Cell, Notice, NoticeKind, PortRange, SHELF_CAPACITY, Timestamp, WindowFocus,
 };
 use burrow_testkit::build::{
-    at, come_home, computer, fingerprint, id, ignored, nearby, port, waiting,
+    at, come_home, computer, fingerprint, id, ignored, listens, nearby, port, waiting,
 };
 
 /// This computer, started at 0 s and listening; returns the state and what starting and listening asked for.
@@ -80,7 +80,7 @@ fn this_computer_is_told_nearby_only_once_it_listens() {
             Effect::ReadSshHosts,
             Effect::StartInput,
             Effect::WatchNetwork,
-            Effect::Listen(PortRange::AUTO),
+            listens(),
             Effect::StartClipboard
         ]
     );

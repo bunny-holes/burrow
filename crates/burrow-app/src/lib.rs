@@ -25,6 +25,7 @@ mod remote_desktop;
 mod run;
 mod snapshot;
 mod state;
+mod tailscale;
 mod update;
 
 pub use effect::Effect;

@@ -45,7 +45,7 @@ burrow (bin): 조립, 시스템 시계
 
 | 포트               | 하는 일                                                                               | 어댑터                                                            | 가짜                                                                  |
 | ------------------ | ------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `Network`          | 이 컴퓨터가 어느 네트워크에 있는가, 바뀌면 알리기                                     | burrow-network (`jeopseon-network`)                               | 테스트가 떠나게 하고 도착하게 한다                                    |
+| `Network`          | 이 컴퓨터가 어느 네트워크에 있고 Tailscale이 켜졌는가                                 | burrow-network (`jeopseon-network`)                               | 테스트가 떠나게 하고 도착하게 한다                                    |
 | `Discovery`        | 근처 컴퓨터 찾기·알리기                                                               | burrow-discovery (jeopseon `discovery`)                           | 목록을 손으로 넣는 가짜                                               |
 | `Transport`        | 연결, 핸드셰이크, 지문, 입력·배치판·클립보드 주고받기, 연결마다 지금 Wi-Fi로 나가는가 | burrow-net (quinn + rustls, if-addrs, macOS System Configuration) | 메모리 안 연결: 한 테스트에 컴퓨터 여러 대, Wi-Fi는 컴퓨터마다 정한다 |
 | `InputCapture`     | 이 컴퓨터의 마우스·키보드 잡기, 가장자리에서 가두기                                   | burrow-input (jeopseon `input`의 `Capture`)                       | 이벤트를 주입하는 가짜                                                |

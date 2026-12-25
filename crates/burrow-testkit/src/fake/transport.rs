@@ -7,15 +7,16 @@ use std::time::Duration;
 
 use burrow_app::port::Sink;
 use burrow_app::port::transport::{
-    ConnectionId, Direction, Error, Event, KeyExchange, Message, Peer, Transport, Typed, Verdict,
-    WifiCheck,
+    Callers, ConnectionId, Direction, Error, Event, KeyExchange, Message, Peer, Transport, Typed,
+    Verdict, WifiCheck,
 };
-use burrow_domain::{Copied, Fingerprint, PairingCode, PortNumber, PortRange};
+use burrow_domain::{Copied, Fingerprint, PairingCode, PortNumber, PortRange, is_of_tailscale};
 
 use super::lock;
 
 /// The network a set of `FakeTransport` share: which port each listens on, and the connections between them. A
-/// computer is reached by port alone, at whatever address it was dialed.
+/// computer is reached by port alone, at whatever address it was dialed: dialed at one of Tailscale's, the connection
+/// goes over Tailscale for both ends.
 #[derive(Clone, Default)]
 pub struct Wire {
     network: Arc<Mutex<Network>>,
@@ -84,6 +85,7 @@ struct Computer {
 
 struct Listening {
     port: PortNumber,
+    callers: Callers,
     sink: Sink<Event>,
 }
 
@@ -150,14 +152,23 @@ struct End {
 }
 
 impl Transport for FakeTransport {
-    fn start(&mut self, ports: PortRange, sink: Sink<Event>) -> Result<PortNumber, Error> {
+    fn start(
+        &mut self,
+        ports: PortRange,
+        callers: Callers,
+        sink: Sink<Event>,
+    ) -> Result<PortNumber, Error> {
         self.stop();
         let mut network = lock(&self.network);
         let port = ports
             .numbers()
             .find(|port| !network.is_listened_on(*port))
             .ok_or(Error::NoFreePort(ports))?;
-        network.computers[self.index].listening = Some(Listening { port, sink });
+        network.computers[self.index].listening = Some(Listening {
+            port,
+            callers,
+            sink,
+        });
         Ok(port)
     }
 
@@ -308,8 +319,14 @@ impl Network {
         else {
             return;
         };
-        let Some(to) =
-            PortNumber::new(address.port()).and_then(|port| self.computer_listening_on(port))
+        let takes_it = |computer: &usize| {
+            let listening = self.computers[*computer].listening.as_ref();
+            is_of_tailscale(address.ip())
+                || listening.is_some_and(|listening| listening.callers == Callers::Everyone)
+        };
+        let Some(to) = PortNumber::new(address.port())
+            .and_then(|port| self.computer_listening_on(port))
+            .filter(takes_it)
         else {
             self.deliver(
                 from,

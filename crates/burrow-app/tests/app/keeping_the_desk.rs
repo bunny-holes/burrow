@@ -6,12 +6,10 @@ use std::net::SocketAddr;
 use burrow_app::port::store;
 use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Peer};
 use burrow_app::{Changed, ComputerStatus, Effect, Msg, OnDesk, State, update};
-use burrow_domain::{
-    Arranger, Cell, Computer, Nearby, OnShelf, Placed, PortRange, Standing, WindowFocus,
-};
+use burrow_domain::{Arranger, Cell, Computer, Nearby, OnShelf, Placed, Standing, WindowFocus};
 use burrow_testkit::build::{
     accepted_on, at, code_typed_there, come_home, computer, computer_with_fingerprint, fingerprint,
-    id, keeps, nearby, pairing_code, port,
+    id, keeps, listens, nearby, pairing_code, port,
 };
 
 fn new_state() -> State {
@@ -145,10 +143,7 @@ fn a_recalled_desk_is_the_desk_again_once_the_network_says_so() {
     let (changed, effects) = apply_changing_at(&mut state, 1, network);
 
     assert_eq!(changed, Changed::Yes);
-    assert_eq!(
-        effects,
-        [Effect::Listen(PortRange::AUTO), Effect::StartClipboard]
-    );
+    assert_eq!(effects, [listens(), Effect::StartClipboard]);
     assert_eq!(
         state.snapshot().desk,
         [
