@@ -7,7 +7,7 @@
 //! twice, does nothing. A message sent on a connection reaches the computer at its other end, under that end's own
 //! connection id, in the order it was sent; one sent on a connection the adapter does not know is dropped. A clipboard
 //! reaches it only while it takes them.
-//! One started for those who come over Tailscale takes nobody else's connection, and still dials.
+//! One started for those who are reached over Tailscale is connected with nobody else, whichever of the two dials.
 //! A Wi-Fi check answers under its own number, and finds no connection on loopback over Wi-Fi. Round trips are not
 //! checked here: measuring one needs a clock, so `burrow-net`'s own tests do.
 //!
@@ -490,27 +490,23 @@ pub fn a_wifi_check_answers_under_its_number_and_loopback_is_no_wifi(join: impl 
     });
 }
 
-/// Outside of every place a computer takes the connections that come over Tailscale and no other: whoever dials it from
-/// this computer hears nothing of it. It still dials others itself.
-pub fn one_that_takes_connections_over_tailscale_alone_answers_nobody_else(
+/// Outside of every place a computer is there for those it reaches over Tailscale and for nobody else, whichever dials.
+pub fn one_that_is_there_over_tailscale_alone_is_connected_with_nobody_else(
     mut join: impl FnMut() -> Joined,
 ) {
     let mut outside = start_for(Callers::OverTailscale, join());
     let mut other = start(join());
 
-    other.transport.connect(loopback(outside.port));
-
-    let address = wait_for(&other.ears, "the dial to fail", |event| match event {
-        Event::Unreachable { address, .. } => Some(address),
-        Event::Connected { .. } => panic!("it took a connection that is not Tailscale's"),
-        _ => None,
-    });
-    assert_eq!(address, loopback(outside.port));
-    outside.transport.connect(loopback(other.port));
-    assert_eq!(
-        wait_to_connect(&outside.ears).peer.fingerprint,
-        other.fingerprint
-    );
+    let (to_it, from_it) = (loopback(outside.port), loopback(other.port));
+    for (dialer, address) in [(&mut other, to_it), (&mut outside, from_it)] {
+        dialer.transport.connect(address);
+        let missed = wait_for(&dialer.ears, "the dial to fail", |event| match event {
+            Event::Unreachable { address, .. } => Some(address),
+            Event::Connected { .. } => panic!("connected, and not over Tailscale"),
+            _ => None,
+        });
+        assert_eq!(missed, address);
+    }
     outside.transport.stop();
     other.transport.stop();
 }
