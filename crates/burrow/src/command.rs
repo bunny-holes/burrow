@@ -1,6 +1,7 @@
 //! What the command line asks for.
 
-use burrow_service::firewall::{Choice, Networks, Senders};
+use burrow_service::firewall::{Networks, Senders};
+use burrow_service::{Asked, SecureDesktop};
 
 /// What `burrow` was started to do.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -16,25 +17,25 @@ pub(crate) enum Command {
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(crate) enum Service {
-    /// Puts the service on this computer, replacing Burrow 1.x, and starts it. The firewall lets in whom the choice says.
-    Install(Choice),
+    /// Puts the service on this computer, replacing Burrow 1.x, and starts it, as the person said.
+    Install(Asked),
     /// Stops the service and takes it off.
     Uninstall,
     /// Says how the service is.
     Status,
     /// The service itself, as the Service Control Manager starts it.
-    Run,
+    Run(SecureDesktop),
     /// Burrow's core, as the service starts it in the session on the screen.
-    Core,
+    Core(SecureDesktop),
 }
 
-/// The arguments the Service Control Manager starts the service with.
+/// The arguments the Service Control Manager starts the service with, before those of its `SecureDesktop`.
 #[cfg_attr(
     not(any(windows, test)),
     expect(dead_code, reason = "only Windows has the service")
 )]
 pub(crate) const RUN: &[&str] = &["service", "run"];
-/// The arguments the service starts the core with.
+/// The arguments the service starts the core with, before those of its `SecureDesktop`.
 #[cfg_attr(
     not(any(windows, test)),
     expect(dead_code, reason = "only Windows has the service")
@@ -53,29 +54,47 @@ pub(crate) fn parse<S: AsRef<str>>(arguments: &[S]) -> Option<Command> {
         ["service", "install", options @ ..] => install(options),
         ["service", "uninstall"] => Some(Command::Service(Service::Uninstall)),
         ["service", "status"] => Some(Command::Service(Service::Status)),
-        ["service", "run"] => Some(Command::Service(Service::Run)),
-        ["service", "core"] => Some(Command::Service(Service::Core)),
+        ["service", "run", rest @ ..] => {
+            secure_desktop(rest).map(|it| Command::Service(Service::Run(it)))
+        }
+        ["service", "core", rest @ ..] => {
+            secure_desktop(rest).map(|it| Command::Service(Service::Core(it)))
+        }
+        _ => None,
+    }
+}
+
+/// What the service or its core was started with, after what makes it that.
+fn secure_desktop(rest: &[&str]) -> Option<SecureDesktop> {
+    match rest {
+        [] => Some(SecureDesktop::Open),
+        [SecureDesktop::OPTION, value] => SecureDesktop::parse(value),
         _ => None,
     }
 }
 
 fn install(options: &[&str]) -> Option<Command> {
-    let mut allowed = Choice::default();
+    let mut asked = Asked::default();
     let mut options = options.iter();
     while let Some(&option) = options.next() {
         let value = *options.next()?;
         match (option, value) {
-            ("--networks", "private") => allowed.networks = Some(Networks::PRIVATE),
-            ("--networks", "all") => allowed.networks = Some(Networks::ALL),
-            ("--allow-from", addresses) => allowed.from = Some(Senders::parse(addresses)?),
+            ("--networks", "private") => asked.allowed.networks = Some(Networks::PRIVATE),
+            ("--networks", "all") => asked.allowed.networks = Some(Networks::ALL),
+            ("--allow-from", addresses) => asked.allowed.from = Some(Senders::parse(addresses)?),
+            (SecureDesktop::OPTION, value) => {
+                asked.secure_desktop = Some(SecureDesktop::parse(value)?);
+            }
             _ => return None,
         }
     }
-    Some(Command::Service(Service::Install(allowed)))
+    Some(Command::Service(Service::Install(asked)))
 }
 
 #[cfg(test)]
 mod tests {
+    use burrow_service::firewall::Choice;
+
     use super::*;
 
     #[test]
@@ -88,7 +107,7 @@ mod tests {
     fn the_service_is_installed_removed_and_asked_about() {
         assert_eq!(
             parse(&["service", "install"]),
-            Some(Command::Service(Service::Install(Choice::default())))
+            Some(Command::Service(Service::Install(Asked::default())))
         );
         assert_eq!(
             parse(&["service", "uninstall"]),
@@ -105,9 +124,9 @@ mod tests {
         let installing = |options: &[&str]| parse(&[&["service", "install"], options].concat());
         let allowed = |networks, from: Option<&str>| {
             let from = from.map(|from| Senders::parse(from).expect("test addresses are ones"));
-            Some(Command::Service(Service::Install(Choice {
-                networks,
-                from,
+            Some(Command::Service(Service::Install(Asked {
+                allowed: Choice { networks, from },
+                secure_desktop: None,
             })))
         };
 
@@ -124,15 +143,33 @@ mod tests {
             &["--networks", "public"],
             &["--allow-from", "studio"],
             &["--everybody", "yes"],
+            &["--secure-desktop", "no"],
         ] {
             assert_eq!(installing(wrong), None, "{wrong:?}");
         }
     }
 
     #[test]
+    fn installing_takes_whether_other_computers_can_use_the_lock_screen() {
+        for (said, choice) in [("on", SecureDesktop::Open), ("off", SecureDesktop::Shut)] {
+            assert_eq!(
+                parse(&["service", "install", "--secure-desktop", said]),
+                Some(Command::Service(Service::Install(Asked {
+                    secure_desktop: Some(choice),
+                    ..Asked::default()
+                })))
+            );
+        }
+    }
+
+    #[test]
     fn the_service_and_its_core_start_with_the_arguments_they_are_given() {
-        assert_eq!(parse(RUN), Some(Command::Service(Service::Run)));
-        assert_eq!(parse(CORE), Some(Command::Service(Service::Core)));
+        for choice in [SecureDesktop::Open, SecureDesktop::Shut] {
+            let started = |with: &[&'static str]| parse(&[with, choice.arguments()].concat());
+            assert_eq!(started(RUN), Some(Command::Service(Service::Run(choice))));
+            assert_eq!(started(CORE), Some(Command::Service(Service::Core(choice))));
+        }
+        assert_eq!(parse(&["service", "core", "--secure-desktop"]), None);
     }
 
     #[cfg(debug_assertions)]

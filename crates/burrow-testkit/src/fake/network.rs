@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use burrow_app::port::Sink;
 use burrow_app::port::network::{Error, Event, Network};
-use burrow_domain::NetworkId;
+use burrow_domain::{NetworkId, Tailscale};
 
 use super::Observed;
 use crate::build::network;
@@ -12,6 +12,8 @@ struct Record {
     on: Option<NetworkId>,
     /// Between two networks: nothing is told until the test says where this computer arrives.
     between: bool,
+    /// How the Tailscale here is. None: this system does not say.
+    tailscale: Option<Tailscale>,
     sink: Option<Sink<Event>>,
     refusal: Option<Error>,
 }
@@ -60,6 +62,14 @@ impl FakeNetwork {
         });
     }
 
+    /// The Tailscale on this computer goes on, off, or to other addresses.
+    pub fn tailscale(&self, tailscale: Tailscale) {
+        self.record.change(|record| {
+            record.tailscale = Some(tailscale);
+            tell(record, Event::Tailscale(tailscale));
+        });
+    }
+
     /// Whether the core is told of the network now.
     pub fn is_watched(&self) -> bool {
         self.record.lock().sink.is_some()
@@ -79,6 +89,9 @@ impl Network for FakeNetwork {
                 return Err(error.clone());
             }
             record.sink = Some(sink);
+            if let Some(tailscale) = record.tailscale {
+                tell(record, Event::Tailscale(tailscale));
+            }
             if !record.between {
                 tell(record, Event::Settled(record.on));
             }

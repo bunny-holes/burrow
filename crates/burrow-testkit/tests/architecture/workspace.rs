@@ -2,9 +2,10 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
-use anyhow::Context as _;
-use cargo_metadata::{DependencyKind, MetadataCommand};
+use anyhow::{Context as _, ensure};
+use serde_json::Value;
 
 pub(crate) struct Workspace {
     pub(crate) crates: Vec<Crate>,
@@ -58,45 +59,46 @@ impl Kind {
 
 impl Workspace {
     pub(crate) fn read(manifest: &Path) -> anyhow::Result<Self> {
-        // No dependency resolution: the rules only read what the manifests declare, so no network is needed.
-        let metadata = MetadataCommand::new()
-            .manifest_path(manifest)
-            .no_deps()
-            .exec()?;
-        let root = metadata.workspace_root.as_std_path();
-        let members = metadata.workspace_packages();
-        let names: Vec<String> = members.iter().map(|p| p.name.to_string()).collect();
+        let metadata = metadata(manifest)?;
+        let root = Path::new(text(&metadata, "workspace_root")?);
+        let members = list(&metadata, "packages")?;
+        let names = members
+            .iter()
+            .map(|package| text(package, "name"))
+            .collect::<anyhow::Result<Vec<_>>>()?;
         let ui_sources = members
             .iter()
-            .find(|package| package.name.as_str() == "burrow-ui")
-            .map(|package| read_sources(package.manifest_path.as_std_path(), root))
+            .find(|package| package["name"] == "burrow-ui")
+            .map(|package| read_sources(Path::new(text(package, "manifest_path")?), root))
             .transpose()?
             .unwrap_or_default();
         let crates = members
             .iter()
             .map(|package| {
-                let path = package.manifest_path.as_std_path();
+                let path = Path::new(text(package, "manifest_path")?);
                 let manifest_text = fs::read_to_string(path)
                     .with_context(|| format!("reading {}", path.display()))?;
                 let manifest: toml::Table = manifest_text
                     .parse()
                     .with_context(|| format!("parsing {}", path.display()))?;
-                let dependencies = package
-                    .dependencies
+                let dependencies = list(package, "dependencies")?
                     .iter()
-                    .map(|d| Dependency {
-                        name: d.name.clone(),
-                        key: d.rename.clone().unwrap_or_else(|| d.name.clone()),
-                        kind: match d.kind {
-                            DependencyKind::Development => Kind::Dev,
-                            DependencyKind::Build => Kind::Build,
-                            _ => Kind::Normal,
-                        },
-                        internal: names.contains(&d.name),
+                    .map(|dependency| {
+                        let name = text(dependency, "name")?;
+                        Ok(Dependency {
+                            name: name.to_owned(),
+                            key: dependency["rename"].as_str().unwrap_or(name).to_owned(),
+                            kind: match dependency["kind"].as_str() {
+                                Some("dev") => Kind::Dev,
+                                Some("build") => Kind::Build,
+                                _ => Kind::Normal,
+                            },
+                            internal: names.contains(&name),
+                        })
                     })
-                    .collect();
+                    .collect::<anyhow::Result<_>>()?;
                 Ok(Crate {
-                    name: package.name.to_string(),
+                    name: text(package, "name")?.to_owned(),
                     manifest: relative(path, root),
                     manifest_text,
                     dependencies,
@@ -106,6 +108,30 @@ impl Workspace {
             .collect::<anyhow::Result<_>>()?;
         Ok(Self { crates, ui_sources })
     }
+}
+
+/// What cargo says of the workspace. No dependency resolution: the rules only read what the manifests declare, so no
+/// network is needed. The crate `cargo_metadata` would read it too, but has serde built with features the app has not, so
+/// that all that uses serde is built once for the tests and once for the app.
+fn metadata(manifest: &Path) -> anyhow::Result<Value> {
+    let output = Command::new(env!("CARGO"))
+        .args(["metadata", "--no-deps", "--format-version=1"])
+        .arg("--manifest-path")
+        .arg(manifest)
+        .output()?;
+    let said = String::from_utf8_lossy(&output.stderr);
+    ensure!(output.status.success(), "cargo metadata failed: {said}");
+    Ok(serde_json::from_slice(&output.stdout)?)
+}
+
+fn text<'a>(of: &'a Value, name: &str) -> anyhow::Result<&'a str> {
+    let text = of[name].as_str();
+    text.with_context(|| format!("cargo metadata gives no text for `{name}`"))
+}
+
+fn list<'a>(of: &'a Value, name: &str) -> anyhow::Result<&'a [Value]> {
+    let list = of[name].as_array().map(Vec::as_slice);
+    list.with_context(|| format!("cargo metadata gives no list for `{name}`"))
 }
 
 /// Every `.rs` file under the `src` next to `manifest`, sorted by path so a report reads the same on every OS.

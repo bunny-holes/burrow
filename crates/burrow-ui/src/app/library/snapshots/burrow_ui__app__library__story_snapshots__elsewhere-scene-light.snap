@@ -3,24 +3,35 @@ source: crates/burrow-ui/src/app/library/story_snapshots.rs
 expression: frame
 ---
 window 1600x1200
-quad  #f5f5f3    0,0 260x233
+quad  #f5f5f3    0,0 260x372
 quad  #f5f5f3    0,56 260x55
 quad  #88888e    0,110 260x1
 quad  #ebebe9    0,111 260x55
 quad  #0d0d0f    0,111 3x54
 quad  #88888e    0,165 260x1
-quad  #f5f5f3    0,178 260x55
-quad  #88888e    0,232 260x1
+quad  #f5f5f3    0,166 260x55
+quad  #88888e    0,220 260x1
+quad  #f5f5f3    0,233 260x55
+quad  #88888e    0,287 260x1
 path  #0d0d0f    14.92,75.92 14.17x14.16   edges 21 curved
 path  #0d0d0f    19.92,80.92 4.17x4.17     edges 8 curved
 path  #5a5a5fbf  15.38,131.33 13.28x13.33  edges 50 curved
-path  #5a5a5fbf  15.38,198.33 13.28x13.33  edges 49 curved
+path  #0d0d0f    14.92,185.92 14.17x14.16  edges 19 curved
+path  #0d0d0f    19.92,190.92 4.17x4.17    edges 10 curved
+path  #5a5a5fbf  15.38,253.33 13.28x13.33  edges 49 curved
 text  #5a5a5f    0,7.5 64.5x8.5            glyphs 9
 icon  #0d0d0f    0,36 16x16
 text  #0d0d0f    24,43.5 28.5x8.5          glyphs 4
 text  #0d0d0f    44,73 75.5x10             glyphs 9
-text  #5a5a5f    44,93.5 143.5x8.5         glyphs 20
+text  #5a5a5f    44,93.5 122x8.5           glyphs 17
 text  #5a5a5f    44,128 42x10              glyphs 5
 text  #5a5a5f    44,148.5 93x8.5           glyphs 13
-text  #5a5a5f    44,195 67x10              glyphs 8
-text  #5a5a5f    44,215.5 93x8.5           glyphs 13
+text  #0d0d0f    44,183 67x10              glyphs 8
+text  #5a5a5f    44,203.5 143.5x8.5        glyphs 20
+text  #5a5a5f    44,250 67x10              glyphs 8
+text  #5a5a5f    44,270.5 93x8.5           glyphs 13
+text  #0d0d0f    0,309 75.5x10             glyphs 9
+text  #5a5a5f    245,309.5 14x8.5          glyphs 2
+text  #5a5a5f    0,331.5 259x8.5           glyphs 36
+text  #5a5a5f    0,347.5 251.5x8.5         glyphs 35
+text  #5a5a5f    0,363.5 165x8.5           glyphs 23

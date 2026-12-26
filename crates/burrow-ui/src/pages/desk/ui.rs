@@ -33,10 +33,10 @@ pub(crate) use desk_screen::{
 };
 #[cfg(debug_assertions)]
 pub(crate) use elsewhere_view::{ElsewhereActions, ElsewhereView};
-pub(crate) use elsewhere_view::{ElsewhereState, FarGroup, FarState};
+pub(crate) use elsewhere_view::{ElsewhereState, FarGroup, FarState, TailscaleState};
 #[cfg(debug_assertions)]
 pub(crate) use inspector_view::InspectorView;
-pub(crate) use inspector_view::{InspectorState, SshOffer};
+pub(crate) use inspector_view::{InspectorState, LockScreen, SshOffer};
 #[cfg(debug_assertions)]
 pub(crate) use notices::notice;
 pub(crate) use notices::{NoticeState, Notices, ShowDesk, ShowShelf};

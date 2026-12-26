@@ -103,6 +103,11 @@ impl WindowFocus {
 /// and announcing each would greet every login with a burst of notifications; it all happens without a word.
 pub const STARTUP_QUIET: Duration = Duration::from_secs(5);
 
+/// How long after an OS notification that a computer asks to pair before another such notification goes out (#188).
+/// The question still shows in the window; only the OS notification pauses, so an unpaired computer cannot flood it by
+/// asking and taking it back in a loop.
+pub const PAIRING_ASK_PAUSE: Duration = Duration::from_secs(10);
+
 /// Whether something that happens at `now` is part of the burst that follows starting at `started`.
 pub fn is_startup_burst(started: Timestamp, now: Timestamp) -> bool {
     now.since(started) < STARTUP_QUIET

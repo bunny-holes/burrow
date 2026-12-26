@@ -1,0 +1,8 @@
+---
+source: crates/burrow-commands/tests/commands/wire.rs
+expression: lines
+---
+{"burrow":1,"ask":"key"}
+{"burrow":1,"ask":"trust","key":"burrow-key 0808080808080808080808080808080808080808080808080808080808080808 mac air"}
+{"burrow":1,"ask":"trust","key":"burrow-key 0808080808080808080808080808080808080808080808080808080808080808 mac air","at":[3,1],"replace":true}
+{"burrow":1,"ask":"pair-ssh","host":"able-tei"}

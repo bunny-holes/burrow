@@ -25,7 +25,7 @@ Burrow는 근처 컴퓨터 발견, 연결과 연결 끊김, 클립보드 용량 
 그 전 것은 `burrow.previous.log`로 남깁니다. 기본 수준은 `info`입니다. 네트워크 내용을 더 보려면 POSIX 셸에서 다음 명령을 실행하세요.
 
 ```sh
-BURROW_LOG=burrow_net=debug,info cargo dev
+BURROW_LOG=burrow_net=debug,info cargo xtask dev
 ```
 
 Mac에서는 설치해 여는 앱에 수준을 전합니다.

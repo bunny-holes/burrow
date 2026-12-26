@@ -2,7 +2,7 @@
 //! the session on the computer's screen.
 
 use anyhow::Context;
-use burrow_app::{Msg, mailbox, run};
+use burrow_app::{Msg, SecureDesktop, mailbox, run};
 use burrow_commands::{Endpoint, LocalCommands, SshRemote};
 use burrow_pipe::Listen;
 use burrow_store::FileStore;
@@ -13,7 +13,7 @@ use crate::command::Service;
 use crate::core::Core;
 
 /// Runs Burrow's core for the computer's screen, its window coming through `listen` and the terminals to `endpoint`,
-/// until the service closes this process's input.
+/// until the service closes this process's input. `secure_desktop` is what the service was installed with.
 #[cfg_attr(
     not(windows),
     expect(
@@ -25,12 +25,18 @@ pub(crate) fn serve_core(
     listen: impl Listen,
     endpoint: Endpoint,
     store: FileStore,
+    secure_desktop: burrow_service::SecureDesktop,
     runtime: &Runtime,
 ) -> anyhow::Result<()> {
     let commands = LocalCommands::new(endpoint, runtime.handle().clone());
     // This process is the system's, with nothing of the user's SSH: the terminal that asks has it (#83).
     let remote = SshRemote::through(commands.terminals());
-    let core = Core::new(store, runtime.handle().clone(), commands, remote)?;
+    let core = Core::new(store, runtime.handle().clone(), commands, remote)?.with_secure_desktop(
+        match secure_desktop {
+            burrow_service::SecureDesktop::Open => SecureDesktop::Open,
+            burrow_service::SecureDesktop::Shut => SecureDesktop::Shut,
+        },
+    );
     let (to_core, inbox) = mailbox();
     let window = burrow_pipe::serve(runtime.handle(), listen, to_core.clone());
     burrow_service::stop_when_input_ends(move || to_core.send(Msg::Quit))
@@ -60,8 +66,7 @@ mod on_windows {
     use burrow_commands::Endpoint;
     use burrow_domain::PortRange;
     use burrow_pipe::NamedPipe;
-    use burrow_service::Config;
-    use burrow_service::firewall::Choice;
+    use burrow_service::{Asked, Config, SecureDesktop};
     use burrow_store::FileStore;
 
     use super::serve_core;
@@ -74,20 +79,20 @@ mod on_windows {
 
     pub(crate) fn run_command(command: Service) -> anyhow::Result<()> {
         match command {
-            Service::Install(allowed) => install(allowed),
+            Service::Install(asked) => install(asked),
             Service::Uninstall => uninstall(),
             Service::Status => status(),
-            Service::Run => run_service(),
-            Service::Core => run_core(),
+            Service::Run(secure_desktop) => run_service(secure_desktop),
+            Service::Core(secure_desktop) => run_core(secure_desktop),
         }
     }
 
-    fn install(allowed: Choice) -> anyhow::Result<()> {
+    fn install(asked: Asked) -> anyhow::Result<()> {
         logging::start_in_terminal();
         let program =
             programs::for_the_window().context("this program's path could not be read")?;
         let listens = PortRange::AUTO.first().get()..=PortRange::AUTO.last().get();
-        let installed = burrow_service::install(&program, command::RUN, &listens, allowed)?;
+        let installed = burrow_service::install(&program, command::RUN, &listens, asked)?;
         let computer = this_computer()?;
         let mut out = io::stdout().lock();
         writeln!(
@@ -95,7 +100,7 @@ mod on_windows {
             "Burrow's service runs {} and is started.",
             installed.program.display()
         )?;
-        write!(out, "{}", installed.firewall)?;
+        write!(out, "{}{}", installed.secure_desktop, installed.firewall)?;
         writeln!(
             out,
             "This computer's identity and desk: {}",
@@ -123,13 +128,13 @@ mod on_windows {
     }
 
     /// The service, as the Service Control Manager starts it.
-    fn run_service() -> anyhow::Result<()> {
+    fn run_service(secure_desktop: SecureDesktop) -> anyhow::Result<()> {
         let computer = this_computer()?;
         logging::start_in(&computer.folder().join(SERVICE_LOG))?;
         let program = env::current_exe().context("this program's path could not be read")?;
         let ran = burrow_service::run(Config {
             program,
-            arguments: command::CORE.to_vec(),
+            arguments: [command::CORE, secure_desktop.arguments()].concat(),
         });
         if let Err(error) = &ran {
             tracing::error!(%error, "the service could not run");
@@ -138,13 +143,14 @@ mod on_windows {
     }
 
     /// The core, as the service starts it: as SYSTEM in the session on the screen.
-    fn run_core() -> anyhow::Result<()> {
+    fn run_core(secure_desktop: SecureDesktop) -> anyhow::Result<()> {
         let computer = this_computer()?;
         logging::start_in(&computer.folder().join(CORE_LOG))?;
         let ran = crate::network_runtime().and_then(|runtime| {
             let pipe = NamedPipe::create(runtime.handle())
                 .map_err(|error| anyhow!("the pipe for the window could not be made: {error}"))?;
-            serve_core(pipe, Endpoint::of_this_computer(), computer, &runtime)
+            let endpoint = Endpoint::of_this_computer();
+            serve_core(pipe, endpoint, computer, secure_desktop, &runtime)
         });
         if let Err(error) = &ran {
             tracing::error!(error = %format!("{error:#}"), "the core could not run");

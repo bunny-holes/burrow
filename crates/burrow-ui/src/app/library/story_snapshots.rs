@@ -150,6 +150,7 @@ fn selectors() -> Vec<String> {
             "far-0-0",
             "far-0-1",
             "far-1-0",
+            "tailscale",
             "make-a-place",
         ]
         .map(str::to_owned),

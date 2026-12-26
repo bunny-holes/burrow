@@ -5,18 +5,24 @@ expression: light
 Window
   Group "Elsewhere"
     Heading "Home"  level=4
-    Button "surface-7, Nearby, on the shelf"  on_action=Click,Focus
+    Button "surface-7, Tailscale · 18 ms"  on_action=Click,Focus
       Label  value=surface-7
-      Label  value="Nearby, on the shelf"
-    Button "kiosk, Not reachable"  on_action=Click,Focus selected=true
+      Label  value="Tailscale · 18 ms"
+    Button "kiosk, Not answering"  on_action=Click,Focus selected=true
       Label  value=kiosk
-      Label  value="Not reachable"
+      Label  value="Not answering"
+    Button "thinkpad, Nearby, on the shelf"  on_action=Click,Focus
+      Label  value=thinkpad
+      Label  value="Nearby, on the shelf"
     Button "old-mini, Not reachable"  on_action=Click,Focus
       Label  value=old-mini
       Label  value="Not reachable"
+    Label  value="Tailscale: On"
+    Label  value="Not found yet: old-mini. Have it at one place with this computer once, with Tailscale on both."
 
-story      0,0 260x233
-elsewhere  0,0 260x233
+story      0,0 260x372
+elsewhere  0,0 260x372
 far-0-0    0,56 260x55
 far-0-1    0,111 260x55
-far-1-0    0,178 260x55
+far-1-0    0,233 260x55
+tailscale  0,300 260x72

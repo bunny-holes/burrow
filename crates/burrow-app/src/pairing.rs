@@ -22,19 +22,20 @@
 //! and `Unpair` ends the pairing at every place.
 
 use burrow_domain::{
-    Arranger, Cell, Computer, ComputerId, ComputerName, Delivery, Fingerprint, Followed, Notice,
-    NoticeKind, Os, PAIRING_PATIENCE, PAIRING_TRIES, PairingCode, Placed, Standing, Timestamp,
+    Arranger, Cell, Computer, ComputerId, ComputerName, Fingerprint, Followed, NoticeKind, Os,
+    PAIRING_PATIENCE, PAIRING_TRIES, PairingCode, Placed, Standing, Timestamp,
 };
 
 use crate::control;
 use crate::effect::Effect;
 use crate::logged::{Short, name_of, name_of_id, short_id};
-use crate::news::{announce_on_desk, announce_pairing_ended};
+use crate::news::{announce, announce_on_desk, pairing_asked};
 use crate::places;
-use crate::port::transport::{ConnectionId, Message, Trust, Typed, Verdict};
+use crate::port::transport::{ConnectionId, Message, Pairing, Trust, Typed, Verdict};
 use crate::remote_desktop;
 use crate::snapshot::{Disagreement, Toast};
 use crate::state::State;
+use crate::tailscale;
 use crate::update::{Changed, dial};
 
 /// A computer that placed this one asks this one's user to place it too.
@@ -110,6 +111,50 @@ pub(crate) enum Side {
 /// cross between the two.
 pub(crate) fn is_paired(state: &State, fingerprint: Fingerprint) -> bool {
     state.computer_on_desk(fingerprint).is_some() && state.connections.is_paired(fingerprint)
+}
+
+/// The connections on which each of the two trusts the other: those to the computers on this desk, and those over
+/// Tailscale.
+pub(crate) fn paired(state: &State) -> impl Iterator<Item = ConnectionId> {
+    let nearby = state.connections.peers();
+    let nearby = nearby.filter(|(_, peer)| is_paired(state, *peer));
+    let over_tailscale = &state.tailscale.connections;
+    let linked = over_tailscale.peers();
+    let linked = linked.filter(|(_, peer)| over_tailscale.is_paired(*peer));
+    nearby.chain(linked).map(|(connection, _)| connection)
+}
+
+/// Who is at the other end of `connection`, when the two are paired on it, on this desk or over Tailscale.
+pub(crate) fn paired_on(state: &State, connection: ConnectionId) -> Option<Fingerprint> {
+    let over_tailscale = &state.tailscale.connections;
+    let nearby = state.connections.fingerprint_on(connection);
+    nearby.filter(|peer| is_paired(state, *peer)).or_else(|| {
+        let linked = over_tailscale.fingerprint_on(connection);
+        linked.filter(|peer| over_tailscale.is_paired(*peer))
+    })
+}
+
+/// Both kinds of pairing lift message pacing (#188). Only computers on this desk share a clipboard (#185).
+pub(crate) fn tell_pairing(state: &mut State, effects: &mut Vec<Effect>) {
+    for (connections, paired) in [
+        (&mut state.connections, Pairing::OnDesk),
+        (&mut state.tailscale.connections, Pairing::Elsewhere),
+    ] {
+        for standing in connections.iter_mut() {
+            if standing.told_paired == standing.paired {
+                continue;
+            }
+            standing.told_paired = standing.paired;
+            effects.push(Effect::SetPairing {
+                connection: standing.id,
+                pairing: if standing.paired {
+                    paired
+                } else {
+                    Pairing::Unpaired
+                },
+            });
+        }
+    }
 }
 
 /// A connection stood to a computer: what this desk holds of it is said again, as nothing said on an earlier
@@ -246,10 +291,21 @@ pub(crate) fn ended_by_user(
 /// stands, so that it takes this one off too.
 fn end_pairing(state: &mut State, now: Timestamp, id: &ComputerId, effects: &mut Vec<Effect>) {
     trust_no_more(state, now, id, effects);
-    if let Some(fingerprint) = state.connections.fingerprint_of(id) {
-        say(state, fingerprint, Message::Unpair, effects);
-    }
+    say_unpair(state, id, effects);
     places::keep(state, effects);
+}
+
+/// Tells a computer that the pairing ended, nearby or else over Tailscale. One that is reached by neither hears it once
+/// it is, when it says that it trusts this computer.
+fn say_unpair(state: &State, id: &ComputerId, effects: &mut Vec<Effect>) {
+    let nearby = state.connections.standing_to(id);
+    let standing = nearby.or_else(|| state.tailscale.connections.standing_to(id));
+    if let Some(standing) = standing {
+        effects.push(Effect::Send {
+            connection: standing.id,
+            message: Message::Unpair,
+        });
+    }
 }
 
 /// Takes a computer off every desk: what was captured or put in for it is let go, before it is told, so that it hears
@@ -262,6 +318,7 @@ fn trust_no_more(state: &mut State, now: Timestamp, id: &ComputerId, effects: &m
         control::control_lost(state, now, fingerprint, effects);
         state.connections.unpair(fingerprint);
     }
+    tailscale::trust_no_more(state, now, id);
 }
 
 /// What the computer at the other end of `connection` said about pairing.
@@ -313,6 +370,12 @@ fn received_pair(
     effects: &mut Vec<Effect>,
 ) -> Changed {
     let waits_here = waits(state, &sender.id);
+    // On a connection the two are paired on, it waits no more: it said so before it heard that its code was typed here.
+    let trust = if state.connections.is_paired(fingerprint) {
+        Trust::Given
+    } else {
+        trust
+    };
     match (state.places.desk().arranger_of(&sender.id), trust) {
         (Some(_), Trust::WaitsForCode) if waits_here && state.this_fingerprint < fingerprint => {
             // The other hears the same of this one, and asks its user.
@@ -598,8 +661,9 @@ fn declined(state: &mut State, now: Timestamp, computer: Computer, effects: &mut
     state.show_toast(Toast::Declined(computer));
 }
 
-/// It ended the pairing, so it comes off every desk here too and the user is told.
-fn received_unpair(
+/// It ended the pairing, so it comes off every desk here too and the user is told: right after the start as well, as that
+/// is when this computer hears of a pairing that ended while it was away.
+pub(crate) fn received_unpair(
     state: &mut State,
     now: Timestamp,
     fingerprint: Fingerprint,
@@ -615,14 +679,20 @@ fn received_unpair(
         };
     };
     tracing::info!(name = %computer.name, fingerprint = %Short(fingerprint), "it ended the pairing: off every desk");
-    announce_pairing_ended(state, now, computer.clone(), effects);
+    announce(
+        state,
+        now,
+        NoticeKind::PairingEnded,
+        computer.clone(),
+        effects,
+    );
     trust_no_more(state, now, &computer.id, effects);
     places::keep(state, effects);
     Changed::Yes
 }
 
 /// The computer with this proved fingerprint, on the desk in sight or paired at another place.
-fn known(state: &State, fingerprint: Fingerprint) -> Option<Computer> {
+pub(crate) fn known(state: &State, fingerprint: Fingerprint) -> Option<Computer> {
     let elsewhere = || {
         let mut elsewhere = state.places.elsewhere().into_iter();
         elsewhere
@@ -840,13 +910,12 @@ fn follow_asked(
 }
 
 /// The computer on this desk that may be `computer` under a key it had before: its name and system, and no connection
-/// now, since a computer that answers with its own key is another one.
+/// now, nearby or not, since a computer that answers with its own key is another one.
 pub(crate) fn namesake<'a>(state: &'a State, computer: &Computer) -> Option<&'a Placed> {
-    state
-        .places
-        .desk()
-        .namesake(computer)
-        .filter(|placed| !state.connections.is_connected_to(&placed.computer.id))
+    state.places.desk().namesake(computer).filter(|placed| {
+        let id = &placed.computer.id;
+        !state.connections.is_connected_to(id) && !state.tailscale.connections.is_connected_to(id)
+    })
 }
 
 /// The user said `new` is the computer `old` was, under a new key: `old` comes off every desk and is trusted no more, so
@@ -868,9 +937,7 @@ pub(crate) fn replace(
     tracing::info!(name = %new.name, old = %short_id(&old.id), new = %short_id(&new.id),
         "the user said it is the computer on the desk under a key it had before: that one comes off the desk and is trusted no more");
     trust_no_more(state, now, &old.id, effects);
-    if let Some(fingerprint) = state.connections.fingerprint_of(&old.id) {
-        say(state, fingerprint, Message::Unpair, effects);
-    }
+    say_unpair(state, &old.id, effects);
 }
 
 /// The user said no to a computer that asks.
@@ -1011,12 +1078,7 @@ fn ask(
         return Changed::No;
     }
     tracing::info!(name = %computer.name, fingerprint = %Short(fingerprint), "it placed this computer: asking the user for the code it shows");
-    if state.window.delivery() == Delivery::Os {
-        effects.push(Effect::Notify(Notice::of(
-            NoticeKind::PairingAsked,
-            computer.clone(),
-        )));
-    }
+    pairing_asked(state, now, computer.clone(), effects);
     state.asks.push(Ask {
         fingerprint,
         computer,
@@ -1043,13 +1105,15 @@ fn paired_now(
     {
         return false;
     }
+    // Each trusts the other, so no code is asked for any more.
+    state.asks.retain(|ask| ask.fingerprint != fingerprint);
     tracing::info!(name = %name_of(state, fingerprint), fingerprint = %Short(fingerprint), "paired");
     tell_of_this_computer(state, fingerprint, effects);
     announce_on_desk(state, now, NoticeKind::Connected, fingerprint, effects);
     true
 }
 
-/// Tells a computer just paired what this one can do.
+/// Tells a computer just paired what this one can do, and where it answers when the two are apart.
 fn tell_of_this_computer(state: &State, fingerprint: Fingerprint, effects: &mut Vec<Effect>) {
     if let Some(connection) = state.connections.connection_to(fingerprint) {
         effects.push(Effect::Send {
@@ -1057,6 +1121,7 @@ fn tell_of_this_computer(state: &State, fingerprint: Fingerprint, effects: &mut 
             message: Message::Access(state.input),
         });
         remote_desktop::tell(state, connection, effects);
+        tailscale::tell_way(state, connection, effects);
     }
 }
 
@@ -1101,6 +1166,8 @@ fn tell_where(state: &State, fingerprint: Fingerprint, effects: &mut Vec<Effect>
 fn end_ask(state: &mut State, at: usize, effects: &mut Vec<Effect>) {
     let ask = state.asks.remove(at);
     say(state, ask.fingerprint, Message::Decline, effects);
+    // One that is on this desk from before takes this computer off its own now. So it hears again what this desk says.
+    greet(state, ask.fingerprint, effects);
 }
 
 fn say(state: &State, fingerprint: Fingerprint, message: Message, effects: &mut Vec<Effect>) {

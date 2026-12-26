@@ -10,8 +10,8 @@ use anyhow::{Context as _, bail};
 
 use crate::process;
 
-/// What the commands tell: on stdout, where `cargo mac` leaves only the path of the app. The programs they run write to
-/// stderr.
+/// What the commands tell: on stdout, where `cargo xtask mac` leaves only the path of the app. The programs they run
+/// write to stderr.
 pub(crate) fn say(line: impl fmt::Display) {
     // Nothing is left to tell when stdout is gone.
     let _ = writeln!(io::stdout().lock(), "{line}");

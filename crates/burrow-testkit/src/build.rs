@@ -3,12 +3,12 @@
 use std::net::{Ipv4Addr, SocketAddr};
 use std::time::Duration;
 
-use burrow_app::port::transport::{ConnectionId, Message, Typed, Verdict};
+use burrow_app::port::transport::{Callers, ConnectionId, Message, Typed, Verdict};
 use burrow_app::{Effect, Msg, NamedPlace};
 use burrow_domain::{
     Computer, ComputerId, ComputerName, Fingerprint, KeptPlace, KeptPlaces, Mark, Nearby,
-    NetworkId, OnShelf, Os, PairingCode, PlaceId, PlaceName, Placed, PortNumber, Standing,
-    Timestamp, Whereabouts,
+    NetworkId, OnShelf, Os, PairingCode, PlaceId, PlaceName, Placed, PortNumber, PortRange,
+    Standing, Tailscale, TailscaleAddresses, TailscaleWay, Timestamp, Whereabouts,
 };
 
 pub fn id(text: &str) -> ComputerId {
@@ -153,6 +153,33 @@ pub fn at_home() -> Whereabouts {
     Whereabouts::At {
         place: home().id,
         network: network(1),
+    }
+}
+
+/// This computer goes on the network at a place: it takes everybody's connections.
+pub fn listens() -> Effect {
+    Effect::Listen {
+        ports: PortRange::AUTO,
+        callers: Callers::Everyone,
+    }
+}
+
+/// The addresses of computer `n` on the Tailscale network of a test.
+pub fn tailscale_addresses(n: u8) -> TailscaleAddresses {
+    TailscaleAddresses::from_claim([Ipv4Addr::new(100, 64, 0, n).into()])
+        .expect("one of Tailscale's")
+}
+
+/// Tailscale is on, on computer `n` of a test.
+pub fn tailscale_on(n: u8) -> Tailscale {
+    Tailscale::On(tailscale_addresses(n))
+}
+
+/// Where computer `n` of a test answers over Tailscale, on this port.
+pub fn tailscale_way(n: u8, port: PortNumber) -> TailscaleWay {
+    TailscaleWay {
+        addresses: tailscale_addresses(n),
+        port,
     }
 }
 

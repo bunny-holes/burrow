@@ -1,6 +1,7 @@
-//! Which network this computer is on. The app knows by it at which place it is (#135).
+//! Which network this computer is on. The app knows by it at which place it is (#135). And how the Tailscale on it is, over
+//! which computers of other places are reached (#185).
 
-use burrow_domain::NetworkId;
+use burrow_domain::{NetworkId, Tailscale};
 
 use super::Sink;
 
@@ -12,6 +13,9 @@ pub enum Event {
     /// This computer is on this network: told once after each start, and after each `Left`. None: on no network, or on
     /// one that nothing tells from another.
     Settled(Option<NetworkId>),
+    /// How the Tailscale on this computer is: told once after each start and then at every change, and never by a system
+    /// that does not say.
+    Tailscale(Tailscale),
 }
 
 /// Telling the network needs no permission on any OS, so there is no `PermissionNeeded` here.

@@ -6,20 +6,22 @@ use burrow_domain::{
 };
 
 use crate::airdrop::{self, AirDropWatch};
-use crate::connections::Connections;
+use crate::connections::{self, Connections};
 use crate::control::{self, Flood};
-use crate::dialing::Dialing;
+use crate::dialing::{Dialing, PAUSE_NEARBY};
 use crate::held::Held;
 use crate::keys::{self, Introducing};
 use crate::news::News;
 use crate::pairing::{self, Ask, Unsettled, Waiting};
 use crate::port::remote::Host;
+use crate::port::transport::ConnectionId;
 use crate::remote_desktop::RemoteDesktopWatch;
 use crate::snapshot::{
     ComputerStatus, DeskJoin, DiscoveryStatus, Far, InputStatus, LastClipboard, ListeningStatus,
-    NamedPlace, OnDesk, PairingAsk, Reach, Sharing, Snapshot, Toast, TrustAsk, WindowNotice,
-    WindowToast,
+    NamedPlace, OnDesk, PairingAsk, Reach, SecureDesktop, Sharing, Snapshot, Toast, TrustAsk,
+    WindowNotice, WindowToast,
 };
+use crate::tailscale::{self, OverTailscale};
 
 /// Everything the core knows. Only `update` changes it.
 pub struct State {
@@ -51,8 +53,11 @@ pub struct State {
     pub(crate) toasts_shown: u64,
     pub(crate) discovery: DiscoveryStatus,
     pub(crate) listening: ListeningStatus,
+    /// The connections to computers nearby. What the two say on them is about the desk in sight.
     pub(crate) connections: Connections,
     pub(crate) dialing: Dialing,
+    /// The connections to paired computers that are somewhere else.
+    pub(crate) tailscale: OverTailscale,
     pub(crate) control: Control,
     pub(crate) return_home: ReturnHome,
     /// How many inputs were sent or handed to emulation since `control` last changed.
@@ -73,6 +78,8 @@ pub struct State {
     pub(crate) watching_own_input: bool,
     /// Whether the OS lets Burrow use the mouse and keyboard.
     pub(crate) input: InputStatus,
+    /// Whether other computers can use the lock screen here; none where nobody chose.
+    secure_desktop: Option<SecureDesktop>,
     /// When to start the mouse and keyboard again, while the OS has not allowed them yet.
     pub(crate) input_retry_at: Option<Timestamp>,
     /// `AirDrop`, and which connections go over Wi-Fi, for the notice that `AirDrop` slows them.
@@ -147,7 +154,8 @@ impl State {
             discovery: DiscoveryStatus::Off,
             listening: ListeningStatus::Off,
             connections: Connections::new(),
-            dialing: Dialing::new(),
+            dialing: Dialing::new(PAUSE_NEARBY),
+            tailscale: OverTailscale::new(),
             control: Control::Here,
             return_home: ReturnHome::default(),
             inputs: 0,
@@ -158,6 +166,7 @@ impl State {
             arrived: None,
             watching_own_input: false,
             input: InputStatus::Checking,
+            secure_desktop: None,
             input_retry_at: None,
             airdrop: AirDropWatch::new(),
             remote_desktop: RemoteDesktopWatch::new(),
@@ -176,6 +185,12 @@ impl State {
         self.remote_desktop.exists();
     }
 
+    /// Whether other computers can use the lock screen here, as whoever installed Burrow chose. The adapter that puts
+    /// their input in keeps to it; the window says it.
+    pub fn secure_desktop_is(&mut self, choice: SecureDesktop) {
+        self.secure_desktop = Some(choice);
+    }
+
     /// When the core wants to be woken if nothing else comes first (`Msg::Woke`); `None` when it waits for news only.
     pub fn wake_at(&self) -> Option<Timestamp> {
         [
@@ -184,6 +199,7 @@ impl State {
             self.airdrop.wake_at(),
             self.remote_desktop.wake_at(),
             self.dialing.wake_at(self.places.desk()),
+            tailscale::wake_at(self),
             self.news.wake_at(),
         ]
         .into_iter()
@@ -210,20 +226,8 @@ impl State {
                 .map(|place| self.named_place(place))
                 .collect(),
             suggested_mark: self.places.suggested_mark(),
-            elsewhere: self
-                .places
-                .elsewhere()
-                .into_iter()
-                .map(|(computer, place)| Far {
-                    computer: computer.clone(),
-                    place,
-                    reach: if self.connections.is_connected_to(&computer.id) {
-                        Reach::Nearby
-                    } else {
-                        Reach::OutOfReach
-                    },
-                })
-                .collect(),
+            tailscale: self.tailscale.here,
+            elsewhere: self.elsewhere(),
             joins: self.desk_joins(&desk),
             desk,
             shelf: self.shelf.computers(self.places.desk()),
@@ -247,12 +251,48 @@ impl State {
             last_clipboard: self.last_clipboard.clone(),
             discovery: self.discovery.clone(),
             listening: self.listening.clone(),
-            connections: self.connections.snapshot(),
-            key_exchange: self.connections.weakest_key_exchange(),
+            connections: self
+                .connections
+                .snapshot()
+                .chain(self.tailscale.connections.snapshot())
+                .collect(),
+            key_exchange: connections::weakest_key_exchange(
+                self.connections
+                    .iter()
+                    .chain(self.tailscale.connections.iter()),
+            ),
             input: self.input,
+            secure_desktop: self.secure_desktop,
             airdrop_notice: airdrop::notice(self),
             in_control: control::in_control(self),
         }
+    }
+
+    /// The paired computers that are not on the desk in sight, and those of it that are somewhere else now, as a laptop
+    /// that was taken along. Its cell waits for it and shows it offline, so it is listed only while it is linked.
+    fn elsewhere(&self) -> Vec<Far> {
+        let far = self.places.elsewhere().into_iter();
+        let far = far.map(|(computer, place)| Far {
+            computer: computer.clone(),
+            place,
+            reach: if self.connections.is_connected_to(&computer.id) {
+                Reach::Nearby
+            } else {
+                tailscale::reach(self, &computer.id)
+            },
+        });
+        let here = self.places.here().map(Place::id);
+        let taken_along = self.places.desk().others().filter_map(|placed| {
+            let id = &placed.computer.id;
+            let reach = tailscale::reach(self, id);
+            let is_linked = matches!(reach, Reach::Tailscale { .. });
+            (is_linked && !self.connections.is_connected_to(id)).then(|| Far {
+                computer: placed.computer.clone(),
+                place: here,
+                reach,
+            })
+        });
+        far.chain(taken_along).collect()
     }
 
     fn named_place(&self, place: &Place) -> NamedPlace {
@@ -336,6 +376,16 @@ impl State {
                 .flatten(),
             namesake: pairing::namesake(self, &placed.computer)
                 .map(|namesake| namesake.computer.clone()),
+        }
+    }
+
+    /// The connections among which `connection` stands: those nearby, or those over Tailscale.
+    pub(crate) fn connections_with(&mut self, connection: ConnectionId) -> &mut Connections {
+        let over_tailscale = &mut self.tailscale.connections;
+        if over_tailscale.fingerprint_on(connection).is_some() {
+            over_tailscale
+        } else {
+            &mut self.connections
         }
     }
 

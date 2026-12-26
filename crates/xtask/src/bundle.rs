@@ -7,7 +7,8 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, bail};
 
-use crate::job::{Job, Profile};
+use crate::builds::{self, Profile};
+use crate::job::Job;
 use crate::shell::{Cmd, Machine, text};
 use crate::signing::{self, APP_ID};
 
@@ -28,9 +29,9 @@ pub(crate) enum Signing {
 
 /// Builds, wraps, signs and checks the bundle, and gives its full path in the folder of `job`.
 pub(crate) fn bundle(job: &Job, profile: Profile, signing: &Signing) -> anyhow::Result<PathBuf> {
-    build(job, profile)?;
+    let program = builds::burrow(job, profile)?;
     let bundle = job.folder().join(format!("{APP_NAME}.app"));
-    wrap(job, profile, &bundle, numbers(&version()?)?)?;
+    wrap(job, &program, &bundle, numbers(&version()?)?)?;
     match signing {
         Signing::Team(identity) => {
             sign(text(&bundle)?, identity)?;
@@ -46,30 +47,17 @@ pub(crate) fn bundle(job: &Job, profile: Profile, signing: &Signing) -> anyhow::
     Ok(bundle)
 }
 
-/// Builds the program `burrow` in the folder of `job`.
-pub(crate) fn build(job: &Job, profile: Profile) -> anyhow::Result<()> {
-    let mut args = vec!["-p", "burrow", "--locked"];
-    if profile == Profile::Release {
-        args.push("--release");
-    }
-    Machine::ThisComputer.run(&job.cargo(&["build"], &args))
-}
-
 /// Burrow's version, as in `2.0.0-next.1`.
 pub(crate) fn version() -> anyhow::Result<String> {
     let pkgid = Cmd::new(["cargo", "pkgid", "-p", "burrow", "--locked"]);
     version_in(Machine::ThisComputer.read(&pkgid)?.trim())
 }
 
-/// Puts the built binary, the Info.plist, `PkgInfo` and the icon into a new `bundle`.
-fn wrap(job: &Job, profile: Profile, bundle: &Path, version: &str) -> anyhow::Result<()> {
+/// Puts the built `program`, the Info.plist, `PkgInfo` and the icon into a new `bundle`.
+fn wrap(job: &Job, program: &Path, bundle: &Path, version: &str) -> anyhow::Result<()> {
     let contents = bundle.join("Contents");
     fs::create_dir_all(contents.join("MacOS"))?;
-    fs::copy(
-        job.program(profile, "burrow"),
-        contents.join("MacOS/burrow"),
-    )
-    .context("copying the built burrow")?;
+    fs::rename(program, contents.join("MacOS/burrow")).context("putting burrow into its bundle")?;
     let template = fs::read_to_string("crates/burrow/macos/Info.plist")?;
     fs::write(contents.join("Info.plist"), info_plist(&template, version))?;
     fs::write(contents.join("PkgInfo"), "APPL????")?;

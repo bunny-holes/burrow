@@ -134,6 +134,7 @@ mod tests {
             whereabouts: burrow_testkit::build::at_home(),
             places: vec![burrow_testkit::build::home()],
             suggested_mark: burrow_domain::Mark::Ears,
+            tailscale: None,
             elsewhere: Vec::new(),
             // The idle snapshot is a stopped computer; one that listens, or tried to, shares.
             sharing: match listening {
@@ -173,6 +174,7 @@ mod tests {
                 .collect(),
             key_exchange,
             input: burrow_app::InputStatus::Allowed,
+            secure_desktop: None,
             airdrop_notice: false,
             in_control: burrow_app::InControl::Here,
         }

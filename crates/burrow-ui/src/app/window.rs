@@ -195,7 +195,7 @@ pub(crate) mod tests {
     use crate::app::notifier::UiPresenter;
     use crate::app::root::Root;
 
-    /// The core on its own thread with a fake discovery, as in `burrow-app/tests/run.rs`, past its quiet start.
+    /// The core on its own thread with a fake discovery, as in `burrow-app/tests/app/run.rs`, past its quiet start.
     struct CoreThread {
         network: NearbyNetwork,
         time: CoreTime,
@@ -328,6 +328,7 @@ pub(crate) mod tests {
             whereabouts: burrow_testkit::build::at_home(),
             places: vec![burrow_testkit::build::home()],
             suggested_mark: burrow_domain::Mark::Ears,
+            tailscale: None,
             elsewhere: Vec::new(),
             // Just started: sharing is on before the core has a port.
             sharing: Sharing::On,
@@ -354,6 +355,7 @@ pub(crate) mod tests {
             connections: Vec::new(),
             key_exchange: None,
             input: burrow_app::InputStatus::Allowed,
+            secure_desktop: None,
             airdrop_notice: false,
             in_control: burrow_app::InControl::Here,
         }
@@ -383,7 +385,14 @@ pub(crate) mod tests {
             open_desk(cx, to_core, no_remote_screens())
         });
         cx.run_until_parked();
+        put_the_desk_behind(cx);
         adapters
+    }
+
+    /// Where a banner is told and pressed from. On Windows saseon opens a window in front of the others, elsewhere the
+    /// system decides, and none does in a test.
+    fn put_the_desk_behind(cx: &mut TestAppContext) {
+        VisualTestContext::from_window(the_desk_window(cx), cx).deactivate_window();
     }
 
     fn banner_for_found(id: &str, name: &str) -> SystemNotification {
@@ -1148,6 +1157,7 @@ pub(crate) mod tests {
             ui
         });
         cx.run_until_parked();
+        put_the_desk_behind(cx);
         let mut window = VisualTestContext::from_window(the_desk_window(cx), cx);
         let close = row_bounds(&mut window, "window-bar-close");
 
@@ -1376,6 +1386,7 @@ pub(crate) mod tests {
             open_desk(cx, to_core.clone(), no_remote_screens())
         });
         cx.run_until_parked();
+        put_the_desk_behind(cx);
         // The core thread wakes the window's task through the channel, which the test scheduler takes for chaos unless
         // told that threads other than the test's take part.
         cx.executor().allow_parking();

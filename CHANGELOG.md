@@ -9,6 +9,10 @@ to move.
 
 ### Security
 
+- Burrow reads up to 100 messages a second from each unpaired connection after the first 64. Pairing lifts
+  this limit. Clipboards stay on the same desk. Pairing requests still appear in the window, with at
+  most one OS notification every 10 seconds. Burrow logs the first 100 copies of a line in 10 seconds and counts
+  repeats. At 4 MiB it starts a new log and keeps only the previous file. (#188)
 - A computer you place is trusted only once the code this computer shows was typed on it. Before, only the other
   computer checked the code, and this one took its word: a modified build on the same network, under the name of one of
   yours, was paired as soon as you placed it, got your clipboard and could take control. Now each connection has a code
@@ -19,21 +23,36 @@ to move.
   32 MiB, before it looked at who sent it, up to four at once on each of any number of connections; nothing leaked and
   nothing was pasted. Now a clipboard is left unread until the two are paired, one on its way is let go of when the
   pairing ends, and at most 64 computers that are not on the desk are connected at once. (#143)
+- Burrow answers nobody once sharing is stopped or this computer left a place. Before, it held on to the port it had
+  listened on and told whoever asked that something listens there, though it let nobody in. (#185)
 
 - On Windows the firewall lets in only what Burrow listens to: UDP 24800–24809, and 5353 for the computers nearby. Before,
   the rule opened every port to the program. A new installation is open on private and domain networks and not on those
   Windows takes for public; `burrow service install` and `burrow service status` say so when this computer is on one.
   `--networks all` or `private`, and `--allow-from <addresses>`, choose whom to let in, and what you leave out stays as the
   rule there has it, one you narrowed by hand included. (#127)
+- On Windows, `burrow service install --secure-desktop off` leaves the lock screen, the sign-in screen and elevation
+  prompts to whoever is at the computer. Otherwise a paired computer can use them too, as before. A newer build keeps the
+  choice, and `burrow service status` and the window say how it is. (#128)
 
 ### Added
 
+- The core logs at `warn`, once for each kind until input is put in again, when the OS refuses input Burrow puts in:
+  motion, a button, a key, the wheel, scrolling or a gesture. The line names the kind only, never a key or a
+  position. (#105)
 - **Every place has a desk of its own.** Burrow knows by the network whether you are at home or at work, and opens the desk
   you arranged there. The button beside the page's name says where you are. On a new network Burrow shares nothing and
   keeps itself off it until you choose **Make this a place**, or add the network to a place you have. A computer you
   paired once stands on any desk without a new code. Places are renamed and deleted in the same list, and deleting one
   ends no pairing. No permission is needed: the router tells networks apart, and only a hash of its addresses is kept.
-  Computers of other places are listed, but not reached yet. (#135)
+  Computers of other places are listed under **Elsewhere**. (#135)
+- **Paired computers reach each other over Tailscale**, from wherever they are. Two computers that both have Tailscale on
+  tell each other their addresses there while they are together, and find each other again when they are apart, from any
+  network. **Elsewhere** says how long the way takes, or that a computer does not answer, and below the list whether
+  Tailscale is on here. Remote Desktop opens over it.
+  The mouse, the keyboard and the clipboard are not shared over it: nobody sees the other screen. Burrow uses the
+  Tailscale you have and contains none, and a computer you have not paired gets no connection over it. Connect the two at
+  one place once with this build, so that each hears where the other is. (#185)
 - Choosing the card of a connected Windows computer says whether it takes Remote Desktop connections, and **Turn on
   Remote Desktop** turns it on from there, after asking. The Burrow on that computer reads and changes Windows's own
   settings: connections allowed, the firewall's Remote Desktop rules on, and signing in before a session starts
@@ -60,28 +79,36 @@ to move.
   look and work the same everywhere in it. What you may notice: a notice and a toast both stay for five seconds, Tab
   reaches them last in the window, and Escape or their close button closes them. Up and Down go along the tabs at the
   side, and Space or Return opens the page. The power button is a little smaller. (#64)
+- On Windows, a Mac's trackpad gestures now do what the same gesture does on a Windows touchpad. They went in as touch
+  before, which Windows takes only with its touch gestures turned on, and in use did nothing. A swipe between Spaces
+  switches the virtual desktop when the fingers lift, Mission Control opens Task View and a swipe down closes it, show
+  desktop and Launchpad show the desktop and open Start, and a pinch zooms the window under the pointer as Ctrl and the
+  mouse wheel do. App Exposé, rotation and smart zoom do nothing on Windows. Scrolling is as before. (#105)
 - On a Mac, Burrow has the menus and keys of a Mac app: Settings… ⌘, and Hide in the application menu, Close ⌘W, the Edit
   menu, Desk, Log and Enter Full Screen under View, and Minimize ⌘M, Zoom and Cycle Through Windows ⌘` under Window.
   Close, from the menu, a key or the system, does to the desk what its own Close does, and ends any other window alone.
   On Windows and Linux that key is Alt-F4. (#63)
 - The code to pair is typed in a text field: paste it with or without the space, select, undo and redo. (#63)
-- **Building from source has one set of commands, and the old names are gone.** `cargo xtask check` is `cargo verify`,
-  `cargo xtask try` is `cargo dev` or, with hosts, `cargo mac --install [host…]`, `cargo xtask bundle` is `cargo mac`,
-  and `scripts/site.sh` is `cargo site`. `cargo desktop --install` builds and installs the Windows service, and
-  `cargo dist` makes the files of a preview. Each builds in a folder of its own and removes it, so `target` no longer
-  grows by gigabytes; delete an old `target` once. The [build guide](docs/build.md) lists them. (#154)
-- **Burrow now connects with `burrow/13` and advertises `v=13` nearby. 2.0.0-next.1 and earlier builds cannot
+- **Building from source has one set of commands, and the old names are gone.** Every one is `cargo xtask` and a word.
+  The whole check is `cargo xtask verify`, and `cargo xtask check` is Clippy alone now. `cargo xtask try` is
+  `cargo xtask dev` or, with hosts, `cargo xtask mac --install [host…]`, `cargo xtask bundle` is `cargo xtask mac`, and
+  `scripts/site.sh` is `cargo xtask site`. `cargo xtask desktop --install` builds and installs the Windows service, and
+  `cargo xtask dist` makes the files of a preview. What was built stays in `target` for the next command, and what none
+  uses any more is removed, so the folder no longer grows by gigabytes; run `cargo xtask clean` once. The
+  [build guide](docs/build.md) lists them. (#154, #170)
+- Building from source takes Rust 1.101.0, which rustup installs by itself. (#170)
+- **Burrow now connects with `burrow/14` and advertises `v=14` nearby. 2.0.0-next.1 and earlier builds cannot
   connect.** Install the same new build on every computer; on Windows run `burrow service install` from it. Your desk
   and pairings are kept. A computer you placed with an earlier build is trusted even if its code was never typed there,
-  so take any you do not know off the desk. (#126, #130, #133)
+  so take any you do not know off the desk. (#126, #130, #133, #185)
 - A computer whose code was not typed yet is back on the shelf when Burrow starts again. When each of two computers
   placed the other, one of them asks for the code; before, they were paired without one. (#126)
 - **Burrow shares only at a place.** The desk you have becomes a place named Main on the first network this build finds
   itself on, so there nothing changes. On any other network open Burrow once and say which place it is. (#135)
 - **`desk.toml` holds your places, each with its desk, and an earlier build cannot read it.** The desk of an earlier
   build is read and kept anew by itself. (#135)
-- **On Windows, the window and Burrow's service speak pipe protocol 10, and refuse a build that speaks another.** Run
-  `burrow service install` from the new build, as after every build. (#72, #130, #133, #135, #146, #157)
+- **On Windows, the window and Burrow's service speak pipe protocol 12, and refuse a build that speaks another.** Run
+  `burrow service install` from the new build, as after every build. (#72, #128, #130, #133, #135, #146, #157, #185)
 - On Windows, `burrow service install` puts Burrow's folder on the system's `Path`, and beside `burrow.exe` a `burrow.com`,
   the same program for a terminal. `burrow` then works in every terminal opened from then on: the shell waits for it,
   shows what it says and gets its exit code. Without anything more it opens the desk and leaves the terminal. Before,
@@ -109,6 +136,15 @@ to move.
   not answer takes two seconds instead of five, and a computer on the desk that answered nowhere is dialed again every
   ten seconds while it is heard nearby. Before, it stayed offline until it was heard anew or Burrow was opened again.
   (#144)
+- Two computers on each other's desks find each other again after a connection that broke at once, and both say how it is.
+  Before, neither dialed again when a connection closed within five seconds, as on a network that comes and goes, and a
+  computer whose Burrow had died was refused for as long as the other held its old connection. A computer could also be
+  shown as connected though it had taken this one off its desk, or though the connection was long gone. (#179)
+- Moving the card of a computer while its code is typed there no longer asks for the code once more and leaves the two
+  desks apart. (#179)
+- Burrow tells that a computer connected or disconnected only while that is so. (#179)
+- A pairing that the other computer ended while this one was away is told right after Burrow starts too. Before, that
+  computer went from the desk without a word. (#185)
 - On Windows, **Copy this computer's key** and **Paste a key…** work. Before, the window dropped what they asked for
   before it reached Burrow's service, and nothing happened. The window now reads the key itself, so nothing else on
   the clipboard leaves it. (#146)
@@ -121,6 +157,9 @@ to move.
   computer, at its screen, over Remote Desktop or over SSH. Before, no Burrow answered them. `burrow pair --ssh` runs
   `ssh` in the terminal, with your keys and hosts, which the service does not have. Another computer's
   `burrow pair --ssh` finds Burrow on a Windows computer without a change to its `Path`. (#83)
+- On a Mac, the notice that AirDrop makes the pointer stutter stays for as long as it is true. Before, it was missing on
+  a connection over IPv6 when macOS sent from another of the Mac's addresses than the one the other computer had
+  reached, which it does with a new one every day. (#102)
 
 ## 2.0.0-next.1 - 2026-12-24
 

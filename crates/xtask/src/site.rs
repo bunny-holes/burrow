@@ -1,5 +1,5 @@
-//! `cargo site`: checks and builds the homepage and the guides, with the draft at `/draft/`, into `target/site`, and
-//! publishes them when asked.
+//! `cargo xtask site`: checks and builds the homepage and the guides, with the draft at `/draft/`, into `target/site`,
+//! and publishes them when asked.
 
 use std::fs;
 use std::path::{self, Path};

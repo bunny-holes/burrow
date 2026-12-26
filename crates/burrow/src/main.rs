@@ -31,6 +31,8 @@ mod programs;
 mod remote_screens;
 mod service;
 mod this_computer;
+#[cfg(test)]
+mod two_computers;
 mod window;
 
 use anyhow::anyhow;
@@ -42,7 +44,7 @@ use tokio::runtime::{Builder, Runtime};
 
 use crate::command::Command;
 
-/// The Windows AUMID and Linux application id. On macOS, `cargo mac` sets the same bundle id.
+/// The Windows AUMID and Linux application id. On macOS, `cargo xtask mac` sets the same bundle id.
 /// Debug and release builds are the same app and share permissions and notification settings.
 pub(crate) const APP_ID: &str = "io.github.bunny-holes.burrow";
 pub(crate) const APP_NAME: &str = "Burrow";

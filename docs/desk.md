@@ -25,6 +25,28 @@ After updating from a build without places, the desk you had becomes a place nam
 then. Burrow reads the router's addresses to tell networks apart. No permission is needed, and it keeps only a hash of
 them that means nothing on another computer. On Linux the system is not asked: one place holds for every network there.
 
+## Reach a computer at another place
+
+With [Tailscale](https://tailscale.com) on both, two paired computers find each other when they are apart: the one at work
+from home, or either from a café. **Elsewhere** lists the computers of your other places and says how each is reached.
+
+- **Tailscale · 18 ms:** it is linked, and that is how long the way there and back takes. Choose a Windows computer to
+  open its screen, or to turn Remote Desktop on there first, as the sections below say.
+- **Not answering:** this computer knows where it is, but gets no answer. It is off or asleep, Burrow does not run there,
+  or Tailscale is off there. Burrow tries again by itself.
+- **Not reachable:** Tailscale is off on this computer, sharing is stopped here, or that computer never said where it
+  answers. The line below the list says which.
+- **Nearby, on the shelf:** it is on this network. Place it to share with it here.
+
+Nothing needs to be set up. Two computers tell each other where they answer over Tailscale while they are connected at one
+place, so after an update bring them together once, with Tailscale on. Your mouse, keyboard and clipboard are shared only
+between computers at one place, never over Tailscale. Outside of every place Burrow still tells nobody on the network that
+it is there, and takes only connections that come over Tailscale.
+
+A laptop of this desk that you took along keeps its card here, hatched, and is listed under **Elsewhere** while it is
+linked. Burrow uses the Tailscale that is on your computer. It contains none, and a computer that is not paired with yours
+gets no connection over it.
+
 ## Move to another screen
 
 Put the two cards side by side or directly above and below each other. A join between the cards
@@ -49,12 +71,24 @@ off, does it too. Until then the desk goes on saying what Burrow has.
 Move the pointer onto the other computer before you start the gesture. Swipe up, down, left or right
 with three or four fingers, according to the Mac's trackpad settings. You can also pinch or spread
 your fingers, rotate in an app or use smart zoom. Burrow sends the movement as it happens, including
-the final swipe speed. It sends no keyboard shortcuts.
+the final swipe speed.
 
-A Mac receives system and app gestures. Windows receives swipes, app pinches and rotation
-as touch input. System pinches and smart zoom only work on a receiving Mac.
-The receiving system and app decide how to respond. If control moves or the connection drops
-mid-gesture, Burrow cancels the gesture on the receiving computer.
+A Mac receives system and app gestures as they are. Windows takes no touchpad input from another
+program, so there each gesture does what the same gesture does on a Windows touchpad:
+
+| On the Mac | On Windows |
+| --- | --- |
+| Scroll with two fingers | Scrolls both ways, with the Mac's momentum |
+| Pinch in an app | Zooms the window under the pointer, as Ctrl and the mouse wheel do |
+| Swipe between Spaces | Switches to the virtual desktop on that side when you lift your fingers |
+| Mission Control | Opens Task View; swipe down to close it |
+| Show desktop | Shows the desktop; pinch to hide it again |
+| Launchpad | Opens Start |
+| App Exposé, rotate, smart zoom | Nothing: Windows has no counterpart |
+
+A short swipe that you draw back does nothing. The receiving system and app decide how to respond.
+If control moves or the connection drops mid-gesture, Burrow cancels the gesture on the receiving
+computer.
 
 ## Turn on Remote Desktop to a Windows computer
 

@@ -25,9 +25,9 @@ quad  #981a1a  207,230 36x1
 quad  #88888e  0,247 260x1
 text  #0d0d0f  17,33 140x18        glyphs 9
 icon  #5a5a5f  17,55 16x16
-text  #5a5a5f  41,62.5 7x8.5       glyphs 1
-icon  #5a5a5f  17,75 16x16
-text  #5a5a5f  41,82.5 7x8.5       glyphs 1
+text  #5a5a5f  41,62.5 79x8.5      glyphs 11
+icon  #0d0d0f  17,75 16x16
+text  #0d0d0f  41,82.5 115x8.5     glyphs 16
 icon  #0d0d0f  17,95 16x16
 text  #0d0d0f  41,102.5 136.5x8.5  glyphs 19
 text  #0d0d0f  41,118.5 136.5x8.5  glyphs 19

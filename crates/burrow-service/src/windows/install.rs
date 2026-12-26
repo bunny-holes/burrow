@@ -21,10 +21,22 @@ use windows_service::service_manager::{ServiceManager, ServiceManagerAccess};
 
 use super::firewall::Rules;
 use super::{Error, NAME, programs, search_path};
+use crate::command_line::runs;
 use crate::firewall::{Choice, Firewall};
 use crate::supervisor::SessionId;
+use crate::{Asked, SecureDesktop};
 
-const DESCRIPTION: &str = "Keeps Burrow's core on this computer's own screen, the lock screen, the sign-in screen and elevation prompts included.";
+/// What the Services window says of it.
+fn description(secure_desktop: SecureDesktop) -> &'static str {
+    match secure_desktop {
+        SecureDesktop::Open => {
+            "Keeps Burrow's core on this computer's own screen, the lock screen, the sign-in screen and elevation prompts included."
+        }
+        SecureDesktop::Shut => {
+            "Keeps Burrow's core on this computer's own screen, but for the lock screen, the sign-in screen and elevation prompts."
+        }
+    }
+}
 
 /// The name of its rule in the firewall.
 const FIREWALL_RULE: &str = "Burrow";
@@ -37,6 +49,7 @@ const LOOK_AGAIN: Duration = Duration::from_millis(250);
 const ACCESS_DENIED: i32 = 5;
 const SERVICE_DOES_NOT_EXIST: i32 = 1060;
 const SERVICE_NOT_ACTIVE: i32 = 1062;
+const SERVICE_MARKED_FOR_DELETE: i32 = 1072;
 /// msiexec's exit codes that mean the product is gone: removed, removed until a restart, or never there.
 const MSI_REMOVED: [i32; 3] = [0, 3010, 1605];
 
@@ -44,21 +57,24 @@ const MSI_REMOVED: [i32; 3] = [0, 3010, 1605];
 pub struct Installed {
     pub program: PathBuf,
     pub firewall: Firewall,
+    pub secure_desktop: SecureDesktop,
 }
 
-/// Installs the service from `from`, this program, run with `arguments`, and starts it. Burrow 1.x and any service
-/// named Burrow go first. The firewall lets in whom `allowed` says, on the ports of `listens`.
+/// Installs the service from `from`, this program, run with `arguments`, and starts it. Burrow 1.x and a service named
+/// Burrow that is not this one go first. The firewall lets in whom `asked` says, on the ports of `listens`.
 pub fn install(
     from: &Path,
     arguments: &[&str],
     listens: &RangeInclusive<u16>,
-    allowed: Choice,
+    asked: Asked,
 ) -> Result<Installed, Error> {
     let manager = manager(ServiceManagerAccess::CONNECT | ServiceManagerAccess::CREATE_SERVICE)?;
+    let secure_desktop = match asked.secure_desktop {
+        Some(said) => said,
+        None => secure_desktop_there(&manager, NAME)?,
+    };
     remove_burrow_1()?;
-    if remove_service(&manager)? {
-        tracing::info!("the service that was there is removed");
-    }
+    make_way(&manager)?;
     let program = programs::place(from)?;
     let found = programs::folder().and_then(|folder| {
         search_path::add(&folder.to_string_lossy())
@@ -67,33 +83,99 @@ pub fn install(
     if let Err(error) = found {
         tracing::warn!(%error, "terminals do not find burrow by its name");
     }
-    let firewall = allow_through_firewall(&program, listens, allowed)?;
-    let service = manager
-        .create_service(
-            &ServiceInfo {
-                name: NAME.into(),
-                display_name: NAME.into(),
-                service_type: ServiceType::OWN_PROCESS,
-                start_type: ServiceStartType::AutoStart,
-                error_control: ServiceErrorControl::Normal,
-                executable_path: program.clone(),
-                launch_arguments: arguments.iter().map(OsString::from).collect(),
-                dependencies: Vec::new(),
-                // LocalSystem.
-                account_name: None,
-                account_password: None,
-            },
-            ServiceAccess::CHANGE_CONFIG | ServiceAccess::START | ServiceAccess::QUERY_STATUS,
-        )
-        .map_err(|error| Error::failed("the service could not be made", error))?;
+    let firewall = allow_through_firewall(&program, listens, asked.allowed)?;
+    let arguments = [arguments, secure_desktop.arguments()].concat();
+    let service = register(&manager, NAME, &program, &arguments)?;
     service
-        .set_description(DESCRIPTION)
+        .set_description(description(secure_desktop))
         .map_err(|error| Error::failed("the service's description could not be set", error))?;
     restart_on_failure(&service)?;
     service
         .start::<&OsStr>(&[])
         .map_err(|error| Error::failed("the service could not start", error))?;
-    Ok(Installed { program, firewall })
+    Ok(Installed {
+        program,
+        firewall,
+        secure_desktop,
+    })
+}
+
+/// Stops the service there, so that its program can be replaced. One that runs another program is not Burrow's, and goes.
+fn make_way(manager: &ServiceManager) -> Result<(), Error> {
+    let access = ServiceAccess::QUERY_CONFIG | ServiceAccess::QUERY_STATUS | ServiceAccess::STOP;
+    let Some(service) = find(manager, NAME, access)? else {
+        return Ok(());
+    };
+    let is_ours = runs(
+        &command_of(&service)?,
+        &programs::program()?.to_string_lossy(),
+    );
+    if is_ours {
+        return stop(&service);
+    }
+    drop(service);
+    remove_service(manager)?;
+    tracing::info!("another service named {NAME} is removed");
+    Ok(())
+}
+
+/// Makes the service, or makes the one there this one. That is changed and never deleted: what it was installed with stays
+/// in it when an installation ends half way, and Windows deletes no service that somebody holds open.
+fn register(
+    manager: &ServiceManager,
+    name: &str,
+    program: &Path,
+    arguments: &[&str],
+) -> Result<Service, Error> {
+    let service = ServiceInfo {
+        name: name.into(),
+        display_name: name.into(),
+        service_type: ServiceType::OWN_PROCESS,
+        start_type: ServiceStartType::AutoStart,
+        error_control: ServiceErrorControl::Normal,
+        executable_path: program.into(),
+        launch_arguments: arguments.iter().map(OsString::from).collect(),
+        dependencies: Vec::new(),
+        // LocalSystem, as every service of Burrow's was made.
+        account_name: None,
+        account_password: None,
+    };
+    let access = ServiceAccess::CHANGE_CONFIG | ServiceAccess::START | ServiceAccess::QUERY_STATUS;
+    match find(manager, name, access)? {
+        Some(there) => there.change_config(&service).map(|()| there),
+        None => manager.create_service(&service, access),
+    }
+    .map_err(|error| refused("the service could not be made", &error))
+}
+
+/// The service with this name; none when there is none.
+fn find(
+    manager: &ServiceManager,
+    name: &str,
+    access: ServiceAccess,
+) -> Result<Option<Service>, Error> {
+    match manager.open_service(name, access) {
+        Ok(service) => Ok(Some(service)),
+        Err(error) if os_error(&error) == Some(SERVICE_DOES_NOT_EXIST) => Ok(None),
+        Err(error) => Err(refused("the service could not be opened", &error)),
+    }
+}
+
+/// What the service there was installed with, or a new one has. One that cannot be read stops the installation: it may
+/// have shut other computers out.
+fn secure_desktop_there(manager: &ServiceManager, name: &str) -> Result<SecureDesktop, Error> {
+    match find(manager, name, ServiceAccess::QUERY_CONFIG)? {
+        Some(service) => Ok(SecureDesktop::of_command_line(&command_of(&service)?)),
+        None => Ok(SecureDesktop::default()),
+    }
+}
+
+/// The program of a service with its arguments: Windows gives them as one command line.
+fn command_of(service: &Service) -> Result<String, Error> {
+    let config = service
+        .query_config()
+        .map_err(|error| Error::failed("the service could not be read", error))?;
+    Ok(config.executable_path.to_string_lossy().into_owned())
 }
 
 /// Stops and removes the service, its firewall rule and its programs. This computer's identity and desk stay.
@@ -116,47 +198,43 @@ pub struct Status {
     /// The service's state; none when it is not installed.
     pub state: Option<ServiceState>,
     /// The program it runs, and how.
-    pub command: Option<PathBuf>,
+    pub command: Option<String>,
     pub process: Option<u32>,
     /// The session on the computer's screen, where the core runs.
     pub screen: Option<SessionId>,
     /// Whom the firewall lets in to that program; none when there is no program, or the firewall does not say.
     pub firewall: Option<Firewall>,
+    /// Whether other computers can use the lock screen; none when it is not installed.
+    pub secure_desktop: Option<SecureDesktop>,
 }
 
 pub fn status() -> Result<Status, Error> {
     let manager = manager(ServiceManagerAccess::CONNECT)?;
     // SAFETY: takes nothing and only reads.
     let screen = SessionId::on_screen(unsafe { WTSGetActiveConsoleSessionId() });
-    let service = match manager.open_service(
-        NAME,
-        ServiceAccess::QUERY_STATUS | ServiceAccess::QUERY_CONFIG,
-    ) {
-        Ok(service) => service,
-        Err(error) if os_error(&error) == Some(SERVICE_DOES_NOT_EXIST) => {
-            return Ok(Status {
-                state: None,
-                command: None,
-                process: None,
-                screen,
-                firewall: None,
-            });
-        }
-        Err(error) => return Err(Error::failed("the service could not be read", error)),
+    let access = ServiceAccess::QUERY_STATUS | ServiceAccess::QUERY_CONFIG;
+    let Some(service) = find(&manager, NAME, access)? else {
+        return Ok(Status {
+            state: None,
+            command: None,
+            process: None,
+            screen,
+            firewall: None,
+            secure_desktop: None,
+        });
     };
     let running = service
         .query_status()
         .map_err(|error| Error::failed("the service's state could not be read", error))?;
-    let config = service
-        .query_config()
-        .map_err(|error| Error::failed("the service's program could not be read", error))?;
+    let command = command_of(&service)?;
     let firewall = programs::program()
         .and_then(|program| firewall_for(&program))
         .inspect_err(|error| tracing::warn!(%error, "the firewall was left out"))
         .ok();
     Ok(Status {
         state: Some(running.current_state),
-        command: Some(config.executable_path),
+        secure_desktop: Some(SecureDesktop::of_command_line(&command)),
+        command: Some(command),
         process: running.process_id,
         screen,
         firewall,
@@ -182,11 +260,14 @@ impl fmt::Display for Status {
             None => writeln!(f, "service: {state}")?,
         }
         if let Some(command) = &self.command {
-            writeln!(f, "program: {}", command.display())?;
+            writeln!(f, "program: {command}")?;
         }
         match self.screen {
             Some(session) => writeln!(f, "screen: session {}", session.get())?,
             None => writeln!(f, "screen: no session (Windows is moving it)")?,
+        }
+        if let Some(secure_desktop) = self.secure_desktop {
+            write!(f, "{secure_desktop}")?;
         }
         if let Some(firewall) = &self.firewall {
             write!(f, "{firewall}")?;
@@ -196,13 +277,23 @@ impl fmt::Display for Status {
 }
 
 fn manager(access: ServiceManagerAccess) -> Result<ServiceManager, Error> {
-    ServiceManager::local_computer(None::<&str>, access).map_err(|error| {
-        if os_error(&error) == Some(ACCESS_DENIED) {
-            Error::NotAdministrator
-        } else {
-            Error::failed("the Service Control Manager could not be reached", error)
-        }
-    })
+    ServiceManager::local_computer(None::<&str>, access)
+        .map_err(|error| refused("the Service Control Manager could not be reached", &error))
+}
+
+/// What to say when Windows refuses something, with what to do about it where there is something.
+fn refused(what: &str, error: &windows_service::Error) -> Error {
+    match os_error(error) {
+        Some(ACCESS_DENIED) => Error::NotAdministrator,
+        Some(SERVICE_MARKED_FOR_DELETE) => held_open(),
+        _ => Error::failed(what, error),
+    }
+}
+
+fn held_open() -> Error {
+    let what =
+        "the service there is deleted but still held open: close the Services window and try again";
+    Error::Failed(what.into())
 }
 
 fn os_error(error: &windows_service::Error) -> Option<i32> {
@@ -272,18 +363,8 @@ fn burrow_1_products() -> Vec<String> {
 /// was none.
 fn remove_service(manager: &ServiceManager) -> Result<bool, Error> {
     let access = ServiceAccess::QUERY_STATUS | ServiceAccess::STOP | ServiceAccess::DELETE;
-    let service = match manager.open_service(NAME, access) {
-        Ok(service) => service,
-        Err(error) if os_error(&error) == Some(SERVICE_DOES_NOT_EXIST) => return Ok(false),
-        Err(error) if os_error(&error) == Some(ACCESS_DENIED) => {
-            return Err(Error::NotAdministrator);
-        }
-        Err(error) => {
-            return Err(Error::failed(
-                "the service there could not be opened",
-                error,
-            ));
-        }
+    let Some(service) = find(manager, NAME, access)? else {
+        return Ok(false);
     };
     stop(&service)?;
     service
@@ -293,13 +374,9 @@ fn remove_service(manager: &ServiceManager) -> Result<bool, Error> {
     // Windows deletes it once nobody holds it open, the Services window included.
     let give_up = Instant::now() + SERVICE_PATIENCE;
     loop {
-        match manager.open_service(NAME, ServiceAccess::QUERY_STATUS) {
-            Err(error) if os_error(&error) == Some(SERVICE_DOES_NOT_EXIST) => return Ok(true),
-            _ if Instant::now() >= give_up => {
-                return Err(Error::Failed(
-                    "the service there is deleted but still held open: close the Services window and try again".into(),
-                ));
-            }
+        match find(manager, NAME, ServiceAccess::QUERY_STATUS) {
+            Ok(None) => return Ok(true),
+            _ if Instant::now() >= give_up => return Err(held_open()),
             _ => thread::sleep(LOOK_AGAIN),
         }
     }
@@ -387,4 +464,43 @@ fn firewall_for(program: &Path) -> Result<Firewall, Error> {
     read().map_err(|error: windows::core::Error| {
         Error::failed("the firewall could not be read", error)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Another name than Burrow's, and a program that is not there. Windows would delete it only once nobody holds it open,
+    /// as the Services window does.
+    #[test]
+    #[ignore = "makes a service for a moment, as an administrator"]
+    fn a_service_that_is_held_open_is_installed_again_and_keeps_its_choice() {
+        let name = "Burrow test service";
+        let program = Path::new(r"C:\Program Files\Burrow test\nobody.exe");
+        let manager = manager(ServiceManagerAccess::CONNECT | ServiceManagerAccess::CREATE_SERVICE)
+            .expect("an administrator");
+        let install = |choice: SecureDesktop| {
+            let arguments = [&["service", "run"], choice.arguments()].concat();
+            register(&manager, name, program, &arguments).map(drop)
+        };
+        install(SecureDesktop::Shut).expect("an administrator makes services");
+        let window = find(&manager, name, ServiceAccess::DELETE);
+        let window = window.expect("it is opened").expect("it is there");
+
+        let kept = secure_desktop_there(&manager, name).expect("it is read");
+        let again = install(kept);
+        let after = secure_desktop_there(&manager, name).expect("it is read");
+        let opened = install(SecureDesktop::Open);
+        let open = secure_desktop_there(&manager, name).expect("it is read");
+        window.delete().expect("an administrator deletes services");
+        let too_late = install(SecureDesktop::Shut);
+
+        assert_eq!((kept, after), (SecureDesktop::Shut, SecureDesktop::Shut));
+        assert!(again.is_ok() && opened.is_ok(), "{again:?} {opened:?}");
+        assert_eq!(open, SecureDesktop::Open);
+        let told = too_late
+            .expect_err("it is deleted, and held open")
+            .to_string();
+        assert!(told.contains("close the Services window"), "{told}");
+    }
 }

@@ -6,7 +6,7 @@ use burrow_domain::{
 };
 
 use crate::port::remote_screen::{End, Picture, Pointer, SignIn};
-use crate::snapshot::{CertificateThere, ComputerStatus, RemoteDesktopThere};
+use crate::snapshot::{CertificateThere, ComputerStatus, Reach, RemoteDesktopThere};
 
 /// Where Windows takes Remote Desktop connections.
 const PORT: u16 = 3389;
@@ -28,11 +28,21 @@ impl There {
         round_trip: None,
     };
 
-    /// What `desk` says of `computer`.
+    /// What `desk` says of `computer`, connected nearby or over Tailscale.
     pub fn of(desk: &crate::Snapshot, computer: &ComputerId) -> Self {
-        let Some(on_desk) = desk.desk.iter().find(|on_desk| {
+        let nearby = desk.desk.iter().find(|on_desk| {
             &on_desk.computer.id == computer && on_desk.status == ComputerStatus::Connected
-        }) else {
+        });
+        let linked = || {
+            let mut elsewhere = desk.elsewhere.iter();
+            let far = elsewhere.find(|far| &far.computer.id == computer)?;
+            match far.reach {
+                Reach::Tailscale { round_trip } => Some(round_trip),
+                Reach::Nearby | Reach::Silent | Reach::OutOfReach | Reach::NoWay => None,
+            }
+        };
+        let measured = nearby.map(|on_desk| on_desk.round_trips.last().copied());
+        let Some(round_trip) = measured.or_else(linked) else {
             return Self::UNKNOWN;
         };
         desk.connections
@@ -45,7 +55,7 @@ impl There {
             .map_or(Self::UNKNOWN, |connection| Self {
                 address: Some(SocketAddr::new(connection.address.ip(), PORT)),
                 certificate: connection.remote_desktop_certificate,
-                round_trip: on_desk.round_trips.last().copied(),
+                round_trip,
             })
     }
 }

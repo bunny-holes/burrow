@@ -1,18 +1,19 @@
 //! The shape of `desk.toml`: every place with its desk. It is a claim like any file: what does not fit is left out,
 //! never believed.
 
+use std::net::IpAddr;
 use std::path::Path;
 
 use burrow_app::port::store::Error;
 use burrow_domain::{
-    Arranger, Cell, Computer, ComputerId, ComputerName, KeptPlace, KeptPlaces, Mark, NetworkId, Os,
-    PlaceName, Placed,
+    Arranger, Cell, Computer, ComputerId, ComputerName, KeptPlace, KeptPlaces, KeptWay, Mark,
+    NetworkId, Os, PlaceName, Placed, PortNumber, TailscaleAddresses, TailscaleWay,
 };
 use serde::{Deserialize, Serialize};
 
 const HEADER: &str = "# The places of this computer, each with its desk: the other computers and their cells. A computer here is trusted: it is
-# known by its id, the fingerprint of its key. A network is known by a hash only this computer can make. Burrow writes
-# this file whole each time a desk or a place changes.
+# known by its id, the fingerprint of its key. A network is known by a hash only this computer can make. Under tailscale is
+# where a computer said it answers over Tailscale. Burrow writes this file whole each time any of it changes.
 
 ";
 
@@ -26,6 +27,19 @@ struct DeskFile {
     /// Computers trusted that stand on no desk, since their place was forgotten.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     unplaced: Vec<ComputerEntry>,
+    /// Where the computers above answer over Tailscale.
+    #[serde(default, rename = "tailscale", skip_serializing_if = "Vec::is_empty")]
+    ways: Vec<WayEntry>,
+}
+
+/// Where one computer answers over Tailscale.
+#[derive(Serialize, Deserialize)]
+struct WayEntry {
+    id: String,
+    #[serde(default)]
+    addresses: Vec<String>,
+    #[serde(default)]
+    port: u16,
 }
 
 /// One place.
@@ -69,6 +83,7 @@ pub(crate) fn write(places: &KeptPlaces, path: &Path) -> Result<String, Error> {
             .collect(),
         places: places.places.iter().map(place_entry).collect(),
         unplaced: places.unplaced.iter().map(computer_entry).collect(),
+        ways: places.ways.iter().map(way_entry).collect(),
     };
     let body = toml::to_string(&file)
         .map_err(|error| Error::Failed(format!("{}: {error}", path.display())))?;
@@ -84,6 +99,32 @@ pub(crate) fn read(text: &str, path: &Path) -> Result<KeptPlaces, Error> {
         places: file.places.iter().filter_map(kept_place).collect(),
         unplaced: file.unplaced.iter().filter_map(computer).collect(),
         desk_without_a_place: file.without_a_place.iter().filter_map(placed).collect(),
+        ways: file.ways.iter().filter_map(way).collect(),
+    })
+}
+
+fn way_entry(kept: &KeptWay) -> WayEntry {
+    let addresses = kept.way.addresses.iter();
+    WayEntry {
+        id: kept.computer.as_str().to_owned(),
+        addresses: addresses.map(|address| address.to_string()).collect(),
+        port: kept.way.port.get(),
+    }
+}
+
+fn way(entry: &WayEntry) -> Option<KeptWay> {
+    let addresses = entry.addresses.iter();
+    let addresses = addresses.filter_map(|address| address.parse::<IpAddr>().ok());
+    let way = ComputerId::from_claim(&entry.id)
+        .zip(TailscaleAddresses::from_claim(addresses))
+        .zip(PortNumber::new(entry.port));
+    let Some(((computer, addresses), port)) = way else {
+        tracing::warn!("a way over Tailscale in the kept places was left out");
+        return None;
+    };
+    Some(KeptWay {
+        computer,
+        way: TailscaleWay { addresses, port },
     })
 }
 

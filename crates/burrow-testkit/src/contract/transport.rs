@@ -4,9 +4,10 @@
 //! other shows once that one expects it, and both hear whether it was right. Closing a connection ends it on both sides, this one included;
 //! closing one it does not know does nothing. A computer that stops closes its connections at once, and says nothing
 //! more itself. Stopping what never started, or stopping
-//! twice, does nothing. A message sent on a connection reaches the computer at its other end, under that end's own
+//! twice, does nothing. One that starts again listens on the port it had. A message sent on a connection reaches the computer at its other end, under that end's own
 //! connection id, in the order it was sent; one sent on a connection the adapter does not know is dropped. A clipboard
 //! reaches it only while it takes them.
+//! One started for those who are reached over Tailscale is connected with nobody else, whichever of the two dials.
 //! A Wi-Fi check answers under its own number, and finds no connection on loopback over Wi-Fi. Round trips are not
 //! checked here: measuring one needs a clock, so `burrow-net`'s own tests do.
 //!
@@ -16,8 +17,8 @@ use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::mpsc::Receiver;
 
 use burrow_app::port::transport::{
-    ConnectionId, Direction, Event, KeyExchange, Message, Peer, Transport, Trust, Typed, Verdict,
-    WifiCheck,
+    Callers, ConnectionId, Direction, Event, KeyExchange, Message, Pairing, Peer, Transport, Trust,
+    Typed, Verdict, WifiCheck,
 };
 use burrow_domain::{
     Along, CLIPBOARD_LIMIT, Cell, ComputerName, Copied, Edge, Fingerprint, Gesture, GesturePhase,
@@ -489,6 +490,62 @@ pub fn a_wifi_check_answers_under_its_number_and_loopback_is_no_wifi(join: impl 
     });
 }
 
+/// Outside of every place a computer is there for those it reaches over Tailscale and for nobody else, whichever dials.
+pub fn one_that_is_there_over_tailscale_alone_is_connected_with_nobody_else(
+    mut join: impl FnMut() -> Joined,
+) {
+    let mut outside = start_for(Callers::OverTailscale, join());
+    let mut other = start(join());
+
+    let (to_it, from_it) = (loopback(outside.port), loopback(other.port));
+    for (dialer, address) in [(&mut other, to_it), (&mut outside, from_it)] {
+        dialer.transport.connect(address);
+        let missed = wait_for(&dialer.ears, "the dial to fail", |event| match event {
+            Event::Unreachable { address, .. } => Some(address),
+            Event::Connected { .. } => panic!("connected, and not over Tailscale"),
+            _ => None,
+        });
+        assert_eq!(missed, address);
+    }
+    outside.transport.stop();
+    other.transport.stop();
+}
+
+/// A computer that is far away knows no other port than the one it was told, so it stays through every stop, though others
+/// start meanwhile. What is dialed there reaches the start that listens now.
+pub fn one_that_starts_again_listens_on_the_port_it_had(mut join: impl FnMut() -> Joined) {
+    let (mut again, mut dialer) = (start(join()), start(join()));
+    let port = again.port;
+    let mut others = Vec::new();
+
+    for stops_first in [true, false, true] {
+        // The connection has still to end on this side when it starts again.
+        dialer.transport.connect(loopback(port));
+        wait_to_connect(&again.ears);
+        let connection = wait_to_connect(&dialer.ears).connection;
+        if stops_first {
+            again.transport.stop();
+            others.push(start(join()));
+        }
+
+        let (sink, ears) = ears();
+        let started = again.transport.start(ports(), Callers::Everyone, sink);
+
+        assert_eq!(started, Ok(port));
+        again.ears = ears;
+        wait_to_close(&dialer.ears, connection);
+    }
+    dialer.transport.connect(loopback(port));
+    wait_to_connect(&again.ears);
+    wait_to_connect(&dialer.ears);
+    for other in &mut others {
+        assert_ne!(other.port, port);
+        other.transport.stop();
+    }
+    again.transport.stop();
+    dialer.transport.stop();
+}
+
 pub fn stopping_what_never_started_does_nothing(mut join: impl FnMut() -> Joined) {
     let mut transport = join().transport;
     transport.stop();
@@ -509,13 +566,17 @@ struct Started {
 }
 
 fn start(joined: Joined) -> Started {
+    start_for(Callers::Everyone, joined)
+}
+
+fn start_for(callers: Callers, joined: Joined) -> Started {
     let Joined {
         mut transport,
         fingerprint,
     } = joined;
     let (sink, ears) = ears();
     let port = transport
-        .start(ports(), sink)
+        .start(ports(), callers, sink)
         .expect("a port in the range is free");
     Started {
         transport,
@@ -580,8 +641,8 @@ fn with_connection(
     check: impl FnOnce(&mut Started, ConnectionId, &mut Started, ConnectionId),
 ) {
     with_strangers(join, |dialer, on_dialer, listener, on_listener| {
-        dialer.transport.take_clipboards(on_dialer);
-        listener.transport.take_clipboards(on_listener);
+        dialer.transport.set_pairing(on_dialer, Pairing::OnDesk);
+        listener.transport.set_pairing(on_listener, Pairing::OnDesk);
         check(dialer, on_dialer, listener, on_listener);
     });
 }
@@ -709,7 +770,7 @@ pub fn a_clipboard_to_a_closed_connection_is_dropped(join: impl FnMut() -> Joine
         from.transport.connect(loopback(to.port));
         let fresh = wait_to_connect(&from.ears).connection;
         let other = wait_to_connect(&to.ears).connection;
-        to.transport.take_clipboards(other);
+        to.transport.set_pairing(other, Pairing::OnDesk);
         from.transport
             .send_clipboard(closed, Copied::from_text("old"));
         let expected = Copied::from_text("new");
@@ -751,9 +812,21 @@ pub fn a_clipboard_waits_until_the_other_end_takes_it(join: impl FnMut() -> Join
         }
         no_clipboard_comes(from, on_from, to, on_to);
 
-        to.transport.take_clipboards(on_to);
+        to.transport.set_pairing(on_to, Pairing::OnDesk);
 
         assert_eq!(next_clipboard(&to.ears), (on_to, Copied::from_text("new")));
+    });
+}
+
+pub fn computers_paired_elsewhere_exchange_messages_without_sharing_clipboards(
+    join: impl FnMut() -> Joined,
+) {
+    with_strangers(join, |from, on_from, to, on_to| {
+        from.transport.set_pairing(on_from, Pairing::Elsewhere);
+        to.transport.set_pairing(on_to, Pairing::Elsewhere);
+        from.transport
+            .send_clipboard(on_from, Copied::from_text("kept on the desk"));
+        no_clipboard_comes(from, on_from, to, on_to);
     });
 }
 
@@ -763,7 +836,7 @@ pub fn no_clipboard_comes_once_they_are_refused_again(join: impl FnMut() -> Join
             .send_clipboard(on_from, Copied::from_text("one"));
         assert_eq!(next_clipboard(&to.ears), (on_to, Copied::from_text("one")));
 
-        to.transport.refuse_clipboards(on_to);
+        to.transport.set_pairing(on_to, Pairing::Unpaired);
         from.transport
             .send_clipboard(on_from, picture(3 * CLIPBOARD_LIMIT));
 
@@ -776,8 +849,8 @@ pub fn taking_clipboards_of_a_connection_it_does_not_know_does_nothing(
 ) {
     with_connection(join, |from, on_from, to, on_to| {
         let unknown = ConnectionId::new(u64::MAX);
-        to.transport.refuse_clipboards(unknown);
-        to.transport.take_clipboards(unknown);
+        to.transport.set_pairing(unknown, Pairing::Unpaired);
+        to.transport.set_pairing(unknown, Pairing::OnDesk);
 
         from.transport
             .send_clipboard(on_from, Copied::from_text("hi"));

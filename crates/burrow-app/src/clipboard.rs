@@ -30,23 +30,6 @@ fn kind(copied: &Copied) -> &'static str {
     }
 }
 
-/// After every message: the transport takes the clipboards of a computer paired with this one and of no other, so it is
-/// told of each connection on which that changed. What anybody else sends then never fills this computer's memory
-/// (#143). A computer that comes off the desk is no longer paired.
-pub(crate) fn tell_whose_to_take(state: &mut State, effects: &mut Vec<Effect>) {
-    for standing in state.connections.iter_mut() {
-        if standing.takes_clipboards == standing.paired {
-            continue;
-        }
-        standing.takes_clipboards = standing.paired;
-        effects.push(if standing.paired {
-            Effect::TakeClipboards(standing.id)
-        } else {
-            Effect::RefuseClipboards(standing.id)
-        });
-    }
-}
-
 pub(crate) fn copied(state: &mut State, copied: &Copied, effects: &mut Vec<Effect>) -> Changed {
     let before = effects.len();
     for (connection, fingerprint) in state.connections.peers() {

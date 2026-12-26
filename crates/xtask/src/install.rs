@@ -1,5 +1,5 @@
-//! One Mac in `cargo mac --install`: what is there ([`Facts`]), what to do about it ([`plan`], a list of [`Step`]s), and
-//! doing it ([`run`]).
+//! One Mac in `cargo xtask mac --install`: what is there ([`Facts`]), what to do about it ([`plan`], a list of
+//! [`Step`]s), and doing it ([`run`]).
 
 use std::path::Path;
 use std::thread;

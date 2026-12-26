@@ -66,6 +66,10 @@ impl PortRange {
         self.last
     }
 
+    pub const fn contains(self, port: PortNumber) -> bool {
+        self.first.0 <= port.0 && port.0 <= self.last.0
+    }
+
     /// From the first port to the last, in order.
     pub fn numbers(self) -> impl Iterator<Item = PortNumber> {
         // Inclusive on `u16`, so a range ending at 65535 ends instead of wrapping.
@@ -101,6 +105,8 @@ mod tests {
         assert_eq!(range.last(), port(13));
         let numbers: Vec<u16> = range.numbers().map(PortNumber::get).collect();
         assert_eq!(numbers, [10, 11, 12, 13]);
+        let contained = [9, 10, 13, 14].map(|number| range.contains(port(number)));
+        assert_eq!(contained, [false, true, true, false]);
         let single = PortRange::new(port(7), port(7)).expect("one port is a range");
         assert_eq!(single.numbers().count(), 1);
     }

@@ -11,13 +11,14 @@ use super::{ears, wait_for};
 /// Long enough for what is on its way to come.
 const A_MOMENT: Duration = Duration::from_millis(200);
 
-/// Each start tells first the network this computer is on, and the same one while it stays there. Returns it.
-pub fn every_start_tells_the_network_first(network: &mut dyn Network) -> Option<NetworkId> {
+/// Each start tells the network this computer is on, and the same one while it stays there. Returns it.
+pub fn every_start_tells_the_network(network: &mut dyn Network) -> Option<NetworkId> {
     let mut start = || {
         let (sink, ears) = ears();
         network.start(sink).expect("this system tells its network");
         let on = wait_for(&ears, "the network", |event| match event {
             Event::Settled(on) => Some(on),
+            Event::Tailscale(_) => None,
             Event::Left => panic!("this computer stays where it is"),
         });
         network.stop();

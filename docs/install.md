@@ -45,7 +45,7 @@ If macOS asks for it, quit and reopen Burrow.
 
 ## Try 2.0 from source
 
-[Build the same revision](build.md) of `main` on both computers. On macOS, use [`cargo dev`](build.md)
+[Build the same revision](build.md) of `main` on both computers. On macOS, use [`cargo xtask dev`](build.md)
 to keep one signed `/Applications/Burrow.app`. On Windows, install the service first as described below.
 Linux is not supported yet. The source builds there, but nobody has used it on a real Linux computer.
 
@@ -58,7 +58,7 @@ signed in over Remote Desktop, and it reaches the lock screen, the sign-in scree
 In a terminal opened with **Run as administrator**, build Burrow and install it with its service:
 
 ```powershell
-cargo desktop --install
+cargo xtask desktop --install
 ```
 
 It runs `burrow service install` from the new build. That removes Burrow 1.x and any other service named Burrow, copies
@@ -78,10 +78,23 @@ burrow service install --networks all
 
 - `--networks private` leaves public networks out again.
 - `--allow-from 192.168.0.0/24,100.64.0.7` lets in only these addresses and subnets, and `--allow-from anyone` all again.
-  `LocalSubnet` stands for the networks this computer is on. Computers you reach over Tailscale are not on those.
+  `LocalSubnet` stands for the networks this computer is on. Computers you reach over Tailscale are not on those: add
+  `100.64.0.0/10` for them, or they cannot reach this one.
 
 What you leave out stays as it is, also when you narrowed the rule in Windows' own firewall settings. A rule made by an
 earlier build is open on every network and stays so until you say `--networks private`.
+
+A paired computer can also approve an elevation prompt here, or sign in, while nobody is at this one. To leave the lock
+screen, the sign-in screen and elevation prompts to whoever is at this computer:
+
+```powershell
+burrow service install --secure-desktop off
+```
+
+`--secure-desktop on` opens them again, and installing a newer build keeps what you chose. The rest of the screen works as
+before, elevated windows included. It covers elevation prompts only while Windows dims the desktop for them, as it does
+unless you turned that off in **Change User Account Control settings**. With this computer chosen on the desk, the window
+says how it is.
 
 Open the desk with `burrow` in a new terminal, or with `C:\Program Files\Burrow\burrow.exe` from Explorer. Both are the
 build the service runs. Whoever is signed in to the computer can open it, at its screen or over Remote Desktop, one
@@ -92,10 +105,10 @@ running, a window says why.
 
 Over Remote Desktop you set Burrow up, but the pointer and keys from the other computers still go to the computer's own
 screen, not into the Remote Desktop window. With nobody signed in there is no window, but input from the other computers
-still reaches the sign-in screen.
+still reaches the sign-in screen, unless you turned that off.
 
-- `burrow service status` says whether the service runs, which program it runs, which session is on the screen, and whom
-  the firewall lets in.
+- `burrow service status` says whether the service runs, which program it runs, which session is on the screen, who can
+  use the lock screen, and whom the firewall lets in.
 - `burrow service uninstall` stops and removes the service, its firewall rule, its programs and their place on the
   `Path`. This computer's
   identity and desk stay in `%ProgramData%\io.github.bunny-holes.burrow` (see [Settings](settings.md)).

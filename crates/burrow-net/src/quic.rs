@@ -9,13 +9,14 @@ use std::time::Duration;
 
 use burrow_app::port::Sink;
 use burrow_app::port::transport::{
-    ConnectionId, Direction, Error, Event, Message, Peer, Transport, Typed, WifiCheck,
+    Callers, ConnectionId, Direction, Error, Event, Message, Pairing, Peer, Transport, Typed,
+    WifiCheck,
 };
 use burrow_domain::{Copied, Fingerprint, PairingCode, PortNumber, PortRange};
 use quinn::crypto::rustls::{HandshakeData, QuicClientConfig, QuicServerConfig};
 use quinn::{
-    ClientConfig, Connection, Endpoint, EndpointConfig, IdleTimeout, ServerConfig, TokioRuntime,
-    TransportConfig, VarInt,
+    AsyncUdpSocket, ClientConfig, Connection, Endpoint, EndpointConfig, IdleTimeout, ServerConfig,
+    TokioRuntime, TransportConfig, VarInt,
 };
 use rustls::pki_types::CertificateDer;
 use tokio::runtime::Handle;
@@ -25,7 +26,7 @@ use tokio::sync::{Notify, Semaphore, watch};
 use crate::identity::Identity;
 use crate::pairing;
 use crate::peer::{PeerError, Proved, peer_from};
-use crate::socket;
+use crate::socket::Listening;
 use crate::tls::{TlsError, client_config, server_config};
 use crate::wifi;
 
@@ -79,15 +80,22 @@ pub struct QuicTransport {
     identity: Identity,
     runtime: Handle,
     running: Option<Running>,
-    /// The endpoint `stop` closed, kept so that dropping the transport can wait for those closes to go out.
-    closing: Option<Endpoint>,
+    /// What `stop` closed. Dropping the transport waits for those closes to go out, and the next start listens on its
+    /// port.
+    closing: Option<Closing>,
     /// Kept across starts, so a number is never handed out twice (the port promises it).
     next_connection: Arc<AtomicU64>,
 }
 
 struct Running {
     endpoint: Endpoint,
+    listening: Arc<Listening>,
     shared: Arc<Shared>,
+}
+
+struct Closing {
+    endpoint: Endpoint,
+    listening: Arc<Listening>,
 }
 
 impl QuicTransport {
@@ -116,6 +124,19 @@ impl QuicTransport {
         }
     }
 
+    /// Listens on the port of the start before, whose socket is still there, or else on the first free one.
+    fn listen(&mut self, ports: PortRange, callers: Callers) -> Result<Arc<Listening>, Error> {
+        let before = self.closing.as_ref().map(|closing| &closing.listening);
+        if let Some(before) = before.filter(|before| ports.contains(before.port())) {
+            if let Some(listening) = before.hand_on(callers) {
+                return Ok(listening);
+            }
+            // It failed, so no close goes out on it either. Without it its port is free.
+            self.closing = None;
+        }
+        Listening::begin(ports, callers)
+    }
+
     fn configs(&self) -> Result<(ServerConfig, ClientConfig), Error> {
         let quiet = Arc::new(transport_config());
         let server = QuicServerConfig::try_from(Arc::new(failed(server_config(&self.identity))?))
@@ -131,13 +152,20 @@ impl QuicTransport {
 }
 
 impl Transport for QuicTransport {
-    fn start(&mut self, ports: PortRange, sink: Sink<Event>) -> Result<PortNumber, Error> {
+    fn start(
+        &mut self,
+        ports: PortRange,
+        callers: Callers,
+        sink: Sink<Event>,
+    ) -> Result<PortNumber, Error> {
         self.stop();
         let (server, client) = self.configs()?;
-        let (socket, port) = socket::listen(ports)?;
-        // The runtime wraps the socket for quinn, which it can only do from inside.
-        let _entered = self.runtime.enter();
-        let mut endpoint = Endpoint::new(
+        // Sockets and endpoints are made inside the runtime they run on.
+        let runtime = self.runtime.clone();
+        let _entered = runtime.enter();
+        let listening = self.listen(ports, callers)?;
+        let socket: Arc<dyn AsyncUdpSocket> = Arc::<Listening>::clone(&listening);
+        let mut endpoint = Endpoint::new_with_abstract_socket(
             EndpointConfig::default(),
             Some(server),
             socket,
@@ -155,7 +183,12 @@ impl Transport for QuicTransport {
             Arc::clone(&shared),
             Arc::new(Semaphore::new(HANDSHAKES)),
         ));
-        self.running = Some(Running { endpoint, shared });
+        let port = listening.port();
+        self.running = Some(Running {
+            endpoint,
+            listening,
+            shared,
+        });
         Ok(port)
     }
 
@@ -227,16 +260,9 @@ impl Transport for QuicTransport {
         });
     }
 
-    fn take_clipboards(&mut self, connection: ConnectionId) {
+    fn set_pairing(&mut self, connection: ConnectionId, pairing: Pairing) {
         self.queue(connection, |standing| {
-            standing.set_takes(true);
-            true
-        });
-    }
-
-    fn refuse_clipboards(&mut self, connection: ConnectionId) {
-        self.queue(connection, |standing| {
-            standing.set_takes(false);
+            standing.set_pairing(pairing);
             true
         });
     }
@@ -258,7 +284,7 @@ impl Transport for QuicTransport {
                     },
                 ))
             });
-            let over_wifi = wifi::over_wifi(paths);
+            let over_wifi = shared.interfaces.over_wifi(paths);
             shared.outlet.send(Event::WifiChecked { check, over_wifi });
         });
     }
@@ -270,15 +296,19 @@ impl Transport for QuicTransport {
         // First, so that no task of this computer tells the core about the closes it is about to cause.
         running.shared.outlet.close();
         running.endpoint.close(CLOSE_STOPPED, b"stopped");
-        self.closing = Some(running.endpoint);
+        running.listening.stop();
+        self.closing = Some(Closing {
+            endpoint: running.endpoint,
+            listening: running.listening,
+        });
     }
 }
 
 impl Drop for QuicTransport {
     fn drop(&mut self) {
         self.stop();
-        if let Some(endpoint) = self.closing.take() {
-            wait_for_closes(&self.runtime, &endpoint);
+        if let Some(closing) = self.closing.take() {
+            wait_for_closes(&self.runtime, &closing.endpoint);
         }
     }
 }
@@ -319,13 +349,14 @@ fn failed<T>(result: Result<T, TlsError>) -> Result<T, Error> {
     result.map_err(|error| Error::Failed(error.to_string()))
 }
 
-/// What the tasks of one start share: where events go, the numbers of the connections, the connections that stand, and
-/// this computer's fingerprint, which goes into each check of a pairing code.
+/// What the tasks of one start share: where events go, the numbers of the connections, the connections that stand, this
+/// computer's fingerprint, which goes into each check of a pairing code, and its interfaces.
 struct Shared {
     outlet: Outlet,
     next_connection: Arc<AtomicU64>,
     standing: Mutex<HashMap<ConnectionId, Standing>>,
     this: Fingerprint,
+    interfaces: wifi::Interfaces,
 }
 
 /// Each has one writer, which keeps messages in the order they were sent.
@@ -337,17 +368,21 @@ struct Standing {
     clipboards: Arc<streams::Newest>,
     /// Told once for each code the core expects to be typed on the other end. It keeps one that is not used yet.
     expected: Arc<Notify>,
-    /// Whether the core takes the clipboards of the other end, which the readers of its streams follow.
-    takes: watch::Sender<bool>,
+    /// Stream readers follow the pairing on this connection, including when it ends.
+    pairing: watch::Sender<Pairing>,
 }
 
 impl Standing {
-    fn set_takes(&self, takes: bool) {
-        // Streams the other end was allowed before it was refused can still come. Their readers leave them unread.
-        let streams = if takes { ONE_WAY_STREAMS } else { BEFORE_TAKEN };
+    fn set_pairing(&self, pairing: Pairing) {
+        // Streams the other end was allowed before it was unpaired can still come. Their readers leave them unread.
+        let streams = if pairing == Pairing::OnDesk {
+            ONE_WAY_STREAMS
+        } else {
+            BEFORE_TAKEN
+        };
         self.connection
             .set_max_concurrent_uni_streams(VarInt::from_u32(streams));
-        self.takes.send_replace(takes);
+        self.pairing.send_replace(pairing);
     }
 }
 
@@ -358,6 +393,7 @@ impl Shared {
             next_connection,
             standing: Mutex::new(HashMap::new()),
             this,
+            interfaces: wifi::Interfaces::default(),
         }
     }
 
@@ -517,7 +553,7 @@ async fn hold(connection: Connection, peer: Peer, side: Side, shared: &Arc<Share
     let (outbox, messages) = unbounded_channel();
     let clipboards = Arc::new(streams::Newest::default());
     let expected = Arc::new(Notify::new());
-    let (takes, readers_follow) = watch::channel(false);
+    let (pairing, readers_follow) = watch::channel(Pairing::Unpaired);
     shared.stand(
         id,
         Standing {
@@ -525,7 +561,7 @@ async fn hold(connection: Connection, peer: Peer, side: Side, shared: &Arc<Share
             outbox,
             clipboards: Arc::clone(&clipboards),
             expected: Arc::clone(&expected),
-            takes,
+            pairing,
             other: peer.fingerprint,
         },
     );
@@ -604,7 +640,7 @@ fn peer_of(connection: &Connection) -> Result<Proved, PeerError> {
 /// the address it dialed. A dual-stack socket sees an IPv4 computer as `::ffff:a.b.c.d`; the core knows it as
 /// `a.b.c.d`. An IPv6 address carries no flow label, and a scope, the interface it is reached through, only when it is
 /// link-local.
-fn canonical(address: SocketAddr) -> SocketAddr {
+pub(crate) fn canonical(address: SocketAddr) -> SocketAddr {
     let SocketAddr::V6(v6) = address else {
         return address;
     };
@@ -745,9 +781,12 @@ mod tests {
 
     impl Raw {
         /// What the core says once the two are paired, or are no longer.
-        fn set_takes(&self, takes: bool) {
+        fn set_pairing(&self, pairing: Pairing) {
             let standing = self.shared.standing.lock().expect("no test panicked");
-            standing.get(&self.id).expect("it stands").set_takes(takes);
+            standing
+                .get(&self.id)
+                .expect("it stands")
+                .set_pairing(pairing);
         }
 
         /// What the core says when it shows the code, and after each wrong one it counted.
@@ -811,7 +850,7 @@ mod tests {
             let loopback = Loopback::new();
             for tags in [&[2][..], &[0, 0], &[1], &[0, 1]] {
                 let raw = loopback.stand().await;
-                raw.set_takes(true);
+                raw.set_pairing(Pairing::OnDesk);
                 for tag in tags {
                     let mut stream = raw.connection.open_uni().await.expect("open");
                     stream.write_all(&[*tag]).await.expect("write tag");
@@ -866,7 +905,7 @@ mod tests {
             assert!(another.await.is_err(), "no third stream one way");
 
             // Once the two are paired the rest comes.
-            raw.set_takes(true);
+            raw.set_pairing(Pairing::OnDesk);
             stream.write_all(&bytes[written..]).await.expect("the rest");
             stream.finish().expect("finish stream");
             let told = tokio::time::timeout(PATIENCE, async {
@@ -885,14 +924,14 @@ mod tests {
     fn a_clipboard_on_its_way_when_the_pairing_ends_is_let_go_of() {
         on_loopback(async {
             let raw = Loopback::new().stand().await;
-            raw.set_takes(true);
+            raw.set_pairing(Pairing::OnDesk);
             let (_, bytes) = large_clipboard();
             let half = bytes.len() / 2;
             let mut stream = raw.connection.open_uni().await.expect("open");
             // More than may be on its way, so this much was read when it is all written.
             stream.write_all(&bytes[..half]).await.expect("half of it");
 
-            raw.set_takes(false);
+            raw.set_pairing(Pairing::Unpaired);
 
             let stopped = tokio::time::timeout(PATIENCE, stream.stopped()).await;
             assert_eq!(
@@ -1023,6 +1062,66 @@ mod tests {
                 "{closed}"
             );
             raw.holding.await.expect("reader ended");
+        });
+    }
+
+    async fn recv_probes(events: &mut UnboundedReceiver<Event>, count: usize) {
+        let mut seen = 0;
+        while seen < count {
+            match events.recv().await {
+                Some(Event::Received {
+                    message: Message::Probe(_),
+                    ..
+                }) => seen += 1,
+                Some(_) => {}
+                None => panic!("events ended after {seen} messages"),
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "needs UDP sockets on loopback"]
+    fn messages_from_an_unpaired_computer_are_paced_and_unpaced_once_paired() {
+        on_loopback(async {
+            let mut raw = Loopback::new().stand().await;
+            let mut stream = raw.connection.open_uni().await.expect("open");
+            let mut batch = vec![wire::MESSAGES];
+            for number in 0..84_u64 {
+                batch.extend(wire::frame(&Message::Probe(number)));
+            }
+            let started = std::time::Instant::now();
+            stream.write_all(&batch).await.expect("write burst");
+
+            // The 64-message burst arrives right away; 20 more after it take about 200 ms at 100/s.
+            tokio::time::timeout(PATIENCE, recv_probes(&mut raw.events, 64))
+                .await
+                .expect("the initial burst arrives");
+            tokio::time::timeout(PATIENCE, recv_probes(&mut raw.events, 20))
+                .await
+                .expect("the paced messages arrive");
+            assert!(
+                started.elapsed() >= Duration::from_millis(150),
+                "unpaired messages arrived too fast: {:?}",
+                started.elapsed()
+            );
+
+            let mut paired_batch = Vec::new();
+            for number in 100..300_u64 {
+                paired_batch.extend(wire::frame(&Message::Probe(number)));
+            }
+            for pairing in [Pairing::Elsewhere, Pairing::OnDesk] {
+                raw.set_pairing(pairing);
+                let started = std::time::Instant::now();
+                stream.write_all(&paired_batch).await.expect("write paired");
+                tokio::time::timeout(PATIENCE, recv_probes(&mut raw.events, 200))
+                    .await
+                    .expect("paired messages arrive");
+                assert!(
+                    started.elapsed() < Duration::from_millis(500),
+                    "messages were paced for {pairing:?}: {:?}",
+                    started.elapsed()
+                );
+            }
         });
     }
 }

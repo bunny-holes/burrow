@@ -40,7 +40,7 @@ macOS는 두 권한을 서명에 묶어 두는데, 임시 서명은 빌드할 �
 
 ## 소스에서 2.0 써 보기 <!-- Try 2.0 from source -->
 
-두 컴퓨터에서 `main`의 [같은 커밋을 빌드하세요](build.md). macOS에서는 [`cargo dev`](build.md)로 서명한
+두 컴퓨터에서 `main`의 [같은 커밋을 빌드하세요](build.md). macOS에서는 [`cargo xtask dev`](build.md)로 서명한
 `/Applications/Burrow.app` 하나만 유지하세요. Windows에서는 아래 설명대로 서비스를 먼저 설치하세요.
 Linux는 아직 지원하지 않습니다. 소스는 빌드되지만 실제 Linux 컴퓨터에서 써 본 적이 없습니다.
 
@@ -52,7 +52,7 @@ Windows에서 `burrow`는 창만 엽니다. Burrow의 코어는 **Burrow** 서�
 **관리자 권한으로 실행**한 터미널에서 Burrow를 빌드하고 서비스와 함께 설치하세요.
 
 ```powershell
-cargo desktop --install
+cargo xtask desktop --install
 ```
 
 새 빌드의 `burrow service install`을 실행합니다. 이 명령은 Burrow 1.x와 Burrow라는 이름의 다른 서비스를 지우고, 프로그램을 `C:\Program Files\Burrow\burrow.exe`로 복사하고,
@@ -71,10 +71,22 @@ burrow service install --networks all
 
 - `--networks private`는 공용 네트워크를 다시 닫습니다.
 - `--allow-from 192.168.0.0/24,100.64.0.7`은 이 주소와 서브넷에서 오는 것만, `--allow-from anyone`은 다시 모두 들입니다.
-  `LocalSubnet`은 이 컴퓨터가 붙어 있는 네트워크를 뜻합니다. Tailscale로 닿는 컴퓨터는 여기에 들지 않습니다.
+  `LocalSubnet`은 이 컴퓨터가 붙어 있는 네트워크를 뜻합니다. Tailscale로 닿는 컴퓨터는 여기에 들지 않으니, 그들이 닿게 하려면
+  `100.64.0.0/10`도 더하세요.
 
 말하지 않은 것은 그대로 둡니다. Windows의 방화벽 설정에서 규칙을 직접 좁혔을 때도 그렇습니다. 이전 빌드가 만든 규칙은 모든
 네트워크에 열려 있고, `--networks private`를 줄 때까지 그대로입니다.
+
+짝 맺은 컴퓨터는 이 컴퓨터 앞에 아무도 없을 때도 권한 상승을 승인하거나 로그인할 수 있습니다. 잠금 화면, 로그인 화면과 권한 상승
+창을 이 컴퓨터 앞에 있는 사람에게만 맡기려면 이렇게 하세요.
+
+```powershell
+burrow service install --secure-desktop off
+```
+
+`--secure-desktop on`은 다시 엽니다. 새 빌드를 설치해도 고른 것은 그대로입니다. 권한이 높은 창을 포함해 화면의 나머지는 전처럼
+쓸 수 있습니다. 권한 상승 창은 Windows가 화면을 어둡게 하고 띄울 때만 막습니다. **사용자 계정 컨트롤 설정 변경**에서 끄지 않았다면 그렇게
+띄웁니다. 책상에서 이 컴퓨터를 고르면 지금 어떤지 창이 알려 줍니다.
 
 새 터미널에서 `burrow`로, 또는 탐색기에서 `C:\Program Files\Burrow\burrow.exe`로 책상을 여세요. 둘 다 서비스와 같은 빌드입니다. 컴퓨터 화면에서든 원격 데스크톱으로든
 그 컴퓨터에 로그인한 사람이면 열 수 있고, 창은 한 번에 하나만 열립니다. 다시 열면 열려 있던 내 창이 앞으로 옵니다. 창을 연 채 원격 데스크톱 연결이 시작되거나 끝나도 창은
@@ -82,8 +94,8 @@ burrow service install --networks all
 서비스가 돌지 않을 때처럼 보여 줄 책상이 없으면 창이 까닭을 알려 줍니다.
 
 원격 데스크톱에서는 Burrow를 설정할 수 있지만, 다른 컴퓨터의 포인터와 키 입력은 원격 데스크톱 창이 아니라 컴퓨터 자체 화면으로 갑니다.
-아무도 로그인하지 않았을 때는 창이 없지만, 다른 컴퓨터의 입력은 로그인 화면에 닿습니다.
+아무도 로그인하지 않았을 때는 창이 없지만, 끄지 않았다면 다른 컴퓨터의 입력은 로그인 화면에 닿습니다.
 
-- `burrow service status`는 서비스가 도는지, 어떤 프로그램을 돌리는지, 화면에 어느 세션이 있는지, 방화벽이 누구를 들이는지 말합니다.
+- `burrow service status`는 서비스가 도는지, 어떤 프로그램을 돌리는지, 화면에 어느 세션이 있는지, 잠금 화면을 누가 쓸 수 있는지, 방화벽이 누구를 들이는지 말합니다.
 - `burrow service uninstall`은 서비스를 멈추고 서비스, 방화벽 규칙, 프로그램과 `Path`에 넣은 폴더를 지웁니다. 이 컴퓨터의 신원과 책상은
   `%ProgramData%\io.github.bunny-holes.burrow`에 남습니다([설정](settings.md) 참고).

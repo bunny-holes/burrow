@@ -12,9 +12,10 @@ pub(crate) use ui::{
 pub(crate) use ui::{
     AccessState, AccessView, AirDropNoticeView, BoardCardState, BoardPicking, BoardState,
     BoardView, CardLook, ElsewhereActions, ElsewhereState, ElsewhereView, FarGroup, FarState,
-    InspectorState, InspectorView, JoinLook, JoinState, NoticeState, OutsideState, OutsideView,
-    PairingHintState, PairingHintView, PairingState, PairingView, PermissionsState,
+    InspectorState, InspectorView, JoinLook, JoinState, LockScreen, NoticeState, OutsideState,
+    OutsideView, PairingHintState, PairingHintView, PairingState, PairingView, PermissionsState,
     PermissionsView, RemoteDesktopOffer, RemoteDesktopOffersView, RemoteDesktopState,
     RemoteDesktopSwitch, RemoteDesktopView, ShelfActions, ShelfCardLook, ShelfCardState,
-    ShelfState, ShelfView, SshOffer, ToastNews, code_field, notice, pairing_dialog_of, toast,
+    ShelfState, ShelfView, SshOffer, TailscaleState, ToastNews, code_field, notice,
+    pairing_dialog_of, toast,
 };

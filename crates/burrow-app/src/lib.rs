@@ -25,6 +25,7 @@ mod remote_desktop;
 mod run;
 mod snapshot;
 mod state;
+mod tailscale;
 mod update;
 
 pub use effect::Effect;
@@ -35,8 +36,8 @@ pub use run::{Ports, run};
 pub use snapshot::{
     CertificateThere, ClipboardSize, ComputerStatus, Connection, DeskJoin, Disagreement,
     DiscoveryStatus, Far, InControl, InputStatus, LastClipboard, ListeningStatus, NamedPlace,
-    OnDesk, PairingAsk, Reach, RemoteDesktopThere, Sharing, Snapshot, Toast, TrustAsk,
-    WindowNotice, WindowToast,
+    OnDesk, PairingAsk, Reach, RemoteDesktopThere, SecureDesktop, Sharing, Snapshot, Toast,
+    TrustAsk, WindowNotice, WindowToast,
 };
 pub use state::{Ending, State};
 pub use update::{Changed, update};
