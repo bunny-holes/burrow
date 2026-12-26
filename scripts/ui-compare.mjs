@@ -113,6 +113,9 @@ const SHOTS = [
   { name: 'notice', selector: '[data-notice] > button', tab: 'layout', press: 'button:has-text("근처에서 발견")' },
   { name: 'notice-connected', selector: '[data-notice] > button', tab: 'layout', press: 'button:has-text("연결됨")' },
   { name: 'notice-disconnected', selector: '[data-notice] > button', tab: 'layout', press: 'button:has-text("연결 끊김")' },
+  { name: 'outside', scene: 'outside', selector: 'div:has(> [data-anchor="board"]):has(> [data-anchor="tray"])', tab: 'layout',
+    press: '[data-anchor="reach-surface"] [data-computer="surface"]' },
+  { name: 'elsewhere-outside', anchor: 'side', tab: 'layout' },
 ];
 
 // Which Library story stands beside which part of the draft. Each step that ports a part adds its pair.
@@ -128,6 +131,8 @@ const PAIRS = [
   // The tip stands outside the tab strip, so neither picture holds it: this pair shows the icon turned ink under the pointer.
   { story: 'tabs-hover', shot: 'tabs-hover' },
   { story: 'board', shot: 'board' },
+  { story: 'outside', shot: 'outside' },
+  { story: 'elsewhere-outside', shot: 'elsewhere-outside' },
   { story: 'board-dragging', shot: 'board-dragging' },
   { story: 'board-picking', shot: 'board-picking' },
   { story: 'board-picking-taken', shot: 'board-picking-taken' },
@@ -244,9 +249,10 @@ async function captureDraft(browser) {
       reducedMotion: 'reduce',
     });
     const page = await context.newPage();
-    // The scene without places: the desk the app has today.
+    // Start with the original desk for the stories without places.
     await page.goto(`http://localhost:${PORT}/?scene=app`, { waitUntil: 'networkidle' });
-    for (const { name, anchor, selector, tab, hold, hover, press, after, drag } of SHOTS) {
+    for (const { name, scene, anchor, selector, tab, hold, hover, press, after, drag } of SHOTS) {
+      if (scene) await page.goto(`http://localhost:${PORT}/?scene=${scene}`, { waitUntil: 'networkidle' });
       await page.locator(`[data-anchor="nav-${tab}"]`).click();
       // The pointer stays on the tab it pressed, and the draft shows that tab's name over the panel.
       await page.mouse.move(0, 0);

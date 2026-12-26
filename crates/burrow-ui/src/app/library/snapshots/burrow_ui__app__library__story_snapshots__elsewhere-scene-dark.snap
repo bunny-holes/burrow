@@ -4,8 +4,13 @@ expression: frame
 ---
 window 1600x1200
 quad  #1a1a1e    0,0 260x372
-quad  #1a1a1e    0,56 260x55
-quad  #88888e    0,110 260x1
+quad  #1a1a1e    0,56 209x55
+quad  #1a1a1e    209,69.5 51x28
+quad  #f5f5f3    209,69.5 51x1
+quad  #f5f5f3    209,70.5 1x26
+quad  #f5f5f3    259,70.5 1x26
+quad  #f5f5f3    209,96.5 51x1
+quad  #88888e    0,110 209x1
 quad  #26262a    0,111 260x55
 quad  #f5f5f3    0,111 3x54
 quad  #88888e    0,165 260x1
@@ -23,8 +28,9 @@ text  #a1a1a1    0,7.5 64.5x8.5            glyphs 9
 icon  #f5f5f3    0,36 16x16
 text  #f5f5f3    24,43.5 28.5x8.5          glyphs 4
 text  #f5f5f3    44,73 75.5x10             glyphs 9
+text  #f5f5f3    220,83 28.5x8.5           glyphs 4
 text  #a1a1a1    44,93.5 122x8.5           glyphs 17
-text  #a1a1a1    44,128 42x10              glyphs 5
+text  #a1a1a1    44,128 67x10              glyphs 8
 text  #a1a1a1    44,148.5 93x8.5           glyphs 13
 text  #f5f5f3    44,183 67x10              glyphs 8
 text  #a1a1a1    44,203.5 143.5x8.5        glyphs 20

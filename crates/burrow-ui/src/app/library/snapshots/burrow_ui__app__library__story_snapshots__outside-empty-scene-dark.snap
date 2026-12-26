@@ -1,0 +1,33 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: frame
+---
+window 1600x1200
+quad  #1a1a1e    0,0 914x578
+quad  #88888e00  0,0 914x1.5            border 1 #88888e dashed
+quad  #88888e00  0,1.5 1.5x408.5        border 1 #88888e dashed
+quad  #88888e00  912.5,1.5 1.5x408.5    border 1 #88888e dashed
+quad  #88888e00  0,410 914x1.5          border 1 #88888e dashed
+quad  #88888e00  0,427.5 914x1.5        border 1 #88888e dashed
+quad  #88888e00  183.5,428.5 182.5x0.5  border 0,0,0,1 #88888e dashed
+quad  #88888e00  366,428.5 182x0.5      border 0,0,0,1 #88888e dashed
+quad  #88888e00  548,428.5 182.5x0.5    border 0,0,0,1 #88888e dashed
+quad  #88888e00  730.5,428.5 182.5x0.5  border 0,0,0,1 #88888e dashed
+quad  #88888e00  0,429 1.5x147.5        border 1 #88888e dashed
+quad  #88888e00  183.5,429 1.5x147.5    border 0,0,0,1 #88888e dashed
+quad  #88888e00  365.5,429 0.5x147.5    border 0,0,0,1 #88888e dashed
+quad  #88888e00  366,429 1.5x147.5      border 0,0,0,1 #88888e dashed
+quad  #88888e00  547.5,429 0.5x147.5    border 0,0,0,1 #88888e dashed
+quad  #88888e00  548,429 1.5x147.5      border 0,0,0,1 #88888e dashed
+quad  #88888e00  730,429 0.5x147.5      border 0,0,0,1 #88888e dashed
+quad  #88888e00  730.5,429 1.5x147.5    border 0,0,0,1 #88888e dashed
+quad  #88888e00  912.5,429 0.5x147.5    border 0,0,0,1 #88888e dashed
+quad  #88888e00  912.5,429 1.5x147.5    border 1 #88888e dashed
+quad  #88888e00  0,576.5 914x1.5        border 1 #88888e dashed
+quad  #88888e00  183.5,576.5 182.5x0.5  border 0,0,0,1 #88888e dashed
+quad  #88888e00  366,576.5 182x0.5      border 0,0,0,1 #88888e dashed
+quad  #88888e00  548,576.5 182.5x0.5    border 0,0,0,1 #88888e dashed
+quad  #88888e00  730.5,576.5 182.5x0.5  border 0,0,0,1 #88888e dashed
+icon  #f5f5f3    437,157.5 40x40
+text  #f5f5f3    305.5,218.5 302.5x10   glyphs 36
+text  #a1a1a1    314,242.5 285.5x10     glyphs 34

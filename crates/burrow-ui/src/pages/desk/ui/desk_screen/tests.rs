@@ -928,3 +928,151 @@ fn the_desk_stays_while_the_network_is_found_out(cx: &mut TestAppContext) {
     assert!(window.debug_bounds("board").is_some());
     assert_eq!(window.debug_bounds("outside"), None);
 }
+
+#[saseon::test]
+fn outside_the_cards_take_the_board_and_the_shelf_until_the_desk_returns(cx: &mut TestAppContext) {
+    let (screen, window, messages) = opened_with(cx, with_mini_elsewhere);
+    let home = screen.read_with(window, |desk, _| desk.snapshot.clone().expect("the desk"));
+    let board = bounds(window, "board");
+    let shelf = bounds(window, "shelf");
+    let mut outside = home.clone();
+    outside.whereabouts = burrow_domain::Whereabouts::Outside { network: None };
+    outside.tailscale = Some(burrow_domain::Tailscale::Off);
+    outside.desk.truncate(1);
+    outside.shelf.clear();
+    screen.update(window, |desk, cx| desk.show(&outside, cx));
+    window.run_until_parked();
+    assert_eq!(bounds(window, "outside"), board);
+    assert_eq!(bounds(window, "silent"), shelf);
+    assert_eq!(window.debug_bounds("far-0-0"), None);
+    let tree = saseon::test::a11y_tree(window);
+    for label in [
+        "No computer can be reached from here",
+        "Tailscale is off on this computer.",
+        "mini-mac, at Home, Not reachable",
+        "Tailscale: Off",
+    ] {
+        assert!(tree.contains(label), "{tree}");
+    }
+    press(window, "outside-mini");
+    assert!(saseon::test::a11y_tree(window).contains("Heading \"mini-mac\""));
+    outside.elsewhere[0].reach = burrow_app::Reach::Tailscale { round_trip: None };
+    outside.tailscale = Some(burrow_testkit::build::tailscale_on(1));
+    screen.update(window, |desk, cx| desk.show(&outside, cx));
+    window.run_until_parked();
+    assert!(bounds(window, "outside-mini").bottom() <= board.bottom());
+    let tree = saseon::test::a11y_tree(window);
+    assert!(
+        tree.contains("Remote Desktop opens Windows computers only."),
+        "{tree}"
+    );
+    assert!(!tree.contains("No computer can be reached"), "{tree}");
+    screen.update(window, |desk, cx| desk.show(&home, cx));
+    window.run_until_parked();
+    assert_eq!(bounds(window, "board"), board);
+    assert_eq!(bounds(window, "shelf"), shelf);
+    assert_eq!(window.debug_bounds("outside"), None);
+    assert_eq!(window.debug_bounds("silent"), None);
+    assert!(window.debug_bounds("far-0-0").is_some());
+    assert!(saseon::test::a11y_tree(window).contains("Heading \"mini-mac\""));
+    assert_eq!(messages.try_iter().count(), 0);
+}
+
+#[saseon::test]
+fn outside_the_windows_card_opens_its_screen_or_asks_first_and_stops_on_disconnect(
+    cx: &mut TestAppContext,
+) {
+    let (screen, window, messages) = opened(cx);
+    show_windows(
+        &screen,
+        window,
+        RemoteDesktopThere::Said(RemoteDesktopStatus::On),
+    );
+    let mut outside = screen.read_with(window, |desk, _| desk.snapshot.clone().expect("the desk"));
+    outside.whereabouts = burrow_domain::Whereabouts::Outside { network: None };
+    let computer = outside.desk.pop().expect("Windows on the desk").computer;
+    let panel_button: &'static str = format!("far-remote-{}", computer.id.as_str()).leak();
+    let button: &'static str = format!("outside-remote-{}", computer.id.as_str()).leak();
+    let card: &'static str = format!("outside-{}", computer.id.as_str()).leak();
+    outside.desk.truncate(1);
+    outside.shelf.clear();
+    outside.elsewhere = vec![burrow_app::Far {
+        computer,
+        place: None,
+        reach: burrow_app::Reach::Tailscale { round_trip: None },
+    }];
+    outside.connections[0].address = "100.64.0.7:24800".parse().expect("an address");
+    let opened = Rc::new(RefCell::new(Vec::new()));
+    let heard = Rc::clone(&opened);
+    let _subscription = window.update(|_, cx| {
+        cx.subscribe(&screen, move |_, open: &OpenRemoteDesktop, _| {
+            heard.borrow_mut().push(open.computer.name.to_string());
+        })
+    });
+    let mut home = outside.clone();
+    home.whereabouts = burrow_testkit::build::at_home();
+    screen.update(window, |desk, cx| desk.show(&home, cx));
+    window.run_until_parked();
+    assert_eq!(window.debug_bounds("remote-desktop-offer-0"), None);
+    press(window, panel_button);
+    assert_eq!(*opened.borrow(), ["able-tei"]);
+    assert!(screen.read_with(window, |desk, _| desk.chosen.is_none()));
+    opened.borrow_mut().clear();
+    screen.update(window, |desk, cx| desk.show(&outside, cx));
+    window.run_until_parked();
+    assert_eq!(window.debug_bounds("remote-desktop-offer-0"), None);
+    let at = window
+        .debug_bounds(button)
+        .expect("Open on the card")
+        .center();
+    window.simulate_click(at, Modifiers::none());
+    window.run_until_parked();
+    assert_eq!(*opened.borrow(), ["able-tei"]);
+    let picked = window.debug_bounds(card).expect("the card").center();
+    window.simulate_click(picked, Modifiers::none());
+    window.run_until_parked();
+    assert!(saseon::test::a11y_tree(window).contains("Heading \"able-tei\""));
+    outside.connections[0].remote_desktop = RemoteDesktopThere::Said(RemoteDesktopStatus::Off);
+    screen.update(window, |desk, cx| desk.show(&outside, cx));
+    window.run_until_parked();
+    assert_eq!(window.debug_bounds(button).expect("Turn on").center(), at);
+    window.simulate_click(at, Modifiers::none());
+    window.run_until_parked();
+    assert_eq!(
+        asked(&screen, window).as_deref(),
+        Some("Turn on Remote Desktop to able-tei?")
+    );
+    outside.elsewhere[0].reach = burrow_app::Reach::Silent;
+    outside.connections.clear();
+    screen.update(window, |desk, cx| desk.show(&outside, cx));
+    window.run_until_parked();
+    assert_eq!(window.debug_bounds(button), None);
+    assert_eq!(asked(&screen, window), None);
+    assert_eq!(messages.try_iter().count(), 0);
+}
+
+#[saseon::test]
+fn outside_four_cards_fit_in_two_rows_before_the_board_scrolls(cx: &mut TestAppContext) {
+    let (_, window, _) = opened_with(cx, |snapshot| {
+        snapshot.whereabouts = burrow_domain::Whereabouts::Outside { network: None };
+        snapshot.elsewhere = ["a", "b", "c", "d", "e"]
+            .map(|id| burrow_app::Far {
+                computer: computer(id, id),
+                place: None,
+                reach: burrow_app::Reach::Tailscale { round_trip: None },
+            })
+            .into();
+    });
+    let board = bounds(window, "outside");
+    let first = bounds(window, "outside-a");
+    let second = bounds(window, "outside-b");
+    let third = bounds(window, "outside-c");
+    let fourth = bounds(window, "outside-d");
+    assert_eq!(first.top(), second.top());
+    assert!(first.right() < second.left());
+    assert_eq!(first.left(), third.left());
+    assert!(first.bottom() < third.top());
+    assert_eq!(third.top(), fourth.top());
+    assert!(fourth.bottom() < board.bottom());
+    assert!(bounds(window, "silent").top() > board.bottom());
+}

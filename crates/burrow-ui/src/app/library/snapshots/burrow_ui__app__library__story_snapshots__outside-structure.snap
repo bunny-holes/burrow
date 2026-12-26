@@ -3,9 +3,21 @@ source: crates/burrow-ui/src/app/library/story_snapshots.rs
 expression: light
 ---
 Window
-  Region "Outside"
-    Label  value="Nothing is shared on this network"
-    Label  value="It is not one of your places. Make it one, and the computers here can share."
+  Region "Elsewhere"
+    Button "desk-pc, at Office, Tailscale · 19 ms"  on_action=Click,Focus toggled=False
+    Button "Open Remote Desktop to desk-pc"  on_action=Click,Focus
+    Button "surface-7, at Home, Tailscale · 18 ms"  on_action=Click,Focus toggled=True
+    Button "Open Remote Desktop to surface-7"  on_action=Click,Focus
+  Region "Not answering"
+    Button "thinkpad, at Office, Not answering"  on_action=Click,Focus toggled=False
+    Button "kiosk-02, at Home, Not answering"  on_action=Click,Focus toggled=False
 
-story    0,0 914x411.5
-outside  0,0 914x411.5
+story                   0,0 914x578
+outside                 0,0 914x411.5
+outside-desk            12,12 433x339.5
+outside-surface         469,12 433x339.5
+outside-remote-desk     12,363.5 433x36
+outside-remote-surface  469,363.5 433x36
+silent                  0,427.5 914x150.5
+outside-thinkpad        21,447.5 142.5x82
+outside-kiosk           204.5,447.5 141.5x81.5

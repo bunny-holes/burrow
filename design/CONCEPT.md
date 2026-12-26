@@ -131,7 +131,8 @@ somewhere else now keeps its cell, hatched as any that is offline. While Tailsca
 it, the panel lists it too. A laptop you carry can stand on the desks of several places.
 Burrow uses the Tailscale already on this computer and only says how it is. Outside, the two
 change sides. The room of the board goes to the computers elsewhere, and the panel holds this
-computer, alone. In the app they do not change sides yet: outside, the list stays in the panel.
+computer, alone. A linked computer has a card with its place and round trip. A Windows
+computer can open its screen from there. Those that do not answer wait on the shelf.
 
 ### Remote Desktop
 
@@ -145,8 +146,8 @@ The window first asks who signs in, with an account of that computer. The passwo
 alone and is typed each time. The Burrow there says how to know its computer, so nobody is asked
 to judge a certificate.
 
-Its screen gets a window of its own. Everything of Burrow's sits in the title strip: closing,
-the size (fitted or 1:1) and Ctrl+Alt+Del, which the systems keep from every app. Nothing lies
+The remote screen fits its own window and follows it as it resizes. The title strip lets you
+close the window or send Ctrl+Alt+Del, which the operating system normally intercepts. Nothing lies
 over the other screen, except once: the first window says how to get the keyboard back, with
 the four left modifiers that release captured input everywhere. Closing the window leaves its
 programs running.
