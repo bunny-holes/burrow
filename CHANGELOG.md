@@ -55,6 +55,12 @@ to move.
 
 ### Changed
 
+- The site and desk illustration have plain backgrounds without the dot grid.
+- The site reuses cached fonts when moving between pages and keeps text in place if a font arrives late.
+
+- The homepage and both READMEs link directly to the Apple silicon preview ZIP. They show a looping desk animation and describe place profiles, Windows Remote Desktop
+  and VNC development. The homepage includes a pause control. The Mac app and website share a new rabbit icon.
+
 - On a Mac, Burrow has the menus and keys of a Mac app: Settings… ⌘, and Hide in the application menu, Close ⌘W, the Edit
   menu, Desk, Log and Enter Full Screen under View, and Minimize ⌘M, Zoom and Cycle Through Windows ⌘` under Window.
   Close, from the menu, a key or the system, does to the desk what its own Close does, and ends any other window alone.

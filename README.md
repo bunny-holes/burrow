@@ -1,46 +1,61 @@
-# Burrow
+<h1 align="center">
+  <img src="crates/burrow/macos/icon.svg" width="90" alt=""><br>
+  Burrow
+</h1>
 
-A burrow is a rabbit's home underground. Burrow lets you use one keyboard and mouse across computers on the same network.
+<p align="center"><strong>Keyboard and mouse sharing</strong></p>
+<p align="center">
+  <a href="https://github.com/bunny-holes/burrow/releases/download/v2.0.0-next.1/burrow-2.0.0-next.1-macos-arm64.zip"><strong>Download Mac ZIP · Apple silicon</strong></a> ·
+  <a href="https://github.com/bunny-holes/burrow/releases/download/v2.0.0-next.1/sums.txt">SHA-256</a> ·
+  <a href="https://burrow.xiyo.dev/download/">Install guide</a> ·
+  <a href="https://burrow.xiyo.dev/draft/">Try the demo (Korean)</a> ·
+  <a href="docs/README.md">Guides</a> ·
+  <a href="README.ko.md">한국어</a>
+</p>
 
-Put the computer to your right on the right side of your desk in Burrow. Move the pointer past the right edge
-of your screen and keep working on the other computer. Move back across the same edge to return. Either
-computer can take control with its own keyboard or mouse.
+**Preview next.1** lacks the [pairing security fix](CHANGELOG.md#unreleased). Use it only on a trusted network.
 
-[한국어](README.ko.md) · [Visit burrow.xiyo.dev](https://burrow.xiyo.dev) for the desk, the [interface concept](design/CONCEPT.md)
-and [downloads](https://burrow.xiyo.dev/download/).
+[![A pointer crosses from a laptop to a desktop monitor above one keyboard and mouse](site/src/lib/desk.svg)](https://burrow.xiyo.dev/)
 
-**See it locally** with [`cargo site`](docs/build.md). Serve `target/site` with a static HTTP server
-to read the [guides](docs/README.md), browse the [changelog](CHANGELOG.md) and try the Korean interface
-draft at `/draft/`. The draft uses sample computers.
+Burrow shares a keyboard and mouse across computers on a local network. When the pointer crosses a screen edge,
+keyboard input switches to the adjacent computer. The shared clipboard supports text and images.
 
-## What it does
+## Choose a build
 
-Burrow 2.0 is a new app built from scratch with Rust and GPUI on `main`.
-
-| Part | What you can do |
+| Build | Where to start |
 | --- | --- |
-| [Desk](docs/desk.md) | Find nearby computers on the shelf and arrange them around this computer. |
-| [Pairing](docs/pairing.md) | Put a computer on the desk and type the six-digit code on that computer. Burrow remembers the pair. |
-| [Input](docs/desk.md) | Cross a shared edge to type, click and scroll. From a Mac, swipe, pinch or rotate on the trackpad. |
-| [Clipboard](docs/clipboard.md) | Copy text and pictures to all paired, connected computers. |
-| [Debug](docs/diagnostics.md) | Check latency, the listening port and the last clipboard size. |
+| [2.0.0-next.1 preview](https://burrow.xiyo.dev/download/) | Apple silicon Macs. [Verify the ZIP and grant input permissions](docs/install.md). |
+| [Development build](docs/build.md) | Build the same revision of `main` on macOS and Windows. Install the [Windows service](docs/install.md) on each Windows PC. |
 
-Input and clipboard sharing are implemented for macOS and Windows. Linux is not supported yet.
-Some controls are still disabled. See [Settings](docs/settings.md).
+**Use the same build on both computers.** The development build uses `burrow/13` and cannot connect to next.1.
+See the [security fixes and upgrade notes](CHANGELOG.md#unreleased) before switching. Linux input sharing is still in development.
 
-## Install
+## Connect two computers
 
-The first 2.0 preview is for Macs with Apple silicon. On Windows, [build from source](#build-from-source).
-The [download page](https://burrow.xiyo.dev/download/) lists published preview files.
-Update both computers together. This build uses `burrow/12` and cannot connect to older builds. See [Install Burrow](docs/install.md) for platform details.
+1. **Choose a network.** Open Burrow on both computers on the same trusted network. On `main`, choose **Make this a place** if the toolbar says **Outside**.
+2. **Arrange the desk.** Find the other computer on the shelf, choose **Place** and pick the cell beside yours that matches its physical position.
+3. **[Pair](docs/pairing.md).** Check the name and enter the six digits on the other computer. Move across the shared edge to try it.
 
-## Use the development build
+While sharing is on, [copied text and images](docs/clipboard.md) go to **every connected computer paired with yours**.
+Hold the power button for 0.8 seconds to stop sharing. To reclaim the pointer, press the left Control, Shift, Alt and Meta keys together.
 
-1. Run the same build on both computers. Sharing starts when Burrow opens.
-2. On the shelf, choose **Place** and pick an empty cell next to this computer. Enter the code on the other computer.
-3. Move across the shared edge. To bring the pointer back, choose **Bring the Pointer Back**
-   from the Burrow menu or the Mac Dock menu, or hold left Control, Shift, Alt and Meta together.
-4. Hold the power button for 0.8 seconds to stop sharing. This also stops [clipboard sharing](docs/clipboard.md).
+## Profiles and remote access
+
+### [Desk profiles by place](docs/desk.md) · main
+
+Arrange a desk for home and another for work. Burrow switches layouts when it recognizes the network.
+Add Wi-Fi and Ethernet to the same place to keep one layout. On a new network, sharing waits until you choose a place.
+
+### [Windows Remote Desktop (RDP)](docs/desk.md) · main
+
+On a connected Windows PC that supports incoming RDP, enable Remote Desktop and choose **Open Remote Desktop**.
+Sign in with a Windows account. The screen follows the window size, and the focused window receives your keyboard
+and mouse input. The remote session does not yet carry clipboard data, sound, files or multiple displays.
+
+### VNC · In development
+
+VNC support is in development for viewing and controlling the desktop visible on the other computer.
+Neither the preview nor `main` can open a VNC connection yet.
 
 ## Build from source
 

@@ -65,6 +65,11 @@ for (const [root, copy] of [
   const home = read("");
   for (const text of [
     copy.intro,
+    copy.latestTitle,
+    copy.placesTitle,
+    copy.remoteTitle,
+    copy.vncTitle,
+    copy.inDevelopment,
     copy.featuresTitle,
     copy.screensTitle,
     copy.platformsTitle,
@@ -73,6 +78,10 @@ for (const [root, copy] of [
     copy.resources,
   ])
     assert(home.includes(text), text);
+  assert(home.includes('id="burrow-desk"') && home.includes('id="pause-desk"'));
+  assert(home.includes("prefers-reduced-motion"));
+  assert(home.includes("animation-iteration-count: infinite"));
+  assert(home.includes('rel="icon"'));
   assert.match(home, /data-anchor="deskline">[^<]*(?:<!--.*?-->)*<svg[^>]*viewBox=/);
   const screens = [...home.matchAll(/data-screen="(\w+)"([\s\S]*?)<\/details>/g)];
   assert.deepEqual(
@@ -124,11 +133,19 @@ for (const [root, copy] of [
   const { preview } = JSON.parse(readFileSync("../target/releases.json", "utf8"));
   const assets = preview === null ? [] : preview.assets;
   if (preview === null) {
+    assert(!home.includes("/releases/download/"));
     assert(downloads.includes('href="#source"'));
     assert(!downloads.includes('id="open"'));
   } else {
     assert.equal(assets.length, 2);
-    for (const text of ["shasum -a 256 FILE", copy.permissionsAgain])
+    const zip = assets.find(({ name }) => name.endsWith("-macos-arm64.zip"));
+    assert(zip);
+    for (const page of [home, downloads]) {
+      assert(page.includes('href="' + zip.url + '"'));
+      assert(page.includes(copy.downloadMac));
+      if (preview.tagName === "v2.0.0-next.1") assert(page.includes(copy.previewWarning));
+    }
+    for (const text of ["shasum -a 256 " + zip.name, copy.permissionsAgain, copy.noBuild])
       assert(downloads.includes(text), text);
     assert(downloads.includes(preview.tagName));
     assert(downloads.includes(copy.unsigned.replaceAll("&", "&amp;")));
@@ -138,7 +155,9 @@ for (const [root, copy] of [
   );
   assert.deepEqual(
     links.map(([, url, name]) => [url, name]).sort(([a], [b]) => a.localeCompare(b)),
-    assets.map(({ url, name }) => [url, name]).sort(([a], [b]) => a.localeCompare(b)),
+    assets
+      .map(({ url, name }) => [url, name.endsWith(".zip") ? copy.downloadMac : name])
+      .sort(([a], [b]) => a.localeCompare(b)),
   );
   assert.equal(downloads.includes(copy.unavailable), preview === null);
   console.log(
