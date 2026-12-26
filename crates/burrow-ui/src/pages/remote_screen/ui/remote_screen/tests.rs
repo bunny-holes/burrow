@@ -8,12 +8,12 @@ use burrow_app::port::remote_screen::{End, Picture, Pointer, Tile};
 use burrow_app::remote_screen::Trouble;
 use burrow_domain::{Computer, KeyCode, Os};
 use burrow_testkit::build::computer;
-use gpui::{
+use saseon::test::a11y_tree;
+use saseon::theme::{Scheme, Theme, ThemeMode};
+use saseon::{
     Keystroke, Modifiers, MouseButton, ScrollDelta, TestAppContext, TouchPhase, VisualTestContext,
     point, size,
 };
-use saseon::test::a11y_tree;
-use saseon::theme::{Scheme, ThemeMode};
 
 use super::*;
 
@@ -149,7 +149,7 @@ fn left(press: Press) -> Msg {
     })
 }
 
-#[gpui::test]
+#[saseon::test]
 fn who_signs_in_goes_to_the_core_and_the_password_leaves_its_field(cx: &mut TestAppContext) {
     let (core, mut window) = window(cx);
     core.heard(&mut window);
@@ -172,7 +172,7 @@ fn who_signs_in_goes_to_the_core_and_the_password_leaves_its_field(cx: &mut Test
     });
 }
 
-#[gpui::test]
+#[saseon::test]
 fn nobody_signs_in_without_a_name(cx: &mut TestAppContext) {
     let (core, mut window) = window(cx);
     core.heard(&mut window);
@@ -183,7 +183,7 @@ fn nobody_signs_in_without_a_name(cx: &mut TestAppContext) {
 }
 
 /// Assistive technology reads a password field, and never what is in it.
-#[gpui::test]
+#[saseon::test]
 fn the_password_is_never_read_out(cx: &mut TestAppContext) {
     let (_core, mut window) = window(cx);
     window.simulate_keystrokes("enter");
@@ -195,7 +195,7 @@ fn the_password_is_never_read_out(cx: &mut TestAppContext) {
     assert!(!tree.contains("correct horse"), "{tree}");
 }
 
-#[gpui::test]
+#[saseon::test]
 fn a_try_that_failed_says_why_and_takes_the_password_again(cx: &mut TestAppContext) {
     let (core, mut window) = window(cx);
     core.show(snapshot(Stage::SigningIn), &mut window);
@@ -213,7 +213,7 @@ fn a_try_that_failed_says_why_and_takes_the_password_again(cx: &mut TestAppConte
     });
 }
 
-#[gpui::test]
+#[saseon::test]
 fn the_core_hears_how_much_room_the_window_has(cx: &mut TestAppContext) {
     let (core, mut window) = window(cx);
     let device = window.update(|window, _| window.scale_factor());
@@ -244,7 +244,7 @@ fn the_core_hears_how_much_room_the_window_has(cx: &mut TestAppContext) {
     assert_eq!(core.heard_with_room(&mut window), [room(800., 300.)]);
 }
 
-#[gpui::test]
+#[saseon::test]
 fn the_keyboard_types_on_the_screen_once_it_is_shown(cx: &mut TestAppContext) {
     let (core, mut window) = window(cx);
     core.heard(&mut window);
@@ -262,7 +262,7 @@ fn the_keyboard_types_on_the_screen_once_it_is_shown(cx: &mut TestAppContext) {
 }
 
 /// A shortcut of the app or the system's menus is a shortcut there while the keyboard is there.
-#[gpui::test]
+#[saseon::test]
 fn shortcuts_go_to_the_screen_too(cx: &mut TestAppContext) {
     let (core, mut window) = window_with_a_screen(cx);
 
@@ -286,7 +286,7 @@ fn shortcuts_go_to_the_screen_too(cx: &mut TestAppContext) {
     assert!(window.debug_bounds("remote-screen").is_some());
 }
 
-#[gpui::test]
+#[saseon::test]
 fn the_pointer_is_on_the_pixel_under_it_and_its_buttons_go_there(cx: &mut TestAppContext) {
     let (core, mut window) = window_with_a_screen(cx);
 
@@ -319,7 +319,7 @@ fn the_pointer_is_on_the_pixel_under_it_and_its_buttons_go_there(cx: &mut TestAp
     assert_eq!(core.heard(&mut window), []);
 }
 
-#[gpui::test]
+#[saseon::test]
 fn the_wheel_turns_there(cx: &mut TestAppContext) {
     let (core, mut window) = window_with_a_screen(cx);
 
@@ -337,7 +337,7 @@ fn the_wheel_turns_there(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui::test]
+#[saseon::test]
 fn the_keys_that_give_the_keyboard_back_take_it_to_the_strip(cx: &mut TestAppContext) {
     let (core, mut window) = window_with_a_screen(cx);
 
@@ -365,7 +365,7 @@ fn the_keys_that_give_the_keyboard_back_take_it_to_the_strip(cx: &mut TestAppCon
     );
 }
 
-#[gpui::test]
+#[saseon::test]
 fn the_keyboard_leaves_with_the_window(cx: &mut TestAppContext) {
     let (core, mut window) = window_with_a_screen(cx);
 
@@ -377,7 +377,7 @@ fn the_keyboard_leaves_with_the_window(cx: &mut TestAppContext) {
 
 const TOLD: &str = "Your keyboard now types on able-tei.";
 
-#[gpui::test]
+#[saseon::test]
 fn how_to_get_the_keyboard_back_is_said_once(cx: &mut TestAppContext) {
     let (core, mut window) = window(cx);
     core.show(snapshot(shown()), &mut window);
@@ -408,7 +408,7 @@ fn how_to_get_the_keyboard_back_is_said_once(cx: &mut TestAppContext) {
 }
 
 /// Whoever found the keys needs no telling, and the keyboard stays where they took it.
-#[gpui::test]
+#[saseon::test]
 fn what_is_said_goes_with_the_keyboard(cx: &mut TestAppContext) {
     let (core, mut window) = window(cx);
     core.show(snapshot(shown()), &mut window);
@@ -429,7 +429,7 @@ fn what_is_said_goes_with_the_keyboard(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[saseon::test]
 fn ctrl_alt_del_is_a_button_and_says_that_it_was_sent(cx: &mut TestAppContext) {
     let (core, mut window) = window_with_a_screen(cx);
     window.simulate_resize(size(px(900.), px(440.)));
@@ -443,7 +443,7 @@ fn ctrl_alt_del_is_a_button_and_says_that_it_was_sent(cx: &mut TestAppContext) {
     assert!(a11y_tree(&mut window).contains("Button \"Ctrl+Alt+Del\""));
 }
 
-#[gpui::test]
+#[saseon::test]
 fn closing_the_window_closes_the_screen(cx: &mut TestAppContext) {
     let (core, mut window) = window_with_a_screen(cx);
     let Core { screen, told } = core;

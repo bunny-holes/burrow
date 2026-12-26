@@ -6,7 +6,7 @@ use std::thread;
 
 use burrow_app::mailbox;
 use burrow_pipe::{Error, Reach, Reached};
-use gpui::{App, AsyncApp, SharedString};
+use saseon::{App, AsyncApp, SharedString};
 use tokio::runtime::Handle;
 
 use crate::remote_screens;

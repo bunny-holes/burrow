@@ -85,8 +85,8 @@ fn main() -> anyhow::Result<()> {
     }
 }
 
-fn application() -> gpui::Application {
-    saseon::platform::application().with_assets(burrow_ui::Assets)
+fn application() -> saseon::Application {
+    saseon::platform::application().with_assets(burrow_ui::assets())
 }
 
 /// The runtime the connections run on, and on Windows the pipe to the core. It lives until the process ends.

@@ -7,5 +7,5 @@ pub(crate) use ui::{DebugScreen, debug_border};
 // For the Library, which draws the draft's computers and facts: the core gives the window none of those yet.
 #[cfg(debug_assertions)]
 pub(crate) use ui::{
-    ComputerLink, DebugActions, DebugComputer, DebugFacts, DebugState, DebugView, debug_window_size,
+    ComputerLink, DebugComputer, DebugFacts, DebugState, DebugView, debug_window_size,
 };

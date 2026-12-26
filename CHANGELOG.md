@@ -55,6 +55,11 @@ to move.
 
 ### Changed
 
+- The whole window is made of [saseon](https://github.com/bunny-holes/saseon)'s parts now, the design system Burrow shares
+  with its sibling apps, and only the logo is drawn by Burrow itself. Buttons, fields, lists, dialogs and what is told
+  look and work the same everywhere in it. What you may notice: a notice and a toast both stay for five seconds, Tab
+  reaches them last in the window, and Escape or their close button closes them. Up and Down go along the tabs at the
+  side, and Space or Return opens the page. The power button is a little smaller. (#64)
 - On a Mac, Burrow has the menus and keys of a Mac app: Settings… ⌘, and Hide in the application menu, Close ⌘W, the Edit
   menu, Desk, Log and Enter Full Screen under View, and Minimize ⌘M, Zoom and Cycle Through Windows ⌘` under Window.
   Close, from the menu, a key or the system, does to the desk what its own Close does, and ends any other window alone.
@@ -92,6 +97,8 @@ to move.
   with another computer's screen went too, and all of them came back whenever the app came forward, which some window
   managers do at once. The desk comes back with **Open Burrow** in the menu bar or, now, in Burrow's menu in the Dock, and
   with a press on the Dock's icon while no other window of Burrow is open. (#162)
+- On a Mac, turning Reduce Motion on or off in System Settings shows in Burrow at once. Before, it took until Burrow came
+  to the front again. (#64)
 - On a Mac, turning Accessibility on or off in System Settings shows on the desk within a few seconds, and the other
   computers hear of it. Before, Burrow went on with what it was when it started: it kept telling the others that they
   could be in control here, and held on to the mouse and keyboard, which can stall the input of the whole Mac. macOS

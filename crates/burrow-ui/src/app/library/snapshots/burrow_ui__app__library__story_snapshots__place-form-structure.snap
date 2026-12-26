@@ -7,19 +7,22 @@ Window
   RadioGroup "Add this network to"  orientation=Horizontal size_of_set=2
     RadioButton "New place"  on_action=Click,Focus position_in_set=0 selected=true toggled=True
     RadioButton "Existing place"  on_action=Click,Focus position_in_set=1 selected=false toggled=False
-  TextInput "Name"  on_action=Focus,SetValue placeholder=Studio value=""
-    TextRun  value=""
-  Button "Mark Peak"  on_action=Click,Focus selected=true
-  Button "Mark Clover"  on_action=Click,Focus selected=false
-  Button "Mark Fort"  on_action=Click,Focus selected=false
-  Button "Mark Spruce"  on_action=Click,Focus selected=false
-  Button "Mark Mushroom"  on_action=Click,Focus selected=false
-  Button "Mark Kite"  on_action=Click,Focus selected=false
-  Button "Mark Wing"  on_action=Click,Focus selected=false
-  Button "Mark Crown"  on_action=Click,Focus selected=false
-  Button "Mark Plus"  on_action=Click,Focus selected=false
-  Button "Mark Moon"  on_action=Click,Focus selected=false
+  Group "Name"
+    TextInput "Name"  on_action=Focus,SetValue placeholder=Studio value=""
+      TextRun  value=""
+  Group "Mark · Peak"
+    RadioGroup "Mark"  orientation=Horizontal size_of_set=10
+      RadioButton "Mark Peak"  on_action=Click,Focus position_in_set=0 selected=true toggled=True
+      RadioButton "Mark Clover"  on_action=Click,Focus position_in_set=1 selected=false toggled=False
+      RadioButton "Mark Fort"  on_action=Click,Focus position_in_set=2 selected=false toggled=False
+      RadioButton "Mark Spruce"  on_action=Click,Focus position_in_set=3 selected=false toggled=False
+      RadioButton "Mark Mushroom"  on_action=Click,Focus position_in_set=4 selected=false toggled=False
+      RadioButton "Mark Kite"  on_action=Click,Focus position_in_set=5 selected=false toggled=False
+      RadioButton "Mark Wing"  on_action=Click,Focus position_in_set=6 selected=false toggled=False
+      RadioButton "Mark Crown"  on_action=Click,Focus position_in_set=7 selected=false toggled=False
+      RadioButton "Mark Plus"  on_action=Click,Focus position_in_set=8 selected=false toggled=False
+      RadioButton "Mark Moon"  on_action=Click,Focus position_in_set=9 selected=false toggled=False
 
-story       0,0 438x306
-place-form  0,0 438x306
-place-name  0,156 438x36
+story       0,0 438x288
+place-form  0,0 438x288
+place-name  0,146 438x36

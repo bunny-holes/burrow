@@ -6,18 +6,18 @@
 use std::sync::LazyLock;
 use std::time::Duration;
 
-use burrow_domain::{Cell, DESK_COLUMNS, DESK_ROWS};
-use gpui::{
-    AppContext as _, Context, InteractiveElement as _, IntoElement, Modifiers, MouseMoveEvent,
-    ParentElement as _, PlatformInput, Render, Styled as _, TestAppContext, VisualTestContext,
-    Window, div, point, px, size,
-};
-use saseon::assets::Assets;
+use burrow_domain::{DESK_COLUMNS, DESK_ROWS};
 use saseon::test::{self, SceneTest};
 use saseon::theme::{Theme, ThemeMode};
+use saseon::{
+    AppContext as _, Context, InteractiveElement as _, IntoElement, Modifiers, MouseMoveEvent,
+    OperatingSystem, ParentElement as _, PlatformInput, Render, Styled as _, TestAppContext,
+    VisualTestContext, Window, div, point, px, size,
+};
 
 use super::{PLACED, SEVEN, STORIES, Story, StoryFrame, THREE, framed};
 use crate::app::theme::SCHEME;
+use crate::shared::assets::assets;
 
 const LOOKS: [(ThemeMode, &str); 2] = [(ThemeMode::Light, "light"), (ThemeMode::Dark, "dark")];
 
@@ -62,7 +62,6 @@ fn selectors() -> Vec<String> {
     add(&[
         "window-panel",
         "window-footer",
-        "window-veil",
         "app-version",
         "debug-window",
         "title-bar-logo",
@@ -73,62 +72,45 @@ fn selectors() -> Vec<String> {
         "window-bar-minimize",
         "window-bar-zoom",
         "no-desk",
-        "no-desk-title",
-        "no-desk-why",
     ]);
     add(&[
         "window-toolbar",
         "toolbar-title-icon",
         "toolbar-title-name",
         "toolbar-run",
-        "toolbar-run-icon",
         "toolbar-fact-0",
         "toolbar-fact-1",
         "toolbar-fact-2",
         "toolbar-fact-3",
         "toolbar-fact-4",
     ]);
-    add(&[
-        "window-tabs",
-        "tab-desk",
-        "tab-desk-icon",
-        "tab-settings",
-        "tab-settings-icon",
-        "tab-log",
-        "tab-log-icon",
-        "tab-bar",
-        "tab-dot",
-        "hold-cursor",
-    ]);
+    add(&["window-tabs"]);
+    for tab in 0..3 {
+        all.extend(["", "-mark", "-dot"].map(|part| format!("window-tabs-tab-{tab}{part}")));
+    }
+    let mut add = |names: &[&str]| all.extend(names.iter().map(|name| (*name).to_owned()));
     add(&["board"]);
     add(&[
         "board-card-studio",
         "board-card-desk",
         "board-card-thinkpad",
         "board-card-air",
-        "board-card-code",
         "board-card-butterbook",
         "board-card-old-macpro",
         "board-card-macpro",
-        "board-card-disagrees-macpro",
     ]);
-    let cells: Vec<String> = (0..DESK_ROWS)
-        .flat_map(|row| (0..DESK_COLUMNS).map(move |column| (column, row)))
-        .map(|(column, row)| {
-            let cell = Cell::new(column, row).expect("the cell is on the board");
-            format!("{}{}", char::from(b'A' + cell.column()), cell.row() + 1)
-        })
-        .collect();
-    all.extend(cells.iter().map(|cell| format!("board-put-{cell}")));
-    all.extend(cells.iter().map(|cell| format!("board-taken-{cell}")));
-    all.push("board-over".to_owned());
-    for cell in &cells {
-        all.extend(["right", "down"].map(|toward| format!("board-latency-{cell}-{toward}")));
+    for row in 0..DESK_ROWS {
+        for column in 0..DESK_COLUMNS {
+            let called = format!("{}{}", char::from(b'A' + column), row + 1);
+            all.extend(["put", "taken"].map(|kind| format!("board-{kind}-{called}")));
+            all.extend(["right", "below"].map(|to| format!("board-join-{column}-{row}-{to}")));
+        }
     }
     all.extend(
         [
             "inspector",
             "inspector-arranged",
+            "inspector-key",
             "inspector-remove",
             "airdrop-notice",
             "open-airdrop-settings",
@@ -139,7 +121,9 @@ fn selectors() -> Vec<String> {
             "input-access",
             "remote-desktop",
             "remote-desktops",
-            "turn-on-remote-desktop",
+            "remote-desktop-button",
+            "remote-desktop-offer-0",
+            "remote-desktop-offer-1",
             "desk-hint",
             "pairing-hint",
             "shelf",
@@ -150,11 +134,10 @@ fn selectors() -> Vec<String> {
         all.push(format!("shelf-card-{id}"));
         all.extend(["place", "ignore", "restore", "undo"].map(|kind| format!("shelf-{kind}-{id}")));
     }
-    all.extend(["settings", "log", "log-line", "log-warn-bar"].map(str::to_owned));
+    all.extend(["settings", "log", "log-line"].map(str::to_owned));
     all.extend(
         [
             "place",
-            "place-mark",
             "places",
             "place-row-0",
             "place-row-1",
@@ -174,30 +157,25 @@ fn selectors() -> Vec<String> {
     all.extend(
         [
             "debug",
-            "debug-handle",
-            "debug-close",
             "debug-computer",
             "debug-name",
+            "debug-graph",
             "debug-latency",
-            "sparkline",
         ]
         .map(str::to_owned),
     );
     for fact in ["tls", "port", "mdns", "rev", "ctl", "clip", "fp"] {
-        all.push(format!("debug-fact-row-{fact}"));
         all.push(format!("debug-fact-{fact}"));
     }
-    all.extend(["debug-copy", "notice"].map(str::to_owned));
+    all.push("debug-copy".to_owned());
+    all.extend(["remote-name", "remote-way", "remote-sign-in"].map(str::to_owned));
     all.extend(
         [
             "tip",
-            "toggle",
-            "toggle-knob",
-            "option-row",
-            "option-icon",
-            "option-title",
             "toast",
             "toast-icon",
+            "toast-title",
+            "toast-message",
             "toast-part-0",
             "toast-part-1",
             "toast-rule",
@@ -207,10 +185,9 @@ fn selectors() -> Vec<String> {
             "ask-detail",
             "ask-cancel",
             "ask-yes",
+            "pairing-dialog",
+            "pairing-dialog-title",
             "pairing",
-            "pairing-icon",
-            "pairing-title",
-            "pairing-line",
             "pairing-code",
             "pairing-status",
             "pairing-namesake",
@@ -222,8 +199,27 @@ fn selectors() -> Vec<String> {
     all
 }
 
-/// The story's tree and the boxes it draws, in `look`, with the pointer where the story wants it and the clock run.
-fn structure(cx: &mut TestAppContext, story: &'static Story, look: ThemeMode) -> String {
+/// Where the pointer rests in the story as `system` lays it out. A window's story says where its Minimize key is on a
+/// Mac; elsewhere that is the first of the three at the right.
+fn pointer_on(system: OperatingSystem, story: &Story) -> Option<(f32, f32)> {
+    const MINIMIZE_AT_THE_RIGHT: (f32, f32) = (1177., 21.);
+    let is_moved = matches!(story.frame, StoryFrame::Window) && system != OperatingSystem::Mac;
+    story.pointer.map(|pointer| {
+        if is_moved {
+            MINIMIZE_AT_THE_RIGHT
+        } else {
+            pointer
+        }
+    })
+}
+
+/// The story's tree and the boxes it draws, in `look`, with the pointer at `pointer` and the clock run.
+fn structure(
+    cx: &mut TestAppContext,
+    story: &'static Story,
+    look: ThemeMode,
+    pointer: Option<(f32, f32)>,
+) -> String {
     cx.update(|cx| {
         cx.set_global(Theme::new(SCHEME, look));
         cx.set_reduce_motion(true);
@@ -233,7 +229,7 @@ fn structure(cx: &mut TestAppContext, story: &'static Story, look: ThemeMode) ->
     let mut window: VisualTestContext = window.clone();
     // The test pointer rests on the window's corner, which would hover what stands there, so a story that wants none has
     // the pointer put just outside.
-    let (x, y) = story.pointer.unwrap_or((-1., -1.));
+    let (x, y) = pointer.unwrap_or((-1., -1.));
     window.simulate_mouse_move(point(px(x), px(y)), None, Modifiers::none());
     executor.advance_clock(SETTLE);
     window.run_until_parked();
@@ -249,29 +245,45 @@ fn structure(cx: &mut TestAppContext, story: &'static Story, look: ThemeMode) ->
     )
 }
 
-/// A window's controls follow the OS. Their side changes the drawing and the reading order.
-fn snapshot_key(story: &Story) -> String {
-    let has_controls =
-        matches!(story.frame, StoryFrame::Window) || story.key.starts_with("remote-strip");
-    if has_controls && !cfg!(target_os = "macos") {
-        format!("{}-controls-right", story.key)
-    } else {
-        story.key.to_owned()
+/// The systems a story is drawn for, on whichever one the test runs, each with the name its snapshots have. The keys of a
+/// window stand at its left on a Mac and at its right elsewhere, which changes the drawing and the reading order; a
+/// story without them is the same everywhere.
+fn systems(story: &Story) -> Vec<(OperatingSystem, String)> {
+    let mut systems = vec![(OperatingSystem::Mac, story.key.to_owned())];
+    if draws_window_keys(story) {
+        let elsewhere = format!("{}-controls-right", story.key);
+        systems.push((OperatingSystem::Linux, elsewhere));
     }
+    systems
 }
 
-#[gpui::test]
+fn draws_window_keys(story: &Story) -> bool {
+    matches!(story.frame, StoryFrame::Window)
+        || ["remote-strip", "debug"]
+            .iter()
+            .any(|part| story.key.starts_with(part))
+}
+
+#[saseon::test]
 fn every_story_keeps_its_tree_and_boxes(cx: &mut TestAppContext) {
     cx.update(saseon::init);
     for story in &STORIES {
-        let light = structure(cx, story, ThemeMode::Light);
-        assert_eq!(
-            structure(cx, story, ThemeMode::Dark),
-            light,
-            "{}: dark changes the colours only",
-            story.key
-        );
-        insta::assert_snapshot!(format!("{}-structure", snapshot_key(story)), light);
+        for (system, key) in systems(story) {
+            cx.update(|cx| test::system(cx, system));
+            let pointer = pointer_on(system, story);
+            let light = structure(cx, story, ThemeMode::Light, pointer);
+            assert_eq!(
+                structure(cx, story, ThemeMode::Dark, pointer),
+                light,
+                "{key}: dark changes the colours only"
+            );
+            assert_eq!(
+                light.contains("window-bar-close"),
+                draws_window_keys(story),
+                "{key}: a story with a window's keys is drawn for each system"
+            );
+            insta::assert_snapshot!(format!("{key}-structure"), light);
+        }
     }
 }
 
@@ -281,15 +293,21 @@ fn every_story_keeps_its_tree_and_boxes(cx: &mut TestAppContext) {
 fn every_story_keeps_its_scene_in_each_look() {
     let (width, height) = WINDOW;
     for (look, look_name) in LOOKS {
-        let mut scene = SceneTest::new(Assets);
+        let mut scene = SceneTest::new(assets());
         scene.app().update(|cx| {
             saseon::init(cx);
             cx.set_global(Theme::new(SCHEME, look));
             // A new ring's outer circle then stands whole, as in the pictures, instead of at some point of its sweep.
             cx.set_reduce_motion(true);
         });
-        for story in &STORIES {
-            let frame = match (story.frame, story.pointer) {
+        let drawn = STORIES.iter().flat_map(|story| {
+            systems(story)
+                .into_iter()
+                .map(move |system| (story, system))
+        });
+        for (story, (system, key)) in drawn {
+            scene.app().update(|cx| test::system(cx, system));
+            let frame = match (story.frame, pointer_on(system, story)) {
                 (_, None) => scene.draw(size(px(width), px(height)), |_, cx| {
                     cx.new(|_| Alone(story))
                 }),
@@ -308,7 +326,7 @@ fn every_story_keeps_its_scene_in_each_look() {
                 ),
                 (_, Some(_)) => continue,
             };
-            insta::assert_snapshot!(format!("{}-scene-{look_name}", snapshot_key(story)), frame);
+            insta::assert_snapshot!(format!("{key}-scene-{look_name}"), frame);
         }
     }
 }

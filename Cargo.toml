@@ -30,17 +30,16 @@ burrow-service = { path = "crates/burrow-service" }
 burrow-ui = { path = "crates/burrow-ui" }
 burrow-testkit = { path = "crates/burrow-testkit" }
 
-# GPUI as saseon pins it, under the name `gpui` (GPUI's macros write `::gpui`); the platform is `saseon::platform`.
-gpui = { package = "saseon-gpui", git = "https://github.com/bunny-holes/saseon", branch = "main" }
-# The line language the views are drawn in: theme tokens, drawing, fonts, icons and the small controls.
+# All of Burrow's UI: the line language the views are drawn in, every control, the window, and GPUI itself, which saseon
+# re-exports at its root. No crate here names a GPUI crate (the architecture test checks it); GPUI's macros write
+# `::gpui`, so `burrow-ui` calls saseon by that name too.
 # Our own crate (bunny-holes/saseon), following its main branch; Cargo.lock holds the commit, and
-# `cargo update -p saseon` takes the latest.
-saseon = { git = "https://github.com/bunny-holes/saseon", branch = "main" }
+# `cargo update -p saseon` takes the latest. Its parts and its charts, without the carousel, the diff and the speech,
+# which Burrow does not use.
+saseon = { git = "https://github.com/bunny-holes/saseon", branch = "main", default-features = false, features = ["parts", "chart"] }
 # The channel GPUI already uses: the core thread hands snapshots to a GPUI foreground task through it.
 async-channel = "2"
-# Reads accessibility properties GPUI's div has no method for (disabled, toggled); saseon uses it too. The version GPUI uses.
-accesskit = "0.24"
-# The AppKit call neither GPUI nor saseon makes yet: reading the reduced-motion setting (`app::motion`).
+# The Objective-C runtime, through which burrow-clipboard asks the macOS pasteboard.
 objc2 = "=0.6.5"
 # The icon in the Mac's menu bar, which GPUI does not make (`app::tray`). No default features: they are Linux's.
 tray-icon = { version = "0.29", default-features = false }

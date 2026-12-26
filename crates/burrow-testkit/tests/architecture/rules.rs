@@ -1,6 +1,6 @@
 //! The rules from `AGENTS.md` that the manifests can answer: which crate may use which, which outside crates the
-//! domain and the core may use, and that every crate takes the workspace lints. The rules of `design/UI.md` that
-//! the source of `burrow-ui` can answer are in `ui_rules`.
+//! domain and the core may use, that GPUI is reached through saseon, and that every crate takes the workspace lints. The
+//! rules of `design/UI.md` that the source of `burrow-ui` can answer are in `ui_rules`.
 
 use std::fmt;
 
@@ -11,25 +11,33 @@ use crate::workspace::{Crate, Kind, Workspace};
 pub(crate) enum Rule {
     CrateDependencyForbidden,
     ExternalCrateUnlisted,
+    GpuiOutsideSaseon,
     LintsNotInherited,
     LayerImportUpward,
     CrossSliceImport,
     SegmentNotPrivate,
     CoreInView,
     RawColorLiteral,
+    LookOutsideSaseon,
+    DrawingOutsideSaseon,
+    ControlOutsideSaseon,
     WindowFrameOutsideSaseon,
 }
 
 impl Rule {
-    pub(crate) const ALL: [Self; 9] = [
+    pub(crate) const ALL: [Self; 13] = [
         Self::CrateDependencyForbidden,
         Self::ExternalCrateUnlisted,
+        Self::GpuiOutsideSaseon,
         Self::LintsNotInherited,
         Self::LayerImportUpward,
         Self::CrossSliceImport,
         Self::SegmentNotPrivate,
         Self::CoreInView,
         Self::RawColorLiteral,
+        Self::LookOutsideSaseon,
+        Self::DrawingOutsideSaseon,
+        Self::ControlOutsideSaseon,
         Self::WindowFrameOutsideSaseon,
     ];
 
@@ -38,12 +46,16 @@ impl Rule {
         match self {
             Self::CrateDependencyForbidden
             | Self::ExternalCrateUnlisted
+            | Self::GpuiOutsideSaseon
             | Self::LintsNotInherited => "manifest",
             Self::LayerImportUpward
             | Self::CrossSliceImport
             | Self::SegmentNotPrivate
             | Self::CoreInView
             | Self::RawColorLiteral
+            | Self::LookOutsideSaseon
+            | Self::DrawingOutsideSaseon
+            | Self::ControlOutsideSaseon
             | Self::WindowFrameOutsideSaseon => "file",
         }
     }
@@ -52,12 +64,16 @@ impl Rule {
         match self {
             Self::CrateDependencyForbidden => "CRATE_DEPENDENCY_FORBIDDEN",
             Self::ExternalCrateUnlisted => "EXTERNAL_CRATE_UNLISTED",
+            Self::GpuiOutsideSaseon => "GPUI_OUTSIDE_SASEON",
             Self::LintsNotInherited => "LINTS_NOT_INHERITED",
             Self::LayerImportUpward => "LAYER_IMPORT_UPWARD",
             Self::CrossSliceImport => "CROSS_SLICE_IMPORT",
             Self::SegmentNotPrivate => "SEGMENT_NOT_PRIVATE",
             Self::CoreInView => "CORE_IN_VIEW",
             Self::RawColorLiteral => "RAW_COLOR_LITERAL",
+            Self::LookOutsideSaseon => "LOOK_OUTSIDE_SASEON",
+            Self::DrawingOutsideSaseon => "DRAWING_OUTSIDE_SASEON",
+            Self::ControlOutsideSaseon => "CONTROL_OUTSIDE_SASEON",
             Self::WindowFrameOutsideSaseon => "WINDOW_FRAME_OUTSIDE_SASEON",
         }
     }
@@ -134,6 +150,8 @@ pub(crate) fn check(workspace: &Workspace) -> Vec<Violation> {
             read[Rule::ExternalCrateUnlisted as usize] += 1;
             external_crates(krate, allowed, &mut violations);
         }
+        read[Rule::GpuiOutsideSaseon as usize] += 1;
+        gpui_crates(krate, &mut violations);
         read[Rule::LintsNotInherited as usize] += 1;
         if !krate.lints_inherited {
             violations.push(violation(
@@ -212,6 +230,30 @@ fn external_crates(krate: &Crate, allowed: &[&str], violations: &mut Vec<Violati
                 "{} may use only {} from outside; widening that is the owner's decision",
                 krate.name,
                 allowed.join(", ")
+            ),
+        ));
+    }
+}
+
+/// Whether the package is GPUI or a part of it: GPUI's own crates, its behaviour layer, saseon's re-export of it and
+/// GPUI Kit's.
+fn is_gpui(package: &str) -> bool {
+    package == "saseon-gpui"
+        || package == "gpui"
+        || package.starts_with("gpui-")
+        || package.starts_with("gpui_")
+}
+
+/// saseon decides which GPUI the app runs on and re-exports it whole, so no crate here depends on one.
+fn gpui_crates(krate: &Crate, violations: &mut Vec<Violation>) {
+    for dependency in krate.dependencies.iter().filter(|d| is_gpui(&d.name)) {
+        violations.push(violation(
+            Rule::GpuiOutsideSaseon,
+            krate,
+            krate.line_of(dependency),
+            format!(
+                "{} depends on {}: reach GPUI through saseon, which re-exports it",
+                krate.name, dependency.name
             ),
         ));
     }

@@ -5,7 +5,7 @@ use burrow_app::Snapshot;
 use burrow_app::port::notifier::Notifier;
 use burrow_app::port::presenter::Presenter;
 use burrow_domain::{Notice, NoticeKind};
-use gpui::{
+use saseon::{
     AnyWindowHandle, App, AsyncApp, SystemNotification, SystemNotificationResponse, WeakEntity,
 };
 

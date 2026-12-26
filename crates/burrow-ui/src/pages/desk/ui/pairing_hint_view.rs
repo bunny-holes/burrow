@@ -1,10 +1,14 @@
 use burrow_domain::PairingCode;
-use gpui::{
-    App, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, svg,
+use saseon::component::Size;
+use saseon::space::Space;
+use saseon::text::Step;
+use saseon::theme::{Theme, Tone};
+use saseon::{
+    ActiveTheme as _, App, Div, Icon, IconName, InteractiveElement as _, IntoElement,
+    ParentElement as _, RenderOnce, Role, SharedString, Sizable as _, Stateful,
+    StatefulInteractiveElement as _, Styled as _, ThemeStyled as _, Window, div,
+    prelude::FluentBuilder as _, px,
 };
-use saseon::IconName;
-use saseon::theme::{MONO, SANS, Theme};
 
 /// What the line under the board says of pairing.
 #[derive(Clone, PartialEq, Debug)]
@@ -18,11 +22,9 @@ pub(crate) enum PairingHintState {
     Disagreeing { said: SharedString },
 }
 
-/// The draft's `h-7` line under the board, kept while empty so nothing moves when it fills. A sentence of desks that
-/// disagree may wrap, and the line grows with it.
+/// The line under the board, kept while empty so nothing moves when it fills. A sentence of desks that disagree may
+/// wrap, and the line grows with it.
 const HEIGHT: f32 = 28.;
-const TEXT_SIZE: f32 = 14.;
-const ICON: f32 = 18.;
 
 /// The line under the board: the other half of pairing is at the other computer, so it says what to type there, or
 /// what keeps the two desks apart.
@@ -39,7 +41,7 @@ impl PairingHintView {
 
 impl RenderOnce for PairingHintView {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = *cx.global::<Theme>();
+        let theme = *cx.theme();
         div()
             .debug_selector(|| "desk-hint".to_owned())
             .min_h(px(HEIGHT))
@@ -55,7 +57,7 @@ impl RenderOnce for PairingHintView {
 }
 
 /// The line's icon and words, read by the eye; a screen reader hears `said`.
-fn hint(icon: IconName, said: SharedString, theme: &Theme) -> gpui::Stateful<gpui::Div> {
+fn hint(icon: IconName, said: SharedString, theme: &Theme) -> Stateful<Div> {
     div()
         .id("pairing-hint")
         .role(Role::Status)
@@ -63,35 +65,30 @@ fn hint(icon: IconName, said: SharedString, theme: &Theme) -> gpui::Stateful<gpu
         .debug_selector(|| "pairing-hint".to_owned())
         .flex()
         .items_center()
-        .gap(px(8.))
+        .gap_by(Space::Near)
         .min_w_0()
-        .font_family(SANS)
-        .font_weight(FontWeight::MEDIUM)
-        .text_size(px(TEXT_SIZE))
-        .line_height(px(TEXT_SIZE * 1.5))
-        .text_color(theme.ink())
+        .step(Step::Strong)
+        .tone(Tone::Ink, theme)
         .child(
-            svg()
-                .path(icon.path())
-                .size(px(ICON))
-                .flex_none()
-                .text_color(theme.ink()),
+            Icon::new(icon)
+                .with_size(Size::Small)
+                .tone(Tone::Ink, theme),
         )
 }
 
-fn code_hint(name: &SharedString, code: PairingCode, theme: &Theme) -> gpui::Stateful<gpui::Div> {
+fn code_hint(name: &SharedString, code: PairingCode, theme: &Theme) -> Stateful<Div> {
     hint(
         IconName::Link,
         SharedString::from(format!("Enter {code} on {name} to pair.")),
         theme,
     )
     .child("Enter")
-    .child(div().font_family(MONO).child(code.to_string()))
+    .child(div().step(Step::Mono).child(code.to_string()))
     .child(SharedString::from(format!("on {name}")))
 }
 
 /// The whole sentence, wrapped rather than cut, since what settles it comes last; the icon stays by its first line.
-fn disagreeing_hint(said: SharedString, theme: &Theme) -> gpui::Stateful<gpui::Div> {
+fn disagreeing_hint(said: SharedString, theme: &Theme) -> Stateful<Div> {
     hint(IconName::Warn, said.clone(), theme)
         .items_start()
         .child(div().flex_1().min_w_0().child(said))

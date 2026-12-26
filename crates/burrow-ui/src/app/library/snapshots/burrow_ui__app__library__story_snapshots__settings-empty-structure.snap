@@ -3,27 +3,31 @@ source: crates/burrow-ui/src/app/library/story_snapshots.rs
 expression: light
 ---
 Window
-  Heading "Network"  level=3
-  Label  value=Port
-  RadioGroup "Port"
-    RadioButton "Auto"  toggled=False
-    RadioButton "Manual"  toggled=False
-  Label  value="—"
-  Heading "Switching screens"  level=3
-  Label  value="Wait at the edge"
-  SpinButton "Wait at the edge"
-  Label  value="Double tap within"
-  SpinButton "Double tap within"
-  Switch "Relative mouse movement"  toggled=False
-  Switch "Scroll Lock keeps the cursor here"  toggled=False
-  Heading "Clipboard"  level=3
-  Switch "Share the clipboard"  toggled=False
-  Switch "Tell me when it is too big to share"  toggled=False
+  Group "Network"
+    Group "Port"
+      RadioGroup "Port"  orientation=Horizontal size_of_set=2
+        RadioButton "Auto"  position_in_set=0 selected=false toggled=False
+        RadioButton "Manual"  position_in_set=1 selected=false toggled=False
+    Group
+      Label  value="—"
+  Group "Switching screens"
+    Group "Wait at the edge"
+      SpinButton "Wait at the edge"  numeric_value_step=1.0
+        Button "Decrease"
+        TextInput "Wait at the edge"  on_action=Focus value=""
+          TextRun  value=""
+        Button "Increase"
+    Group "Double tap within"
+      SpinButton "Double tap within"  numeric_value_step=1.0
+        Button "Decrease"
+        TextInput "Double tap within"  on_action=Focus value=""
+          TextRun  value=""
+        Button "Increase"
+    Switch "Relative mouse movement"  toggled=False
+    Switch "Scroll Lock keeps the cursor here"  toggled=False
+  Group "Clipboard"
+    Switch "Share the clipboard"  toggled=False
+    Switch "Tell me when it is too big to share"  toggled=False
 
-story         0,0 1198x404
-settings      0,0 1198x404
-toggle        526,361 42x22
-toggle-knob   531,366 12x12
-option-row    21,361 547x22
-option-icon   21,362 20x20
-option-title  53,361.5 461x20.5
+story     0,0 1198x338
+settings  0,0 1198x338

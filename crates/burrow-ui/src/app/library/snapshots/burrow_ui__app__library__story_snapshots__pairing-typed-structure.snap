@@ -3,17 +3,16 @@ source: crates/burrow-ui/src/app/library/story_snapshots.rs
 expression: light
 ---
 Window
-  Dialog "thinkpad wants to share this keyboard and mouse"
+  Dialog "thinkpad wants to share this keyboard and mouse"  on_action=Focus  focused
     Heading "thinkpad wants to share this keyboard and mouse"  level=2
     Label  value="Type the code thinkpad shows."
     TextInput "Pairing code"  on_action=Focus,SetValue placeholder="000 000" value="482 9"
       TextRun  value="482 9"
     Button "Decline"  on_action=Click,Focus
 
-story            0,0 400x274
-pairing          0,0 400x274
-pairing-icon     21,21 48x48
-pairing-title    85,23 294x50
-pairing-line     85,79 294x21
-pairing-code     85,116 294x48
-pairing-decline  272,225 115x36
+story                 0,0 520x440
+pairing-dialog        760,406 400x268
+pairing-dialog-title  781,421 358x48
+pairing               781,504 358x88
+pairing-code          781,532 358x36
+pairing-decline       1032,625 115x36

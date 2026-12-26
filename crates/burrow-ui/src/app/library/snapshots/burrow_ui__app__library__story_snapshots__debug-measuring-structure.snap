@@ -3,49 +3,56 @@ source: crates/burrow-ui/src/app/library/story_snapshots.rs
 expression: light
 ---
 Window
-  Dialog "Debug"
-    Label  value=Debug
-    Button "Close debug window"  on_action=Click,Focus
-    List
-      ListItem "desk-pc —"
-      ListItem "thinkpad —"
-    DescriptionList
-      Term "tls"
-      Definition "1.3 · X25519MLKEM768"
-      Term "port"
-      Definition "24801 auto"
-      Term "mdns"
-      Definition "_burrow._tcp"
-      Term "rev"
-      Definition "14 · same on all"
-      Term "ctl"
-      Definition "studio-mac"
-      Term "clip"
-      Definition "studio-mac · 12 KB"
-      Term "fp"
-      Definition "3F:A1:0C:77:5D:92:E4:18"
-        Button "Copy fingerprint"
+  Button "Close"  on_action=Click
+  List "Computers"
+    ListItem "desk-pc —"
+    ListItem "thinkpad —"
+  DescriptionList
+    Term
+      Label  value=tls
+    Definition
+      Label  value="1.3 · X25519MLKEM768"
+    Term
+      Label  value=port
+    Definition
+      Label  value="24801 auto"
+    Term
+      Label  value=mdns
+    Definition
+      Label  value="_burrow._tcp"
+    Term
+      Label  value=rev
+    Definition
+      Label  value="14 · same on all"
+    Term
+      Label  value=ctl
+    Definition
+      Label  value=studio-mac
+    Term
+      Label  value=clip
+    Definition
+      Label  value="studio-mac · 12 KB"
+    Term
+      Label  value=fp
+    Definition
+      Label  value="3F:A1:0C:77:5D:92:E4:18"
+      Button "Copy fingerprint"
 
-story                0,0 320x291
-debug                1,1 318x289
-debug-handle         1,1 286x35
-debug-close          287,4.5 28x28
-debug-computer       13,77 294x20
-debug-name           43,77 102x19.5
-debug-latency        261,78 46x18
-sparkline            155,77 96x20
-debug-fact-row-tls   13,122 294x18
-debug-fact-tls       58,122 249x18
-debug-fact-row-port  13,144 294x18
-debug-fact-port      58,144 249x18
-debug-fact-row-mdns  13,166 294x18
-debug-fact-mdns      58,166 249x18
-debug-fact-row-rev   13,188 294x18
-debug-fact-rev       58,188 249x18
-debug-fact-row-ctl   13,210 294x18
-debug-fact-ctl       58,210 249x18
-debug-fact-row-clip  13,232 294x18
-debug-fact-clip      58,232 249x18
-debug-fact-row-fp    13,254 294x24
-debug-fact-fp        58,254 249x24
-debug-copy           283,254 24x24
+story              0,0 340x307
+window-bar         1,1 338x40
+window-bar-strip   1,1 338x39
+window-bar-handle  69,1 214x39
+window-bar-close   22,10 30x22
+debug              1,41 338x265
+debug-computer     13,81 314x20
+debug-name         37,81 130x20
+debug-graph        175,81 96x20
+debug-latency      279,83 48x16
+debug-fact-tls     61,126 266x20
+debug-fact-port    61,150 266x20
+debug-fact-mdns    61,174 266x20
+debug-fact-rev     61,198 266x20
+debug-fact-ctl     61,222 266x20
+debug-fact-clip    61,246 266x20
+debug-fact-fp      61,272 234x20
+debug-copy         303,270 24x24

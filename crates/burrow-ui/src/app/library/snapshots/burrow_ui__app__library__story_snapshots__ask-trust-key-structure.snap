@@ -9,7 +9,7 @@ Window
     Button "Cancel"
     Button "Trust"
 
-story       0,0 400x241
+story       0,0 520x440
 ask         0,0 400x241
 ask-icon    21,21 48x48
 ask-title   85,23 294x25

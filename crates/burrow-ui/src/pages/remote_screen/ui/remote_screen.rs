@@ -3,21 +3,21 @@ use std::time::Duration;
 use burrow_app::port::remote_screen::{Password, ScreenInput, SignIn};
 use burrow_app::remote_screen::{Msg, Snapshot, Stage};
 use burrow_domain::{Button, Press, ScreenSize};
-use gpui::prelude::FluentBuilder as _;
-use gpui::{
+use saseon::button::Button as ActionButton;
+use saseon::input::{InputEvent, InputState};
+use saseon::keys::pressed_key;
+use saseon::live_picture::{LivePicture, LivePictureState};
+use saseon::prelude::FluentBuilder as _;
+use saseon::scroll::ScrollableElement as _;
+use saseon::theme::Fill;
+use saseon::{ActiveTheme as _, StyledExt as _, ThemeStyled, WindowExt as _};
+use saseon::{
     Anchor, AnyElement, App, AppContext as _, ClickEvent, Context, Entity, FocusHandle,
     InteractiveElement, IntoElement, KeyUpEvent, KeystrokeEvent, ModifiersChangedEvent,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point, Render, Role,
     ScrollEvent, StatefulInteractiveElement as _, Styled, Subscription, Task, WeakEntity, Window,
     canvas, div, px,
 };
-use saseon::WindowExt as _;
-use saseon::button::Button as ActionButton;
-use saseon::input::{InputEvent, InputState};
-use saseon::keys::pressed_key;
-use saseon::live_picture::{LivePicture, LivePictureState};
-use saseon::scroll::ScrollableElement as _;
-use saseon::theme::Theme;
 
 use super::sign_in_view::{SignInActions, SignInView};
 use super::strip_view::{StripActions, StripView};
@@ -72,7 +72,7 @@ pub(crate) struct RemoteScreen {
 /// Set once the app has said how to get the keyboard back.
 struct Told;
 
-impl gpui::Global for Told {}
+impl saseon::Global for Told {}
 
 impl RemoteScreen {
     /// A window that shows `snapshot`, the first its core gave.
@@ -390,7 +390,7 @@ impl RemoteScreen {
             .on_modifiers_changed(
                 cx.listener(|screen, event, _, _| screen.modifiers_changed(event)),
             )
-            .when(!self.snapshot.is_reachable, |screen| screen.opacity(0.4));
+            .when(!self.snapshot.is_reachable, ThemeStyled::faint);
         if self.fit {
             screen.child(drawn).into_any_element()
         } else {
@@ -458,7 +458,6 @@ fn room_of(width: Pixels, height: Pixels, window: &Window) -> ScreenSize {
 
 impl Render for RemoteScreen {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = *cx.global::<Theme>();
         let strip = StripView {
             state: api::strip_state(&self.snapshot),
             fit: self.fit,
@@ -490,9 +489,8 @@ impl Render for RemoteScreen {
         };
         div()
             .size_full()
-            .flex()
-            .flex_col()
-            .bg(theme.ground())
+            .v_flex()
+            .fill(Fill::Ground, cx.theme())
             .child(strip)
             .child(
                 div()

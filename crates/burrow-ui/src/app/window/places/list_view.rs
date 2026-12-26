@@ -1,23 +1,28 @@
+use std::rc::Rc;
+
 use burrow_domain::{Mark, NetworkId, PlaceId, PlaceName};
-use gpui::{
-    App, ClickEvent, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
-    prelude::FluentBuilder as _, px,
-};
 use saseon::a11y::static_text;
 use saseon::button::{Button, ButtonVariants as _};
 use saseon::component::Size;
-use saseon::draw::{Cut, plate};
-use saseon::label::Label;
-use saseon::theme::{DISPLAY, SANS, Theme};
-use saseon::{IconName, Sizable as _};
+use saseon::list::ListItem;
+use saseon::space::Space;
+use saseon::styled::Side;
+use saseon::text::Step;
+use saseon::theme::{Theme, Tone};
+use saseon::{
+    ActiveTheme as _, App, ClickEvent, Disableable as _, IconName, InteractiveElement as _,
+    IntoElement, ParentElement as _, RenderOnce, Role, SharedString, Sizable as _,
+    StatefulInteractiveElement as _, Styled as _, StyledExt as _, ThemeStyled as _, Window, div,
+    prelude::FluentBuilder as _, px,
+};
 
 use crate::entities::place::{PlaceMark, networks_text};
 use crate::shared::callback::Callback;
+use crate::shared::text::heading;
 
 /// The draft's list scrolls past this height.
 const LIST_HEIGHT: f32 = 380.;
-const MARK_BOX: f32 = 44.;
+const MARK_SIZE: f32 = 24.;
 
 #[derive(Clone, PartialEq, Debug)]
 pub(crate) struct PlacesState {
@@ -105,7 +110,7 @@ pub(crate) struct PlaceListView {
 
 impl RenderOnce for PlaceListView {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = *cx.global::<Theme>();
+        let theme = *cx.theme();
         let PlacesState { at, places, .. } = self.state;
         let ListActions {
             forget_network,
@@ -113,31 +118,30 @@ impl RenderOnce for PlaceListView {
             rename,
             delete,
         } = self.actions;
-        let (rename, delete) = (std::rc::Rc::new(rename), std::rc::Rc::new(delete));
+        let (rename, delete) = (Rc::new(rename), Rc::new(delete));
         // While the network is not known, a place cannot be deleted: it may be the one of this network.
         let can_delete = at != At::Between;
+        let none = places.is_empty();
+        let rows = places.into_iter().enumerate().map(|(index, row)| {
+            place_row(
+                index,
+                row,
+                can_delete,
+                Rc::clone(&rename),
+                Rc::clone(&delete),
+            )
+        });
         div()
             .debug_selector(|| "places".to_owned())
-            .flex()
-            .flex_col()
-            .font_family(SANS)
-            .text_color(theme.ink())
+            .v_flex()
             .child(
                 div()
-                    .p(px(16.))
-                    .border_b_1()
-                    .border_color(theme.hair())
+                    .v_flex()
+                    .gap_by(Space::Near)
+                    .pad(Space::Inset)
+                    .rule(Side::Bottom, Tone::Hair, &theme)
                     .child(
-                        div()
-                            .id("places-title")
-                            .role(Role::Heading)
-                            .aria_level(2)
-                            .aria_label("Places")
-                            .font_family(DISPLAY)
-                            .text_size(px(20.))
-                            .line_height(px(25.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child("Places"),
+                        heading("places-title", 2, "Places", Step::Title).tone(Tone::Ink, &theme),
                     )
                     .child(words(
                         "places-help",
@@ -149,41 +153,27 @@ impl RenderOnce for PlaceListView {
             .child(
                 div()
                     .id("places-list")
-                    .role(Role::List)
+                    .role(Role::Group)
                     .aria_label("Your places")
                     .max_h(px(LIST_HEIGHT))
                     .overflow_y_scroll()
-                    .flex()
-                    .flex_col()
-                    .gap(px(4.))
-                    .p(px(8.))
-                    .when(places.is_empty(), |list| {
-                        list.child(div().p(px(8.)).child(words(
+                    .when(none, |list| {
+                        list.child(div().pad(Space::Inset).child(words(
                             "places-none",
                             "No saved places.",
                             &theme,
                         )))
                     })
-                    .children(places.into_iter().enumerate().map(|(index, row)| {
-                        let (rename, delete) =
-                            (std::rc::Rc::clone(&rename), std::rc::Rc::clone(&delete));
-                        place_row(index, row, can_delete, rename, delete, &theme)
-                    })),
+                    .children(rows),
             )
     }
 }
 
-fn words(id: &'static str, text: impl Into<SharedString>, theme: &Theme) -> impl IntoElement {
-    let text = text.into();
+fn words(id: &'static str, text: &'static str, theme: &Theme) -> impl IntoElement {
     static_text(
         id,
-        text.clone(),
-        div()
-            .mt(px(4.))
-            .text_size(px(14.))
-            .line_height(px(20.))
-            .text_color(theme.muted())
-            .child(text),
+        text,
+        div().step(Step::Body).tone(Tone::Muted, theme).child(text),
     )
 }
 
@@ -193,44 +183,36 @@ fn this_network(
     forget: Callback<ClickEvent>,
     add: Callback<ClickEvent>,
     theme: &Theme,
-) -> gpui::AnyElement {
-    let row = div().mt(px(12.)).flex().items_center().gap(px(8.));
+) -> impl IntoElement {
     match at {
-        At::Between => row
-            .child(words(
-                "places-between",
-                "Checking the network. Sharing is off.",
-                theme,
-            ))
-            .into_any_element(),
-        At::Outside { network: None } => row
-            .child(words(
-                "places-unknown-network",
-                "Burrow cannot tell this network from others, so it cannot be a place.",
-                theme,
-            ))
-            .into_any_element(),
-        At::Outside { network: Some(_) } => row
-            .child(
-                Button::new("place-add-network")
-                    .label("Add this network to a place\u{2026}")
-                    .w_full()
-                    .on_click(move |event, window, cx| add(event, window, cx)),
-            )
-            .into_any_element(),
-        At::Here { .. } => row
+        At::Between => div().child(words(
+            "places-between",
+            "Checking the network. Sharing is off.",
+            theme,
+        )),
+        At::Outside { network: None } => div().child(words(
+            "places-unknown-network",
+            "Burrow cannot tell this network from others, so it cannot be a place.",
+            theme,
+        )),
+        At::Outside { network: Some(_) } => div().child(
+            Button::new("place-add-network")
+                .label("Add this network to a place\u{2026}")
+                .w_full()
+                .on_click(move |event, window, cx| add(event, window, cx)),
+        ),
+        At::Here { .. } => div()
+            .flex()
+            .items_center()
             .justify_between()
-            .child(static_text(
-                "places-wrong",
-                "Wrong place?",
-                div().text_size(px(14.)).child("Wrong place?"),
-            ))
+            .gap_by(Space::Near)
+            .child(words("places-wrong", "Wrong place?", theme))
             .child(
                 Button::new("place-forget-network")
                     .label("Forget this network")
+                    .with_size(Size::Small)
                     .on_click(move |event, window, cx| forget(event, window, cx)),
-            )
-            .into_any_element(),
+            ),
     }
 }
 
@@ -238,9 +220,8 @@ fn place_row(
     index: usize,
     row: PlaceRow,
     can_delete: bool,
-    rename: std::rc::Rc<Callback<PlaceId>>,
-    delete: std::rc::Rc<Callback<PlaceId>>,
-    theme: &Theme,
+    rename: Rc<Callback<PlaceId>>,
+    delete: Rc<Callback<PlaceId>>,
 ) -> impl IntoElement {
     let PlaceRow {
         id,
@@ -250,69 +231,27 @@ fn place_row(
         computers,
         is_here,
     } = row;
-    let line = format!(
+    let reach = format!(
         "{}{}",
         if is_here { "Here \u{b7} " } else { "" },
         networks_text(networks)
     );
-    let said = format!("{name}, mark {mark}, {line}, {computers}");
-    div()
-        .id(("place-row", index))
-        .debug_selector(move || format!("place-row-{index}"))
-        .role(Role::ListItem)
-        .aria_label(SharedString::from(said))
-        .flex()
-        .items_center()
-        .gap(px(12.))
-        .min_h(px(84.))
-        .py(px(8.))
-        .pl(px(8.))
-        .pr(px(4.))
-        .when(is_here, |row| row.bg(theme.panel2()))
-        .child(
-            div()
-                .relative()
-                .size(px(MARK_BOX))
-                .flex_none()
-                .flex()
-                .items_center()
-                .justify_center()
-                .map(|box_| {
-                    let (fill, line, ink) = if is_here {
-                        (Some(theme.accent()), None, theme.onaccent())
-                    } else {
-                        (None, Some(theme.hair()), theme.ink())
-                    };
-                    box_.text_color(ink)
-                        .child(plate(Cut::top_right(9.), fill, line))
-                })
-                .child(PlaceMark::new(Some(mark), 32.)),
-        )
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .child(Label::micro(line.to_uppercase()).text_color(theme.ink()))
-                .child(
-                    div()
-                        .my(px(2.))
-                        .truncate()
-                        .font_family(DISPLAY)
-                        .text_size(px(17.))
-                        .line_height(px(21.25))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(name.to_string()),
-                )
-                .child(
-                    div()
-                        .truncate()
-                        .text_size(px(13.))
-                        .line_height(px(18.))
-                        .text_color(theme.muted())
-                        .child(computers),
-                ),
-        )
-        .child(
+    let said = format!("{name}, mark {mark}, {reach}, {computers}");
+    let line = format!("{reach} \u{b7} {computers}");
+    let remove = Button::icon_only(
+        ("place-delete", index),
+        IconName::Trash,
+        SharedString::from(format!("Delete {name}")),
+    )
+    .danger_ghost()
+    .with_size(Size::Small);
+    ListItem::new(SharedString::from(format!("place-row-{index}")))
+        .title(name.to_string())
+        .meta(line)
+        .accessibility_label(said)
+        .leading(PlaceMark::new(Some(mark), MARK_SIZE))
+        .selected(is_here)
+        .action(
             Button::new(("place-rename", index))
                 .ghost()
                 .with_size(Size::Small)
@@ -320,20 +259,9 @@ fn place_row(
                 .accessibility_label(SharedString::from(format!("Rename {name}")))
                 .on_click(move |_, window, cx| rename(&id, window, cx)),
         )
-        .child(
-            Button::icon_only(
-                ("place-delete", index),
-                IconName::Trash,
-                SharedString::from(format!("Delete {name}")),
-            )
-            .ghost()
-            .with_size(Size::Small)
-            .map(|button| {
-                if can_delete {
-                    button.on_click(move |_, window, cx| delete(&id, window, cx))
-                } else {
-                    saseon::Disableable::disabled(button, true)
-                }
-            }),
-        )
+        .action(if can_delete {
+            remove.on_click(move |_, window, cx| delete(&id, window, cx))
+        } else {
+            remove.disabled(true)
+        })
 }

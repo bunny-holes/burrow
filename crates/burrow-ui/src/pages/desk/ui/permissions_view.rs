@@ -1,16 +1,21 @@
 use std::rc::Rc;
 
 use burrow_domain::{InputPermission, InputStatus};
-use gpui::{
-    App, ClickEvent, InteractiveElement, IntoElement, ParentElement, RenderOnce, Styled, Window,
-    div, prelude::FluentBuilder, px,
-};
 use saseon::a11y::static_text;
-use saseon::button::{Button, ButtonVariants as _};
-use saseon::label::Label;
-use saseon::text::NO_VALUE;
-use saseon::theme::{MONO, SANS, Theme};
+use saseon::button::{Button, ButtonVariants};
+use saseon::component::Size;
+use saseon::group_box::GroupBox;
+use saseon::list::ListItem;
+use saseon::space::Space;
+use saseon::text::{NO_VALUE, Step};
+use saseon::theme::Tone;
+use saseon::{
+    ActiveTheme as _, App, ClickEvent, InteractiveElement as _, IntoElement, ParentElement as _,
+    RenderOnce, Sizable as _, Styled as _, StyledExt as _, ThemeStyled as _, Window, div,
+    prelude::FluentBuilder as _,
+};
 
+use super::told::told;
 use crate::shared::callback::Callback;
 
 /// This computer's permissions to use its mouse and keyboard, as its system last told them.
@@ -33,6 +38,7 @@ pub(crate) struct PermissionsView {
     pub(crate) start_again: Callback<ClickEvent>,
 }
 
+const TITLE: &str = "Permissions on this computer";
 const HEADING: &str = "This computer can’t be controlled";
 /// Shown short, under the permission it is about, and read in full.
 const AFTER_A_START: &str = "Works after a restart.";
@@ -86,81 +92,55 @@ impl Granted {
 
 impl RenderOnce for PermissionsView {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = *cx.global::<Theme>();
+        let theme = *cx.theme();
         let input = self.state.input;
         let start_again = self.start_again;
         let waits_for_a_start =
             input.is_some_and(|input| input.missing(InputPermission::InputMonitoring));
+        let rows = PERMISSIONS.map(|(permission, name, line_id, button_id)| {
+            let granted = Granted::of(input, permission);
+            let (shown, read) = granted.words();
+            let open = Rc::clone(&self.open);
+            let button = Button::new(button_id)
+                .label("Open")
+                .accessibility_label(format!("Open {name}"))
+                .with_size(Size::Small)
+                .on_click(move |_, window, cx| open(&permission, window, cx))
+                // A permission that is off keeps the full outlined button; one that is on only waits to be looked at.
+                .when(granted != Granted::Off, ButtonVariants::ghost);
+            ListItem::new(line_id)
+                .title(name)
+                .meta(shown)
+                .accessibility_label(format!("{name}: {read}"))
+                .action(button)
+        });
         div()
             .debug_selector(|| "permissions".into())
-            .flex()
-            .flex_col()
+            .v_flex()
             .flex_none()
-            .gap(px(8.))
-            .text_color(theme.ink())
-            .map(|view| match why_blocked(input) {
-                Some(why) => view
-                    .child(static_text(
-                        "permissions-heading",
-                        HEADING,
-                        Label::title(HEADING),
-                    ))
-                    .child(static_text(
-                        "permissions-help",
-                        why.clone(),
-                        div().font_family(SANS).child(why),
-                    )),
-                None => view.child(static_text(
-                    "permissions-heading",
-                    "Permissions on this computer",
-                    Label::micro("PERMISSIONS ON THIS COMPUTER").text_color(theme.muted()),
-                )),
-            })
-            .children(PERMISSIONS.map(|(permission, name, line_id, button_id)| {
-                let granted = Granted::of(input, permission);
-                let (shown, read) = granted.words();
-                let open = Rc::clone(&self.open);
-                let button = Button::new(button_id)
-                    .label(format!("Open {name}"))
-                    .on_click(move |_, window, cx| open(&permission, window, cx));
-                let line = div()
-                    .flex()
-                    .justify_between()
-                    .gap(px(8.))
-                    .font_family(SANS)
-                    .child(div().truncate().child(name))
-                    .child(
-                        div()
-                            .flex_none()
-                            .font_family(MONO)
-                            .text_color(if granted == Granted::Off {
-                                theme.ink()
-                            } else {
-                                theme.muted()
-                            })
-                            .child(shown),
-                    );
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(4.))
-                    .child(static_text(line_id, format!("{name}: {read}"), line))
-                    // A permission that is off keeps the full outlined button; one that is on only waits to be looked at.
-                    .map(|row| {
-                        if granted == Granted::Off {
-                            row.child(button)
-                        } else {
-                            row.child(div().flex().child(button.ghost()))
-                        }
-                    })
+            .gap_by(Space::Near)
+            .children(why_blocked(input).map(|why| {
+                told(
+                    "permissions-blocked",
+                    ("permissions-heading", HEADING),
+                    ("permissions-help", why),
+                    &theme,
+                )
             }))
+            .child(
+                GroupBox::new()
+                    .id("permission-rows")
+                    .title(TITLE)
+                    .accessibility_label(TITLE)
+                    .child(div().children(rows)),
+            )
             .when(waits_for_a_start, |view| {
                 view.child(static_text(
                     "after-a-start",
                     AFTER_A_START_READ,
                     div()
-                        .font_family(SANS)
-                        .text_color(theme.muted())
+                        .step(Step::Small)
+                        .tone(Tone::Muted, &theme)
                         .child(AFTER_A_START),
                 ))
                 .child(

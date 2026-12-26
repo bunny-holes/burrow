@@ -9,7 +9,7 @@ Window
     Button "Cancel"
     Button "Turn on"
 
-story       0,0 400x266
+story       0,0 520x440
 ask         0,0 400x266
 ask-icon    21,21 48x48
 ask-title   85,23 294x50

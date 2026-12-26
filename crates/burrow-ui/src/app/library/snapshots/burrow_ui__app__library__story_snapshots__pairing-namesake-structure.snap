@@ -3,7 +3,7 @@ source: crates/burrow-ui/src/app/library/story_snapshots.rs
 expression: light
 ---
 Window
-  Dialog "macpro-xiyo wants to share this keyboard and mouse"
+  Dialog "macpro-xiyo wants to share this keyboard and mouse"  on_action=Focus  focused
     Heading "macpro-xiyo wants to share this keyboard and mouse"  level=2
     Label  value="Type the code macpro-xiyo shows."
     TextInput "Pairing code"  on_action=Focus,SetValue placeholder="000 000" value=""
@@ -12,12 +12,11 @@ Window
     CheckBox "Replace the old one"  on_action=Click,Focus toggled=False
     Button "Decline"  on_action=Click,Focus
 
-story             0,0 400x446
-pairing           0,0 400x446
-pairing-icon      21,21 48x48
-pairing-title     85,23 294x75
-pairing-line      85,104 294x21
-pairing-code      85,141 294x48
-pairing-namesake  85,225 294x105
-pairing-replace   85,342 197x22
-pairing-decline   272,397 115x36
+story                 0,0 520x440
+pairing-dialog        760,345 400x390
+pairing-dialog-title  781,360 358x48
+pairing               781,443 358x210
+pairing-code          781,471 358x36
+pairing-namesake      781,539 358x80
+pairing-replace       781,631 197x22
+pairing-decline       1032,686 115x36

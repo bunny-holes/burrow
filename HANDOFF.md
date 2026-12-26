@@ -25,12 +25,18 @@
 
 ## 끝난 것
 
+- (#64) 화면이 모두 saseon을 거친다. 이 저장소의 크레이트는 GPUI를 의존에 두지 않고, `burrow-ui`가 스스로 그리는 것은 로고(`shared/logo.rs`)뿐이다. 판·카드·선반은 새로 만든 `saseon::board`(saseon#165), 알림·토스트·대화상자는 saseon의 창 층(`WindowExt`), 탭·발밑 줄·목록·양식·설정·디버그 창은 saseon의 부품이다. 장소의 표지 그림은 `crates/burrow-ui/assets/marks`에 SVG로 두고 `shared::assets`가 saseon의 그림과 함께 준다. 아키텍처 테스트에 규칙 넷이 늘었다: `GPUI_OUTSIDE_SASEON`, `LOOK_OUTSIDE_SASEON`, `DRAWING_OUTSIDE_SASEON`, `CONTROL_OUTSIDE_SASEON`. 바꾸기 전 소스에 뒤의 셋을 돌리면 552건이 나왔고 지금은 없다.
+  - 정한 것: saseon에 부품이 있으면 시안과 달라도 saseon의 모양을 쓴다. 그래서 켜기 단추는 48px이 아니라 36px, 알림과 토스트는 5초, 옆 탭은 화살표로 포커스만 옮기고 Space·Return으로 연다. 자리(알림은 패널 오른쪽 위, 토스트는 아래에서 56px)와 말, 상태, 동작은 시안대로다.
+  - 옮기며 saseon에서 찾아 고친 것: 알림에 키보드가 닿지 않던 것(saseon#166), 양식 칸의 오류와 설명 목록이 읽히지 않던 것(#167), 대화상자의 긴 제목이 넘치던 것(#168), 단추의 화살표 색(#170). 흐린 그림의 이름 `faint`(#169)도 거기서 만들었다.
+  - 이야기 스냅숏은 창의 키가 있는 것을 Mac과 그 밖의 시스템 둘로 어디서나 남긴다(`saseon::test::system`). `controls-right`가 Mac에서 뒤처지던 일이 없어졌다.
+  - 확인하지 못한 것: 실제 창에서 손으로 써 보기(그림은 창 없이 그려서 봤다), Windows와 Linux에서 보이는 모습.
 - (#83) Windows에서 터미널의 명령이 서비스의 코어에 닿는다. `Endpoint::of_this_computer`(`…burrow.commands`)는 코어가 만들고 로그인한 사람(`IU`, SSH로 들어온 `NU`, 관리자)이 말만 할 수 있는 파이프다. `burrow pair --ssh`의 결정은 전과 같이 코어의 `keys`가 하고, `ssh`는 그 명령을 친 터미널이 돌린다(`burrow-commands::terminals`, `SshRemote::through`, 줄 `pass-on`과 `came-back`). 설치는 `burrow.exe` 옆에 콘솔용으로 표시만 바꾼 `burrow.com`을 두고 그 폴더를 시스템 `Path`에 넣는다(`terminal_program`, `search_path`). 이유는 `ARCHITECTURE.md` §1. `ssh`는 상대가 Windows이면 `C:\PROGRA~1\Burrow\burrow.com`도 찾는다: sshd는 다시 시작할 때까지 바뀐 `Path`를 모른다. 창의 **Pair over SSH…**는 Windows에서 여전히 나오지 않는다. 확인한 것: 실제 Windows 11에서 파이프의 권한(로그인한 사람은 말하고 자리를 더하지는 못함)과 소유자 확인, 터미널이 `ssh`를 맡는 대화, 레지스트리 값의 형식, 도는 프로그램 바꿔 놓기. 확인하지 못한 것: 설치한 서비스와 함께(SYSTEM이 만든 파이프, 새 터미널의 `burrow`, 다른 컴퓨터에서 `burrow pair --ssh`).
 - (#72, Windows) 둘째로 연 Burrow가 열려 있던 창을 앞으로 가져온다. `only_one`이 Windows에서도 그 사용자의 데이터 폴더를 잠그고, 이미 잠겼으면 코어에 `Command::Show`를 보낸다. 코어의 `PipePresenter`가 창에 `ToWindow::BringForward`를 보낸다(파이프 10). 서비스의 코어는 창이 없어도 답하므로 Windows에서는 잠금만 보고 정한다. 다른 사용자의 창이 열려 있으면 전처럼 `Busy`를 창으로 말한다.
 - (#63) 표준 메뉴와 단축키는 saseon의 `app::install`이 갖고, `keymap::commands`가 Burrow의 몫만 준다: 끝내기는 `Msg::Quit`, 닫기는 `keymap::close`(책상이면 `closing`, 다른 창이면 그 창만), 설정 ⌘,, 애플리케이션 메뉴의 포인터 되찾기와 두 권한 화면, 보기 메뉴의 책상과 기록. 책상 창의 `on_window_should_close`도 같은 닫기로 간다(작업 표시줄에서 닫기). Burrow가 스스로 묶던 Escape와 ⌘Q, `set_menus`는 뺐다. 짝 맺기 코드 칸은 saseon의 `Input`이다(숫자만, `999 999` 마스크): 붙여넣기·되돌리기·모두 선택이 되고, 시안의 글자 사이 0.2em은 그 칸에 없어 사라졌으며, 테두리는 포커스가 없을 때 `hair`다. 디버그 창은 떠 있는 패널이라 macOS가 ⌘`로 돌아보는 창에 들지 않는다.
 - (#162) Mac에서 책상을 닫으면 책상과 디버그 창만 치운다(saseon `window::put_away`, saseon#138, AppKit `orderOut:`). 전에는 `NSApplication hide`라 원격 화면 창까지 사라졌다가 앱이 앞으로 올 때마다 모두 돌아왔다. 원격 화면이 하나도 없으면 치운 뒤 앱도 숨겨 앞서 쓰던 앱에 키보드를 돌려준다. 돌아오는 길은 `notifier::bring_desk_forward` 하나다: 메뉴 막대, Dock 메뉴의 **Open Burrow**, Dock 아이콘(`App::on_reopen`. 화면에 다른 창이 있으면 macOS가 그 창만 앞으로 가져오고 부르지 않는다), 알림. 신고한 사람의 창 관리자(AeroSpace)에서 돌아오던 것이 멎는지는 확인하지 못했다.
 - (#161) 손쉬운 사용 권한을 켜거나 끄면 다시 켜지 않아도 안다. `CGPreflightPostEventAccess`는 프로세스가 시작할 때의 값을 계속 말해서, 접선이 활성 탭을 하나 청했다가 버려 지금 값을 읽는다(jeopseon#54). 청할 때마다 탭이 하나 생기니 어댑터는 250 ms가 아니라 1초마다 본다. 입력 모니터링은 macOS가 다시 시작한 프로세스에만 적용하므로 그대로 두고, 꺼져 있는 동안 책상이 **Restart Burrow**를 보인다. `Msg::StartAgain`은 `Quit`처럼 포트를 모두 멈추고, `run`이 `Ending`을 돌려주어 bin이 GPUI의 `restart`를 부른다(이 프로세스가 끝난 뒤 `open`). 확인하지 못한 것: 사람이 시스템 설정에서 스위치를 켜고 끌 때, 그리고 다시 시작 단추가 실제 `/Applications/Burrow.app`을 여는 것.
 - (#127) Windows 방화벽 규칙을 좁혔다: UDP 24800–24809와 5353, 새 설치는 개인·도메인 네트워크만. 누구를 들일지는 순수한 `burrow-service::firewall`(`Choice::over`: 말한 것, 없으면 있던 규칙, 없으면 기본)이 정하고, `windows::firewall`이 COM으로 읽고 쓴다(netsh를 뺐다). 같은 이름의 규칙이 여럿일 수 있어(손으로 켠 Burrow에 Windows가 만든다) 프로그램 경로로 가린다. 이 저장소가 쓰는 Windows PC 둘 다 LAN이 공용이라, 이전 빌드의 열린 규칙은 좁히지 않고 그대로 둔다. 남은 것: 창에서도 말하기(지금은 설치와 `status`만).
+- (#64) 동작 줄이기를 saseon이 읽는다(`saseon::motion::follow_system_reduce_motion`). `app::motion`의 objc2·windows 호출이 없어져 `burrow-ui`는 `forbid(unsafe_code)`다. macOS와 Linux는 바뀌는 대로 따르고, Windows는 saseon이 켤 때만 읽어서 창이 앞으로 올 때 `app::motion`이 다시 읽게 한다.
 - (#157) 저절로 오고 가는 소식을 잠깐 쥐었다가 알린다. 새 모듈 `burrow-app/src/news.rs`가 알리는 결정을 모두 갖는다(전에는 `update.rs`): 쥐는 시간은 도메인 `NoticeKind::held_for`(찾음·연결됨 3초, 끊김 10초, 나머지는 곧바로), 서로 지우는 짝은 `takes_back`. 같은 종류는 먼저 온 것의 시각에 하나로 묶어 `Notice.others`에 몇 대 더인지 싣고, 화면과 배너는 `entities::notice::who`로 "3 computers"라 한다. 알릴 때 아직 그런지 다시 본다(떠났거나 놓았거나 무시했으면 뺀다). `News::known`이 찾은 컴퓨터를 256대까지 기억해 돌아온 것은 알리지 않는다. 알리기 전에 떠난 것은 아무도 못 들었으니 기억하지 않고, 돌아오면 알린다. `places::close`가 쥔 것만 버리고 기억은 남긴다. `Notice`의 모양이 바뀌어 파이프는 9, 와이어는 그대로 `burrow/13`. Library 이야기 `notice-found-several`이 늘었고 있던 스냅숏은 그대로다. 확인하지 못한 것: 신고한 사람의 두 컴퓨터에서 몰려 뜨던 것이 정말 사라졌는지.
 - (#135) 장소마다 책상이 따로 있다. 도메인 `Places`가 장소들과 지금 있는 곳(`Whereabouts`: 알아보는 중, 밖, 장소)을 갖고, 코어의 `state.desk`는 `places.desk()`가 됐다. 새 포트 `Network`(`Left`, `Settled(Option<NetworkId>)`)와 어댑터 `burrow-network`가 `jeopseon-network`(jeopseon#53)로 공유기를 읽어 신원 키에서 만든 키의 HMAC만 넘긴다. 공유는 장소에 있을 때만 하고(`places::is_open`), 떠날 때 `places::close`가 포트를 모두 멈춘다. `Unpair`는 모든 장소의 짝을 끝내고 `Decline`은 그 책상에서만 거절한다. `desk.toml`에 장소가 들어가고 예전 파일은 "Main"으로 읽힌다. 파이프 8, 와이어는 그대로 `burrow/13`. 화면: 툴바의 장소 단추와 목록(`app/window/places`), 장소를 만드는 창, 책상 화면의 `outside_view`와 `elsewhere_view`.
   - 시안과 다른 것: 이름 바꾸기는 목록 안이 아니라 새 장소를 만드는 창과 같은 창에서 한다(팝오버 안에 팝오버를 겹치지 않으려고). 연필 아이콘은 saseon에 없어 "Rename"이라 적는다. Tailscale 줄은 없다.
@@ -198,7 +204,7 @@
 
 ## 진행 중
 
-- #64: Burrow의 UI를 saseon으로만 짓기. 첫 단계(위)가 끝났다. 남은 것은 saseon이 부품을 더한 뒤 하나씩 옮기는 것(#64 댓글의 표: 글자 역할, 작은 아이콘 단추, 탭 줄, 꾹 누르기 단추, 알림, 대화상자 틀, 입력 칸, 설정 부품, 카드와 배치판 그림, 디버그 창의 틀과 머리, 떠 있는 창 남기기, 동작 줄이기 따르기, accent 토큰 둘), saseon#34 뒤에 `gpui` 의존 빼기, 그리고 saseon을 거치지 않는 글꼴·컨트롤 검사(지금 넣으면 글꼴 24곳 등이 걸려 날짜 붙은 예외 파일이 필요하고, 그것은 사람이 정한다).
+- #64: Burrow의 UI를 saseon으로만 짓기. 첫 단계(위)가 끝났다. 남은 것은 saseon이 부품을 더한 뒤 하나씩 옮기는 것(#64 댓글의 표: 글자 역할, 작은 아이콘 단추, 탭 줄, 꾹 누르기 단추, 알림, 대화상자 틀, 입력 칸, 설정 부품, 카드와 배치판 그림, 디버그 창의 틀과 머리, accent 토큰 둘), saseon#34 뒤에 `gpui` 의존 빼기, 그리고 saseon을 거치지 않는 글꼴·컨트롤 검사(지금 넣으면 글꼴 24곳 등이 걸려 날짜 붙은 예외 파일이 필요하고, 그것은 사람이 정한다).
 - **Windows는 컴퓨터 자체 화면을 움직인다**(2026-12-14, #74, 이 브랜치는 #69 위). 서비스 `Burrow`(LocalSystem, 자동)가 화면의 세션에서 코어를 SYSTEM으로 띄우고(`burrow service core`), `burrow`는 Windows에서 창만 연다. 창과 코어는 `burrow-pipe`로 이야기하고, 신원과 책상은 `%ProgramData%\io.github.bunny-holes.burrow`(SYSTEM·관리자만)에 있다. 왜 이렇게 나눴는지는 `ARCHITECTURE.md` §1. 입력 데스크톱 따라가기는 jeopseon #31에 있고, 그것이 병합되면 `Cargo.toml`의 jeopseon을 `branch = "main"`으로 되돌린다.
   - 확인한 것: Mac에서 `scripts/check.sh`, Windows 대상 clippy(`burrow-domain`, `-app`, `-pipe`, `-service`, `-store`, `-input`), 감독 상태 기계와 파이프(가짜 리스너 + 실제 코어 루프) 시험.
   - 확인하지 못한 것: Windows에서 실제로 돌리기 전부(서비스 등록, 세션 바꿈, 잠금·로그인 화면·UAC 입력, 파이프 ACL과 거절, 1.x MSI 지우기, 방화벽 규칙). bin과 `burrow-net`은 aws-lc-sys가 MSVC C 컴파일러를 요구해 Mac에서 Windows 대상으로 검사하지 못했다: bin의 Windows 전용 줄(`service.rs`의 `on_windows`, `main.rs`의 Windows `open_desk`)은 컴파일러를 거치지 않았다. 창·코어 연결 함수(`window::open`, `service::serve_core`)는 모든 OS에서 빌드되게 두어 Mac이 검사한다.
@@ -276,7 +282,6 @@
    - 무시한 컴퓨터 저장(`PLAN.md` §0, 지금은 앱이 도는 동안만 기억한다).
    - 걸기마다 번호: 잊었다가(`NearbyGone`) 5초 안에 다시 들은 컴퓨터에 같은 주소로 걸면, 앞서 건 것의 늦은 `Unreachable`이 새 걸기를 다음 주소로 넘겨 같은 쪽에서 건 둘이 함께 설 수 있다. 두 컴퓨터가 서로 다른 것을 남기면 둘 다 닫히고, 서자마자 닫혀 다시 걸지도 않는다(선반에서 다시 들려 `Updated`가 와야 건다). 드물어서 미룬다. 고치려면 코어가 걸기마다 번호를 매기고 transport가 `Unreachable`과 건 쪽의 `Connected`에 그 번호를 돌려준다(포트가 바뀐다).
    - 디버그 창의 mdns 사실: 서비스 이름(`_burrow._udp`)은 discovery 어댑터의 것이라 코어가 모른다. bin이 이어 줄지 정해서 채운다.
-   - Linux의 동작 줄이기(`app::motion`의 Linux 갈래): xdg 데스크톱 포털 Settings의 `org.freedesktop.appearance` `reduced-motion`을 ashpd(`Settings::reduced_motion`, `receive_reduced_motion_changed`)로 읽는다. ashpd 0.13·0.14는 GPUI의 Linux 플랫폼을 따라 이미 lock에 있다. 비동기라 GPUI 실행기에서 돌린다.
    - 1단계에 남은 것: 막혔을 때 `Discovery`가 `PermissionNeeded`를 돌려주게 한다. 지금은 모든 실패가 `Failed`이고, macOS 권한 거부는 데몬 안의 전송 오류로만 보인다(이제 mDNS는 jeopseon 밑에 있으니 가려내기는 jeopseon의 `discovery`에서 한다. 지금 그 `Error`는 `Invalid`·`Failed`뿐이다. mdns-sd `monitor()`의 `DaemonEvent::Error`에서 가려낼 수 있는지 먼저 확인).
      - To test a real denial, have the user turn Local Network access for Burrow off and back on in System Settings. This affects both builds.
 
@@ -288,10 +293,9 @@
 
 - 고르는 중 배치판의 찬 칸(`pages::desk` `BoardView`의 `taken_cell`): 시안은 누르면 토스트 "<칸> is taken by <이름>."를 띄운다. 시안처럼 비활성으로 보고하고 Tab에 닿지 않으며, 포인터가 오면 어두운 막과 X는 보인다. "미룬 것"의 배치판 동작에서 토스트와 함께 잇는다.
 - 디버그 창의 지문 복사 단추(`pages::debug` `DebugView`): 시안은 이 컴퓨터의 지문을 클립보드에 넣고 체크 아이콘을 1.5초 보인다. 지문은 2h1부터 코어가 준다. 4c에서 `Effect::WriteClipboard`가 생겼으니 `Msg` → `WriteClipboard`로 잇는다. 어댑터는 자기가 쓴 것을 알리지 않으므로 복사한 지문은 다른 컴퓨터로 가지 않는다. 그것이 맞는지 이을 때 정한다. 지금 지문은 95글자라 320px 창에서 잘려 보이니, 복사로 맞춰 본다.
-- 묻는 창(`saseon::ui::ask_dialog`): 빼기는 이었다(#66: 창의 dialog 자리, Escape는 Cancel). 포트 바꾸기는 아직이다. 처음 포커스를 Cancel에 두고 Tab을 창 안에 가두는 것은 saseon이 묻는 창의 포커스를 열어 줄 때 잇는다(`Root::move_focus`). saseon에 막 토큰이 생기면 `window-veil`을 그것으로 바꾼다.
-- 토스트(`saseon::ui::toast`): 창 안쪽 아래에서 56px 위 가운데에 자리가 생겼고(`WindowView::toast`, `ToastScreen`) 2.6초 뒤 사라지며 누를 수 없다. "<이름> declined."와 따르는 쪽 카드의 "Arranged on"이 쓴다. 시안의 200ms 스며들기는 아직 없어 바로 나타난다. 찬 칸 토스트(위)를 이을 때 함께 넣는다.
+- 묻는 창(saseon `AlertDialog`, `open_alert_dialog`): 빼기, 짝 끊기, 열쇠 믿기, SSH, 원격 데스크톱 켜기, 장소 지우기는 이었다. 포트 바꾸기는 아직이다.
 - Log의 복사 단추(`pages::log` `LogView`): 시안은 기록을 클립보드에 넣고 체크 아이콘과 "Copied"를 1.5초 보인다. 왼쪽 툴팁(`Tip at="left"`, 아직 `TipAt`에 없다)도 단다. 코어가 기록을 내보낼 때 잇는다(`PLAN.md`의 로그 파일과 함께). 그때 Log 패널의 줄도 코어에서 받고, 줄이 많아질 때 패널을 어떻게 미는지 정하고, 시안 spec "copying the log keeps the log still"을 옮긴다.
-- Settings의 컨트롤(`pages::settings` `SettingsView`, `saseon::ui::toggle::Toggle`):
+- Settings의 컨트롤(`pages::settings` `SettingsView`):
   - 포트 라디오와 포트 칸은 2단계에서 잇는다. 시안은 바꾸기 전에 묻는다.
   - 숫자 칸 둘과 스위치 넷은 그것을 쓰는 기능과 `Store`가 올 때 잇는다.
   - 그때 할 일:

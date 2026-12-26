@@ -3,13 +3,12 @@ source: crates/burrow-ui/src/app/library/story_snapshots.rs
 expression: frame
 ---
 window 1600x1200
-quad  #f5f5f3  0,0 914x411.5
-quad  #ebebe9  0,0 914x411.5
-quad  #88888e  0,0 914x1
-quad  #88888e  0,1 1x409.5
-quad  #88888e  913,1 1x409.5
-quad  #88888e  0,410.5 914x1
-path  #5a5a5f  436.38,149.67 41.25x37.08  edges 64 curved
-path  #5a5a5f  443.25,159.25 27.5x19.25   corners 462.5,159.25 470.75,159.25 451.5,178.5 443.25,178.5
-text  #0d0d0f  219,215 475x17             glyphs 33
-text  #5a5a5f  115,253.5 684x10.5         glyphs 76
+quad  #f5f5f3    0,0 914x411.5
+quad  #88888e00  0,0 914x1.5          border 1 #88888e dashed
+quad  #88888e00  0,1.5 1.5x408.5      border 1 #88888e dashed
+quad  #88888e00  912.5,1.5 1.5x408.5  border 1 #88888e dashed
+quad  #88888e00  0,410 914x1.5        border 1 #88888e dashed
+icon  #0d0d0f    437,147.5 40x40
+text  #0d0d0f    318,208.5 277.5x10   glyphs 33
+text  #5a5a5f    297,232.5 319.5x10   glyphs 38
+text  #5a5a5f    297,252.5 319.5x10   glyphs 38

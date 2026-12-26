@@ -3,15 +3,17 @@ source: crates/burrow-ui/src/app/library/story_snapshots.rs
 expression: light
 ---
 Window
-  Heading "studio-mac"  level=3
-  Label "macOS, 192.168.0.12"
-  Label "Encryption: —"
-  Label "Key: 0b6e 51c3 9d82 fa47 a5d1 7e3c 08f9 b264 3b7a c90e 51d8 f612 e04f 8a2d 6c95 17b3"
-  Button "Copy this computer's key"
-  Button "Paste a key…"
-  Button "Remove from layout"
+  Group "Chosen computer"
+    Heading "studio-mac"  level=3
+    Label "macOS, 192.168.0.12"
+    Label "Encryption: —"
+    Label "Key: 0b6e 51c3 9d82 fa47 a5d1 7e3c 08f9 b264 3b7a c90e 51d8 f612 e04f 8a2d 6c95 17b3"
+    Button "Copy this computer's key"
+    Button "Paste a key…"
+    Button "Remove from layout"
 
-story               0,0 260x280.5
-inspector           0,0 260x280.5
-inspector-arranged  21,177.5 218x18
-inspector-remove    203,219.5 36x36
+story               0,0 260x248
+inspector           0,0 260x248
+inspector-arranged  17,163 226x16
+inspector-key       17,95 226x64
+inspector-remove    207,195 36x36

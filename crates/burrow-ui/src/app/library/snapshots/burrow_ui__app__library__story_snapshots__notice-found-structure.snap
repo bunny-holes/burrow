@@ -3,9 +3,10 @@ source: crates/burrow-ui/src/app/library/story_snapshots.rs
 expression: light
 ---
 Window
-  Group
-    Button "pi-zero found nearby. Show the shelf"  on_action=Click
-    Status "pi-zero found nearby. It waits on the shelf below the board."  value="pi-zero found nearby. It waits on the shelf below the board."
+  Alert "pi-zero found nearby. It waits on the shelf below the board."
 
-story   0,0 340x64
-notice  0,0 340x64
+story          0,0 301x62
+toast          0,0 301x62
+toast-icon     9,15 32x32
+toast-title    53,9 227x21
+toast-message  53,32 227x21

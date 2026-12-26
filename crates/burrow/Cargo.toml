@@ -24,7 +24,6 @@ burrow-remote-desktop.workspace = true
 burrow-service.workspace = true
 burrow-store.workspace = true
 burrow-ui.workspace = true
-gpui.workspace = true
 saseon.workspace = true
 async-channel.workspace = true
 anyhow.workspace = true

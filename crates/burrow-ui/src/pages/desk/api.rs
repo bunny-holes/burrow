@@ -12,18 +12,18 @@ use burrow_domain::{
     Arranger, ComputerId, ComputerName, OnShelf, Os, PAIRING_TRIES, RemoteDesktopStatus, Standing,
     Whereabouts,
 };
-use gpui::SharedString;
 use saseon::IconName;
+use saseon::SharedString;
 
 use crate::entities::notice::who;
 use crate::shared::text::whole_milliseconds;
 
 use super::ui::{
     AccessState, BoardCardState, BoardState, CardLook, ElsewhereState, FarGroup, FarState,
-    InspectorState, JoinLook, JoinState, Namesake, NoticeCardState, OpenRemoteDesktop,
-    OutsideState, PairingAskState, PairingHintState, PermissionsState, RemoteDesktopAsk,
-    RemoteDesktopOffer, RemoteDesktopState, RemoteDesktopSwitch, RemoveAsk, ShelfCardLook,
-    ShelfCardState, ShelfState, SshAsk, SshOffer, ToastNews, ToastState, TrustAsk,
+    InspectorState, JoinLook, JoinState, Namesake, NoticeState, OpenRemoteDesktop, OutsideState,
+    PairingAskState, PairingHintState, PermissionsState, RemoteDesktopAsk, RemoteDesktopOffer,
+    RemoteDesktopState, RemoteDesktopSwitch, RemoveAsk, ShelfCardLook, ShelfCardState, ShelfState,
+    SshAsk, SshOffer, ToastNews, ToastState, TrustAsk,
 };
 
 /// This computer's permissions, whatever they are. While sharing is stopped nothing asks the system, so no answer stands.
@@ -828,9 +828,9 @@ pub(super) fn remove_ask(snapshot: &Snapshot, computer: &ComputerId) -> Option<R
     })
 }
 
-pub(super) fn notice_state(snapshot: &Snapshot) -> Option<NoticeCardState> {
+pub(super) fn notice_state(snapshot: &Snapshot) -> Option<NoticeState> {
     let shown = snapshot.notice.as_ref()?;
-    Some(NoticeCardState {
+    Some(NoticeState {
         number: shown.number,
         who: SharedString::from(who(&shown.notice)),
         several: shown.notice.others > 0,
@@ -1264,7 +1264,7 @@ mod tests {
 
         assert_eq!(
             notice_state(&snapshot),
-            Some(NoticeCardState {
+            Some(NoticeState {
                 number: 3,
                 who: "air-13".into(),
                 several: false,

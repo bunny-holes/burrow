@@ -1,7 +1,31 @@
-//! How a value reads as text, where more than one View sets it the same way. The line language's own text (`micro`,
-//! letter spacing, the dash for an unknown value) is in `saseon::text`.
+//! How a value and a heading read, where more than one View says them the same way. How they look is saseon's: a line
+//! names its step (`saseon::text::Step`), and the dash for an unknown value is `saseon::text::NO_VALUE`.
 
 use std::time::Duration;
+
+use saseon::text::Step;
+use saseon::{
+    Div, ElementId, InteractiveElement as _, ParentElement as _, Role, SharedString, Stateful,
+    StatefulInteractiveElement as _, ThemeStyled as _, div,
+};
+
+/// A heading, which a screen reader finds by its `level`, set in `step`. A test finds it by its id.
+pub(crate) fn heading(
+    id: &'static str,
+    level: usize,
+    words: impl Into<SharedString>,
+    step: Step,
+) -> Stateful<Div> {
+    let words = words.into();
+    div()
+        .id(ElementId::from(id))
+        .debug_selector(move || id.to_owned())
+        .role(Role::Heading)
+        .aria_level(level)
+        .aria_label(words.clone())
+        .step(step)
+        .child(words)
+}
 
 /// A round trip in whole milliseconds, to the nearest and never less than 1, so a connection that stands is never read
 /// as "0 ms". Past what a `u32` holds it is the most that holds.

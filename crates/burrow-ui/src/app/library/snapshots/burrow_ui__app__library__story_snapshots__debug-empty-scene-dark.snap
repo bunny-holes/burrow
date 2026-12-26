@@ -1,28 +1,29 @@
 ---
 source: crates/burrow-ui/src/app/library/story_snapshots.rs
-expression: "scene.draw(size(px(width), px(height)), |_, cx| cx.new(|_| Alone(story)))"
+expression: frame
 ---
 window 1600x1200
-quad  #1a1a1e  0,0 320x243
-path  #1a1a1e  0,0 320x243        corners 0,0 306,0 320,14 320,243 0,243
-path  #f5f5f3  0,0 320x243        edges 21
-icon  #f5f5f3  13,10.5 16x16
-icon  #a1a1a1  293,10.5 16x16
-text  #f5f5f3  37,18 41x8         glyphs 5
-text  #a1a1a1  13,82.5 21x8.5     glyphs 3
-text  #f5f5f3  58,82.5 7x8.5      glyphs 1
-text  #a1a1a1  13,104.5 28.5x8.5  glyphs 4
-text  #f5f5f3  58,104.5 7x8.5     glyphs 1
-text  #a1a1a1  13,126.5 28.5x8.5  glyphs 4
-text  #f5f5f3  58,126.5 7x8.5     glyphs 1
-text  #a1a1a1  13,148.5 21x8.5    glyphs 3
-text  #f5f5f3  58,148.5 7x8.5     glyphs 1
-text  #a1a1a1  13,170.5 21x8.5    glyphs 3
-text  #f5f5f3  58,170.5 7x8.5     glyphs 1
-text  #a1a1a1  13,192.5 28.5x8.5  glyphs 4
-text  #f5f5f3  58,192.5 7x8.5     glyphs 1
-icon  #a1a1a1  288,211 14x14
-text  #a1a1a1  13,217.5 14x8.5    glyphs 2
-text  #f5f5f3  58,217.5 7x8.5     glyphs 1
-quad  #88888e  1,36 318x1
-quad  #88888e  1,61 318x1
+quad  #1a1a1e    0,0 340x259
+path  #1a1a1e    0,0 340x259        corners 0,0 326,0 340,14 340,259 0,259
+path  #f5f5f3    0,0 340x259        edges 21
+path  #1a1a1e    21,9 32x24         corners 21,9 47,9 53,15 53,33 27,33 21,27
+path  #f5f5f3    21,9 32x24         edges 25
+icon  #f5f5f3    29,13 16x16
+text  #f5f5f3    69,20 47.5x11      glyphs 5
+text  #a1a1a1    13,85.5 21x8.5     glyphs 3
+text  #f5f5f3    61,87 8.5x10       glyphs 1
+text  #a1a1a1    13,109.5 28.5x8.5  glyphs 4
+text  #f5f5f3    61,111 8.5x10      glyphs 1
+text  #a1a1a1    13,133.5 28.5x8.5  glyphs 4
+text  #f5f5f3    61,135 8.5x10      glyphs 1
+text  #a1a1a1    13,157.5 21x8.5    glyphs 3
+text  #f5f5f3    61,159 8.5x10      glyphs 1
+text  #a1a1a1    13,181.5 21x8.5    glyphs 3
+text  #f5f5f3    61,183 8.5x10      glyphs 1
+text  #a1a1a1    13,205.5 28.5x8.5  glyphs 4
+text  #f5f5f3    61,207 8.5x10      glyphs 1
+icon  #f5f5f373  307,226 16x16
+text  #a1a1a1    13,229.5 14x8.5    glyphs 2
+text  #f5f5f3    61,233 8.5x10      glyphs 1
+quad  #88888e    1,40 338x1
+quad  #88888e    1,65 338x1

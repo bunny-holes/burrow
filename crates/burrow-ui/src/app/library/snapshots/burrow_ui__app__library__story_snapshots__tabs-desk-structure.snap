@@ -3,17 +3,14 @@ source: crates/burrow-ui/src/app/library/story_snapshots.rs
 expression: light
 ---
 Window
-  TabList "Sections"  orientation=Vertical
-    Tab "Desk"  on_action=Click,Focus position_in_set=1 selected=true size_of_set=3
-    Tab "Settings"  on_action=Click,Focus position_in_set=2 selected=false size_of_set=3
-    Tab "Log"  on_action=Click,Focus position_in_set=3 selected=false size_of_set=3
+  TabList "Sections"  orientation=Vertical size_of_set=3
+    Tab "Desk"  on_action=Click,Focus position_in_set=0 selected=true
+    Tab "Settings"  on_action=Click,Focus position_in_set=1 selected=false
+    Tab "Log"  on_action=Click,Focus position_in_set=2 selected=false
 
-story              0,0 64x682
-window-tabs        0,0 64x682
-tab-desk           0,16 64x48
-tab-desk-icon      21,29 22x22
-tab-settings       0,68 64x48
-tab-settings-icon  21,81 22x22
-tab-log            0,120 64x48
-tab-log-icon       21,133 22x22
-tab-bar            0,24 3x32
+story                   0,0 64x682
+window-tabs             0,0 64x682
+window-tabs-tab-0       8,16 48x48
+window-tabs-tab-0-mark  8,24 3x32
+window-tabs-tab-1       8,68 48x48
+window-tabs-tab-2       8,120 48x48

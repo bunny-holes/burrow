@@ -1,7 +1,10 @@
 //! The window and the tray in GPUI, and the Presenter and Notifier adapters.
 
-// Only `app::motion` calls the OS, to read the reduced-motion setting; it opens this with `#[expect(unsafe_code)]`.
-#![deny(unsafe_code)]
+#![forbid(unsafe_code)]
+
+// GPUI's macros (`#[derive(IntoElement)]`, `actions!`, `#[saseon::test]`) write `::gpui`, and saseon is GPUI here: it
+// re-exports GPUI whole. Our own code says `saseon::`.
+extern crate saseon as gpui;
 
 mod app;
 mod entities;
@@ -16,4 +19,4 @@ pub use app::notifier::{UiAdapters, UiNotifier, UiPresenter, bring_desk_forward}
 pub use app::tray::{TrayError, show_tray};
 pub use app::window::{StartRemoteScreen, UiScreenPresenter, open_desk, open_no_desk};
 /// The asset source of the app: the bin gives it to `Application::with_assets`.
-pub use saseon::assets::Assets;
+pub use shared::assets::assets;

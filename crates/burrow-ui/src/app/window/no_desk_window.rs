@@ -1,12 +1,12 @@
 //! The window that says why there is no desk: it opens in the desk window's place, and Burrow ends when it closes.
 
-use gpui::{
+use saseon::Theme;
+use saseon::keys::Cancel;
+use saseon::{
     AnyWindowHandle, App, AppContext as _, Bounds, ClickEvent, Context, InteractiveElement as _,
     IntoElement, KeyBinding, ParentElement as _, Pixels, Render, SharedString, Size, Styled as _,
     TitlebarOptions, Window, WindowBounds, WindowOptions, div, px, size,
 };
-use saseon::Theme;
-use saseon::keys::Cancel;
 
 use crate::app::theme;
 use crate::app::window::NoDeskView;

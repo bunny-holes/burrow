@@ -4,15 +4,15 @@ expression: frame
 ---
 window 1600x1200
 quad  #f5f5f3    0,0 1118x40
-path  #ebebe9    0,0 1118x39      corners 0,0 1088.59,0 1118,29.41 1118,39 0,39
-path  #f5f5f3    968,8 94x24      corners 968,8 1056,8 1062,14 1062,32 974,32 968,26
-path  #0d0d0f    968,8 94x24      edges 25
+path  #ebebe9    0,0 1118x39        corners 0,0 1088.59,0 1118,29.41 1118,39 0,39
+path  #f5f5f3    968,8 94x24        corners 968,8 1056,8 1062,14 1062,32 974,32 968,26
+path  #0d0d0f    968,8 94x24        edges 25
 icon  #0d0d0f    20,11.5 16x16
 icon  #0d0d0f    976,12 16x16
 icon  #0d0d0f    1007,12 16x16
 icon  #0d0d0f    1038,12 16x16
-text  #0d0d0f    44,18.5 81x12    glyphs 8
-text  #b13c16    134,18.5 93x8.5  glyphs 13
+text  #0d0d0f    44,18.5 86.5x12.5  glyphs 8
+text  #b13c16    139,19 93x8.5      glyphs 13
 quad  #f5f5f3    744,5.5 87x28
 quad  #88888e    744,5.5 87x1
 quad  #f5f5f373  843,5.5 109x28
@@ -28,6 +28,6 @@ quad  #0d0d0f    1030,9 1x22
 quad  #88888e    744,32.5 87x1
 quad  #0d0d0f73  843,32.5 109x1
 quad  #88888e    0,39 1118x1
-text  #f5f5f373  755,19 21x8.5    glyphs 3
-text  #0d0d0f73  798,19 21x8.5    glyphs 3
-text  #0d0d0f73  854,19 86x8.5    glyphs 12
+text  #f5f5f373  755,19 21x8.5      glyphs 3
+text  #0d0d0f73  798,19 21x8.5      glyphs 3
+text  #0d0d0f73  854,19 86x8.5      glyphs 12

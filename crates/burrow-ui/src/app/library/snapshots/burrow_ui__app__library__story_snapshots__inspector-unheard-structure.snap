@@ -3,17 +3,19 @@ source: crates/burrow-ui/src/app/library/story_snapshots.rs
 expression: light
 ---
 Window
-  Heading "macpro-xiyo"  level=3
-  Label "macOS, —"
-  Label "Encryption: —"
-  Label "Key: e2a9 6b10 c4f7 3d58 a5d1 7e3c 08f9 b264 3b7a c90e 51d8 f612 e04f 8a2d 6c95 17b3"
-  Label "Arranged on macpro-xiyo"
-  Button "Pair over SSH: no Host in ~/.ssh/config has its name; run burrow pair --ssh <host>"
-  Button "Copy this computer's key"
-  Button "Paste a key…"
-  Button "End pairing"  on_action=Click,Focus
+  Group "Chosen computer"
+    Heading "macpro-xiyo"  level=3
+    Label "macOS, —"
+    Label "Encryption: —"
+    Label "Key: e2a9 6b10 c4f7 3d58 a5d1 7e3c 08f9 b264 3b7a c90e 51d8 f612 e04f 8a2d 6c95 17b3"
+    Label "Arranged on macpro-xiyo"
+    Button "Pair over SSH: no Host in ~/.ssh/config has its name; run burrow pair --ssh <host>"
+    Button "Copy this computer's key"
+    Button "Paste a key…"
+    Button "End pairing"  on_action=Click,Focus
 
-story               0,0 260x280.5
-inspector           0,0 260x280.5
-inspector-arranged  21,177.5 218x18
-inspector-remove    203,219.5 36x36
+story               0,0 260x248
+inspector           0,0 260x248
+inspector-arranged  17,163 226x16
+inspector-key       17,95 226x64
+inspector-remove    207,195 36x36
