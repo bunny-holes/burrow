@@ -7358,7 +7358,7 @@ dependencies = [
 [[package]]
 name = "saseon"
 version = "0.6.0"
-source = "git+https://github.com/bunny-holes/saseon?branch=XIYO%2Fburrow-64-integration#59aea04d90624b08e69d0fb6b9e8909e4de5f7ca"
+source = "git+https://github.com/bunny-holes/saseon?branch=main#70325b9da024a383a1b144c102a55bd336d4a36f"
 dependencies = [
  "accesskit 0.24.1",
  "gpui",
@@ -7377,7 +7377,7 @@ dependencies = [
 [[package]]
 name = "saseon-assets"
 version = "0.6.0"
-source = "git+https://github.com/bunny-holes/saseon?branch=XIYO%2Fburrow-64-integration#59aea04d90624b08e69d0fb6b9e8909e4de5f7ca"
+source = "git+https://github.com/bunny-holes/saseon?branch=main#70325b9da024a383a1b144c102a55bd336d4a36f"
 dependencies = [
  "gpui",
 ]
@@ -7385,7 +7385,7 @@ dependencies = [
 [[package]]
 name = "saseon-core"
 version = "0.6.0"
-source = "git+https://github.com/bunny-holes/saseon?branch=XIYO%2Fburrow-64-integration#59aea04d90624b08e69d0fb6b9e8909e4de5f7ca"
+source = "git+https://github.com/bunny-holes/saseon?branch=main#70325b9da024a383a1b144c102a55bd336d4a36f"
 dependencies = [
  "accesskit 0.24.1",
  "futures",
@@ -7408,7 +7408,7 @@ dependencies = [
 [[package]]
 name = "saseon-kit"
 version = "0.6.0"
-source = "git+https://github.com/bunny-holes/saseon?branch=XIYO%2Fburrow-64-integration#59aea04d90624b08e69d0fb6b9e8909e4de5f7ca"
+source = "git+https://github.com/bunny-holes/saseon?branch=main#70325b9da024a383a1b144c102a55bd336d4a36f"
 dependencies = [
  "gpui",
  "gpui-base",
@@ -7418,7 +7418,7 @@ dependencies = [
 [[package]]
 name = "saseon-kit-macros"
 version = "0.6.0"
-source = "git+https://github.com/bunny-holes/saseon?branch=XIYO%2Fburrow-64-integration#59aea04d90624b08e69d0fb6b9e8909e4de5f7ca"
+source = "git+https://github.com/bunny-holes/saseon?branch=main#70325b9da024a383a1b144c102a55bd336d4a36f"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -7429,7 +7429,7 @@ dependencies = [
 [[package]]
 name = "saseon-os"
 version = "0.6.0"
-source = "git+https://github.com/bunny-holes/saseon?branch=XIYO%2Fburrow-64-integration#59aea04d90624b08e69d0fb6b9e8909e4de5f7ca"
+source = "git+https://github.com/bunny-holes/saseon?branch=main#70325b9da024a383a1b144c102a55bd336d4a36f"
 dependencies = [
  "block2 0.6.2",
  "objc2 0.6.5",
@@ -7442,7 +7442,7 @@ dependencies = [
 [[package]]
 name = "saseon-test"
 version = "0.6.0"
-source = "git+https://github.com/bunny-holes/saseon?branch=XIYO%2Fburrow-64-integration#59aea04d90624b08e69d0fb6b9e8909e4de5f7ca"
+source = "git+https://github.com/bunny-holes/saseon?branch=main#70325b9da024a383a1b144c102a55bd336d4a36f"
 dependencies = [
  "accesskit 0.24.1",
  "gpui",
@@ -7456,7 +7456,7 @@ dependencies = [
 [[package]]
 name = "saseon-theme"
 version = "0.6.0"
-source = "git+https://github.com/bunny-holes/saseon?branch=XIYO%2Fburrow-64-integration#59aea04d90624b08e69d0fb6b9e8909e4de5f7ca"
+source = "git+https://github.com/bunny-holes/saseon?branch=main#70325b9da024a383a1b144c102a55bd336d4a36f"
 dependencies = [
  "gpui",
 ]

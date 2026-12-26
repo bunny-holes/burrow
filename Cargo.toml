@@ -36,9 +36,7 @@ burrow-testkit = { path = "crates/burrow-testkit" }
 # Our own crate (bunny-holes/saseon), following its main branch; Cargo.lock holds the commit, and
 # `cargo update -p saseon` takes the latest. Its parts and its charts, without the carousel, the diff and the speech,
 # which Burrow does not use.
-# TODO(#64): until bunny-holes/saseon#141, #143, #144, #148, #150, #151, #152 and #171 to #176 are in its `main`, this is
-# the branch that has them all; then it is `branch = "main"` again.
-saseon = { git = "https://github.com/bunny-holes/saseon", branch = "XIYO/burrow-64-integration", default-features = false, features = ["parts", "chart"] }
+saseon = { git = "https://github.com/bunny-holes/saseon", branch = "main", default-features = false, features = ["parts", "chart"] }
 # The channel GPUI already uses: the core thread hands snapshots to a GPUI foreground task through it.
 async-channel = "2"
 # The Objective-C runtime, through which burrow-clipboard asks the macOS pasteboard.
