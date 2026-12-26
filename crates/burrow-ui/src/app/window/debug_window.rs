@@ -2,10 +2,10 @@
 
 use std::rc::Rc;
 
-use gpui::{
+use saseon::{
     AnyWindowHandle, App, AppContext as _, Bounds, Context, Entity, IntoElement, Pixels,
-    PlatformDisplay, Render, Size, Subscription, Task, Window, WindowBounds, WindowKind,
-    WindowOptions, point, px,
+    PlatformDisplay, Render, Size, Subscription, Task, TitlebarOptions, Window, WindowBounds,
+    WindowKind, WindowOptions, point, px,
 };
 
 use saseon::window_border::set_window_border;
@@ -50,7 +50,7 @@ impl Render for DebugWindow {
 
 /// The window floats over the others without taking the keyboard focus: the footer's button, which opened it, keeps
 /// it. It starts at the bottom right of `display`. `saseon::open_window` takes its system frame off, as the desk
-/// window's.
+/// window's, and puts a strip with its name and Close above it: it does not minimise or fill the screen.
 fn debug_window_options(
     display: Option<Rc<dyn PlatformDisplay>>,
     size: Size<Pixels>,
@@ -62,6 +62,10 @@ fn debug_window_options(
     };
     WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
+        titlebar: Some(TitlebarOptions {
+            title: Some("Debug".into()),
+            ..TitlebarOptions::default()
+        }),
         focus: false,
         kind: WindowKind::Floating,
         is_resizable: false,
@@ -87,7 +91,7 @@ pub(crate) fn open_debug(
     display: Option<Rc<dyn PlatformDisplay>>,
     screen: Entity<DebugScreen>,
     cx: &mut App,
-) -> Task<gpui::Result<(AnyWindowHandle, Entity<DebugWindow>)>> {
+) -> Task<saseon::Result<(AnyWindowHandle, Entity<DebugWindow>)>> {
     let options = debug_window_options(display, screen.read(cx).window_size(), cx);
     saseon::open_window(options, cx, |window, cx| {
         set_window_border(window, cx, debug_border);
@@ -97,7 +101,7 @@ pub(crate) fn open_debug(
 
 #[cfg(test)]
 mod tests {
-    use gpui::size;
+    use saseon::size;
 
     use super::*;
 

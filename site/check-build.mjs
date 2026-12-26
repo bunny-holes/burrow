@@ -127,7 +127,7 @@ for (const [root, copy] of [
     copy.linuxFeatures,
     copy.buildTwo,
     copy.compile,
-    "<code>cargo dev</code>",
+    "<code>cargo xtask dev</code>",
   ])
     assert(downloads.includes(text.replaceAll("&", "&amp;")), text);
   const { preview } = JSON.parse(readFileSync("../target/releases.json", "utf8"));

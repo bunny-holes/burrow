@@ -65,7 +65,7 @@ older debug build, follow the [migration steps](CHANGELOG.md) before the first r
 From a checkout of `main` with rustup and the [platform prerequisites](docs/build.md), run
 
 ```sh
-cargo dev
+cargo xtask dev
 ```
 
 On a Mac with the team's Developer ID this keeps one signed `/Applications/Burrow.app`, whose permissions survive

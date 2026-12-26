@@ -5,6 +5,5 @@ expression: light
 Window
   Button "Place: New network"  expanded=false on_action=Click,Focus selected=false
 
-story       0,0 196x44
-place       0,0 196x44
-place-mark  1,0 44x44
+story  0,0 213x36
+place  0,0 213x36

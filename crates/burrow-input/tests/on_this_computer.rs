@@ -1,6 +1,6 @@
 //! The adapters on this computer's own mouse and keyboard. They need a desktop, and on macOS the Accessibility and Input
-//! Monitoring permissions for the program that runs them (the terminal), so they are ignored; `cargo nextest run -p
-//! burrow-input --run-ignored only` runs them. They are short, and leave the pointer and keys as they were: no edge is
+//! Monitoring permissions for the program that runs them (the terminal), so they are ignored; `cargo xtask test -p
+//! burrow-input -- --ignored` runs them. They are short, and leave the pointer and keys as they were: no edge is
 //! watched, the pointer moves by nothing, and no key or button goes down.
 
 #![cfg(any(target_os = "macos", windows))]

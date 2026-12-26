@@ -1,0 +1,20 @@
+---
+source: crates/burrow-commands/tests/commands/wire.rs
+expression: lines
+---
+{"key":"burrow-key 0808080808080808080808080808080808080808080808080808080808080808 mac air"}
+{"done":"air is trusted, at column 4, row 2 of this desk. It pairs once air trusts this computer too."}
+{"done":"air is trusted, at column 3, row 2 of this desk, where air puts it."}
+{"done":"air is on this desk already."}
+{"done":"air and this computer trust each other now, through SSH to air. They pair when they connect."}
+{"refused":"That is this computer's own key. Trust it on the other computer."}
+{"refused":"The desk is full. Take a computer off it first."}
+{"refused":"Burrow is pairing over SSH with air already. Try again when that ends."}
+{"refused":"SSH to localhost reached this computer itself. Nothing was trusted."}
+{"refused":"The Burrow at air has another key than air on the network. Nothing was trusted."}
+{"refused":"No Host in the SSH config is named air. Run `burrow pair --ssh <host>` with the host to reach it."}
+{"refused":"SSH could not sign in to air without asking (Host key verification failed). Run `ssh air` once in a terminal, then try again. Nothing was trusted."}
+{"refused":"Burrow is not running on air. Open it there first. air is trusted here; trust this computer on it too: `burrow key` here, then `burrow trust` there."}
+{"refused":"air has no burrow command on its PATH. Nothing was trusted."}
+{"refused":"This computer has no ssh command. Nothing was trusted."}
+{"refused":"Burrow on air said: The desk is full. Take a computer off it first. air is trusted here; trust this computer on it too: `burrow key` here, then `burrow trust` there."}

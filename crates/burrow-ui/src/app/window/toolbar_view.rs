@@ -1,30 +1,31 @@
-//! The toolbar under the title bar of the desk window: the page you are on, the facts worth a glance and the run
-//! button, as the draft's `AppWindow` draws them.
+//! The toolbar under the title bar of the desk window: the page you are on, where this computer is, the facts worth a
+//! glance and the run button.
 
-use gpui::prelude::FluentBuilder as _;
-use gpui::{
-    AnyElement, App, FocusHandle, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, px, svg,
+use saseon::button::height;
+use saseon::component::Size;
+use saseon::space::Space;
+use saseon::styled::Side;
+use saseon::text::{NO_VALUE, Step};
+use saseon::theme::{Theme, Tone};
+use saseon::tooltip::with_tooltip;
+use saseon::{
+    ActiveTheme as _, AnyElement, App, Icon, IconName, InteractiveElement as _, IntoElement,
+    ParentElement as _, Placement, RenderOnce, Role, SharedString, Sizable as _,
+    StatefulInteractiveElement as _, Styled as _, ThemeStyled as _, Window, div, px,
 };
-use saseon::IconName;
-use saseon::text::NO_VALUE;
-use saseon::theme::{DISPLAY, MONO, Theme};
-use saseon::tooltip::Tooltip;
 
-use super::run_button_view::{RunActions, RunButtonView, RunLook};
+use super::run_button_view::RunButtonView;
 use crate::app::window::Page;
+use crate::shared::callback::Callback;
+use crate::shared::text::heading;
 
-/// The power button's 48px and 16px above and below it, then the 1px line under the row.
-const HEIGHT: f32 = 81.;
-const TITLE_ICON_SIZE: f32 = 28.;
-const TITLE_SIZE: f32 = 26.;
-const FACT_ICON_SIZE: f32 = 16.;
+/// How high the toolbar is: its run button, the room over and under it, and the rule at its bottom.
+pub(crate) const TOOLBAR_HEIGHT: f32 = height(Size::Medium) + 2. * Space::Gap.px() + 1.;
 
-const FACT_SIZE: f32 = 13.;
-/// The draft's `ch` for its 13px mono text: a character of the mono font is 0.6em wide.
-const MONO_CH: f32 = FACT_SIZE * 0.6;
+/// A character of the mono face is 0.6em wide.
+const MONO_CH: f32 = Step::Mono.size() * 0.6;
 /// What a fact's icon and the gap after it take besides its value.
-const FACT_ICON_AND_GAP: f32 = FACT_ICON_SIZE + 6.;
+const FACT_ICON_AND_GAP: f32 = 16. + Space::Tight.px();
 
 /// What each of the five facts is called to a screen reader, its icon, and how many mono characters its value may take.
 /// Every fact keeps its width, so a changing number never moves the run button.
@@ -36,11 +37,11 @@ const FACTS: [(IconName, &str, f32); 5] = [
     (IconName::Lock, "Key exchange", 6.),
 ];
 
-/// The toolbar under the title bar: the page you are on, the facts worth a glance, and the run button.
 #[derive(IntoElement)]
 pub(crate) struct ToolbarView {
     state: ToolbarState,
-    run: RunActions,
+    /// The run button was held long enough: sharing starts, or stops.
+    on_run: Callback<()>,
     /// Where this computer is, beside the page's name; none before the core has presented it.
     place: Option<AnyElement>,
 }
@@ -48,10 +49,6 @@ pub(crate) struct ToolbarView {
 pub(crate) struct ToolbarState {
     pub(crate) page: Page,
     pub(crate) sharing: SharingState,
-    /// What the run button looks like now: held, hinted, with the pointer on it.
-    pub(crate) run: RunLook,
-    /// The run button's focus, when the Screen must hear it go. A story gives none.
-    pub(crate) run_focus: Option<FocusHandle>,
 }
 
 /// What the toolbar says of sharing: whether this computer is, and the facts beside it. The default is what the app shows
@@ -69,6 +66,16 @@ pub(crate) enum Running {
     On { said: SharedString },
     #[default]
     Off,
+}
+
+impl Running {
+    /// What a screen reader hears when it changes: how many computers it is sharing with, or that it is stopped.
+    fn said(&self) -> SharedString {
+        match self {
+            Running::On { said } => said.clone(),
+            Running::Off => "Stopped".into(),
+        }
+    }
 }
 
 /// The five facts, already worded. `None` is a fact the core does not have; it shows as a dash.
@@ -95,10 +102,10 @@ impl ToolbarFacts {
 }
 
 impl ToolbarView {
-    pub(crate) fn new(state: ToolbarState, run: RunActions) -> Self {
+    pub(crate) fn new(state: ToolbarState, on_run: Callback<()>) -> Self {
         Self {
             state,
-            run,
+            on_run,
             place: None,
         }
     }
@@ -111,40 +118,46 @@ impl ToolbarView {
 
 impl RenderOnce for ToolbarView {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = *cx.global::<Theme>();
+        let theme = *cx.theme();
         let ToolbarState {
             page,
             sharing: SharingState { running, facts },
-            run,
-            run_focus,
         } = self.state;
-        let said = spoken(&running, run.hint.is_some());
+        let value_tone = match running {
+            Running::On { .. } => Tone::Ink,
+            Running::Off => Tone::Muted,
+        };
         div()
             .debug_selector(|| "window-toolbar".to_owned())
             .flex()
             .flex_none()
             .items_center()
-            .h(px(HEIGHT))
-            .px(px(20.))
-            .py(px(16.))
-            .border_b_1()
-            .border_color(theme.hair())
+            .gap_by(Space::Section)
+            .pad_x(Space::Margin)
+            .pad_y(Space::Gap)
+            .rule(Side::Bottom, Tone::Hair, &theme)
             .child(title(page, &theme))
-            .children(self.place.map(|place| div().ml(px(28.)).child(place)))
+            .children(self.place)
             .child(
                 div()
                     .ml_auto()
                     .flex()
                     .items_center()
-                    .gap(px(20.))
-                    .child(status_line(said))
-                    .child(fact_row(facts, &running, &theme))
-                    .child(RunButtonView::new(
-                        running.clone(),
-                        run,
-                        run_focus,
-                        self.run,
-                    )),
+                    .gap_by(Space::Margin)
+                    .child(status_line(running.said()))
+                    .child(div().flex().items_center().gap_by(Space::Inset).children(
+                        FACTS.into_iter().zip(facts.into_values()).enumerate().map(
+                            |(index, ((icon, name, chars), value))| Fact {
+                                index,
+                                icon,
+                                name,
+                                chars,
+                                value,
+                                tone: value_tone,
+                            },
+                        ),
+                    ))
+                    .child(RunButtonView::new(running, self.on_run)),
             )
     }
 }
@@ -152,46 +165,19 @@ impl RenderOnce for ToolbarView {
 /// The page's icon and name: the toolbar's heading.
 fn title(page: Page, theme: &Theme) -> impl IntoElement {
     div()
-        .id("toolbar-title")
-        .role(Role::Heading)
-        .aria_level(1)
-        .aria_label(page.name())
         .flex()
         .items_center()
-        .gap(px(12.))
+        .gap_by(Space::Gap)
         .child(
             div()
                 .debug_selector(|| "toolbar-title-icon".to_owned())
-                .size(px(TITLE_ICON_SIZE))
-                .flex_none()
                 .child(
-                    svg()
-                        .path(page.icon().path())
-                        .size(px(TITLE_ICON_SIZE))
-                        .text_color(theme.ink()),
+                    Icon::new(page.icon())
+                        .with_size(Size::Large)
+                        .tone(Tone::Ink, theme),
                 ),
         )
-        .child(
-            div()
-                .debug_selector(|| "toolbar-title-name".to_owned())
-                .font_family(DISPLAY)
-                .text_size(px(TITLE_SIZE))
-                .font_weight(FontWeight::SEMIBOLD)
-                .line_height(px(TITLE_SIZE))
-                .text_color(theme.ink())
-                .child(page.name()),
-        )
-}
-
-/// What the status line says: how many computers it is sharing with, or that it is stopped, or, for as long as a hold that
-/// ended early is remembered, what the draft's `holdHint` says.
-fn spoken(running: &Running, hinted: bool) -> SharedString {
-    match (running, hinted) {
-        (Running::On { .. }, true) => "Keep holding to stop".into(),
-        (Running::Off, true) => "Keep holding to start".into(),
-        (Running::On { said }, false) => said.clone(),
-        (Running::Off, false) => "Stopped".into(),
-    }
+        .child(heading("toolbar-title-name", 1, page.name(), Step::Heading).tone(Tone::Ink, theme))
 }
 
 /// What a screen reader hears when the state changes, and nothing is drawn: the draft's `sr-only` status.
@@ -204,35 +190,8 @@ fn status_line(said: SharedString) -> impl IntoElement {
         .size(px(0.))
 }
 
-/// The five facts, in the mono font. They are in the ink colour while sharing and muted while stopped; their icons are
-/// always muted.
-fn fact_row(facts: ToolbarFacts, running: &Running, theme: &Theme) -> impl IntoElement {
-    let value_color = match running {
-        Running::On { .. } => theme.ink(),
-        Running::Off => theme.muted(),
-    };
-    div()
-        .flex()
-        .items_center()
-        .gap(px(16.))
-        .font_family(MONO)
-        .text_size(px(FACT_SIZE))
-        .font_weight(FontWeight::NORMAL)
-        .line_height(px(FACT_SIZE * 1.5))
-        .text_color(value_color)
-        .children(FACTS.into_iter().zip(facts.into_values()).enumerate().map(
-            |(index, ((icon, name, chars), value))| Fact {
-                index,
-                icon,
-                name,
-                chars,
-                value,
-                theme: *theme,
-            },
-        ))
-}
-
-/// One fact. While the pointer is on it, its name floats under it.
+/// One fact: its icon, always muted, and its value in the mono face, ink while sharing and muted while stopped. Its name
+/// is in a tip under it.
 #[derive(IntoElement)]
 struct Fact {
     index: usize,
@@ -240,58 +199,48 @@ struct Fact {
     name: &'static str,
     chars: f32,
     value: Option<SharedString>,
-    theme: Theme,
+    tone: Tone,
 }
 
 impl RenderOnce for Fact {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = *cx.theme();
         let Self {
             index,
             icon,
             name,
             chars,
             value,
-            theme,
+            tone,
         } = self;
         let value = value.unwrap_or_else(|| NO_VALUE.into());
-        let hovered = window.use_keyed_state(("toolbar-fact-hover", index), cx, |_, _| false);
-        let named = *hovered.read(cx);
-        div()
-            .id(SharedString::from(format!("toolbar-fact-{index}")))
-            .debug_selector(|| format!("toolbar-fact-{index}"))
+        let id = SharedString::from(format!("toolbar-fact-{index}"));
+        let selector = id.clone();
+        let fact = div()
+            .id(id.clone())
+            .debug_selector(move || selector.to_string())
             .role(Role::Label)
             .aria_label(name)
             .aria_value(value.clone())
-            .relative()
             .flex()
             .items_center()
             .justify_end()
-            .gap(px(6.))
+            .gap_by(Space::Tight)
             .w(px(MONO_CH * chars + FACT_ICON_AND_GAP))
-            .on_hover(move |&on, _, cx| {
-                hovered.update(cx, |hovered, cx| {
-                    *hovered = on;
-                    cx.notify();
-                });
-            })
-            .child(
-                svg()
-                    .path(icon.path())
-                    .size(px(FACT_ICON_SIZE))
-                    .flex_none()
-                    .text_color(theme.muted()),
-            )
-            .child(div().truncate().child(value))
-            .when(named, |fact| fact.child(Tooltip::new(name)))
+            .step(Step::Mono)
+            .tone(tone, &theme)
+            .child(Icon::new(icon).with_size(Size::Small))
+            .child(div().truncate().child(value));
+        with_tooltip(fact, id, name, Placement::Bottom, false, window, cx)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use gpui::{Bounds, Context, Pixels, Render, TestAppContext};
+    use saseon::theme::{Scheme, ThemeMode};
+    use saseon::{Bounds, Context, Pixels, Render, TestAppContext, VisualTestContext};
 
     use super::*;
-    use saseon::theme::{Scheme, ThemeMode};
 
     fn sharing() -> ToolbarState {
         ToolbarState {
@@ -308,8 +257,6 @@ mod tests {
                     key_exchange: Some("ML-KEM".into()),
                 },
             },
-            run: RunLook::default(),
-            run_focus: None,
         }
     }
 
@@ -325,21 +272,20 @@ mod tests {
                     ..ToolbarFacts::default()
                 },
             },
-            run: RunLook::default(),
-            run_focus: None,
         }
     }
 
-    /// The toolbar in a window as wide as the draft's, with a state the test can swap.
+    /// The toolbar in a window as wide as the desk's, with a state the test can swap.
     struct Probe {
         make: fn() -> ToolbarState,
     }
 
     impl Render for Probe {
         fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-            div()
-                .w(px(1310.))
-                .child(ToolbarView::new((self.make)(), RunActions::idle()))
+            div().w(px(1310.)).child(ToolbarView::new(
+                (self.make)(),
+                Box::new(|(): &(), _, _| {}),
+            ))
         }
     }
 
@@ -354,12 +300,12 @@ mod tests {
         "toolbar-run",
     ];
 
-    #[gpui::test]
+    #[saseon::test]
     fn the_toolbar_stays_still_between_sharing_and_stopped(cx: &mut TestAppContext) {
         cx.update(|cx| cx.set_global(Theme::new(&Scheme::SASEON, ThemeMode::Light)));
         let (probe, window) = cx.add_window_view(|_, _| Probe { make: sharing });
         window.run_until_parked();
-        let boxes = |window: &mut gpui::VisualTestContext| -> Vec<Bounds<Pixels>> {
+        let boxes = |window: &mut VisualTestContext| -> Vec<Bounds<Pixels>> {
             STILL
                 .map(|key| {
                     window
@@ -377,21 +323,11 @@ mod tests {
         window.run_until_parked();
 
         assert_eq!(boxes(window), while_sharing);
-        assert_eq!(
-            window.debug_bounds("toolbar-run").map(|run| run.size.width),
-            Some(px(48.))
-        );
     }
 
     #[test]
-    fn the_status_line_says_to_keep_holding_for_as_long_as_a_short_press_is_remembered() {
-        let sharing = Running::On {
-            said: "Sharing with 1 of 2".into(),
-        };
-
-        assert_eq!(spoken(&sharing, false), "Sharing with 1 of 2");
-        assert_eq!(spoken(&sharing, true), "Keep holding to stop");
-        assert_eq!(spoken(&Running::Off, false), "Stopped");
-        assert_eq!(spoken(&Running::Off, true), "Keep holding to start");
+    fn a_screen_reader_hears_whether_it_shares() {
+        assert_eq!(sharing().sharing.running.said(), "Sharing with 1 of 2");
+        assert_eq!(stopped().sharing.running.said(), "Stopped");
     }
 }

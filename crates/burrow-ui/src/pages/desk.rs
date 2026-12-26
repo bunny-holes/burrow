@@ -4,21 +4,18 @@ mod api;
 mod lib;
 mod ui;
 
-#[cfg(test)]
-pub(crate) use ui::NOTICE_FADE;
 pub(crate) use ui::{
-    DeskScreen, MakeThisAPlace, NoticeScreen, OpenRemoteDesktop, PAIRING_DIALOG_KEYS,
-    PairingScreen, ShowDesk, ShowShelf,
+    DeskScreen, MakeThisAPlace, Notices, OpenRemoteDesktop, PairingScreen, ShowDesk, ShowShelf,
 };
 // For the Library, which draws the shelf in every state it can be in.
 #[cfg(debug_assertions)]
 pub(crate) use ui::{
     AccessState, AccessView, AirDropNoticeView, BoardCardState, BoardPicking, BoardState,
     BoardView, CardLook, ElsewhereActions, ElsewhereState, ElsewhereView, FarGroup, FarState,
-    InspectorState, InspectorView, JoinLook, JoinState, NoticeCardActions, NoticeCardState,
-    NoticeCardView, NoticeMotion, OutsideState, OutsideView, PairingDialogActions,
-    PairingDialogState, PairingDialogView, PairingHintState, PairingHintView, PermissionsState,
+    InspectorState, InspectorView, JoinLook, JoinState, LockScreen, NoticeState, OutsideState,
+    OutsideView, PairingHintState, PairingHintView, PairingState, PairingView, PermissionsState,
     PermissionsView, RemoteDesktopOffer, RemoteDesktopOffersView, RemoteDesktopState,
     RemoteDesktopSwitch, RemoteDesktopView, ShelfActions, ShelfCardLook, ShelfCardState,
-    ShelfState, ShelfView, SshOffer, ToastNews, code_field, toast,
+    ShelfState, ShelfView, SshOffer, TailscaleState, ToastNews, code_field, notice,
+    pairing_dialog_of, toast,
 };

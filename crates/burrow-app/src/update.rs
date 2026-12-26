@@ -7,7 +7,7 @@ use burrow_domain::{
     SHELF_CAPACITY, Timestamp,
 };
 
-use crate::connections::{Arrival, Standing};
+use crate::connections::{Arrival, Ended, Standing};
 use crate::effect::Effect;
 use crate::logged::{NOT_HEARD, Short, name_of, name_of_id, short_id, side};
 use crate::msg::Msg;
@@ -16,11 +16,12 @@ use crate::snapshot::{
     CertificateThere, DiscoveryStatus, InputStatus, ListeningStatus, RemoteDesktopThere,
 };
 use crate::state::{Control, Ending, Phase, State};
-use crate::{airdrop, clipboard, control, keys, news, pairing, places, remote_desktop};
+use crate::{airdrop, clipboard, control, keys, news, pairing, places, remote_desktop, tailscale};
 
-/// A connection is steady once it has stood this long. Only a steady one is dialed again when it closes: a computer that
-/// closes every connection at once would otherwise make this one dial it in a loop.
-const STEADY: Duration = Duration::from_secs(5);
+/// A connection is steady once it has stood this long. Only a steady one is dialed again as soon as it closes: a computer
+/// that closes every connection at once would otherwise make this one dial it in a loop. After any other the computer is
+/// left alone for a while first (`dialing`).
+pub(crate) const STEADY: Duration = Duration::from_secs(5);
 
 /// How many connections to computers this one does not know stand at once: as many as the shelf holds. Pairing runs over
 /// them, so any program on the network can open them, and each keeps some of this computer's memory (#143).
@@ -49,10 +50,11 @@ pub fn update(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Eff
     control::probe(state, now, effects);
     retry_input(state, now, effects);
     dial_again(state, now, effects);
+    tailscale::watch(state, now, effects);
     let expired = pairing::expire(state, now, effects);
     let settled = pairing::settle(state, effects);
     let told = news::tell(state, now, effects);
-    clipboard::tell_whose_to_take(state, effects);
+    pairing::tell_pairing(state, effects);
     control::watch_edges(state, effects);
     control::watch_own_input(state, effects);
     let went = if state.control == control {
@@ -72,7 +74,8 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
         return Changed::No;
     }
     if state.phase == Phase::Stopped && is_told_by_a_port(&msg)
-        || !places::is_open(state) && is_told_from_the_network(&msg)
+        || !places::is_open(state) && is_told_nearby(&msg)
+        || places::callers(state).is_none() && is_told_by_the_transport(&msg)
     {
         return Changed::No;
     }
@@ -81,6 +84,7 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
         Msg::NetworkLeft => places::network_left(state, now, effects),
         Msg::NetworkSettled(network) => places::network_settled(state, now, network, effects),
         Msg::NetworkFailed(error) => places::network_failed(state, now, &error, effects),
+        Msg::TailscaleTold(here) => tailscale::told(state, now, here, effects),
         Msg::MakePlace {
             network,
             name,
@@ -163,7 +167,7 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
                 input: InputStatus::Checking,
                 remote_desktop: RemoteDesktopThere::NotSaid,
                 remote_desktop_certificate: CertificateThere::NotAsked,
-                takes_clipboards: false,
+                told_paired: false,
             },
             effects,
         ),
@@ -276,9 +280,11 @@ fn end(state: &mut State, now: Timestamp, ending: Ending, effects: &mut Vec<Effe
 }
 
 /// What a port tells that runs while sharing is on. Once it is stopped, what it told before is still in the mailbox, and
-/// none of it stands any more. Which network this computer is on is told whether it shares or not.
+/// none of it stands any more. Which network this computer is on, and how its Tailscale is, is told whether it shares or
+/// not, and the answer to a reading of `AirDrop` ends that reading whenever it comes (`airdrop::checked`).
 fn is_told_by_a_port(msg: &Msg) -> bool {
-    is_told_from_the_network(msg)
+    is_told_nearby(msg)
+        || is_told_by_the_transport(msg)
         || matches!(
             msg,
             Msg::Crossed { .. }
@@ -287,32 +293,38 @@ fn is_told_by_a_port(msg: &Msg) -> bool {
                 | Msg::CaptureReleased
                 | Msg::OwnInput
                 | Msg::InputChecked(_)
-                | Msg::AirDropChecked(_)
                 | Msg::RemoteDesktopChecked(_)
                 | Msg::RemoteDesktopTried(_)
                 | Msg::ProgressRead { .. }
         )
 }
 
-/// What the ports tell that run only at a place, where this computer is on the network (`places`): of the computers
-/// nearby, of the connections, and of what is copied here to send over them.
-fn is_told_from_the_network(msg: &Msg) -> bool {
+/// What is told only at a place, where this computer shares (`places`): of the computers nearby, of what is copied, and of
+/// what goes only over connections to them.
+fn is_told_nearby(msg: &Msg) -> bool {
     matches!(
         msg,
         Msg::NearbyHeard(_)
             | Msg::NearbyGone(_)
             | Msg::DiscoveryFailed(_)
-            | Msg::Listening(_)
+            | Msg::CodeChecked { .. }
+            | Msg::ClipboardReceived { .. }
+            | Msg::Copied(_)
+            | Msg::WifiChecked { .. }
+    )
+}
+
+/// What the transport tells, which runs outside of every place too while Tailscale is on.
+fn is_told_by_the_transport(msg: &Msg) -> bool {
+    matches!(
+        msg,
+        Msg::Listening(_)
             | Msg::ListeningFailed(_)
             | Msg::Connected { .. }
             | Msg::Unreachable { .. }
             | Msg::ConnectionClosed(_)
             | Msg::RoundTrip { .. }
-            | Msg::CodeChecked { .. }
-            | Msg::ClipboardReceived { .. }
             | Msg::Received { .. }
-            | Msg::Copied(_)
-            | Msg::WifiChecked { .. }
     )
 }
 
@@ -411,6 +423,9 @@ fn retry_input(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>) {
 fn listening(state: &mut State, port: PortNumber, effects: &mut Vec<Effect>) -> Changed {
     tracing::info!(port = port.get(), "listening for connections");
     state.listening = ListeningStatus::On(port);
+    if !places::is_open(state) {
+        return Changed::Yes;
+    }
     state.discovery = DiscoveryStatus::Looking;
     effects.push(Effect::StartDiscovery {
         this_computer: state.this_computer.clone(),
@@ -430,7 +445,7 @@ fn listening_failed(state: &mut State, error: transport::Error) -> Changed {
 /// The connection that has to go so that no more than `STRANGERS` stand to computers this one does not know. The one that
 /// stood longest makes room, once it had the time a pairing may take and asks for none, so that nobody keeps
 /// every place for good. When there is none, it is the one that came last: as it closes at once, its computer does not
-/// dial it again.
+/// dial it again at once.
 fn one_stranger_too_many(state: &State, now: Timestamp) -> Option<(ConnectionId, Fingerprint)> {
     let strangers = || {
         state.connections.iter().filter(|kept| {
@@ -456,6 +471,16 @@ fn connected(state: &mut State, standing: Standing, effects: &mut Vec<Effect>) -
         standing.address,
         standing.since,
     );
+    if tailscale::goes_over(state, address) {
+        return tailscale::connected(state, standing, effects);
+    }
+    if !places::is_open(state) {
+        tracing::warn!(
+            "a connection that does not come over Tailscale was not taken outside of every place"
+        );
+        effects.push(Effect::CloseConnection(id));
+        return Changed::No;
+    }
     if direction == Direction::Dialed {
         state.dialing.reached(address);
     }
@@ -473,36 +498,11 @@ fn connected(state: &mut State, standing: Standing, effects: &mut Vec<Effect>) -
                     return Changed::No;
                 }
             }
-            record_key_exchange(state, peer, direction, address);
-            if state.computer_on_desk(peer.fingerprint).is_none() {
-                tracing::info!(
-                    name = %name_of(state, peer.fingerprint),
-                    fingerprint = %Short(peer.fingerprint),
-                    "connected, but it is not on the desk, so it is not trusted with input"
-                );
-            }
-            // It is told as connected once the two are paired on this connection (`pairing`).
-            pairing::greet(state, peer.fingerprint, effects);
-            Changed::Yes
         }
-        Arrival::Replaces(old) => {
-            tracing::info!(
-                name = %name_of(state, peer.fingerprint),
-                "a second connection replaced the first"
-            );
-            record_key_exchange(state, peer, direction, address);
-            effects.push(Effect::CloseConnection(old));
-            // Pairing survives, but an up or Leave in flight on the old stream can no longer arrive.
-            control::control_lost(state, now, peer.fingerprint, effects);
-            pairing::greet(state, peer.fingerprint, effects);
-            if pairing::is_paired(state, peer.fingerprint) {
-                effects.push(Effect::Send {
-                    connection: id,
-                    message: Message::Access(state.input),
-                });
-                remote_desktop::tell(state, id, effects);
-            }
-            Changed::Yes
+        Arrival::Replaces(before) => {
+            tracing::info!(name = %name_of(state, peer.fingerprint), "another connection to it stands");
+            lost(state, now, before, effects);
+            effects.push(Effect::CloseConnection(before.id));
         }
         Arrival::Surplus => {
             tracing::debug!(
@@ -510,13 +510,29 @@ fn connected(state: &mut State, standing: Standing, effects: &mut Vec<Effect>) -
                 "a surplus connection to a computer that is connected already was closed"
             );
             effects.push(Effect::CloseConnection(id));
-            Changed::No
+            return Changed::No;
         }
     }
+    record_key_exchange(state, peer, direction, address);
+    if state.computer_on_desk(peer.fingerprint).is_none() {
+        tracing::info!(
+            name = %name_of(state, peer.fingerprint),
+            fingerprint = %Short(peer.fingerprint),
+            "connected, but it is not on the desk, so it is not trusted with input"
+        );
+    }
+    // It is told as connected once the two are paired on this connection (`pairing`).
+    pairing::greet(state, peer.fingerprint, effects);
+    Changed::Yes
 }
 
 /// How the keys were agreed is kept in the log, and a fall to the classic exchange is warned about (`PLAN.md` §1).
-fn record_key_exchange(state: &State, peer: Peer, direction: Direction, address: SocketAddr) {
+pub(crate) fn record_key_exchange(
+    state: &State,
+    peer: Peer,
+    direction: Direction,
+    address: SocketAddr,
+) {
     let name = name_of(state, peer.fingerprint);
     let fingerprint = Short(peer.fingerprint);
     match peer.key_exchange {
@@ -541,22 +557,13 @@ fn record_key_exchange(state: &State, peer: Peer, direction: Direction, address:
     }
 }
 
-/// A connection that was let go for another one closes without a trace here; only a kept one is followed up.
-fn connection_closed(
-    state: &mut State,
-    now: Timestamp,
-    id: ConnectionId,
-    effects: &mut Vec<Effect>,
-) -> Changed {
-    let Some(ended) = state.connections.close(id) else {
-        return Changed::No;
-    };
+/// A connection is over: what went over it is let go.
+fn lost(state: &mut State, now: Timestamp, ended: Ended, effects: &mut Vec<Effect>) {
     let fingerprint = ended.fingerprint;
-    let stood = now.since(ended.since);
     tracing::info!(
         name = %name_of(state, fingerprint),
         fingerprint = %Short(fingerprint),
-        seconds = stood.as_secs(),
+        seconds = now.since(ended.since).as_secs(),
         "the connection closed"
     );
     control::control_lost(state, now, fingerprint, effects);
@@ -565,28 +572,49 @@ fn connection_closed(
     if ended.paired {
         news::announce_on_desk(state, now, NoticeKind::Disconnected, fingerprint, effects);
     }
-    if stood < STEADY {
+}
+
+/// A connection that was let go for another one closes without a trace here; only a kept one is followed up.
+pub(crate) fn connection_closed(
+    state: &mut State,
+    now: Timestamp,
+    id: ConnectionId,
+    effects: &mut Vec<Effect>,
+) -> Changed {
+    if let Some(changed) = tailscale::closed(state, now, id) {
+        return changed;
+    }
+    let Some(ended) = state.connections.close(id) else {
+        return Changed::No;
+    };
+    lost(state, now, ended, effects);
+    let computer = ComputerId::from_fingerprint(ended.fingerprint);
+    if now.since(ended.since) < STEADY {
         tracing::info!(
-            name = %name_of(state, fingerprint),
-            "closed right after it stood, so it is not dialed again"
+            name = %name_of(state, ended.fingerprint),
+            "closed right after it stood, so it is not dialed again at once"
         );
+        state.dialing.pause(computer, now);
         return Changed::Yes;
     }
     // The network may have been quiet for a moment. A computer that left is not on the shelf, so it is not dialed.
-    dial(state, &ComputerId::from_fingerprint(fingerprint), effects);
+    dial(state, &computer, effects);
     Changed::Yes
 }
 
-/// Kept, and shown only when the computer at the other end is on the desk: nothing else of it reaches the screen.
+/// Kept, and shown only when the computer at the other end is on the desk or paired: nothing else of it reaches the
+/// screen.
 fn round_trip_measured(
     state: &mut State,
     connection: ConnectionId,
     round_trip: Duration,
 ) -> Changed {
-    let Some(fingerprint) = state.connections.measured(connection, round_trip) else {
+    let connections = state.connections_with(connection);
+    let Some(fingerprint) = connections.measured(connection, round_trip) else {
         return Changed::No;
     };
-    changed_if(state.computer_on_desk(fingerprint).is_some())
+    let is_on_desk = state.computer_on_desk(fingerprint).is_some();
+    changed_if(is_on_desk || pairing::paired_on(state, connection).is_some())
 }
 
 fn unreachable(
@@ -596,12 +624,25 @@ fn unreachable(
     reason: &str,
     effects: &mut Vec<Effect>,
 ) -> Changed {
+    if tailscale::goes_over(state, address) {
+        tailscale::missed(state, now, address, reason, effects);
+        return Changed::No;
+    }
     let computer = state.dialing.computer_at(address).cloned();
     let name = computer
         .as_ref()
         .map_or(NOT_HEARD, |id| name_of_id(state, id))
         .to_owned();
     tracing::info!(name = %name, %address, reason, "dialing reached no Burrow");
+    if let Some(id) = computer
+        .as_ref()
+        .filter(|id| state.connections.is_connected_to(id))
+    {
+        // It dialed this one meanwhile. Another connection would take the place of the one that stands, and what goes over
+        // that would be lost: a code on its way to a verdict, the pointer, a clipboard.
+        state.dialing.forget(id);
+        return Changed::No;
+    }
     match state.dialing.missed(address, now) {
         Some(next) => {
             tracing::info!(name = %name, address = %next, "trying the next address");
@@ -654,6 +695,9 @@ fn received(
     message: Message,
     effects: &mut Vec<Effect>,
 ) -> Changed {
+    if let Some(sender) = state.tailscale.connections.fingerprint_on(connection) {
+        return tailscale::received(state, now, connection, sender, &message, effects);
+    }
     let said = match message {
         Message::Pair {
             name,
@@ -700,6 +744,15 @@ fn received(
         }
         Message::RemoteDesktopShows(certificate) => {
             return remote_desktop::shown(state, connection, certificate);
+        }
+        Message::AnswersAt(way) => return tailscale::learn(state, connection, way, effects),
+        // Nearby it says so of its desk.
+        Message::Trusts => {
+            tracing::debug!(
+                ?connection,
+                "a word of Tailscale's on another connection: left out"
+            );
+            return Changed::No;
         }
         Message::Enter { .. }
         | Message::Input(_)
@@ -823,8 +876,8 @@ fn nudge(state: &mut State, id: &ComputerId, toward: Edge, effects: &mut Vec<Eff
     Changed::Yes
 }
 
-/// A computer on the desk that answered at none of its addresses is dialed again after a pause, as long as it is heard
-/// nearby: what kept the two apart may be over, and nothing else would tell.
+/// A computer on the desk that was left alone is dialed again after the pause, as long as it is heard nearby: what kept
+/// the two apart may be over, and nothing else would tell.
 fn dial_again(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>) {
     if !matches!(state.phase, Phase::Sharing { .. }) {
         return;
@@ -849,10 +902,10 @@ pub(crate) fn dial(state: &mut State, computer: &ComputerId, effects: &mut Vec<E
         tracing::debug!(id = %short_id(computer), "not dialing: the user ignored it");
         return;
     }
-    let Some(address) = state
-        .dialing
-        .start(computer.clone(), on_shelf.nearby.addresses_to_dial())
-    else {
+    // mDNS may tell the ones of its Tailscale too, over which nothing is shared.
+    let mut addresses = on_shelf.nearby.addresses_to_dial();
+    addresses.retain(|address| !tailscale::goes_over(state, *address));
+    let Some(address) = state.dialing.start(computer.clone(), addresses) else {
         tracing::debug!(id = %short_id(computer), "not dialing: it is being dialed already, or has no address to dial");
         return;
     };
@@ -883,6 +936,8 @@ fn hear(state: &mut State, now: Timestamp, nearby: Nearby, effects: &mut Vec<Eff
         }
         Heard::AddedIgnored => {
             tracing::info!(name = %computer.name, id = %short_id(&id), "heard a computer the user ignored");
+            // At another place, perhaps: one that stands on the desk here is dialed.
+            dial(state, &id, effects);
             Changed::Yes
         }
         Heard::Unchanged | Heard::ThisComputer => Changed::No,

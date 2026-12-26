@@ -9,7 +9,7 @@ If a card is visible but dimmed, choose **Restore**. If the problem persists, ch
 
 ## The computers appear but cannot connect
 
-Run the same build on both ends. The development protocol is `burrow/13`.
+Run the same build on both ends. The development protocol is `burrow/14`.
 Builds with different protocol versions cannot connect. If the card returns to the shelf
 with a decline message, [place it again](pairing.md) and enter the new code within two minutes.
 
@@ -22,7 +22,7 @@ Input Monitoring. The buttons below the inspector and the **Burrow** menu open t
 Burrow retries every two seconds. macOS counts Input Monitoring only once Burrow starts again: choose
 **Quit & Reopen** when it asks, or **Restart Burrow** on the desk.
 If macOS asks again after a rebuild, or System Settings lists more than one Burrow,
-install with [`cargo dev`](build.md). It keeps one signed copy and says which
+install with [`cargo xtask dev`](build.md). It keeps one signed copy and says which
 permissions are on. Add `--reset-permissions` to start over.
 When testing between Macs, check whether Universal Control is also moving the pointer.
 Linux is not supported yet.
@@ -56,8 +56,10 @@ when you need it. A Mac connected by Ethernet is not affected.
 
 Start on a Mac with the pointer already across the shared edge. Check **System Settings › Trackpad**
 for the gesture and finger count. If macOS does not deliver system swipes to Burrow, they stay on the Mac.
-Try pinching over content that supports zoom. On Windows, enable touch gestures and try an app
-that handles touch. Windows can receive gestures from a Mac but cannot send them.
+Try pinching over content that zooms with Ctrl and the mouse wheel. On Windows a swipe acts when you
+lift your fingers, a short swipe drawn back does nothing, and switching desktops needs a second
+virtual desktop. If Windows refuses what Burrow puts in, the log says `the OS refused input put in
+here` with the kind of input. Windows can receive gestures from a Mac but cannot send them.
 
 ## A key seems stuck or both cursors move
 

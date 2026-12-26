@@ -7,7 +7,7 @@ exclude = ["design/gpui"]
 [workspace.package]
 version = "2.0.0-next.1"
 edition = "2024"
-rust-version = "1.100"
+rust-version = "1.101"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/bunny-holes/burrow"
 publish = false
@@ -30,17 +30,16 @@ burrow-service = { path = "crates/burrow-service" }
 burrow-ui = { path = "crates/burrow-ui" }
 burrow-testkit = { path = "crates/burrow-testkit" }
 
-# GPUI as saseon pins it, under the name `gpui` (GPUI's macros write `::gpui`); the platform is `saseon::platform`.
-gpui = { package = "saseon-gpui", git = "https://github.com/bunny-holes/saseon", branch = "main" }
-# The line language the views are drawn in: theme tokens, drawing, fonts, icons and the small controls.
+# All of Burrow's UI: the line language the views are drawn in, every control, the window, and GPUI itself, which saseon
+# re-exports at its root. No crate here names a GPUI crate (the architecture test checks it); GPUI's macros write
+# `::gpui`, so `burrow-ui` calls saseon by that name too.
 # Our own crate (bunny-holes/saseon), following its main branch; Cargo.lock holds the commit, and
-# `cargo update -p saseon` takes the latest.
-saseon = { git = "https://github.com/bunny-holes/saseon", branch = "main" }
+# `cargo update -p saseon` takes the latest. Its parts and its charts, without the carousel, the diff and the speech,
+# which Burrow does not use.
+saseon = { git = "https://github.com/bunny-holes/saseon", branch = "main", default-features = false, features = ["parts", "chart"] }
 # The channel GPUI already uses: the core thread hands snapshots to a GPUI foreground task through it.
 async-channel = "2"
-# Reads accessibility properties GPUI's div has no method for (disabled, toggled); saseon uses it too. The version GPUI uses.
-accesskit = "0.24"
-# The AppKit call neither GPUI nor saseon makes yet: reading the reduced-motion setting (`app::motion`).
+# The Objective-C runtime, through which burrow-clipboard asks the macOS pasteboard.
 objc2 = "=0.6.5"
 # The icon in the Mac's menu bar, which GPUI does not make (`app::tray`). No default features: they are Linux's.
 tray-icon = { version = "0.29", default-features = false }
@@ -72,8 +71,8 @@ tracing = { version = "0.1", default-features = false, features = ["std"] }
 # connections, and turns that on) for `burrow-remote-desktop`. It follows jeopseon's main branch; Cargo.lock holds the
 # commit. mdns-sd writes `log` lines, which the bin routes into tracing.
 jeopseon = { git = "https://github.com/bunny-holes/jeopseon", branch = "main" }
-# Which network this computer is on, by its router, on macOS and Windows: `burrow-network`. A crate of its own beside the
-# one above.
+# Which network this computer is on, by its router, and how its Tailscale is, on macOS and Windows: `burrow-network`. A crate
+# of its own beside the one above.
 jeopseon-network = { git = "https://github.com/bunny-holes/jeopseon", branch = "main" }
 # Core Foundation on macOS, for `burrow-input` to read whether Universal Control is on and `burrow-airdrop` whether
 # AirDrop is. The version jeopseon builds; `-sys` for the preference calls it does not wrap.
@@ -140,10 +139,12 @@ etcetera = "0.11"
 # Writes a file whole or not at all (a temporary file, then a rename), so a crash never leaves half a key. Already in the
 # lock through proptest.
 tempfile = "3.27"
-# How the developer commands hear of Ctrl-C and `kill`, and end what they started (`crates/xtask`, #154). Both are in the
-# lock already through tokio and tempfile.
+# The words of `cargo xtask` that all our repositories have, and what keeps `target` warm and small (`crates/xtask`, #170).
+# A `rev` and not the branch the two above follow: they are the app's, and a change of the tools is not to bring new ones.
+jeopseon-tasks = { git = "https://github.com/bunny-holes/jeopseon", rev = "ac763d14c6ebc9591b9ec97d3e637489e1e7ad13" }
+# How the developer commands hear of Ctrl-C and `kill`, to clean up before they end (`crates/xtask`, #154). In the lock
+# already through the one above.
 signal-hook = "0.4.6"
-rustix = { version = "1.1", features = ["process"] }
 anyhow = "1"
 # The shape of the file that keeps the desk; only `burrow-store` derives it, so the domain stays free of serde.
 serde = { version = "1", features = ["derive"] }
@@ -151,15 +152,12 @@ serde = { version = "1", features = ["derive"] }
 gethostname = "1"
 # Prints the tracing lines to stderr; its `log` bridge also takes the lines GPUI and mdns-sd (under jeopseon) write.
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-# Keeps the same lines in ~/Library/Logs/Burrow for the macOS app, which has no stderr when opened from Finder or the
-# Dock, and in %LOCALAPPDATA%\Burrow\logs on Windows, where a GUI program has no console to print to.
-tracing-appender = "0.2.5"
-cargo_metadata = "0.23"
 proptest = "1"
 # Pins the shape of the desk file to a snapshot, so a change to what is kept on disk is seen in review.
 insta = { version = "1.49", default-features = false }
 toml = "1"
-# Reads the accessibility tree GPUI dumps as JSON, in burrow-ui's tests.
+# Reads JSON: what cargo says of the workspace (`crates/xtask`, the architecture test) and, in burrow-ui's tests, the
+# accessibility tree GPUI dumps.
 serde_json = "1"
 
 # The bin's build script: Burrow's icon as a Windows resource. GPUI already builds this version.
@@ -189,6 +187,21 @@ allow_attributes_without_reason = "warn"
 unwrap_used = "warn"
 undocumented_unsafe_blocks = "warn"
 redundant_clone = "warn"
+
+# While developing: quick to build again and small on disk. On macOS a backtrace has lines for our libraries, and only names
+# for what is linked last, the app or a test program: `--config 'profile.dev.split-debuginfo="unpacked"'` gives it lines
+# too. A debugger that is to show variables needs `--config profile.dev.debug=2` with it.
+[profile.dev]
+debug = "line-tables-only"
+# On macOS every compilation leaves its object files behind, under new names (rust-lang/rust#161824).
+split-debuginfo = "off"
+
+# Left to itself cargo gives build scripts and macros debug info in some commands and not in others, and builds them twice.
+[profile.dev.build-override]
+debug = false
+
+[profile.dev.package."*"]
+debug = false
 
 # Builds to try on real computers are debug ones. What handles every byte of a picture is optimised in them too.
 [profile.dev.package]
@@ -220,6 +233,11 @@ bytes.opt-level = 3
 tokio.opt-level = 3
 tokio-rustls.opt-level = 3
 tokio-util.opt-level = 3
+# What makes up the cases of the property tests. Of the longest one, three quarters of the time went into making a random
+# number generator for each step of each case.
+proptest.opt-level = 3
+"rand@0.10".opt-level = 3
+chacha20.opt-level = 3
 # The window that shows it, and every other: that one is drawn in 3 ms instead of 6.
 gpui.opt-level = 3
 gpui-base.opt-level = 3
@@ -232,7 +250,7 @@ saseon-core.opt-level = 3
 saseon-kit.opt-level = 3
 taffy.opt-level = 3
 
-# The developer commands, apart from what they build: that goes when they end, and they stay (`crates/xtask`).
+# The developer commands, apart from what they build, so that one starts while another compiles (`crates/xtask`).
 [profile.xtask]
 inherits = "dev"
 debug = false

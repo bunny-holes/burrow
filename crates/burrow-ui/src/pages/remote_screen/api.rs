@@ -2,7 +2,7 @@
 
 use burrow_app::port::remote_screen::End;
 use burrow_app::remote_screen::{Snapshot, Stage, Trouble};
-use gpui::SharedString;
+use saseon::SharedString;
 
 use super::ui::{SignInState, StripState};
 use crate::shared::text::whole_milliseconds;

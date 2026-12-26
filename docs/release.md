@@ -28,7 +28,7 @@ gh workflow run preview.yml -R bunny-holes/burrow --ref BRANCH
 ```
 
 `.github/workflows/preview.yml` keeps it as the artifact `preview-arm64` and publishes nothing. It does not
-run on pull requests by itself. `cargo dist` makes the ZIP and `sums.txt`. It signs the app ad hoc, without
+run on pull requests by itself. `cargo xtask dist` makes the ZIP and `sums.txt`. It signs the app ad hoc, without
 Developer ID signing or Apple notarization. See [Install Burrow](install.md) for the first launch.
 On Windows, [build from source](build.md). Linux is not supported yet, so there is no file for it.
 

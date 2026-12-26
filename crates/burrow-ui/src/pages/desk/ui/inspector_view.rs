@@ -1,18 +1,21 @@
-use crate::shared::callback::Callback;
 use burrow_domain::Os;
-use gpui::{
-    App, ClickEvent, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, svg,
-};
-use saseon::Disableable as _;
-use saseon::IconName;
 use saseon::button::{Button, ButtonVariants as _};
-use saseon::draw::{Corner, Cut, marks_inside_plate, plate};
-use saseon::text::NO_VALUE;
-use saseon::theme::{DISPLAY, MONO, Theme};
+use saseon::component::Size;
+use saseon::group_box::{GroupBox, GroupBoxVariants as _};
+use saseon::space::Space;
+use saseon::text::{NO_VALUE, Step};
+use saseon::theme::{Theme, Tone};
+use saseon::{
+    ActiveTheme as _, AnyElement, App, ClickEvent, Disableable as _, Div, Icon, IconName,
+    InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, Role, SharedString,
+    Sizable as _, StatefulInteractiveElement as _, Styled as _, StyledExt as _, ThemeStyled as _,
+    Window, div, prelude::FluentBuilder as _, px,
+};
 
 use crate::entities::computer::os_icon;
 use crate::pages::desk::lib::os_name;
+use crate::shared::callback::Callback;
+use crate::shared::text::heading;
 
 #[derive(Clone, PartialEq, Debug)]
 pub(crate) struct InspectorState {
@@ -25,13 +28,23 @@ pub(crate) struct InspectorState {
     /// What stands in the way of moving its card here: the computer that arranges the two, or that its card is on other
     /// desks. Then Remove ends the pairing instead.
     pub(crate) note: Option<SharedString>,
-    /// Whether it can be taken off the desk. The draft dims Remove for this computer.
+    /// Whether other computers can use its lock screen; none for another computer, and where nobody chose.
+    pub(crate) lock_screen: Option<LockScreen>,
+    /// Whether it can be taken off the desk. Remove is dimmed for this computer.
     pub(crate) removable: bool,
     /// Its key, as four lines of four groups of four hex digits: the same lines the other computer shows for itself,
     /// so the person can see that the two desks trust the same key.
     pub(crate) key: [SharedString; 4],
     /// Pairing it over SSH, for a computer not paired now; none for this computer and for one paired.
     pub(crate) ssh: Option<SshOffer>,
+}
+
+/// Whether other computers can use the lock screen of this one: a few words, and the whole sentence for assistive
+/// technology.
+#[derive(Clone, PartialEq, Debug)]
+pub(crate) struct LockScreen {
+    pub(crate) short: SharedString,
+    pub(crate) whole: SharedString,
 }
 
 /// What the inspector's Pair over SSH can do for the chosen computer.
@@ -46,15 +59,6 @@ pub(crate) enum SshOffer {
 }
 
 pub(super) const WIDTH: f32 = 260.;
-/// The border's 1px and the draft's 20px of padding.
-const PADDING: f32 = 21.;
-const LINE_ICON: f32 = 15.;
-const LINE_SIZE: f32 = 12.;
-/// The draft's Remove is 44px square with a cut corner; saseon's square button is 36px, so its row keeps the draft's
-/// height and the inspector its size.
-const REMOVE_ROW: f32 = 44.;
-/// The gap between the buttons of that row, as between the draft's.
-const BUTTON_GAP: f32 = 8.;
 
 /// The computer chosen on the board, in words: its name, system and address, how the link to it is protected and its
 /// key; the buttons that pair it without the code (#73), and the one that takes it off the desk, which asks first.
@@ -117,58 +121,45 @@ impl InspectorView {
 
 impl RenderOnce for InspectorView {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = *cx.global::<Theme>();
+        let theme = *cx.theme();
         let InspectorState {
             name,
             os,
             address,
             encryption,
             note,
+            lock_screen,
             removable,
             key,
             ssh,
         } = self.state;
         let ends_pairing = note.is_some();
-        div()
-            .debug_selector(|| "inspector".into())
-            .relative()
-            .flex()
-            .flex_col()
+        GroupBox::new()
+            .id("inspector")
+            .outline()
+            .accessibility_label("Chosen computer")
             .flex_none()
-            .self_start()
-            .gap(px(20.))
             .w(px(WIDTH))
-            .p(px(PADDING))
-            .child(plate(
-                Cut::bottom_right(18.),
-                Some(theme.panel()),
-                Some(theme.ink()),
-            ))
-            .child(marks_inside_plate(
-                &[Corner::TopLeft, Corner::TopRight, Corner::BottomLeft],
-                theme.hair(),
-            ))
             .child(
                 div()
-                    .flex()
-                    .flex_col()
-                    .child(heading(name, &theme))
+                    .v_flex()
+                    .gap_by(Space::Tight)
+                    .child(heading("inspector-name", 3, name, Step::Heading).truncate())
                     .child(address_line(os, address, &theme))
                     .child(encryption_line(encryption, &theme))
                     .child(key_lines(key, &theme))
-                    .child(note_line(note, &theme)),
+                    .child(last_line(note, lock_screen, &theme)),
             )
             .child(
                 div()
                     .flex()
-                    .h(px(REMOVE_ROW))
                     .items_center()
                     .justify_between()
                     .child(
                         div()
                             .flex()
                             .items_center()
-                            .gap(px(BUTTON_GAP))
+                            .gap_by(Space::Near)
                             .children(ssh.map(|offer| ssh_button(&offer, self.on_pair_over_ssh)))
                             .child(with_action(
                                 Button::icon_only("inspector-copy-key", IconName::Copy, COPY_KEY),
@@ -188,46 +179,21 @@ impl RenderOnce for InspectorView {
     }
 }
 
-fn heading(name: SharedString, theme: &Theme) -> impl IntoElement {
+/// A line under the name: an icon and what it stands for, by the icon's first line.
+fn line(icon: IconName, tone: Tone, theme: &Theme) -> Div {
     div()
-        .id("inspector-name")
-        .role(Role::Heading)
-        .aria_level(3)
-        .aria_label(name.clone())
-        .truncate()
-        .font_family(DISPLAY)
-        .text_size(px(26.))
-        .font_weight(FontWeight::SEMIBOLD)
-        .line_height(px(32.5))
-        .text_color(theme.ink())
-        .child(name)
-}
-
-/// A line under the name: an icon and a value in the mono font.
-fn line(icon: IconName, text: SharedString, color: gpui::Hsla) -> gpui::Div {
-    div()
-        .mt(px(4.))
         .flex()
-        .items_center()
-        .gap(px(8.))
-        .font_family(MONO)
-        .text_size(px(LINE_SIZE))
-        .font_weight(FontWeight::NORMAL)
-        .line_height(px(LINE_SIZE * 1.5))
-        .text_color(color)
-        .child(
-            svg()
-                .path(icon.path())
-                .size(px(LINE_ICON))
-                .flex_none()
-                .text_color(color),
-        )
-        .child(div().truncate().child(text))
+        .items_start()
+        .gap_by(Space::Near)
+        .step(Step::Mono)
+        .tone(tone, theme)
+        .child(Icon::new(icon).with_size(Size::Small).tone(tone, theme))
 }
 
 fn address_line(os: Os, address: Option<SharedString>, theme: &Theme) -> impl IntoElement {
     let address = address.unwrap_or_else(|| NO_VALUE.into());
-    line(os_icon(os), address.clone(), theme.muted())
+    line(os_icon(os), Tone::Muted, theme)
+        .child(div().truncate().child(address.clone()))
         .id("inspector-address")
         .role(Role::Label)
         .aria_label(SharedString::from(format!("{}, {address}", os_name(os))))
@@ -235,13 +201,14 @@ fn address_line(os: Os, address: Option<SharedString>, theme: &Theme) -> impl In
 
 /// Ink when a link is secured, muted when none is.
 fn encryption_line(encryption: Option<SharedString>, theme: &Theme) -> impl IntoElement {
-    let color = if encryption.is_some() {
-        theme.ink()
+    let tone = if encryption.is_some() {
+        Tone::Ink
     } else {
-        theme.muted()
+        Tone::Muted
     };
     let how = encryption.unwrap_or_else(|| NO_VALUE.into());
-    line(IconName::Lock, how.clone(), color)
+    line(IconName::Lock, tone, theme)
+        .child(div().truncate().child(how.clone()))
         .id("inspector-encryption")
         .role(Role::Label)
         .aria_label(SharedString::from(format!("Encryption: {how}")))
@@ -250,39 +217,34 @@ fn encryption_line(encryption: Option<SharedString>, theme: &Theme) -> impl Into
 /// The key: its icon, then the fingerprint in four lines, read out whole.
 fn key_lines(key: [SharedString; 4], theme: &Theme) -> impl IntoElement {
     let said = SharedString::from(format!("Key: {}", key.join(" ")));
-    div()
+    line(IconName::Keycap, Tone::Ink, theme)
+        .child(div().v_flex().children(key))
         .id("inspector-key")
         .debug_selector(|| "inspector-key".into())
         .role(Role::Label)
         .aria_label(said)
-        .mt(px(4.))
-        .flex()
-        .items_start()
-        .gap(px(8.))
-        .font_family(MONO)
-        .text_size(px(LINE_SIZE))
-        .font_weight(FontWeight::NORMAL)
-        .line_height(px(LINE_SIZE * 1.5))
-        .text_color(theme.ink())
-        .child(
-            // The icon sits on the first line's middle, as on the lines above.
-            div().flex().items_center().h(px(LINE_SIZE * 1.5)).child(
-                svg()
-                    .path(IconName::Keycap.path())
-                    .size(px(LINE_ICON))
-                    .flex_none()
-                    .text_color(theme.ink()),
-            ),
-        )
-        .child(div().flex().flex_col().children(key))
 }
 
-/// Why the card does not move here. The line is kept for every computer, hidden when there is nothing to say, so choosing
-/// another moves nothing.
-fn note_line(note: Option<SharedString>, theme: &Theme) -> impl IntoElement {
+/// Why the card does not move here, or whether other computers can use the lock screen here. The line is kept for every
+/// computer, hidden when there is nothing to say, so choosing another moves nothing.
+fn last_line(
+    note: Option<SharedString>,
+    lock_screen: Option<LockScreen>,
+    theme: &Theme,
+) -> AnyElement {
+    if let Some(LockScreen { short, whole }) = lock_screen {
+        return line(IconName::Cursor, Tone::Muted, theme)
+            .child(div().truncate().child(short))
+            .id("inspector-lock-screen")
+            .debug_selector(|| "inspector-lock-screen".into())
+            .role(Role::Label)
+            .aria_label(whole)
+            .into_any_element();
+    }
     let shown = note.is_some();
     let note = note.unwrap_or_default();
-    line(IconName::Layout, note.clone(), theme.muted())
+    line(IconName::Layout, Tone::Muted, theme)
+        .child(div().truncate().child(note.clone()))
         .id("inspector-arranged")
         .debug_selector(|| "inspector-arranged".into())
         .map(|line| {
@@ -292,6 +254,7 @@ fn note_line(note: Option<SharedString>, theme: &Theme) -> impl IntoElement {
                 line.invisible()
             }
         })
+        .into_any_element()
 }
 
 const COPY_KEY: &str = "Copy this computer's key";

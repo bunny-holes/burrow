@@ -1,5 +1,6 @@
-//! Remote Desktop to the computers on the desk (#133): each computer that can have it says whether it is on, turns it on
-//! when a paired one asks, and says how to know it when a paired one connects (#130). Burrow never turns it on by itself.
+//! Remote Desktop to the paired computers (#133), on the desk or over Tailscale (#185): each computer that can have it says
+//! whether it is on, turns it on when a paired one asks, and says how to know it when a paired one connects (#130). Burrow
+//! never turns it on by itself.
 //!
 //! While a paired connection stands, a computer reads its own settings every `EVERY` and says so when they changed.
 
@@ -79,7 +80,7 @@ pub(crate) fn checked(state: &mut State, status: RemoteDesktopStatus, effects: &
     }
     tracing::info!(?status, "Remote Desktop to this computer");
     state.remote_desktop.status = Some(status);
-    for connection in paired(state) {
+    for connection in pairing::paired(state) {
         tell(state, connection, effects);
     }
 }
@@ -119,12 +120,14 @@ pub(crate) fn asked_to_open(
 
 /// The name of the computer at the other end, when it may ask something of Remote Desktop to this one.
 fn may_ask(state: &State, connection: ConnectionId) -> Option<String> {
-    let sender = state.connections.fingerprint_on(connection)?;
-    let name = name_of(state, sender).to_owned();
-    if !pairing::is_paired(state, sender) {
-        tracing::warn!(%name, "a computer not paired with this one asked for Remote Desktop: left out");
+    let Some(sender) = pairing::paired_on(state, connection) else {
+        tracing::warn!(
+            ?connection,
+            "a computer not paired with this one asked for Remote Desktop: left out"
+        );
         return None;
-    }
+    };
+    let name = name_of(state, sender).to_owned();
     if !state.remote_desktop.exists {
         tracing::warn!(%name, "asked for Remote Desktop, which this system does not have: left out");
         return None;
@@ -175,7 +178,7 @@ pub(crate) fn shows(
 
 /// Sends `message` to those who `waited` for it and are still there and paired.
 fn answer(state: &State, waited: &[ConnectionId], message: &Message, effects: &mut Vec<Effect>) {
-    let still_there = paired(state).filter(|connection| waited.contains(connection));
+    let still_there = pairing::paired(state).filter(|connection| waited.contains(connection));
     effects.extend(still_there.map(|connection| Effect::Send {
         connection,
         message: message.clone(),
@@ -189,7 +192,9 @@ pub(crate) fn turn_on(
     effects: &mut Vec<Effect>,
 ) -> Changed {
     let name = name_of_id(state, computer).to_owned();
-    let Some(connection) = state.connections.turn_on_remote_desktop(computer) else {
+    let nearby = state.connections.turn_on_remote_desktop(computer);
+    let linked = &mut state.tailscale.connections;
+    let Some(connection) = nearby.or_else(|| linked.turn_on_remote_desktop(computer)) else {
         tracing::info!(%name, id = %short_id(computer), "Remote Desktop is not turned on there: it is not known to be off");
         return Changed::No;
     };
@@ -205,7 +210,9 @@ pub(crate) fn turn_on(
 /// certificate now and then.
 pub(crate) fn open(state: &mut State, computer: &ComputerId, effects: &mut Vec<Effect>) -> Changed {
     let name = name_of_id(state, computer).to_owned();
-    let Some(connection) = state.connections.open_remote_desktop(computer) else {
+    let nearby = state.connections.open_remote_desktop(computer);
+    let linked = &mut state.tailscale.connections;
+    let Some(connection) = nearby.or_else(|| linked.open_remote_desktop(computer)) else {
         tracing::info!(%name, id = %short_id(computer), "Remote Desktop is not opened there: it is not known to be on, or is being asked");
         return Changed::No;
     };
@@ -223,10 +230,8 @@ pub(crate) fn shown(
     connection: ConnectionId,
     certificate: Option<CertificateDigest>,
 ) -> Changed {
-    let Some(fingerprint) = state
-        .connections
-        .remote_desktop_shown(connection, certificate)
-    else {
+    let connections = state.connections_with(connection);
+    let Some(fingerprint) = connections.remote_desktop_shown(connection, certificate) else {
         return Changed::No;
     };
     let is_read = certificate.is_some();
@@ -240,7 +245,8 @@ pub(crate) fn heard(
     connection: ConnectionId,
     status: RemoteDesktopStatus,
 ) -> Changed {
-    if state.connections.report_remote_desktop(connection, status) {
+    let connections = state.connections_with(connection);
+    if connections.report_remote_desktop(connection, status) {
         Changed::Yes
     } else {
         Changed::No
@@ -253,15 +259,13 @@ pub(crate) fn answered(
     connection: ConnectionId,
     status: RemoteDesktopStatus,
 ) -> Changed {
-    let Some(fingerprint) = state
-        .connections
-        .remote_desktop_answered(connection, status)
-    else {
+    let connections = state.connections_with(connection);
+    let Some(fingerprint) = connections.remote_desktop_answered(connection, status) else {
         return Changed::No;
     };
     tracing::info!(name = %name_of(state, fingerprint), ?status, "it tried to turn on Remote Desktop");
     if status != RemoteDesktopStatus::On
-        && let Some(computer) = state.computer_on_desk(fingerprint).cloned()
+        && let Some(computer) = pairing::known(state, fingerprint)
     {
         state.show_toast(Toast::RemoteDesktopNotOn(computer));
     }
@@ -270,13 +274,5 @@ pub(crate) fn answered(
 
 /// Whether a paired computer is there to hear of this one's settings.
 fn is_watched(state: &State) -> bool {
-    matches!(state.phase, Phase::Sharing { .. }) && paired(state).next().is_some()
-}
-
-fn paired(state: &State) -> impl Iterator<Item = ConnectionId> + '_ {
-    state
-        .connections
-        .peers()
-        .filter(|(_, peer)| pairing::is_paired(state, *peer))
-        .map(|(connection, _)| connection)
+    matches!(state.phase, Phase::Sharing { .. }) && pairing::paired(state).next().is_some()
 }

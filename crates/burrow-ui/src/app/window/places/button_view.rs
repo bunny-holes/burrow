@@ -1,21 +1,17 @@
 use burrow_domain::Mark;
-use gpui::{
-    App, FocusHandle, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
-    RenderOnce, SharedString, Styled as _, Window, div, prelude::FluentBuilder as _, px, svg,
-};
 use saseon::button::{Button, ButtonVariants as _};
-use saseon::draw::{Cut, plate};
-use saseon::label::Label;
-use saseon::theme::{DISPLAY, Theme};
-use saseon::{IconName, Selectable};
+use saseon::text::Step;
+use saseon::theme::Tone;
+use saseon::{
+    ActiveTheme as _, App, FocusHandle, IntoElement, ParentElement as _, RenderOnce, Selectable,
+    SharedString, Styled as _, ThemeStyled as _, Window, div, prelude::FluentBuilder as _, px,
+};
 
 use super::list_view::{At, PlacesState};
-use crate::entities::place::PlaceMark;
+use crate::entities::place::mark_icon;
 
-/// The draft's button: 196 by 44, its mark in a box as high as it.
-const WIDTH: f32 = 196.;
-const HEIGHT: f32 = 44.;
-const MARK: f32 = 32.;
+/// The most a name takes of the toolbar, so a long one is cut rather than moving the facts.
+const NAME_WIDTH: f32 = 160.;
 
 /// Where this computer is, in the toolbar of every page: the mark and the name of the place, or that it is outside.
 /// Pressing it opens the places.
@@ -24,8 +20,9 @@ pub(crate) struct PlaceButtonView {
     mark: Option<Mark>,
     /// Which network it is on is being found out, so no mark says where it is.
     is_checking: bool,
-    line: &'static str,
     name: SharedString,
+    /// What stands after the name while this computer is at no place.
+    state: Option<&'static str>,
     says: &'static str,
     focus: Option<FocusHandle>,
     is_selected: bool,
@@ -33,31 +30,31 @@ pub(crate) struct PlaceButtonView {
 
 impl PlaceButtonView {
     pub(crate) fn new(state: &PlacesState) -> Self {
-        let (mark, line, name, says) = match &state.at {
+        let (mark, name, line, says) = match &state.at {
             At::Between => (
                 None,
-                "CHECKING",
                 "New network".into(),
+                Some("Checking"),
                 "Which network this is, is being found out. Sharing is off.",
             ),
             At::Outside { .. } => (
                 None,
-                "SHARING OFF",
                 "Outside".into(),
+                Some("Sharing off"),
                 "This network belongs to no place, so sharing is off.",
             ),
             At::Here { name, mark, .. } => (
                 Some(*mark),
-                "PLACE \u{b7} AUTO",
                 name.clone(),
+                None,
                 "The network sets the place by itself.",
             ),
         };
         Self {
             mark,
             is_checking: state.at == At::Between,
-            line,
             name,
+            state: line,
             says,
             focus: None,
             is_selected: false,
@@ -83,77 +80,30 @@ impl Selectable for PlaceButtonView {
 
 impl RenderOnce for PlaceButtonView {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = *cx.global::<Theme>();
-        let is_somewhere = self.mark.is_some();
-        let box_ = div()
-            .debug_selector(|| "place-mark".to_owned())
-            .relative()
-            .size(px(HEIGHT))
-            .flex_none()
-            .flex()
-            .items_center()
-            .justify_center()
-            .map(|box_| {
-                if is_somewhere {
-                    box_.text_color(theme.onaccent()).child(plate(
-                        Cut::top_right(9.),
-                        Some(theme.accent()),
-                        None,
-                    ))
-                } else {
-                    box_.border_1()
-                        .border_dashed()
-                        .border_color(theme.ink())
-                        .text_color(theme.ink())
-                }
-            })
-            .when(!self.is_checking, |box_| {
-                box_.child(PlaceMark::new(self.mark, MARK))
-            });
+        let theme = *cx.theme();
+        let is_selected = self.is_selected;
+        // The button draws its icon in the colour of its words, open or not. A number is one of the words.
+        let icon = mark_icon(self.mark).filter(|_| !self.is_checking);
+        let number = match self.mark {
+            Some(Mark::Number(number)) => Some(number.to_string()),
+            _ => None,
+        };
         Button::new("place")
-            .ghost()
             .accessibility_label(SharedString::from(format!("Place: {}", self.name)))
             .tooltip(self.says)
             .aria_expanded(self.is_selected)
             .selected(self.is_selected)
+            .ghost()
             .when_some(self.focus.as_ref(), Button::track_focus)
-            .w(px(WIDTH))
-            .h(px(HEIGHT))
-            .p_0()
-            .child(
+            .dropdown_caret(true)
+            .when_some(icon, Button::icon)
+            .children(number.map(|number| div().step(Step::Mono).child(number)))
+            .child(div().max_w(px(NAME_WIDTH)).truncate().child(self.name))
+            .children(self.state.map(|state| {
                 div()
-                    .size_full()
-                    .flex()
-                    .items_center()
-                    .gap(px(12.))
-                    .pr(px(8.))
-                    .child(box_)
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .flex_col()
-                            .gap(px(2.))
-                            .child(Label::micro(self.line).text_color(theme.ink()))
-                            .child(
-                                div()
-                                    .truncate()
-                                    .font_family(DISPLAY)
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_size(px(18.))
-                                    .line_height(px(22.))
-                                    .text_color(theme.ink())
-                                    .child(self.name),
-                            ),
-                    )
-                    .child(
-                        svg()
-                            .path(IconName::Ellipsis.path())
-                            .size(px(16.))
-                            .flex_none()
-                            .text_color(theme.ink()),
-                    ),
-            )
+                    .step(Step::Small)
+                    .when(!is_selected, |line| line.tone(Tone::Muted, &theme))
+                    .child(state)
+            }))
     }
 }

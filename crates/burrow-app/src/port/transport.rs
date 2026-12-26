@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use burrow_domain::{
     Along, Cell, CertificateDigest, ComputerName, Copied, Edge, Fingerprint, Input, InputStatus,
-    Os, PairingCode, PortNumber, PortRange, RemoteDesktopStatus,
+    Os, PairingCode, PortNumber, PortRange, RemoteDesktopStatus, TailscaleWay,
 };
 use serde::{Deserialize, Serialize};
 
@@ -48,6 +48,17 @@ pub struct Peer {
     pub code: PairingCode,
 }
 
+/// What may cross this connection once the two computers have said that they trust each other.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Pairing {
+    /// Messages are paced and clipboards left unread.
+    Unpaired,
+    /// The two computers share a desk.
+    OnDesk,
+    /// The two computers can speak at full speed but share no clipboard.
+    Elsewhere,
+}
+
 /// Whether the sender of `Message::Pair` trusts the receiver already.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Trust {
@@ -80,6 +91,15 @@ pub enum Verdict {
 pub enum KeyExchange {
     PostQuantum,
     Classic,
+}
+
+/// Whom this computer is connected with, whichever of the two dials.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Callers {
+    Everyone,
+    /// Only who is at an address of Tailscale's (`burrow_domain::is_of_tailscale`). Whoever is not is neither heard nor
+    /// answered, so nobody else on the network learns that this computer listens.
+    OverTailscale,
 }
 
 /// Which computer dialed a connection. Both ends of one connection see opposite sides, so two computers that each
@@ -147,6 +167,12 @@ pub enum Message {
     /// The sender took the receiver off its desk and trusts it no more; the receiver takes the sender off too. The next
     /// pairing starts again with a code.
     Unpair,
+    /// The sender trusts the receiver. Said over Tailscale, where the two share nothing and no desk is meant, each time
+    /// a connection stands. A receiver that does not trust the sender answers `Unpair`.
+    Trusts,
+    /// Where the sender answers over Tailscale, on pairing and on every change: the receiver dials it there once it is
+    /// not nearby. Heard only from a paired computer.
+    AnswersAt(TailscaleWay),
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -204,9 +230,15 @@ pub enum Error {
 }
 
 pub trait Transport: Send {
-    /// Listens on the first free port of `ports`, on IPv6 and IPv4 at once, and takes connections from now on. What
-    /// happens goes to `sink`. Returns the port it listens on. Starting again stops first.
-    fn start(&mut self, ports: PortRange, sink: Sink<Event>) -> Result<PortNumber, Error>;
+    /// Listens on the first free port of `ports`, on IPv6 and IPv4 at once, and takes the connections of `callers` from
+    /// now on. What happens goes to `sink`. Returns the port it listens on. Starting again stops first, and listens on
+    /// the port it had when that is one of `ports`: a computer that is far away knows no other.
+    fn start(
+        &mut self,
+        ports: PortRange,
+        callers: Callers,
+        sink: Sink<Event>,
+    ) -> Result<PortNumber, Error>;
 
     /// Dials `address`. Returns at once; `Connected` or `Unreachable` follows. Does nothing when not started.
     fn connect(&mut self, address: SocketAddr);
@@ -236,14 +268,10 @@ pub trait Transport: Send {
     /// here until the other end takes clipboards.
     fn send_clipboard(&mut self, connection: ConnectionId, copied: Copied);
 
-    /// Takes the clipboards of the other end from now on. A connection starts without: it can be to any computer on the
-    /// network, and what such a one sends must not fill this one's memory (#143). An unknown or closed connection is
-    /// left alone.
-    fn take_clipboards(&mut self, connection: ConnectionId);
-
-    /// Takes no clipboard of the other end any more. One on its way is let go of, and none is told after this returns
-    /// but one that was whole already. An unknown or closed connection is left alone.
-    fn refuse_clipboards(&mut self, connection: ConnectionId);
+    /// A connection starts unpaired. Read messages at full speed once paired (#188), and accept clipboards
+    /// only from a computer on this desk (#143, #185). When permission ends, drop any clipboard still arriving.
+    /// Leave an unknown or closed connection alone.
+    fn set_pairing(&mut self, connection: ConnectionId, pairing: Pairing);
 
     /// Finds which of `connections` go over Wi-Fi now: through the interface their packets leave by today, not the one
     /// a connection stood on, as a connection can move. Returns at once; one `WifiChecked` with the same `check`
@@ -252,7 +280,7 @@ pub trait Transport: Send {
     /// nothing when not started.
     fn check_wifi(&mut self, check: WifiCheck, connections: Vec<ConnectionId>);
 
-    /// Closes every connection, so each other computer hears `Closed` at once, and stops listening. Nothing reaches
-    /// the sink after it returns. Calling it when nothing was started does nothing.
+    /// Closes every connection, so each other computer hears `Closed` at once, and stops listening: nobody is answered
+    /// any more. Nothing reaches the sink after it returns. Calling it when nothing was started does nothing.
     fn stop(&mut self);
 }

@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
 
 use crate::effect::Effect;
-use crate::mailbox::{Inbox, Outbox};
+use crate::mailbox::{Inbox, Outbox, Run};
 use crate::msg::Msg;
 use crate::port::Sink;
 use crate::port::airdrop::AirDrop;
@@ -52,6 +52,7 @@ pub fn run(mut state: State, mut ports: Ports, inbox: &Inbox) -> Ending {
     if ports.remote_desktop.exists() {
         state.watch_remote_desktop();
     }
+    let mut runs = Runs::default();
     let mut effects = Vec::new();
     // What a port answers at once is handled before anything else in the mailbox.
     let mut replies = VecDeque::new();
@@ -60,7 +61,7 @@ pub fn run(mut state: State, mut ports: Ports, inbox: &Inbox) -> Ending {
         let now = ports.clock.now();
         let changed = update(&mut state, now, msg, &mut effects);
         for effect in effects.drain(..) {
-            perform(effect, &mut ports, &inbox.outbox, &mut replies);
+            perform(effect, &mut ports, &mut runs, &inbox.outbox, &mut replies);
         }
         if changed == Changed::Yes {
             ports.presenter.present(state.snapshot());
@@ -75,9 +76,33 @@ pub fn run(mut state: State, mut ports: Ports, inbox: &Inbox) -> Ending {
     }
 }
 
+/// The ports that stop and start while the app runs, each with the run it is in. What one told before it stopped may
+/// still be in the mailbox when it runs again, and would be taken for news: a connection that is gone, for one that
+/// stands.
+#[derive(Default)]
+struct Runs {
+    discovery: Run,
+    transport: Run,
+    clipboard: Run,
+    input_capture: Run,
+}
+
+/// Begins a new run of a port. The one before is over, as starting again stops first.
+fn begin(run: &mut Run, outbox: &Outbox) -> Outbox {
+    run.end();
+    *run = Run::default();
+    outbox.during(run)
+}
+
 /// Hands `effect` to its port. What the port answers at once goes into `replies`; a port that can fail in two ways
 /// answers twice.
-fn perform(effect: Effect, ports: &mut Ports, outbox: &Outbox, replies: &mut VecDeque<Msg>) {
+fn perform(
+    effect: Effect,
+    ports: &mut Ports,
+    runs: &mut Runs,
+    outbox: &Outbox,
+    replies: &mut VecDeque<Msg>,
+) {
     match effect {
         Effect::WatchNetwork => replies.extend(
             ports
@@ -90,41 +115,59 @@ fn perform(effect: Effect, ports: &mut Ports, outbox: &Outbox, replies: &mut Vec
         Effect::StartDiscovery {
             this_computer,
             port,
-        } => replies.extend(
-            ports
-                .discovery
-                .start(&this_computer, port, sink_to_core(outbox))
-                .err()
-                .map(Msg::DiscoveryFailed),
-        ),
-        Effect::StopDiscovery => ports.discovery.stop(),
-        Effect::Listen(range) => {
-            replies.push_back(match ports.transport.start(range, sink_to_core(outbox)) {
+        } => {
+            let sink = sink_to_core(&begin(&mut runs.discovery, outbox));
+            replies.extend(
+                ports
+                    .discovery
+                    .start(&this_computer, port, sink)
+                    .err()
+                    .map(Msg::DiscoveryFailed),
+            );
+        }
+        Effect::StopDiscovery => {
+            ports.discovery.stop();
+            runs.discovery.end();
+        }
+        Effect::Listen {
+            ports: range,
+            callers,
+        } => {
+            let sink = sink_to_core(&begin(&mut runs.transport, outbox));
+            replies.push_back(match ports.transport.start(range, callers, sink) {
                 Ok(port) => Msg::Listening(port),
                 Err(error) => Msg::ListeningFailed(error),
             });
         }
-        Effect::StopListening => ports.transport.stop(),
+        Effect::StopListening => {
+            ports.transport.stop();
+            runs.transport.end();
+        }
         Effect::Connect(address) => ports.transport.connect(address),
         Effect::CloseConnection(connection) => ports.transport.close(connection),
-        Effect::StartClipboard => replies.extend(
-            ports
-                .clipboard
-                .start(sink_to_core(outbox))
-                .err()
-                .map(Msg::ClipboardFailed),
-        ),
-        Effect::StopClipboard => ports.clipboard.stop(),
+        Effect::StartClipboard => {
+            let sink = sink_to_core(&begin(&mut runs.clipboard, outbox));
+            replies.extend(ports.clipboard.start(sink).err().map(Msg::ClipboardFailed));
+        }
+        Effect::StopClipboard => {
+            ports.clipboard.stop();
+            runs.clipboard.end();
+        }
         Effect::CheckCode { connection, code } => ports.transport.check_code(connection, code),
         Effect::ExpectCode(connection) => ports.transport.expect_code(connection),
         Effect::SendClipboard { connection, copied } => {
             ports.transport.send_clipboard(connection, copied);
         }
-        Effect::TakeClipboards(connection) => ports.transport.take_clipboards(connection),
-        Effect::RefuseClipboards(connection) => ports.transport.refuse_clipboards(connection),
+        Effect::SetPairing {
+            connection,
+            pairing,
+        } => {
+            ports.transport.set_pairing(connection, pairing);
+        }
         Effect::WriteClipboard(contents) => ports.clipboard.write(&contents),
         Effect::StartInput => {
-            let capture = ports.input_capture.start(sink_to_core(outbox));
+            let sink = sink_to_core(&begin(&mut runs.input_capture, outbox));
+            let capture = ports.input_capture.start(sink);
             // There is no use for a running emulator without a capture to see the way back.
             let emulation = capture
                 .as_ref()
@@ -156,6 +199,7 @@ fn perform(effect: Effect, ports: &mut Ports, outbox: &Outbox, replies: &mut Vec
         Effect::StopInput => {
             ports.input_capture.stop();
             ports.input_emulation.stop();
+            runs.input_capture.end();
         }
         Effect::WatchEdges(edges) => ports.input_capture.watch(&edges),
         Effect::Send {

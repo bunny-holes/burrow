@@ -4,21 +4,20 @@ mod access_view;
 mod airdrop_notice_view;
 mod board_card_view;
 mod board_view;
-mod card_face;
 mod desk_screen;
 mod elsewhere_view;
 mod inspector_view;
-mod notice_card_view;
-mod notice_screen;
+mod notices;
 mod outside_view;
-mod pairing_dialog_view;
 mod pairing_hint_view;
 mod pairing_screen;
+mod pairing_view;
 mod permissions_view;
 mod remote_desktop_view;
 mod shelf_card_view;
 mod shelf_view;
-mod toast_screen;
+mod toasts;
+mod told;
 
 pub(crate) use access_view::AccessState;
 #[cfg(debug_assertions)]
@@ -34,28 +33,22 @@ pub(crate) use desk_screen::{
 };
 #[cfg(debug_assertions)]
 pub(crate) use elsewhere_view::{ElsewhereActions, ElsewhereView};
-pub(crate) use elsewhere_view::{ElsewhereState, FarGroup, FarState};
+pub(crate) use elsewhere_view::{ElsewhereState, FarGroup, FarState, TailscaleState};
 #[cfg(debug_assertions)]
 pub(crate) use inspector_view::InspectorView;
-pub(crate) use inspector_view::{InspectorState, SshOffer};
-#[cfg(test)]
-pub(crate) use notice_card_view::NOTICE_FADE;
-pub(crate) use notice_card_view::NoticeCardState;
+pub(crate) use inspector_view::{InspectorState, LockScreen, SshOffer};
 #[cfg(debug_assertions)]
-pub(crate) use notice_card_view::{NoticeCardActions, NoticeCardView, NoticeMotion};
-pub(crate) use notice_screen::{NoticeScreen, ShowDesk, ShowShelf};
+pub(crate) use notices::notice;
+pub(crate) use notices::{NoticeState, Notices, ShowDesk, ShowShelf};
 pub(crate) use outside_view::OutsideState;
 #[cfg(debug_assertions)]
 pub(crate) use outside_view::OutsideView;
-pub(crate) use pairing_dialog_view::DIALOG_KEYS as PAIRING_DIALOG_KEYS;
-#[cfg(debug_assertions)]
-pub(crate) use pairing_dialog_view::{
-    PairingDialogActions, PairingDialogState, PairingDialogView, code_field,
-};
 pub(crate) use pairing_hint_view::PairingHintState;
 #[cfg(debug_assertions)]
 pub(crate) use pairing_hint_view::PairingHintView;
 pub(crate) use pairing_screen::{Namesake, PairingAskState, PairingScreen};
+#[cfg(debug_assertions)]
+pub(crate) use pairing_view::{PairingState, PairingView, code_field, pairing_dialog_of};
 pub(crate) use permissions_view::PermissionsState;
 #[cfg(debug_assertions)]
 pub(crate) use permissions_view::PermissionsView;
@@ -67,5 +60,5 @@ pub(crate) use shelf_view::ShelfState;
 #[cfg(debug_assertions)]
 pub(crate) use shelf_view::{ShelfActions, ShelfView};
 #[cfg(debug_assertions)]
-pub(crate) use toast_screen::toast;
-pub(crate) use toast_screen::{ToastNews, ToastState};
+pub(crate) use toasts::toast;
+pub(crate) use toasts::{ToastNews, ToastState};

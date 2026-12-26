@@ -1,0 +1,17 @@
+[profile.default]
+# One run tells every test that fails: all of them together take seconds, and another run on CI minutes.
+fail-fast = false
+# A test that hangs fails after two minutes instead of never ending. The slowest that does not takes a few seconds.
+slow-timeout = { period = "30s", terminate-after = 4 }
+
+# What shares something of the computer runs one at a time: its clipboard, its pointer and keys, and who is heard on its
+# network. All of them are ignored tests, which `cargo xtask verify --all` runs.
+[test-groups]
+this-computer = { max-threads = 1 }
+
+[[profile.default.overrides]]
+filter = """
+(kind(test) & (package(=burrow-clipboard) | package(=burrow-discovery) | package(=burrow-input)))
+| (package(=burrow) & test(/^two_computers::/))
+"""
+test-group = "this-computer"

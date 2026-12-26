@@ -1,7 +1,7 @@
-//! `cargo mac --install`: the one way to use a build on real Macs. It makes the bundle, which is signed with the team's
-//! Developer ID, the only Burrow on this Mac and on each host, opens it, and says per Mac which permissions it has.
-//! macOS gives the permissions to the app that asks, so using anything else (the bare program, a second copy) leaves
-//! stray entries in System Settings and permissions that seem not to stick.
+//! `cargo xtask mac --install`: the one way to use a build on real Macs. It makes the bundle, which is signed with the
+//! team's Developer ID, the only Burrow on this Mac and on each host, opens it, and says per Mac which permissions it
+//! has. macOS gives the permissions to the app that asks, so using anything else (the bare program, a second copy)
+//! leaves stray entries in System Settings and permissions that seem not to stick.
 
 use std::env;
 use std::path::Path;

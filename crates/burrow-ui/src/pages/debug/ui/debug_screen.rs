@@ -1,7 +1,7 @@
 use burrow_app::Snapshot;
-use gpui::{Context, IntoElement, Pixels, Render, Size, Window};
+use saseon::{Context, IntoElement, Pixels, Render, Size, Window};
 
-use super::debug_view::{DebugActions, DebugState, DebugView, debug_window_size};
+use super::debug_view::{DebugState, DebugView, debug_window_size};
 use crate::pages::debug::api;
 
 /// The debug window's content. It draws the last snapshot's computers and facts and holds no rule: which keys the
@@ -31,9 +31,6 @@ impl DebugScreen {
 
 impl Render for DebugScreen {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        let actions = DebugActions {
-            on_close: Box::new(|_, window, _| window.remove_window()),
-        };
-        DebugView::new(self.state.clone(), actions)
+        DebugView::new(self.state.clone())
     }
 }

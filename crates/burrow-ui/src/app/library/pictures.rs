@@ -1,6 +1,6 @@
 //! Draws every Library story to a PNG, in light and dark, for the side-by-side check with the draft (`design/UI.md`,
 //! "Porting the draft"). macOS only: the pictures come from Metal and CoreText, the same renderer the app uses there.
-//! `cargo compare` runs the test and puts the draft's picture of the same part beside each one.
+//! `cargo xtask compare` runs the test and puts the draft's picture of the same part beside each one.
 
 use std::cell::Cell;
 use std::fs;
@@ -9,16 +9,16 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use gpui::{
+use saseon::theme::Theme;
+use saseon::{
     AppContext as _, Bounds, Context, HeadlessAppContext, IntoElement, Modifiers, MouseMoveEvent,
     ParentElement, Pixels, PlatformInput, Render, Styled, Window, WindowAppearance, canvas, div,
     point, px, size,
 };
-use saseon::assets::Assets;
-use saseon::theme::Theme;
 
 use super::{STORIES, Story, framed};
 use crate::app::theme::SCHEME;
+use crate::shared::assets::assets;
 
 /// The test platform's window scale. The draft's pictures are taken at the same scale.
 const SCALE: u32 = 2;
@@ -65,7 +65,7 @@ impl Render for StoryPicture {
 fn context_for(appearance: WindowAppearance) -> HeadlessAppContext {
     let mut cx = HeadlessAppContext::with_platform(
         Arc::new(saseon::platform::AppleTextSystem::new()),
-        Arc::new(Assets),
+        Arc::new(assets()),
         saseon::platform::current_headless_renderer,
     );
     cx.update(|cx| {
@@ -153,7 +153,7 @@ fn draw(
 }
 
 #[test]
-#[ignore = "draws the stories to pictures for the side-by-side check with the draft; cargo compare runs it"]
+#[ignore = "draws the stories to pictures for the side-by-side check with the draft; cargo xtask compare runs it"]
 fn story_pictures() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/ui-compare/app");
     // Removed first, so the picture of a story that no longer exists does not stay.

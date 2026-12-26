@@ -54,8 +54,19 @@ struct Place {
     slice: Option<String>,
     /// The file that declares the slice itself, such as `pages/desk.rs`.
     is_slice_file: bool,
-    is_view: bool,
-    is_theme: bool,
+    part: Part,
+}
+
+/// What a file is, where a rule asks for it: one of these at most.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Part {
+    /// A `…View`, in a file whose name ends in `_view.rs`.
+    View,
+    /// Burrow's own colours, those of its logo.
+    Theme,
+    /// Burrow's logo, the one thing Burrow draws itself.
+    Logo,
+    Other,
 }
 
 fn place_of(file: &SourceFile) -> Place {
@@ -70,11 +81,12 @@ fn place_of(file: &SourceFile) -> Place {
         layer,
         is_slice_file: slice.is_some() && rest.len() == 1,
         slice,
-        is_view: file
-            .in_src
-            .last()
-            .is_some_and(|name| name.ends_with("_view.rs")),
-        is_theme: matches!(parts.as_slice(), ["shared", "theme.rs" | "theme", ..]),
+        part: match parts.as_slice() {
+            ["shared", "theme.rs" | "theme", ..] => Part::Theme,
+            ["shared", "logo.rs"] => Part::Logo,
+            [.., name] if name.ends_with("_view.rs") => Part::View,
+            _ => Part::Other,
+        },
     }
 }
 
@@ -101,14 +113,22 @@ pub(crate) fn check(files: &[SourceFile], read: &mut [usize], violations: &mut V
                 visible_segments(file, layer, slice, violations);
             }
         }
-        if place.is_view {
+        if place.part == Part::View {
             reads(Rule::CoreInView);
             core_in_view(file, violations);
         }
-        if !place.is_theme {
+        if place.part != Part::Theme {
             reads(Rule::RawColorLiteral);
             raw_colours(file, violations);
         }
+        reads(Rule::LookOutsideSaseon);
+        looks(file, violations);
+        if place.part != Part::Logo {
+            reads(Rule::DrawingOutsideSaseon);
+            drawings(file, violations);
+        }
+        reads(Rule::ControlOutsideSaseon);
+        controls(file, violations);
         reads(Rule::WindowFrameOutsideSaseon);
         window_frames(file, violations);
     }
@@ -223,9 +243,120 @@ fn raw_colours(file: &SourceFile, violations: &mut Vec<Violation>) {
                 Rule::RawColorLiteral,
                 file,
                 line,
+                format!("`{made}` makes a colour outside the theme: use a token of saseon::theme"),
+            ));
+        }
+    }
+}
+
+/// The methods of GPUI's `Styled` that give a box a look by a value: its colours, its line, its corners, its shadow, its
+/// text's face, size and weight, and what changes under the pointer. saseon has a name for each (`ThemeStyled`). How a
+/// box is laid out (its size, its padding, its place) is the app's.
+const LOOKS: [&str; 28] = [
+    "active",
+    "bg",
+    "border",
+    "font",
+    "font_family",
+    "font_features",
+    "font_weight",
+    "group_active",
+    "group_hover",
+    "hover",
+    "italic",
+    "line_height",
+    "line_through",
+    "not_italic",
+    "opacity",
+    "rounded",
+    "shadow",
+    "text_2xl",
+    "text_3xl",
+    "text_base",
+    "text_bg",
+    "text_color",
+    "text_lg",
+    "text_size",
+    "text_sm",
+    "text_xl",
+    "text_xs",
+    "underline",
+];
+const LOOK_FAMILIES: [&str; 4] = ["border_", "rounded_", "shadow_", "text_decoration_"];
+
+fn looks(file: &SourceFile, violations: &mut Vec<Violation>) {
+    for (line, text) in code_lines(&file.text) {
+        for (start, word) in words(text) {
+            let is_look = LOOKS.contains(&word)
+                || LOOK_FAMILIES.iter().any(|family| word.starts_with(family));
+            // A step of saseon's says how high its line is under the same name, with nothing to set.
+            let is_asked = matches!(word, "line_height" | "font")
+                && text[start + word.len()..].starts_with("()");
+            if !is_look || is_asked || !is_style_method(text, start, word) {
+                continue;
+            }
+            violations.push(violation(
+                Rule::LookOutsideSaseon,
+                file,
+                line,
                 format!(
-                    "`{made}` makes a colour outside the theme: use a token of crate::shared::theme"
+                    "`{word}` gives a look by a value: use saseon's part, or its named look (saseon::ThemeStyled)"
                 ),
+            ));
+        }
+    }
+}
+
+/// Whether the word is called as a method, `.bg(…)`, or handed over as one, `Styled::italic`.
+fn is_style_method(line: &str, start: usize, word: &str) -> bool {
+    let (before, after) = (&line[..start], &line[start + word.len()..]);
+    (before.ends_with('.') && after.starts_with('(')) || before.ends_with("Styled::")
+}
+
+/// The functions that make a drawn element, and what draws on the window: `PathBuilder` and every `paint_…`.
+const DRAWN_ELEMENTS: [&str; 3] = ["img", "quad", "svg"];
+
+fn drawings(file: &SourceFile, violations: &mut Vec<Violation>) {
+    for (line, text) in code_lines(&file.text) {
+        for (start, word) in words(text) {
+            let makes_one = DRAWN_ELEMENTS.contains(&word)
+                && text[start + word.len()..].starts_with('(')
+                && !text[..start].ends_with(['.', '"']);
+            if word != "PathBuilder" && !word.starts_with("paint_") && !makes_one {
+                continue;
+            }
+            violations.push(violation(
+                Rule::DrawingOutsideSaseon,
+                file,
+                line,
+                format!("`{word}` draws by hand: only shared/logo.rs does, the rest is saseon's"),
+            ));
+        }
+    }
+}
+
+/// The roles of what is only read. Every other role is a control's, which saseon's parts have themselves.
+const READ_ROLES: [&str; 8] = [
+    "Group", "Heading", "Label", "List", "ListItem", "Region", "Status", "TabPanel",
+];
+
+/// What a box needs to pass for a control: the hand over it and the ring round it.
+const CONTROL_DRESS: [&str; 2] = ["focus_ring", "focus_visible"];
+
+fn controls(file: &SourceFile, violations: &mut Vec<Violation>) {
+    for (line, text) in code_lines(&file.text) {
+        for (start, word) in words(text) {
+            let has_role = text[..start].ends_with("Role::") && !READ_ROLES.contains(&word);
+            let is_dressed = CONTROL_DRESS.contains(&word)
+                || (word.starts_with("cursor") && is_style_method(text, start, word));
+            if !has_role && !is_dressed {
+                continue;
+            }
+            violations.push(violation(
+                Rule::ControlOutsideSaseon,
+                file,
+                line,
+                format!("`{word}` makes a control by hand: use saseon's, or make it there first"),
             ));
         }
     }

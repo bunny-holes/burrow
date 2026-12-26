@@ -1,10 +1,3 @@
-# Every developer task goes through cargo. `cargo xtask` says what each command does; the work is in `crates/xtask`.
+# Every developer task goes through cargo. `cargo xtask` says what each does; Burrow's own are in `crates/xtask`.
 [alias]
 xtask = "run --quiet --locked --profile xtask --package xtask --"
-dev = "xtask dev"
-desktop = "xtask desktop"
-mac = "xtask mac"
-verify = "xtask verify"
-dist = "xtask dist"
-site = "xtask site"
-compare = "xtask compare"

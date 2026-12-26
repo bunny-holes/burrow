@@ -1,6 +1,6 @@
 [toolchain]
-# The channel zed-industries/gpui builds the pinned release with, so GPUI builds the way its makers build it. Bump both
-# together.
-channel = "1.100.0"
+# The newest release. CI, the previews and every computer build with this one, so a check that passes on one says what
+# another will say. Bump it on its own: everything is built anew.
+channel = "1.101.0"
 profile = "minimal"
 components = ["rustfmt", "clippy"]

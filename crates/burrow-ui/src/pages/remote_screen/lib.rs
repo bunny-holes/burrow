@@ -2,7 +2,7 @@
 //! notch.
 
 use burrow_domain::{Button, KeyCode, Press};
-use gpui::{Capslock, Keystroke, Modifiers, MouseButton, NavigationDirection, ScrollDelta};
+use saseon::{Capslock, Keystroke, Modifiers, MouseButton, NavigationDirection, ScrollDelta};
 
 /// The key of a keystroke. Where the system says which key was pressed (`pressed`, its usage on the USB keyboard page)
 /// it is that one, whatever the layout or input method here makes of it. Elsewhere it is the one that types this on a US
@@ -191,7 +191,7 @@ impl Wheel {
 
 #[cfg(test)]
 mod tests {
-    use gpui::{point, px};
+    use saseon::{point, px};
 
     use super::*;
 

@@ -27,22 +27,24 @@ pub(crate) struct Standing {
     pub(crate) since: Timestamp,
     /// What was measured on it, the oldest first, at most `ROUND_TRIPS_KEPT`.
     pub(crate) round_trips: VecDeque<Duration>,
-    /// Each trusts the other: the user vouched for the other computer here (`pairing::waits`), and it said, on this
-    /// connection or the one it replaced, that it trusts this one, with `Message::Pair` when it arranges the two and
-    /// with `Message::Accepted` when this one does.
+    /// Each trusts the other: the user vouched for the other computer here (`pairing::waits`), and it said on this
+    /// connection that it trusts this one, with `Message::Pair` when it arranges the two and with `Message::Accepted`
+    /// when this one does.
     pub(crate) paired: bool,
-    /// Never carried across connections, even when the pairing survives.
+    /// What the other computer said of its mouse and keyboard on this connection.
     pub(crate) input: InputStatus,
-    /// Nor is this: the other computer says it again.
+    /// And of Remote Desktop to it.
     pub(crate) remote_desktop: RemoteDesktopThere,
-    /// Nor this, which is asked for again.
+    /// And of the certificate that Remote Desktop shows, once it was asked.
     pub(crate) remote_desktop_certificate: CertificateThere,
-    /// The transport was told to take the clipboards of the other end.
-    pub(crate) takes_clipboards: bool,
+    /// The transport was told that this connection is paired.
+    pub(crate) told_paired: bool,
 }
 
-/// A kept connection that closed: who was at the other end, and when it stood.
+/// A kept connection that is over: who was at the other end, and when it stood.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Ended {
+    pub(crate) id: ConnectionId,
     pub(crate) fingerprint: Fingerprint,
     pub(crate) since: Timestamp,
     /// The two were paired on it.
@@ -54,8 +56,8 @@ pub(crate) struct Ended {
 pub(crate) enum Arrival {
     /// The first to its computer: kept.
     Kept,
-    /// Kept, and the one it replaces is to be closed.
-    Replaces(ConnectionId),
+    /// Kept, and the one that stood to its computer is over. To be closed.
+    Replaces(Ended),
     /// Not kept: one to the same computer stays, or it leads back to this computer. To be closed.
     Surplus,
 }
@@ -68,8 +70,13 @@ impl Connections {
     }
 
     /// Of two connections to one computer, both computers keep the one the smaller fingerprint dialed, so they agree
-    /// without asking each other. Two that are alike in that keep the first to stand.
-    pub(crate) fn arrive(&mut self, this: Fingerprint, mut standing: Standing) -> Arrival {
+    /// without asking each other. Of two that the same one dialed the later is kept: it dials only a computer it has no
+    /// connection to, so the earlier is over there, though nothing says so on the other end until it was quiet for a
+    /// while. Burrow died, or the network went away.
+    ///
+    /// Nothing said on the one before holds on the new one, since the other computer may have been opened again in
+    /// between: both say it again (`pairing::greet`).
+    pub(crate) fn arrive(&mut self, this: Fingerprint, standing: Standing) -> Arrival {
         let other = standing.peer.fingerprint;
         if other == this {
             return Arrival::Surplus;
@@ -83,12 +90,11 @@ impl Connections {
             return Arrival::Kept;
         };
         let kept = &self.standing[at];
-        if is_preferred(this, &standing) && !is_preferred(this, kept) {
+        let is_dialed_anew = standing.direction == kept.direction;
+        if is_dialed_anew || is_preferred(this, &standing) {
             let replaced = self.standing.remove(at);
-            // Both computers let go of the same one, while neither forgot the other: what was said on it still holds.
-            standing.paired = replaced.paired;
             self.standing.push(standing);
-            Arrival::Replaces(replaced.id)
+            Arrival::Replaces(replaced.ended())
         } else {
             Arrival::Surplus
         }
@@ -285,36 +291,40 @@ impl Connections {
     /// Forgets a connection that closed. Returns who was at its other end when it was one that was kept.
     pub(crate) fn close(&mut self, id: ConnectionId) -> Option<Ended> {
         let at = self.standing.iter().position(|kept| kept.id == id)?;
-        let closed = self.standing.remove(at);
-        Some(Ended {
-            fingerprint: closed.peer.fingerprint,
-            since: closed.since,
-            paired: closed.paired,
+        Some(self.standing.remove(at).ended())
+    }
+
+    pub(crate) fn snapshot(&self) -> impl Iterator<Item = Connection> {
+        self.standing.iter().map(|kept| Connection {
+            peer: kept.peer,
+            address: kept.address,
+            input: kept.input,
+            remote_desktop: kept.remote_desktop,
+            remote_desktop_certificate: kept.remote_desktop_certificate,
         })
     }
+}
 
-    /// How the standing connections agreed their keys, as weak as the weakest: one that fell back to classic makes it
-    /// classic, so the fall is seen (`PLAN.md` §1). None while no connection stands.
-    pub(crate) fn weakest_key_exchange(&self) -> Option<KeyExchange> {
-        let exchanges = || self.standing.iter().map(|kept| kept.peer.key_exchange);
-        if exchanges().any(|exchange| exchange == KeyExchange::Classic) {
-            Some(KeyExchange::Classic)
-        } else {
-            exchanges().next()
+/// How the connections that stand agreed their keys, as weak as the weakest: one that fell back to classic makes it
+/// classic, so the fall is seen (`PLAN.md` §1). None while no connection stands.
+pub(crate) fn weakest_key_exchange<'a>(
+    standing: impl Iterator<Item = &'a Standing>,
+) -> Option<KeyExchange> {
+    let exchanges = standing.map(|kept| kept.peer.key_exchange);
+    exchanges.reduce(|weakest, exchange| match exchange {
+        KeyExchange::Classic => KeyExchange::Classic,
+        KeyExchange::PostQuantum => weakest,
+    })
+}
+
+impl Standing {
+    fn ended(&self) -> Ended {
+        Ended {
+            id: self.id,
+            fingerprint: self.peer.fingerprint,
+            since: self.since,
+            paired: self.paired,
         }
-    }
-
-    pub(crate) fn snapshot(&self) -> Vec<Connection> {
-        self.standing
-            .iter()
-            .map(|kept| Connection {
-                peer: kept.peer,
-                address: kept.address,
-                input: kept.input,
-                remote_desktop: kept.remote_desktop,
-                remote_desktop_certificate: kept.remote_desktop_certificate,
-            })
-            .collect()
     }
 }
 

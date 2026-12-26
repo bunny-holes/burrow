@@ -22,38 +22,45 @@ icon  #0d0d0f  29,13 16x16
 icon  #0d0d0f  60,13 16x16
 icon  #0d0d0f  91,13 16x16
 text  #0d0d0f  159,20 49.5x8             glyphs 6
-icon  #0d0d0f  21,67 28x28
-icon  #5a5a5f  822,73 16x16
-icon  #5a5a5f  884,73 16x16
-icon  #5a5a5f  1007,73 16x16
-icon  #5a5a5f  1077,73 16x16
-icon  #5a5a5f  1154,73 16x16
-text  #0d0d0f  61,80 62x18               glyphs 4
-text  #0d0d0f  844,80 23.5x9             glyphs 3
-text  #0d0d0f  906,80 78x9               glyphs 10
-text  #0d0d0f  1029,80 31x9              glyphs 4
-text  #0d0d0f  1099,80 39x9              glyphs 5
-text  #0d0d0f  1176,80 47x9              glyphs 6
-icon  #5a5a5f  22,203 22x22
-icon  #5a5a5f  22,255 22x22
-icon  #ed5f1e  47,814.5 16x16
-text  #5a5a5f  1188.5,822 100.5x8        glyphs 12
+icon  #0d0d0f  21,59 24x24
+icon  #5a5a5f  862,63 16x16
+icon  #5a5a5f  920,63 16x16
+icon  #5a5a5f  1035,63 16x16
+icon  #5a5a5f  1100,63 16x16
+icon  #5a5a5f  1172,63 16x16
+text  #0d0d0f  57,70 62x18               glyphs 4
+text  #0d0d0f  882,70.5 21x8.5           glyphs 3
+text  #0d0d0f  940,70.5 71.5x8.5         glyphs 10
+text  #0d0d0f  1055,70.5 28.5x8.5        glyphs 4
+text  #0d0d0f  1120,70.5 35.5x8.5        glyphs 5
+text  #0d0d0f  1192,70.5 43x8.5          glyphs 6
 quad  #88888e  11,7 1x9
 quad  #0d0d0f  52,10 1x22
 quad  #0d0d0f  83,10 1x22
 quad  #88888e  7,11 9x1
 quad  #88888e  1,40 1310x1
-quad  #ed5f1e  1243,57 48x48
-quad  #ed5f1e  1243,57 48x1
-quad  #ed5f1e  1243,58 1x46
-quad  #ed5f1e  1290,58 1x46
-quad  #ed5f1e  1243,104 48x1
-quad  #88888e  1,121 1310x1
-quad  #88888e  64,122 1x682
-quad  #ebebe9  1,138 64x48
-quad  #d54e19  1,146 3x32
-quad  #88888e  1,804 1310x1
+quad  #ed5f1e  1255,53 36x36
+quad  #ed5f1e  1255,53 36x1
+quad  #ed5f1e  1255,54 1x34
+quad  #ed5f1e  1290,54 1x34
+quad  #ed5f1e  1255,88 36x1
+quad  #88888e  1,101 1310x1
+quad  #f5f5f3  1,102 64x701
+quad  #88888e  64,102 1x701
+quad  #ebebe9  9,118 48x48
+quad  #b13c16  9,126 3x32
+quad  #f5f5f3  1,803 1310x37
+quad  #88888e  1,803 1310x1
+quad  #ed5f1e  39,808 28x28
+quad  #ed5f1e  39,808 28x1
+quad  #ed5f1e  39,809 1x26
+quad  #ed5f1e  66,809 1x26
 quad  #88888e  1300,825 1x9
 quad  #88888e  1296,829 9x1
-icon  #1a0b06  1256,70 22x22
-icon  #0d0d0f  22,151 22x22
+quad  #ed5f1e  39,835 28x1
+icon  #1a0b06  1265,63 16x16
+icon  #0d0d0f  22,131 22x22
+icon  #5a5a5f  22,183 22x22
+icon  #5a5a5f  22,235 22x22
+icon  #1a0b06  45,814 16x16
+text  #5a5a5f  1204,821.5 86x8.5         glyphs 12

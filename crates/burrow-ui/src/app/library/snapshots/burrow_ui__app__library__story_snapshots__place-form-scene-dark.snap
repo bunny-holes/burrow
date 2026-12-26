@@ -3,39 +3,84 @@ source: crates/burrow-ui/src/app/library/story_snapshots.rs
 expression: frame
 ---
 window 1600x1200
-quad  #1a1a1e  0,0 438x306
-quad  #1a1a1e  0,82 438x36
-quad  #88888e  0,82 438x1
-quad  #88888e  0,83 1x34
-quad  #f5f5f3  1,83 104x34
-quad  #88888e  105,83 1x34
-quad  #88888e  437,83 1x34
-quad  #88888e  0,117 438x1
-quad  #1a1a1e  0,156 438x36
-quad  #88888e  0,156 438x1
-quad  #88888e  0,157 1x34
-quad  #88888e  437,157 1x34
-quad  #88888e  0,191 438x1
-quad  #fd7f44  0,238 36x36
-quad  #fd7f44  0,238 36x1
-quad  #fd7f44  0,239 1x34
-quad  #fd7f44  35,239 1x34
-quad  #fd7f44  0,273 36x1
-path  #f5f5f3  336.64,243.89 24.86x22.61  edges 20 curved
-path  #f5f5f3  154,244 24x22.5            edges 20 curved
-path  #f5f5f3  191,244 24x22.5            edges 12 curved
-path  #1a0b06  6,245.5 24x21              edges 10 curved
-path  #f5f5f3  117,245.5 24x21            edges 16 curved
-path  #f5f5f3  265,245.5 24x21            edges 14 curved
-path  #f5f5f3  302,245.5 24x21            edges 19 curved
-path  #f5f5f3  81.5,247 21x19.5           edges 19 curved
-path  #f5f5f3  229.5,247 21x19.5          edges 14 curved
-path  #f5f5f3  42.2,248.47 25.61x18.03    edges 30 curved
-text  #f5f5f3  0,10 423x10.5              glyphs 47
-text  #f5f5f3  0,32 360x10.5              glyphs 40
-text  #f5f5f3  0,54 270x10.5              glyphs 30
-text  #0d0d0f  15,99 75.5x10              glyphs 9
-text  #f5f5f3  120,99 117.5x10            glyphs 14
-text  #a1a1a1  0,140.5 32.5x8             glyphs 4
-text  #a1a1a1  13,173 50.5x10             glyphs 6
-text  #a1a1a1  0,222.5 92x8               glyphs 11
+quad  #1a1a1e  0,0 438x288
+quad  #1a1a1e  0,76 253x36
+quad  #88888e  0,76 253x1
+quad  #88888e  0,77 1x34
+quad  #f5f5f3  1,77 104x34
+quad  #88888e  105,77 1x34
+quad  #88888e  252,77 1x34
+quad  #88888e  0,111 253x1
+quad  #1a1a1e  0,146 438x36
+quad  #88888e  0,146 438x1
+quad  #88888e  0,147 1x34
+quad  #88888e  437,147 1x34
+quad  #88888e  0,181 438x1
+quad  #f5f5f3  0,208 30x28
+quad  #88888e  0,208 30x1
+quad  #1a1a1e  34,208 30x28
+quad  #88888e  34,208 30x1
+quad  #1a1a1e  68,208 30x28
+quad  #88888e  68,208 30x1
+quad  #1a1a1e  102,208 30x28
+quad  #88888e  102,208 30x1
+quad  #1a1a1e  136,208 30x28
+quad  #88888e  136,208 30x1
+quad  #1a1a1e  170,208 30x28
+quad  #88888e  170,208 30x1
+quad  #1a1a1e  204,208 30x28
+quad  #88888e  204,208 30x1
+quad  #1a1a1e  238,208 30x28
+quad  #88888e  238,208 30x1
+quad  #1a1a1e  272,208 30x28
+quad  #88888e  272,208 30x1
+quad  #1a1a1e  306,208 30x28
+quad  #88888e  306,208 30x1
+quad  #88888e  0,209 1x26
+quad  #88888e  29,209 1x26
+quad  #88888e  34,209 1x26
+quad  #88888e  63,209 1x26
+quad  #88888e  68,209 1x26
+quad  #88888e  97,209 1x26
+quad  #88888e  102,209 1x26
+quad  #88888e  131,209 1x26
+quad  #88888e  136,209 1x26
+quad  #88888e  165,209 1x26
+quad  #88888e  170,209 1x26
+quad  #88888e  199,209 1x26
+quad  #88888e  204,209 1x26
+quad  #88888e  233,209 1x26
+quad  #88888e  238,209 1x26
+quad  #88888e  267,209 1x26
+quad  #88888e  272,209 1x26
+quad  #88888e  301,209 1x26
+quad  #88888e  306,209 1x26
+quad  #88888e  335,209 1x26
+quad  #88888e  0,235 30x1
+quad  #88888e  34,235 30x1
+quad  #88888e  68,235 30x1
+quad  #88888e  102,235 30x1
+quad  #88888e  136,235 30x1
+quad  #88888e  170,235 30x1
+quad  #88888e  204,235 30x1
+quad  #88888e  238,235 30x1
+quad  #88888e  272,235 30x1
+quad  #88888e  306,235 30x1
+text  #f5f5f3  0,9 436.5x10      glyphs 52
+text  #f5f5f3  0,29 378x10       glyphs 45
+text  #f5f5f3  0,49 168x10       glyphs 20
+text  #0d0d0f  15,93 75.5x10     glyphs 9
+text  #f5f5f3  120,93 117.5x10   glyphs 14
+text  #f5f5f3  0,135.5 28.5x8.5  glyphs 4
+text  #a1a1a1  13,163 50.5x10    glyphs 6
+text  #f5f5f3  0,197.5 79x8.5    glyphs 11
+icon  #0d0d0f  7,214 16x16
+icon  #f5f5f3  41,214 16x16
+icon  #f5f5f3  75,214 16x16
+icon  #f5f5f3  109,214 16x16
+icon  #f5f5f3  143,214 16x16
+icon  #f5f5f3  177,214 16x16
+icon  #f5f5f3  211,214 16x16
+icon  #f5f5f3  245,214 16x16
+icon  #f5f5f3  279,214 16x16
+icon  #f5f5f3  313,214 16x16

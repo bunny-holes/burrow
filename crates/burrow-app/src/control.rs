@@ -299,7 +299,7 @@ pub(crate) fn received(
                 state.return_home.answered(now, probe, put_in);
             }
         }
-        // `update` hands these to `pairing` and `remote_desktop`.
+        // `update` hands these to `pairing`, `remote_desktop` and `tailscale`.
         Message::Access(_)
         | Message::RemoteDesktop(_)
         | Message::TurnOnRemoteDesktop
@@ -310,7 +310,9 @@ pub(crate) fn received(
         | Message::Accepted
         | Message::Taken { .. }
         | Message::Decline
-        | Message::Unpair => {}
+        | Message::Unpair
+        | Message::Trusts
+        | Message::AnswersAt(_) => {}
     }
 }
 
@@ -377,6 +379,11 @@ fn left(state: &mut State, now: Timestamp, sender: Fingerprint, effects: &mut Ve
                 state.inputs
             );
             effects.push(Effect::ReleaseCapture);
+            // Perhaps it said so before it heard of this crossing, about the one before. Then it takes itself for driven
+            // from here now.
+            if !state.return_home.was_answered() {
+                tell(state, sender, Message::Leave, effects);
+            }
         }
         Control::Here | Control::Sending { .. } | Control::Receiving { .. } => {
             tracing::debug!(

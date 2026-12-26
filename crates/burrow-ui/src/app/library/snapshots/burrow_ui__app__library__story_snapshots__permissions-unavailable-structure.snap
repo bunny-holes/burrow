@@ -5,12 +5,17 @@ expression: light
 Window
   Label  value="This computer can’t be controlled"
   Label  value="Input could not start. Burrow will try again."
-  Label  value="Accessibility: on"
-  Button "Open Accessibility"  on_action=Click,Focus
-  Label  value="Input Monitoring: on"
-  Button "Open Input Monitoring"  on_action=Click,Focus
+  Group "Permissions on this computer"
+    Group "Accessibility: on"
+      Label  value=Accessibility
+      Label  value=On
+      Button "Open Accessibility"  on_action=Click,Focus
+    Group "Input Monitoring: on"
+      Label  value="Input Monitoring"
+      Label  value=On
+      Button "Open Input Monitoring"  on_action=Click,Focus
 
-story                  0,0 260x256
-permissions            0,0 260x256
-open-accessibility     0,146 186x36
-open-input-monitoring  0,220 211x36
+story                  0,0 260x246
+permissions            0,0 260x246
+open-accessibility     197,149 51x28
+open-input-monitoring  197,204 51x28

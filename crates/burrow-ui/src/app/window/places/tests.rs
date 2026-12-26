@@ -7,10 +7,10 @@ use std::time::Duration;
 use burrow_app::{NamedPlace, State};
 use burrow_domain::{Mark, PlaceId, PlaceName, Whereabouts};
 use burrow_testkit::build::{at_home, computer, fingerprint, home, network};
-use gpui::{Modifiers, TestAppContext, VisualTestContext, size};
 use saseon::Theme;
 use saseon::test::a11y_tree;
 use saseon::theme::{Scheme, ThemeMode};
+use saseon::{Modifiers, TestAppContext, VisualTestContext, size};
 
 use super::*;
 
@@ -96,7 +96,7 @@ fn typed(name: &str) -> PlaceName {
     PlaceName::from_typed(name).expect("a name has letters")
 }
 
-#[gpui::test]
+#[saseon::test]
 fn the_button_says_where_this_computer_is(cx: &mut TestAppContext) {
     let (core, mut window) = opened(cx, at_home());
     assert!(a11y_tree(&mut window).contains("Button \"Place: Home\""));
@@ -112,7 +112,7 @@ fn the_button_says_where_this_computer_is(cx: &mut TestAppContext) {
     assert_eq!(core.heard(&mut window), []);
 }
 
-#[gpui::test]
+#[saseon::test]
 fn the_wrong_place_is_forgotten_by_its_network(cx: &mut TestAppContext) {
     let (core, mut window) = opened(cx, at_home());
 
@@ -124,7 +124,7 @@ fn the_wrong_place_is_forgotten_by_its_network(cx: &mut TestAppContext) {
     assert_eq!(window.debug_bounds("places"), None, "the list closes");
 }
 
-#[gpui::test]
+#[saseon::test]
 fn a_new_network_becomes_a_place_with_a_name_and_a_mark(cx: &mut TestAppContext) {
     let (core, mut window) = opened(cx, outside());
 
@@ -149,7 +149,7 @@ fn a_new_network_becomes_a_place_with_a_name_and_a_mark(cx: &mut TestAppContext)
     assert_eq!(window.debug_bounds("place-form"), None, "the form closes");
 }
 
-#[gpui::test]
+#[saseon::test]
 fn return_sends_the_form(cx: &mut TestAppContext) {
     let (core, mut window) = opened(cx, outside());
     core.places
@@ -174,7 +174,7 @@ fn return_sends_the_form(cx: &mut TestAppContext) {
 }
 
 /// Names are read as one whatever the case of their letters, and no two places have one.
-#[gpui::test]
+#[saseon::test]
 fn a_name_that_is_taken_is_said_and_not_sent(cx: &mut TestAppContext) {
     let (core, mut window) = opened(cx, outside());
     press(&mut window, "place");
@@ -188,7 +188,7 @@ fn a_name_that_is_taken_is_said_and_not_sent(cx: &mut TestAppContext) {
     assert_eq!(core.heard(&mut window), []);
 }
 
-#[gpui::test]
+#[saseon::test]
 fn a_network_is_added_to_a_place_there_is(cx: &mut TestAppContext) {
     let (core, mut window) = opened(cx, outside());
     press(&mut window, "place");
@@ -214,7 +214,7 @@ fn a_network_is_added_to_a_place_there_is(cx: &mut TestAppContext) {
 }
 
 /// The user may answer for a network this computer has left.
-#[gpui::test]
+#[saseon::test]
 fn a_form_about_a_network_left_since_sends_nothing(cx: &mut TestAppContext) {
     let (core, mut window) = opened(cx, outside());
     press(&mut window, "place");
@@ -229,7 +229,7 @@ fn a_form_about_a_network_left_since_sends_nothing(cx: &mut TestAppContext) {
     assert_eq!(core.heard(&mut window), []);
 }
 
-#[gpui::test]
+#[saseon::test]
 fn a_place_is_renamed_from_the_list(cx: &mut TestAppContext) {
     let (core, mut window) = opened(cx, at_home());
     press(&mut window, "place");
@@ -250,7 +250,7 @@ fn a_place_is_renamed_from_the_list(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui::test]
+#[saseon::test]
 fn a_place_is_deleted_only_after_asking(cx: &mut TestAppContext) {
     let (core, mut window) = opened(cx, at_home());
     press(&mut window, "place");
@@ -273,7 +273,7 @@ fn a_place_is_deleted_only_after_asking(cx: &mut TestAppContext) {
 }
 
 /// Which place this network belongs to is not known yet, so none can be deleted.
-#[gpui::test]
+#[saseon::test]
 fn no_place_is_deleted_while_the_network_is_found_out(cx: &mut TestAppContext) {
     let (core, mut window) = opened(cx, Whereabouts::Between { last: None });
     press(&mut window, "place");

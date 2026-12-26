@@ -5,8 +5,8 @@
 use std::collections::VecDeque;
 
 use burrow_domain::{
-    Computer, ComputerId, Delivery, Fingerprint, Notice, NoticeKind, SHELF_CAPACITY, Standing,
-    Timestamp, is_startup_burst,
+    Computer, ComputerId, Delivery, Fingerprint, Notice, NoticeKind, PAIRING_ASK_PAUSE,
+    SHELF_CAPACITY, Standing, Timestamp, is_startup_burst,
 };
 
 use crate::effect::Effect;
@@ -24,6 +24,8 @@ pub(crate) struct News {
     held: Vec<Held>,
     /// The computers found nearby while the app runs, the last at the end. One of them that left and is back is no news.
     known: VecDeque<ComputerId>,
+    /// When an OS notification for a pairing ask last went out.
+    last_pairing_asked: Option<Timestamp>,
 }
 
 struct Held {
@@ -111,17 +113,29 @@ pub(crate) fn announce_on_desk(
     announce(state, now, kind, computer, effects);
 }
 
-/// News that a computer ended the pairing, on whichever desk it stood.
-pub(crate) fn announce_pairing_ended(
+/// Tells the OS that a computer asks to pair when the window is not active, at most once every `PAIRING_ASK_PAUSE`
+/// (#188). The question still stands in the window.
+pub(crate) fn pairing_asked(
     state: &mut State,
     now: Timestamp,
     computer: Computer,
     effects: &mut Vec<Effect>,
 ) {
-    if is_quiet(state.phase, now) {
+    if state.window.delivery() != Delivery::Os {
         return;
     }
-    announce(state, now, NoticeKind::PairingEnded, computer, effects);
+    if state
+        .news
+        .last_pairing_asked
+        .is_some_and(|last| now.since(last) < PAIRING_ASK_PAUSE)
+    {
+        return;
+    }
+    state.news.last_pairing_asked = Some(now);
+    effects.push(Effect::Notify(Notice::of(
+        NoticeKind::PairingAsked,
+        computer,
+    )));
 }
 
 /// Tells the news, now or once it was held.
@@ -176,16 +190,22 @@ fn is_on_shelf(state: &State, id: &ComputerId) -> bool {
         .any(|nearby| nearby.computer.id == *id)
 }
 
-/// The user may have placed, ignored or removed the computer while its news was held.
+/// The user may have placed, ignored or removed the computer while its news was held, or paired with it again, which is
+/// no news of its own.
 fn is_still_so(state: &State, kind: NoticeKind, id: &ComputerId) -> bool {
     let desk = state.places.desk();
-    if kind == NoticeKind::FoundNearby {
-        state
+    let standing = state.connections.standing_to(id);
+    let is_paired = standing.is_some_and(|kept| kept.paired);
+    match kind {
+        NoticeKind::FoundNearby => state
             .shelf
             .find(id, desk)
-            .is_some_and(|on_shelf| on_shelf.standing == Standing::New)
-    } else {
-        desk.holds(id)
+            .is_some_and(|on_shelf| on_shelf.standing == Standing::New),
+        NoticeKind::Connected => desk.holds(id) && is_paired,
+        NoticeKind::Disconnected => desk.holds(id) && !is_paired,
+        NoticeKind::ClipboardTooBig | NoticeKind::PairingAsked | NoticeKind::PairingEnded => {
+            desk.holds(id)
+        }
     }
 }
 

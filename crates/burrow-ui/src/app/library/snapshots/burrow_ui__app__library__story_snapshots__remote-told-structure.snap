@@ -5,5 +5,7 @@ expression: light
 Window
   Alert "Your keyboard now types on able-tei. To get it back, hold the left Control + Shift + Option + Command."
 
-story  0,0 1118x62
-toast  0,0 576x62
+story          0,0 1118x62
+toast          0,0 576x62
+toast-title    9,9 546x21
+toast-message  9,32 546x21

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Compares the app with the Svelte draft, part by part, in light and dark. `cargo compare` runs it, after it drew every
+// Compares the app with the Svelte draft, part by part, in light and dark. `cargo xtask compare` runs it, after it drew every
 // Library story to a PNG (the ignored test `story_pictures`, macOS only). This script
 //
 // 1. starts the draft with `vp dev` and captures each part by its `data-anchor` with Playwright, at device scale 2;
@@ -69,12 +69,6 @@ const SHOTS = [
   { name: 'tabs', selector: '[role=tablist]', tab: 'layout' },
   { name: 'tabs-settings', selector: '[role=tablist]', tab: 'settings' },
   { name: 'tabs-hover', selector: '[role=tablist]', hover: '[data-anchor=nav-settings]', tab: 'layout' },
-  {
-    name: 'tip',
-    selector: '[data-anchor=status] > div:nth-child(3) span[aria-hidden=true]',
-    hover: '[data-anchor=status] > div:nth-child(3)',
-    tab: 'layout',
-  },
   { name: 'settings', selector: '#panel-settings > div', tab: 'settings' },
   { name: 'log', anchor: 'log', tab: 'log' },
   // The debug window opens over the page and is closed again after its picture. It goes before the shots that change
@@ -95,9 +89,6 @@ const SHOTS = [
   { name: 'notice-clipboard', selector: '[data-notice] > button[data-kind=clipboardTooBig]', tab: 'log',
     press: 'button:has-text("클립보드 너무 큼")', after: '[data-notice] > button' },
   { name: 'toolbar-stopped', anchor: 'toolbar', tab: 'layout', hold: 'run-stop' },
-  // The ring floats over the start button that the shot before left stopped; the draft's picture shows the button
-  // through the ring's see-through ground.
-  { name: 'hold-cursor', selector: 'div[aria-hidden="true"].fixed > svg', tab: 'layout', hover: '#run-start' },
   { name: 'inspector-this-computer', anchor: 'inspector', tab: 'layout', press: '[data-anchor=card-studio]' },
   // The pointer rests on air-13's Ignore button while it is still new.
   { name: 'tray-hover', anchor: 'tray', tab: 'layout', hover: 'button[aria-label="Ignore air-13"]' },
@@ -108,29 +99,13 @@ const SHOTS = [
     tab: 'layout',
     press: ['button[aria-label="Place air-13"]', 'button[aria-label="Put air-13 here"] >> nth=0'],
   },
-  // The ask dialog opens over the page when the port is set to Manual, and Cancel closes it again with the port still
-  // Auto, so the shots after it start from the draft's values.
-  {
-    name: 'ask',
-    selector: 'dialog[open]',
-    tab: 'settings',
-    press: '[role=radio]:has-text("Manual")',
-    after: 'dialog button:has-text("Cancel")',
-  },
   // A manual port is asked first (the asking window's Change), then not sharing the clipboard dims its notice switch.
-  // The presses change the draft's state, so only the toast, which starts from that state, comes after it.
+  // The presses change the draft's state, so it goes after the other shots of the settings.
   {
     name: 'settings-changed',
     selector: '#panel-settings > div',
     tab: 'settings',
     press: ['[role=radio]:has-text("Manual")', 'dialog button:has-text("Change")', 'button[aria-label="Share the clipboard"]'],
-  },
-  // `settings-changed` left the port Manual, so going back to Auto asks first and then shows the toast "Auto".
-  {
-    name: 'toast',
-    selector: '[data-toast] > div',
-    tab: 'settings',
-    press: ['[role=radio]:has-text("Auto")', 'dialog button:has-text("Change")'],
   },
   // Finding a computer adds pi-zero to the draft's shelf, so this goes after the other shots. The notice goes away
   // after 4 seconds, so the picture is taken right after the press. The two after it change the draft's state too
@@ -148,12 +123,10 @@ const PAIRS = [
   { story: 'shelf-placed', shot: 'tray-placed' },
   { story: 'toolbar-sharing', shot: 'toolbar' },
   { story: 'toolbar-stopped', shot: 'toolbar-stopped' },
-  { story: 'hold-cursor', shot: 'hold-cursor' },
   { story: 'tabs-desk', shot: 'tabs' },
   { story: 'tabs-settings', shot: 'tabs-settings' },
   // The tip stands outside the tab strip, so neither picture holds it: this pair shows the icon turned ink under the pointer.
   { story: 'tabs-hover', shot: 'tabs-hover' },
-  { story: 'tip', shot: 'tip' },
   { story: 'board', shot: 'board' },
   { story: 'board-dragging', shot: 'board-dragging' },
   { story: 'board-picking', shot: 'board-picking' },
@@ -163,8 +136,6 @@ const PAIRS = [
   { story: 'inspector-this-computer', shot: 'inspector-this-computer' },
   { story: 'settings', shot: 'settings' },
   { story: 'settings-manual', shot: 'settings-changed' },
-  { story: 'ask', shot: 'ask' },
-  { story: 'toast', shot: 'toast' },
   { story: 'notice-found', shot: 'notice' },
   { story: 'notice-clipboard', shot: 'notice-clipboard' },
   { story: 'notice-connected', shot: 'notice-connected' },

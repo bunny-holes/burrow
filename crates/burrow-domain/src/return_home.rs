@@ -12,6 +12,8 @@ const NO_INPUT: Duration = Duration::from_secs(1);
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ReturnHome {
     sent: u64,
+    /// How many were sent before the crossing.
+    sent_before: u64,
     answered: u64,
     probe_at: Timestamp,
     answer_by: Timestamp,
@@ -21,6 +23,7 @@ pub struct ReturnHome {
 impl ReturnHome {
     pub fn crossed(&mut self, now: Timestamp) {
         // Numbers keep increasing across crossings, even to the same computer.
+        self.sent_before = self.sent;
         self.answered = self.sent;
         self.probe_at = now + PROBE;
         self.answer_by = now + SILENCE;
@@ -35,6 +38,11 @@ impl ReturnHome {
 
     pub fn expired(&self, now: Timestamp) -> bool {
         now >= self.answer_by || self.input_by.is_some_and(|at| now >= at)
+    }
+
+    /// Whether the other end answered since the crossing, so it knows of it.
+    pub fn was_answered(&self) -> bool {
+        self.answered > self.sent_before
     }
 
     pub fn probe(&mut self, now: Timestamp) -> Option<u64> {

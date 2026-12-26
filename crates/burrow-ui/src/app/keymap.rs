@@ -3,25 +3,20 @@
 use burrow_app::Msg;
 #[cfg(target_os = "macos")]
 use burrow_domain::InputPermission;
-use gpui::{App, KeyBinding, MenuItem, Window, actions};
 use saseon::app::{Commands, StandardMenu};
 use saseon::keys::Cancel;
+use saseon::{App, KeyBinding, MenuItem, Window, actions};
 
 use crate::app::closing::close_desk;
-#[cfg(debug_assertions)]
-use crate::app::library::LIBRARY_KEYS;
 use crate::app::notifier::bring_desk_forward;
 use crate::app::root::Root;
 use crate::app::window::Page;
-use crate::pages::desk::PAIRING_DIALOG_KEYS;
 
 actions!(
     burrow,
     [
         OpenBurrow,
         BringPointerBack,
-        FocusNext,
-        FocusPrevious,
         OpenDesk,
         OpenSettings,
         OpenLog
@@ -52,8 +47,6 @@ pub(crate) fn bind(cx: &mut App, to_core: impl Fn(Msg) + Clone + 'static) {
     let bring_back = to_core.clone();
     cx.on_action(move |_: &BringPointerBack, _| bring_back(Msg::BringPointerBack));
     cx.on_action(|_: &OpenBurrow, cx| cx.defer(bring_desk_forward));
-    cx.on_action(|_: &FocusNext, cx| move_focus_in_active_window(cx, true));
-    cx.on_action(|_: &FocusPrevious, cx| move_focus_in_active_window(cx, false));
     cx.on_action(|_: &OpenDesk, cx| open_in_active_window(cx, Page::Desk));
     cx.on_action(|_: &OpenSettings, cx| open_in_active_window(cx, Page::Settings));
     cx.on_action(|_: &OpenLog, cx| open_in_active_window(cx, Page::Log));
@@ -83,14 +76,6 @@ fn commands(to_core: impl Fn(Msg) + Clone + 'static) -> Commands {
             ],
         )
         .keys([
-            // In the desk window saseon's root moves the focus, and the pairing dialog, which Burrow draws, keeps it
-            // inside by taking the keys first. The Library's window has no such root.
-            KeyBinding::new("tab", FocusNext, Some(PAIRING_DIALOG_KEYS)),
-            KeyBinding::new("shift-tab", FocusPrevious, Some(PAIRING_DIALOG_KEYS)),
-            #[cfg(debug_assertions)]
-            KeyBinding::new("tab", FocusNext, Some(LIBRARY_KEYS)),
-            #[cfg(debug_assertions)]
-            KeyBinding::new("shift-tab", FocusPrevious, Some(LIBRARY_KEYS)),
             // The draft takes both Meta and Ctrl with the digit.
             KeyBinding::new("cmd-1", OpenDesk, None),
             KeyBinding::new("ctrl-1", OpenDesk, None),
@@ -134,39 +119,8 @@ fn app_menu_items() -> Vec<MenuItem> {
     ]
 }
 
-/// Moves the focus in the window the keys went to: in the desk window, where only the pairing dialog sends these, the
-/// dialog keeps it; in another window, the Library's, it goes to the next stop. The action is global because a window
-/// with nothing focused has no view on its path to answer it; and it runs a moment later because the window is in use
-/// while its action runs.
-fn move_focus_in_active_window(cx: &mut App, forward: bool) {
-    let Some(window) = cx.active_window() else {
-        return;
-    };
-    let desk = saseon::window::view::<Root>(window, cx);
-    cx.defer(move |cx| {
-        // The window may have closed in the meantime, and then there is no focus to move.
-        if let Some(desk) = desk {
-            window
-                .update(cx, |_, window, cx| {
-                    desk.update(cx, |root, cx| root.move_focus(forward, window, cx));
-                })
-                .ok();
-            return;
-        }
-        window
-            .update(cx, |_, window, cx| {
-                if forward {
-                    window.focus_next(cx);
-                } else {
-                    window.focus_prev(cx);
-                }
-            })
-            .ok();
-    });
-}
-
-/// Opens `page` in the desk window the keys went to. The action is global for the same reason as the focus keys: a
-/// window with nothing focused has no view on its path to answer it, and the page keys work then too. Another window,
+/// Opens `page` in the desk window the keys went to. The action is global because a window with
+/// nothing focused has no view on its path to answer it, and the page keys work then too. Another window,
 /// the Library's, has no pages, and none is open before the desk window is.
 fn open_in_active_window(cx: &mut App, page: Page) {
     let Some(desk) = cx
@@ -196,9 +150,9 @@ mod tests {
     use std::rc::Rc;
 
     use burrow_app::Msg;
-    use gpui::TestAppContext;
+    use saseon::TestAppContext;
     #[cfg(target_os = "macos")]
-    use gpui::{OwnedMenu, OwnedMenuItem};
+    use saseon::{OwnedMenu, OwnedMenuItem};
 
     use super::bind;
 
@@ -225,7 +179,7 @@ mod tests {
 
     /// The menus of every Mac app, with Burrow's own items among them.
     #[cfg(target_os = "macos")]
-    #[gpui::test]
+    #[saseon::test]
     fn the_menu_bar_has_what_a_mac_app_has_and_burrows_own(cx: &mut TestAppContext) {
         let _sent = bound(cx);
         let menus = cx.update(|cx| cx.get_menus()).expect("the menus are set");
@@ -262,7 +216,7 @@ mod tests {
     }
 
     #[cfg(target_os = "macos")]
-    #[gpui::test]
+    #[saseon::test]
     fn the_app_menu_opens_each_settings_pane(cx: &mut TestAppContext) {
         use burrow_domain::InputPermission;
 
@@ -282,7 +236,7 @@ mod tests {
         );
     }
 
-    #[gpui::test]
+    #[saseon::test]
     fn the_menu_brings_the_pointer_back(cx: &mut TestAppContext) {
         use super::BringPointerBack;
 

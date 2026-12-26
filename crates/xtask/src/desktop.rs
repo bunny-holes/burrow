@@ -1,13 +1,13 @@
-//! `cargo dev`, `cargo desktop` and `cargo mac`: Burrow for the computer they run on, left in `target`, put in place or
+//! `cargo xtask dev`, `desktop` and `mac`: Burrow for the computer they run on, left in `target`, put in place or
 //! opened.
 
-use std::fs;
 use std::path::{self, Path};
 
 use anyhow::{Context as _, bail};
 
+use crate::builds::{self, Profile};
 use crate::bundle::{self, Signing};
-use crate::job::{Job, Profile};
+use crate::job::Job;
 use crate::macs;
 use crate::shell::{Cmd, Machine, say, text};
 use crate::signing;
@@ -30,7 +30,7 @@ pub(crate) enum Dev {
     Library,
 }
 
-/// `cargo desktop`.
+/// `cargo xtask desktop`.
 pub(crate) fn desktop(job: &Job, options: &Options) -> anyhow::Result<()> {
     if cfg!(target_os = "macos") {
         return mac(job, options);
@@ -38,30 +38,26 @@ pub(crate) fn desktop(job: &Job, options: &Options) -> anyhow::Result<()> {
     // Before the build, so what cannot be done stops it at once.
     match &options.install {
         Some(_) if !cfg!(windows) => {
-            bail!("Burrow is not installed on this system yet: `cargo dev` opens it")
+            bail!("Burrow is not installed on this system yet: `cargo xtask dev` opens it")
         }
         Some(install) if *install != macs::Options::default() => {
             bail!("hosts, --reset-permissions and --dry-run are for Macs")
         }
         _ => {}
     }
-    bundle::build(job, options.profile)?;
-    let built = job.program(options.profile, "burrow");
+    let program = builds::burrow(job, options.profile)?;
     if options.install.is_some() {
-        return install_service(&built);
+        return install_service(&program);
     }
-    // cargo may keep its own (`CARGO_TARGET_DIR`), so what is left in `target` is a copy.
-    let program = job
-        .folder()
-        .join(built.file_name().context("a program has a name")?);
-    fs::copy(&built, &program).context("copying the built burrow")?;
     leave(job, &program)
 }
 
-/// `cargo mac`.
+/// `cargo xtask mac`.
 pub(crate) fn mac(job: &Job, options: &Options) -> anyhow::Result<()> {
     if !cfg!(target_os = "macos") {
-        bail!("cargo mac runs only on macOS: `cargo desktop` builds Burrow for this computer");
+        bail!(
+            "cargo xtask mac runs only on macOS: `cargo xtask desktop` builds Burrow for this computer"
+        );
     }
     // Before the build, so a missing identity stops it at once.
     let identity = signing::identity()?;
@@ -88,12 +84,12 @@ pub(crate) fn mac(job: &Job, options: &Options) -> anyhow::Result<()> {
     macs::install(&bundle, install)
 }
 
-/// `cargo dev`. On a Mac Burrow can use the mouse and keyboard only as the one installed app (`macs`), so that is what it
-/// opens there. Without the team's Developer ID, and on other systems, it is opened from where it was built.
+/// `cargo xtask dev`. On a Mac Burrow can use the mouse and keyboard only as the one installed app (`macs`), so that is
+/// what it opens there. Without the team's Developer ID, and on other systems, it is opened as it was built.
 pub(crate) fn dev(job: &Job, dev: &Dev) -> anyhow::Result<()> {
-    let run = |args: &[&str]| {
-        let args = [&["-p", "burrow", "--locked"], args].concat();
-        Machine::ThisComputer.run(&job.cargo(&["run"], &args))
+    let open = |profile, args: &[&str]| {
+        let program = builds::burrow(job, profile)?;
+        Machine::ThisComputer.run(&Cmd::new([&[text(&program)?], args].concat()))
     };
     let Dev::Burrow {
         profile,
@@ -101,7 +97,7 @@ pub(crate) fn dev(job: &Job, dev: &Dev) -> anyhow::Result<()> {
         dry_run,
     } = *dev
     else {
-        return run(&["--", "--library"]);
+        return open(Profile::Debug, &["--library"]);
     };
     if cfg!(target_os = "macos") && signing::identity()?.is_some() {
         let install = macs::Options {
@@ -126,10 +122,7 @@ pub(crate) fn dev(job: &Job, dev: &Dev) -> anyhow::Result<()> {
             signing::TEAM
         );
     }
-    match profile {
-        Profile::Debug => run(&[]),
-        Profile::Release => run(&["--release"]),
-    }
+    open(profile, &[])
 }
 
 /// Puts what was made in the folder of `job` into `target`, and says where.

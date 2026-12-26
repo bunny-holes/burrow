@@ -25,7 +25,7 @@ gh workflow run preview.yml -R bunny-holes/burrow --ref BRANCH
 ```
 
 `.github/workflows/preview.yml`은 ZIP을 `preview-arm64` 아티팩트로 남기고 아무것도 게시하지 않습니다.
-풀 리퀘스트에서 저절로 돌지는 않습니다. ZIP과 `sums.txt`는 `cargo dist`가 만들며, 앱에는 임시 서명만 합니다. Developer ID 서명과 Apple 공증은 없습니다.
+풀 리퀘스트에서 저절로 돌지는 않습니다. ZIP과 `sums.txt`는 `cargo xtask dist`가 만들며, 앱에는 임시 서명만 합니다. Developer ID 서명과 Apple 공증은 없습니다.
 처음 여는 방법은 [설치 안내](install.md)에 있습니다. Windows에서는 [소스에서 빌드하세요](build.md).
 Linux는 아직 지원하지 않으므로 파일도 없습니다.
 

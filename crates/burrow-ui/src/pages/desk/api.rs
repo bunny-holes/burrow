@@ -2,28 +2,28 @@
 
 use burrow_app::port::commands::{Refusal, Trusted};
 use burrow_app::port::remote;
-use burrow_app::port::transport::KeyExchange;
+use burrow_app::port::transport::{KeyExchange, Peer};
 use burrow_app::remote_screen::There;
 use burrow_app::{
-    ComputerStatus, DeskJoin, Disagreement, Far, OnDesk, Reach, RemoteDesktopThere, Sharing,
-    Snapshot, Toast,
+    ComputerStatus, DeskJoin, Disagreement, Far, OnDesk, Reach, RemoteDesktopThere, SecureDesktop,
+    Sharing, Snapshot, Toast,
 };
 use burrow_domain::{
-    Arranger, ComputerId, ComputerName, OnShelf, Os, PAIRING_TRIES, RemoteDesktopStatus, Standing,
-    Whereabouts,
+    Arranger, Computer, ComputerId, ComputerName, OnShelf, Os, PAIRING_TRIES, RemoteDesktopStatus,
+    Standing, Tailscale, Whereabouts,
 };
-use gpui::SharedString;
 use saseon::IconName;
+use saseon::SharedString;
 
 use crate::entities::notice::who;
 use crate::shared::text::whole_milliseconds;
 
 use super::ui::{
     AccessState, BoardCardState, BoardState, CardLook, ElsewhereState, FarGroup, FarState,
-    InspectorState, JoinLook, JoinState, Namesake, NoticeCardState, OpenRemoteDesktop,
+    InspectorState, JoinLook, JoinState, LockScreen, Namesake, NoticeState, OpenRemoteDesktop,
     OutsideState, PairingAskState, PairingHintState, PermissionsState, RemoteDesktopAsk,
     RemoteDesktopOffer, RemoteDesktopState, RemoteDesktopSwitch, RemoveAsk, ShelfCardLook,
-    ShelfCardState, ShelfState, SshAsk, SshOffer, ToastNews, ToastState, TrustAsk,
+    ShelfCardState, ShelfState, SshAsk, SshOffer, TailscaleState, ToastNews, ToastState, TrustAsk,
 };
 
 /// This computer's permissions, whatever they are. While sharing is stopped nothing asks the system, so no answer stands.
@@ -94,13 +94,44 @@ fn chosen_on_desk<'a>(snapshot: &'a Snapshot, chosen: Option<&ComputerId>) -> Op
         })
 }
 
-/// The computer the user chose, when it is not on the desk in sight.
+/// The computer the user chose, when it is not on the desk in sight. One of this desk that was taken along is both here
+/// and elsewhere, and described as what it is here.
 fn chosen_elsewhere<'a>(snapshot: &'a Snapshot, chosen: Option<&ComputerId>) -> Option<&'a Far> {
     let chosen = chosen?;
+    let is_on_desk = |far: &&Far| {
+        let mut desk = snapshot.desk.iter();
+        desk.any(|on_desk| on_desk.computer.id == far.computer.id)
+    };
     snapshot
         .elsewhere
         .iter()
         .find(|far| &far.computer.id == chosen)
+        .filter(|far| !is_on_desk(far))
+}
+
+/// A computer other than this one, on the desk in sight or elsewhere.
+fn another<'a>(snapshot: &'a Snapshot, id: &ComputerId) -> Option<&'a Computer> {
+    let on_desk = snapshot.desk.iter().map(|on_desk| &on_desk.computer);
+    let elsewhere = snapshot.elsewhere.iter().map(|far| &far.computer);
+    on_desk
+        .chain(elsewhere)
+        .find(|computer| &computer.id == id && *id != snapshot.this_computer.id)
+}
+
+/// Whether a computer that is not here can be reached, and how, or why not.
+fn reach_text(reach: Reach) -> (bool, SharedString) {
+    match reach {
+        Reach::Nearby => (true, "Nearby, on the shelf".into()),
+        Reach::Tailscale { round_trip: None } => (true, "Tailscale".into()),
+        Reach::Tailscale {
+            round_trip: Some(round_trip),
+        } => {
+            let milliseconds = whole_milliseconds(round_trip);
+            (true, format!("Tailscale \u{b7} {milliseconds} ms").into())
+        }
+        Reach::Silent => (false, "Not answering".into()),
+        Reach::OutOfReach | Reach::NoWay => (false, "Not reachable".into()),
+    }
 }
 
 /// On which desks a computer stands.
@@ -155,11 +186,15 @@ pub(super) fn elsewhere_state(
             .elsewhere
             .iter()
             .filter(|far| far.place == place.map(|place| place.id))
-            .map(|far| FarState {
-                id: far.computer.id.clone(),
-                name: far.computer.name.to_string().into(),
-                is_nearby: far.reach == Reach::Nearby,
-                is_selected: chosen == Some(&far.computer.id),
+            .map(|far| {
+                let (is_reached, reach) = reach_text(far.reach);
+                FarState {
+                    id: far.computer.id.clone(),
+                    name: far.computer.name.to_string().into(),
+                    is_reached,
+                    reach,
+                    is_selected: chosen == Some(&far.computer.id),
+                }
             })
             .collect();
         if !computers.is_empty() {
@@ -178,8 +213,63 @@ pub(super) fn elsewhere_state(
     };
     outside
         .into_iter()
-        .chain((!groups.is_empty()).then_some(ElsewhereState::Computers(groups)))
+        .chain((!groups.is_empty()).then(|| ElsewhereState::Computers {
+            groups,
+            tailscale: tailscale_state(snapshot),
+        }))
         .collect()
+}
+
+/// How the Tailscale on this computer is, and what that means for the computers elsewhere: why they cannot be reached, or
+/// what is missing for those that are not yet. None where the system does not say.
+fn tailscale_state(snapshot: &Snapshot) -> Option<TailscaleState> {
+    let here = snapshot.tailscale?;
+    let is_on = snapshot.sharing == Sharing::On;
+    let is_at_a_place = matches!(
+        snapshot.whereabouts,
+        Whereabouts::At { .. } | Whereabouts::Between { last: Some(_) }
+    );
+    let goes_on = if is_on && is_at_a_place {
+        " Sharing here goes on."
+    } else {
+        ""
+    };
+    let (status, note) = match here {
+        Tailscale::On(_) if !is_on => (
+            "On",
+            "While sharing is stopped, other places can\u{2019}t be reached.".to_owned(),
+        ),
+        Tailscale::On(_) => {
+            let not_met: Vec<&str> = snapshot
+                .elsewhere
+                .iter()
+                .filter(|far| far.reach == Reach::NoWay)
+                .map(|far| far.computer.name.as_str())
+                .collect();
+            let note = if not_met.is_empty() {
+                "The way to computers at other places.".to_owned()
+            } else {
+                format!(
+                    "Not found yet: {}. Have it at one place with this computer once, with Tailscale on both.",
+                    not_met.join(", ")
+                )
+            };
+            ("On", note)
+        }
+        Tailscale::Off => (
+            "Off",
+            format!("Until it is on, other places can\u{2019}t be reached.{goes_on}"),
+        ),
+        Tailscale::NotInstalled => (
+            "Not installed",
+            format!("Without it, other places can\u{2019}t be reached.{goes_on}"),
+        ),
+    };
+    Some(TailscaleState {
+        status: status.into(),
+        note: note.into(),
+        is_on: here.is_on(),
+    })
 }
 
 fn join_state(desk_join: DeskJoin) -> JoinState {
@@ -571,12 +661,20 @@ pub(super) fn trust_ask(snapshot: &Snapshot) -> Option<TrustAsk> {
 /// computer does not know its own address, and never comes off its desk.
 pub(super) fn inspector_state(snapshot: &Snapshot, chosen: Option<&ComputerId>) -> InspectorState {
     if let Some(far) = chosen_elsewhere(snapshot, chosen) {
+        let is_linked = matches!(far.reach, Reach::Tailscale { .. });
+        let connection = snapshot
+            .connections
+            .iter()
+            .find(|connection| far.computer.id.is_fingerprint(connection.peer.fingerprint))
+            .filter(|_| is_linked);
         return InspectorState {
             name: SharedString::from(far.computer.name.to_string()),
             os: far.computer.os,
-            address: None,
-            encryption: None,
+            address: connection
+                .map(|connection| SharedString::from(connection.address.ip().to_string())),
+            encryption: connection.map(|connection| encryption_text(connection.peer)),
             note: Some(desks_text(snapshot, &far.computer.id)),
+            lock_screen: None,
             removable: true,
             key: key_lines(&far.computer.id),
             ssh: None,
@@ -590,6 +688,7 @@ pub(super) fn inspector_state(snapshot: &Snapshot, chosen: Option<&ComputerId>) 
             address: None,
             encryption: None,
             note: None,
+            lock_screen: lock_screen(snapshot),
             removable: false,
             key: key_lines(&computer.id),
             ssh: None,
@@ -607,18 +706,43 @@ pub(super) fn inspector_state(snapshot: &Snapshot, chosen: Option<&ComputerId>) 
         address: connection
             .map(|connection| SharedString::from(connection.address.ip().to_string())),
         // Only a paired computer's link is secured for what crosses it; TLS is always 1.3.
-        encryption: connection.filter(|_| paired).map(|connection| {
-            SharedString::from(match connection.peer.key_exchange {
-                KeyExchange::PostQuantum => "TLS 1.3 \u{b7} ML-KEM",
-                KeyExchange::Classic => "TLS 1.3 \u{b7} X25519",
-            })
-        }),
+        encryption: connection
+            .filter(|_| paired)
+            .map(|connection| encryption_text(connection.peer)),
         note: (on_desk.arranger == Arranger::Other)
             .then(|| SharedString::from(format!("Arranged on {}", computer.name))),
+        lock_screen: lock_screen(snapshot)
+            .filter(|_| on_desk.status == ComputerStatus::ThisComputer),
         removable: on_desk.status != ComputerStatus::ThisComputer,
         key: key_lines(&computer.id),
         ssh: ssh_offer(snapshot, on_desk),
     }
+}
+
+fn encryption_text(peer: Peer) -> SharedString {
+    match peer.key_exchange {
+        KeyExchange::PostQuantum => "TLS 1.3 \u{b7} ML-KEM",
+        KeyExchange::Classic => "TLS 1.3 \u{b7} X25519",
+    }
+    .into()
+}
+
+/// Who can use the lock screen of this computer, where whoever installed Burrow chose.
+fn lock_screen(snapshot: &Snapshot) -> Option<LockScreen> {
+    let (short, whole) = match snapshot.secure_desktop? {
+        SecureDesktop::Open => (
+            "Lock screen open to others",
+            "Other computers can use the lock screen, the sign-in screen and elevation prompts here.",
+        ),
+        SecureDesktop::Shut => (
+            "Lock screen shut to others",
+            "Only whoever is at this computer can use the lock screen, the sign-in screen and elevation prompts.",
+        ),
+    };
+    Some(LockScreen {
+        short: short.into(),
+        whole: whole.into(),
+    })
 }
 
 /// Remote Desktop to the chosen computer, when that is another one with Windows: only Windows takes it. None too in the
@@ -627,11 +751,9 @@ pub(super) fn remote_desktop_state(
     snapshot: &Snapshot,
     chosen: Option<&ComputerId>,
 ) -> Option<RemoteDesktopState> {
-    let on_desk = chosen_on_desk(snapshot, chosen).filter(|on_desk| {
-        on_desk.computer.os == Os::Windows && on_desk.status != ComputerStatus::ThisComputer
-    })?;
-    let name = &on_desk.computer.name;
-    let (heading, help, switch) = match remote_desktop_there(snapshot, on_desk) {
+    let computer = another(snapshot, chosen?).filter(|computer| computer.os == Os::Windows)?;
+    let name = &computer.name;
+    let (heading, help, switch) = match remote_desktop_there(snapshot, &computer.id) {
         None => (
             "Remote Desktop",
             format!("Whether it is on shows once {name} is connected."),
@@ -682,18 +804,23 @@ pub(super) fn remote_desktop_state(
     })
 }
 
-/// The Windows computers of the desk whose screen can be opened from here now, or whose Remote Desktop can be turned on:
-/// each but the one chosen, of which `remote_desktop_state` says more.
+/// The Windows computers whose screen can be opened from here now, or whose Remote Desktop can be turned on: those of the
+/// desk, then those elsewhere that are linked, and each but the one chosen, of which `remote_desktop_state` says more.
 pub(super) fn remote_desktop_offers(
     snapshot: &Snapshot,
     chosen: Option<&ComputerId>,
 ) -> Vec<RemoteDesktopOffer> {
-    let others = snapshot.desk.iter().filter(|on_desk| {
-        on_desk.computer.os == Os::Windows && Some(&on_desk.computer.id) != chosen
-    });
+    let on_desk = |id: &ComputerId| {
+        let mut desk = snapshot.desk.iter();
+        desk.any(|on_desk| &on_desk.computer.id == id)
+    };
+    let elsewhere = snapshot.elsewhere.iter().map(|far| &far.computer);
+    let others = snapshot.desk.iter().map(|on_desk| &on_desk.computer);
     others
-        .filter_map(|on_desk| {
-            let switch = match remote_desktop_there(snapshot, on_desk)? {
+        .chain(elsewhere.filter(|computer| !on_desk(&computer.id)))
+        .filter(|computer| computer.os == Os::Windows && Some(&computer.id) != chosen)
+        .filter_map(|computer| {
+            let switch = match remote_desktop_there(snapshot, &computer.id)? {
                 RemoteDesktopThere::Said(RemoteDesktopStatus::On) => RemoteDesktopSwitch::Open,
                 RemoteDesktopThere::Said(RemoteDesktopStatus::Off) => RemoteDesktopSwitch::TurnOn,
                 RemoteDesktopThere::TurningOn => RemoteDesktopSwitch::TurningOn,
@@ -705,28 +832,30 @@ pub(super) fn remote_desktop_offers(
                 ) => return None,
             };
             Some(RemoteDesktopOffer {
-                computer: on_desk.computer.id.clone(),
-                name: on_desk.computer.name.to_string().into(),
+                computer: computer.id.clone(),
+                name: computer.name.to_string().into(),
                 switch,
             })
         })
         .collect()
 }
 
-/// What a paired computer said of Remote Desktop to it; none while it is not connected.
-fn remote_desktop_there(snapshot: &Snapshot, on_desk: &OnDesk) -> Option<RemoteDesktopThere> {
-    if on_desk.status != ComputerStatus::Connected {
+/// What a paired computer said of Remote Desktop to it; none while it is connected neither nearby nor over Tailscale.
+fn remote_desktop_there(snapshot: &Snapshot, computer: &ComputerId) -> Option<RemoteDesktopThere> {
+    let is_nearby = snapshot.desk.iter().any(|on_desk| {
+        &on_desk.computer.id == computer && on_desk.status == ComputerStatus::Connected
+    });
+    let is_linked = snapshot
+        .elsewhere
+        .iter()
+        .any(|far| &far.computer.id == computer && matches!(far.reach, Reach::Tailscale { .. }));
+    if !is_nearby && !is_linked {
         return None;
     }
     snapshot
         .connections
         .iter()
-        .find(|connection| {
-            on_desk
-                .computer
-                .id
-                .is_fingerprint(connection.peer.fingerprint)
-        })
+        .find(|connection| computer.is_fingerprint(connection.peer.fingerprint))
         .map(|connection| connection.remote_desktop)
 }
 
@@ -735,14 +864,11 @@ pub(super) fn open_remote_desktop(
     snapshot: &Snapshot,
     computer: &ComputerId,
 ) -> Option<OpenRemoteDesktop> {
-    let on_desk = snapshot
-        .desk
-        .iter()
-        .find(|on_desk| &on_desk.computer.id == computer)?;
-    let is_on = remote_desktop_there(snapshot, on_desk)?
+    let opened = another(snapshot, computer)?;
+    let is_on = remote_desktop_there(snapshot, computer)?
         == RemoteDesktopThere::Said(RemoteDesktopStatus::On);
     is_on.then(|| OpenRemoteDesktop {
-        computer: on_desk.computer.clone(),
+        computer: opened.clone(),
         there: There::of(snapshot, computer),
     })
 }
@@ -753,16 +879,12 @@ pub(super) fn remote_desktop_ask(
     snapshot: &Snapshot,
     computer: &ComputerId,
 ) -> Option<RemoteDesktopAsk> {
-    let on_desk = snapshot
-        .desk
-        .iter()
-        .find(|on_desk| &on_desk.computer.id == computer)?;
-    if remote_desktop_there(snapshot, on_desk)?
+    if remote_desktop_there(snapshot, computer)?
         != RemoteDesktopThere::Said(RemoteDesktopStatus::Off)
     {
         return None;
     }
-    let name = &on_desk.computer.name;
+    let name = &another(snapshot, computer)?.name;
     Some(RemoteDesktopAsk {
         computer: computer.clone(),
         title: SharedString::from(format!("Turn on Remote Desktop to {name}?")),
@@ -828,9 +950,9 @@ pub(super) fn remove_ask(snapshot: &Snapshot, computer: &ComputerId) -> Option<R
     })
 }
 
-pub(super) fn notice_state(snapshot: &Snapshot) -> Option<NoticeCardState> {
+pub(super) fn notice_state(snapshot: &Snapshot) -> Option<NoticeState> {
     let shown = snapshot.notice.as_ref()?;
-    Some(NoticeCardState {
+    Some(NoticeState {
         number: shown.number,
         who: SharedString::from(who(&shown.notice)),
         several: shown.notice.others > 0,
@@ -856,14 +978,14 @@ fn card_state(on_shelf: &OnShelf) -> ShelfCardState {
 mod tests {
     use std::time::Duration;
 
-    use burrow_app::port::transport::Peer;
     use burrow_app::{
-        Connection, DiscoveryStatus, ListeningStatus, PairingAsk, WindowNotice, WindowToast,
+        CertificateThere, Connection, DiscoveryStatus, InputStatus, ListeningStatus, PairingAsk,
+        WindowNotice, WindowToast,
     };
     use burrow_domain::{Cell, Computer, Desk, Notice, NoticeKind, Os, PairingCode, Toward};
     use burrow_testkit::build::{
         computer, computer_with_fingerprint, fingerprint, id, ignored, pairing_code, placed,
-        waiting,
+        tailscale_on, waiting,
     };
 
     use super::*;
@@ -875,6 +997,7 @@ mod tests {
             whereabouts: burrow_testkit::build::at_home(),
             places: vec![burrow_testkit::build::home()],
             suggested_mark: burrow_domain::Mark::Ears,
+            tailscale: None,
             elsewhere: Vec::new(),
             sharing: Sharing::On,
             desk: vec![OnDesk {
@@ -900,6 +1023,7 @@ mod tests {
             connections: Vec::new(),
             key_exchange: None,
             input: burrow_app::InputStatus::Allowed,
+            secure_desktop: None,
             airdrop_notice: false,
             in_control: burrow_app::InControl::Here,
         }
@@ -1236,11 +1360,33 @@ mod tests {
                 address: None,
                 encryption: None,
                 note: None,
+                lock_screen: None,
                 removable: false,
                 key: key_lines(&computer("this", "this-mac").id),
                 ssh: None,
             }
         );
+    }
+
+    #[test]
+    fn the_inspector_says_of_this_computer_alone_who_can_use_its_lock_screen() {
+        let mut snapshot = butterbook();
+        let other = snapshot.desk[2].computer.id.clone();
+        let lock_screen = |snapshot: &Snapshot, chosen: Option<&ComputerId>| {
+            inspector_state(snapshot, chosen)
+                .lock_screen
+                .map(|said| said.short.to_string())
+        };
+        assert_eq!(lock_screen(&snapshot, None), None);
+
+        for (choice, short) in [
+            (SecureDesktop::Open, "Lock screen open to others"),
+            (SecureDesktop::Shut, "Lock screen shut to others"),
+        ] {
+            snapshot.secure_desktop = Some(choice);
+            assert_eq!(lock_screen(&snapshot, None).as_deref(), Some(short));
+            assert_eq!(lock_screen(&snapshot, Some(&other)), None);
+        }
     }
 
     #[test]
@@ -1264,7 +1410,7 @@ mod tests {
 
         assert_eq!(
             notice_state(&snapshot),
-            Some(NoticeCardState {
+            Some(NoticeState {
                 number: 3,
                 who: "air-13".into(),
                 several: false,
@@ -1485,6 +1631,7 @@ mod tests {
                 address: Some("192.168.0.33".into()),
                 encryption: Some("TLS 1.3 \u{b7} ML-KEM".into()),
                 note: Some("Arranged on macpro-xiyo".into()),
+                lock_screen: None,
                 removable: true,
                 key: inspector.key.clone(),
                 ssh: None,
@@ -1652,6 +1799,190 @@ mod tests {
         ] {
             assert_eq!(asked(there), None, "{there:?}");
         }
+    }
+
+    /// `butterbook`, with a Windows computer of another place that is reached so. While it is linked over Tailscale it said
+    /// that Remote Desktop to it is on.
+    fn with_far(reach: Reach) -> (Snapshot, ComputerId) {
+        let mut snapshot = butterbook();
+        let far = Computer {
+            os: Os::Windows,
+            ..computer_with_fingerprint(9, "office-pc")
+        };
+        let id = far.id.clone();
+        if matches!(reach, Reach::Tailscale { .. }) {
+            snapshot.connections.push(Connection {
+                peer: Peer {
+                    fingerprint: fingerprint(9),
+                    ..snapshot.connections[0].peer
+                },
+                address: "100.64.0.9:24800".parse().expect("an address"),
+                input: InputStatus::Checking,
+                remote_desktop: RemoteDesktopThere::Said(RemoteDesktopStatus::On),
+                remote_desktop_certificate: CertificateThere::NotAsked,
+            });
+        }
+        snapshot.elsewhere = vec![Far {
+            computer: far,
+            place: None,
+            reach,
+        }];
+        (snapshot, id)
+    }
+
+    const LINKED: Reach = Reach::Tailscale {
+        round_trip: Some(Duration::from_micros(18_400)),
+    };
+
+    #[test]
+    fn a_computer_elsewhere_says_how_it_is_reached_or_why_it_is_not() {
+        let said = |reach| {
+            let (snapshot, _) = with_far(reach);
+            let states = elsewhere_state(&snapshot, None);
+            let Some(ElsewhereState::Computers { groups, .. }) = states.last() else {
+                panic!("it is listed: {states:?}");
+            };
+            let far = &groups[0].computers[0];
+            (far.is_reached, far.reach.to_string())
+        };
+
+        assert_eq!(said(LINKED), (true, "Tailscale \u{b7} 18 ms".to_owned()));
+        assert_eq!(
+            said(Reach::Tailscale { round_trip: None }),
+            (true, "Tailscale".to_owned())
+        );
+        assert_eq!(
+            said(Reach::Nearby),
+            (true, "Nearby, on the shelf".to_owned())
+        );
+        assert_eq!(said(Reach::Silent), (false, "Not answering".to_owned()));
+        for reach in [Reach::OutOfReach, Reach::NoWay] {
+            assert_eq!(said(reach), (false, "Not reachable".to_owned()));
+        }
+    }
+
+    #[test]
+    fn the_list_says_why_other_places_cannot_be_reached() {
+        let said = |tailscale, reach, whereabouts| {
+            let (mut snapshot, _) = with_far(reach);
+            snapshot.tailscale = tailscale;
+            snapshot.whereabouts = whereabouts;
+            tailscale_state(&snapshot).map(|state| (state.status, state.note.to_string()))
+        };
+        let home = burrow_testkit::build::at_home();
+        let outside = Whereabouts::Outside { network: None };
+        let between = Whereabouts::Between { last: home.place() };
+        let words = |status: &'static str, note: &str| Some((status.into(), note.to_owned()));
+
+        assert_eq!(
+            said(Some(tailscale_on(1)), LINKED, home),
+            words("On", "The way to computers at other places.")
+        );
+        assert_eq!(
+            said(Some(tailscale_on(1)), Reach::OutOfReach, between),
+            words("On", "The way to computers at other places."),
+            "for the moment that the network changes"
+        );
+        assert_eq!(
+            said(Some(tailscale_on(1)), Reach::NoWay, home),
+            words(
+                "On",
+                "Not found yet: office-pc. Have it at one place with this computer once, with Tailscale on both."
+            )
+        );
+        assert_eq!(
+            said(Some(Tailscale::Off), Reach::OutOfReach, home),
+            words(
+                "Off",
+                "Until it is on, other places can\u{2019}t be reached. Sharing here goes on."
+            )
+        );
+        assert_eq!(
+            said(Some(Tailscale::NotInstalled), Reach::OutOfReach, outside),
+            words(
+                "Not installed",
+                "Without it, other places can\u{2019}t be reached."
+            )
+        );
+        assert_eq!(said(None, Reach::OutOfReach, home), None);
+    }
+
+    #[test]
+    fn while_sharing_is_stopped_that_is_why_other_places_cannot_be_reached() {
+        let said = |tailscale| {
+            let (mut snapshot, _) = with_far(Reach::OutOfReach);
+            snapshot.sharing = Sharing::Stopped;
+            snapshot.tailscale = Some(tailscale);
+            let state = tailscale_state(&snapshot).expect("it is told");
+            state.note.to_string()
+        };
+
+        assert_eq!(
+            said(tailscale_on(1)),
+            "While sharing is stopped, other places can\u{2019}t be reached."
+        );
+        assert_eq!(
+            said(Tailscale::Off),
+            "Until it is on, other places can\u{2019}t be reached."
+        );
+    }
+
+    #[test]
+    fn remote_desktop_opens_to_a_computer_linked_from_elsewhere() {
+        let (snapshot, id) = with_far(LINKED);
+
+        let state = remote_desktop_state(&snapshot, Some(&id)).expect("it is described");
+        assert_eq!(state.switch, Some(RemoteDesktopSwitch::Open));
+        let offers = remote_desktop_offers(&snapshot, None).into_iter();
+        let offered: Vec<_> = offers.map(|offer| (offer.computer, offer.switch)).collect();
+        assert_eq!(offered, [(id.clone(), RemoteDesktopSwitch::Open)]);
+        let opened = open_remote_desktop(&snapshot, &id).expect("it opens");
+        assert_eq!(opened.computer.id, id);
+        assert_eq!(opened.there, There::of(&snapshot, &id));
+
+        for reach in [Reach::Silent, Reach::OutOfReach, Reach::NoWay] {
+            let (snapshot, id) = with_far(reach);
+            let state = remote_desktop_state(&snapshot, Some(&id)).expect("it is described");
+            assert_eq!(state.switch, None, "{reach:?}");
+            assert_eq!(remote_desktop_offers(&snapshot, None), []);
+            assert_eq!(open_remote_desktop(&snapshot, &id), None);
+        }
+    }
+
+    #[test]
+    fn a_linked_computer_is_described_with_the_address_and_the_secured_link() {
+        let (snapshot, id) = with_far(LINKED);
+        let inspector = inspector_state(&snapshot, Some(&id));
+        assert_eq!(inspector.address, Some("100.64.0.9".into()));
+        assert_eq!(inspector.encryption, Some("TLS 1.3 \u{b7} ML-KEM".into()));
+
+        let (snapshot, id) = with_far(Reach::Silent);
+        let inspector = inspector_state(&snapshot, Some(&id));
+        assert_eq!((inspector.address, inspector.encryption), (None, None));
+    }
+
+    /// A laptop of this desk that somebody took along: its card stays what it is, and Remote Desktop goes to where it is.
+    #[test]
+    fn a_computer_of_this_desk_that_was_taken_along_stays_its_card() {
+        let (mut snapshot, id) = with_far(LINKED);
+        snapshot.desk.push(on_desk(
+            snapshot.elsewhere[0].computer.clone(),
+            cell(2, 0),
+            ComputerStatus::Offline,
+            Arranger::ThisComputer,
+        ));
+
+        let board = board_state(&snapshot, Some(&id));
+        let selected = board.cards.iter().filter(|card| card.selected);
+        assert_eq!(selected.map(|card| &card.id).collect::<Vec<_>>(), [&id]);
+        let asked = remove_ask(&snapshot, &id).expect("it can be taken off");
+        assert!(!asked.everywhere, "off this desk, as any card");
+        assert_eq!(
+            remote_desktop_offers(&snapshot, None).len(),
+            1,
+            "it is offered once"
+        );
+        assert!(open_remote_desktop(&snapshot, &id).is_some());
     }
 
     #[test]

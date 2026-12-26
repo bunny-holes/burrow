@@ -65,7 +65,7 @@ VNC는 상대 컴퓨터의 모니터에 표시된 화면을 원격으로 조작�
 rustup과 [운영체제별 필수 도구](docs/ko/build.md)를 설치한 다음 `main` 브랜치에서 실행하세요.
 
 ```sh
-cargo dev
+cargo xtask dev
 ```
 
 팀의 Developer ID가 있는 Mac에서는 서명한 `/Applications/Burrow.app` 하나만 남겨 다음 빌드에도 권한이 유지됩니다

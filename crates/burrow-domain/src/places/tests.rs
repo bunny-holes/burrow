@@ -5,6 +5,8 @@ use proptest::prelude::*;
 
 use super::*;
 use crate::computer::{ComputerName, Os};
+use crate::port_number::PortNumber;
+use crate::tailscale::TailscaleAddresses;
 
 const OFFICE: NetworkId = NetworkId::from_hash([1; 16]);
 const HOME: NetworkId = NetworkId::from_hash([2; 16]);
@@ -31,6 +33,15 @@ fn on_desk(key: &str, column: u8, row: u8) -> Placed {
         computer: computer(key),
         cell: cell(column, row),
         arranger: Arranger::ThisComputer,
+    }
+}
+
+/// The way to a computer at `100.64.0.<last>`.
+fn way(last: u8) -> TailscaleWay {
+    TailscaleWay {
+        addresses: TailscaleAddresses::from_claim([[100, 64, 0, last].into()])
+            .expect("one of Tailscale's"),
+        port: PortNumber::new(24800).expect("not 0"),
     }
 }
 
@@ -492,11 +503,68 @@ fn ending_a_pairing_takes_the_computer_off_every_desk() {
 }
 
 #[test]
+fn where_a_computer_answers_is_remembered_as_long_as_it_is_known() {
+    let mut places = at(OFFICE);
+
+    assert!(places.learn_way(&id("desk"), way(1)));
+    assert!(places.learn_way(&id("surface"), way(2)), "one elsewhere");
+    assert!(
+        !places.learn_way(&id("desk"), way(1)),
+        "the same again is no news"
+    );
+    assert!(places.learn_way(&id("desk"), way(3)));
+    assert!(!places.learn_way(&id("stranger"), way(4)));
+
+    assert_eq!(
+        places.way_to(&id("desk")),
+        Some(way(3)),
+        "what it told last"
+    );
+    assert_eq!(places.way_to(&id("stranger")), None);
+    places.take_off(&id("desk"));
+    assert_eq!(places.way_to(&id("desk")), None, "it stood nowhere else");
+    places.forget_computer(&id("surface"));
+    assert_eq!(places.ways().count(), 0);
+}
+
+/// Two accounts of one computer share its addresses, and whichever runs Burrow alone takes the first port.
+#[test]
+fn of_two_that_answer_at_the_same_address_the_later_to_say_so_is_right() {
+    let mut places = at(OFFICE);
+    places.learn_way(&id("desk"), way(1));
+
+    assert!(places.learn_way(&id("surface"), way(1)));
+
+    assert_eq!(places.way_to(&id("desk")), None);
+    assert_eq!(places.way_to(&id("surface")), Some(way(1)));
+}
+
+#[test]
+fn a_way_to_a_computer_not_trusted_is_not_kept() {
+    let mut places = at(OFFICE);
+    places.learn_way(&id("desk"), way(1));
+    places.learn_way(&id("thinkpad"), way(2));
+
+    let kept = places.keep(|computer| computer != &id("desk"));
+
+    let ways: Vec<_> = kept.ways.iter().map(|kept| &kept.computer).collect();
+    assert_eq!(ways, [&id("thinkpad")]);
+    let mut wrong = kept.clone();
+    wrong.ways.push(KeptWay {
+        computer: id("stranger"),
+        way: way(9),
+    });
+    let again = Places::restore(computer("studio"), wrong);
+    assert_eq!(again.keep(everyone).ways, kept.ways);
+}
+
+#[test]
 fn the_places_come_back_as_they_were_kept() {
     let mut places = at(GUEST);
     let home = place_id(&places, "Home");
     let office = place_id(&places, "Office");
     places.join(GUEST, home);
+    places.learn_way(&id("desk"), way(1));
     places.forget(office, everyone);
 
     let kept = places.keep(everyone);
@@ -506,6 +574,7 @@ fn the_places_come_back_as_they_were_kept() {
         [computer("desk")],
         "thinkpad is at home as well"
     );
+    assert_eq!(kept.ways.len(), 1, "its place is gone, and it is paired");
     assert_eq!(kept.places[0].networks, [HOME, GUEST]);
     assert_eq!(kept.desk_without_a_place, []);
     let again = Places::restore(computer("studio"), kept.clone());
@@ -625,6 +694,7 @@ enum Happens {
     Follow(u8, u8, u8),
     TakeOff(u8),
     ForgetComputer(u8),
+    LearnWay(u8, u8),
 }
 
 fn happens() -> impl Strategy<Value = Happens> {
@@ -640,6 +710,7 @@ fn happens() -> impl Strategy<Value = Happens> {
         (0u8..6, 0u8..5, 0u8..3).prop_map(|(key, c, r)| Happens::Follow(key, c, r)),
         (0u8..6).prop_map(Happens::TakeOff),
         (0u8..6).prop_map(Happens::ForgetComputer),
+        (0u8..6, 0u8..3).prop_map(|(key, last)| Happens::LearnWay(key, last)),
     ]
 }
 
@@ -692,6 +763,9 @@ proptest! {
                     ended = Some(id(&key(n)));
                     prop_assert!(!places.knows(&id(&key(n))));
                 }
+                Happens::LearnWay(n, last) => {
+                    places.learn_way(&id(&key(n)), way(last));
+                }
             }
 
             for computer in known {
@@ -708,6 +782,11 @@ proptest! {
             }
             for computer in &places.unplaced {
                 prop_assert_eq!(places.unplaced.iter().filter(|other| other.id == computer.id).count(), 1);
+            }
+            for kept in places.ways() {
+                prop_assert!(places.knows(&kept.computer));
+                prop_assert_eq!(places.ways().filter(|other| other.computer == kept.computer).count(), 1);
+                prop_assert_eq!(places.ways().filter(|other| other.way == kept.way).count(), 1);
             }
             match places.whereabouts() {
                 Whereabouts::At { place, network } => {

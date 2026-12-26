@@ -5,6 +5,6 @@ expression: light
 Window
   Status "Desks disagree: on butterbook, another macpro-xiyo stands where this computer belongs. Move or remove the other macpro-xiyo there, or move butterbook here."
 
-story         0,0 914x42
-desk-hint     0,0 914x42
-pairing-hint  0,0 914x42
+story         0,0 914x40
+desk-hint     0,0 914x40
+pairing-hint  0,0 914x40

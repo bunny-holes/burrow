@@ -2,8 +2,10 @@
 //! whether the system calls that interface Wi-Fi. Only macOS says which interface is Wi-Fi here, and only a Mac has
 //! `AirDrop`, the reason to ask; elsewhere no connection is found on Wi-Fi and nothing is looked up.
 
+use std::collections::BTreeMap;
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
+use std::sync::{Mutex, PoisonError};
 
 use burrow_app::port::transport::ConnectionId;
 
@@ -25,36 +27,59 @@ struct Address {
     ip: IpAddr,
 }
 
-/// Those of `paths` that go over Wi-Fi now. One whose way out cannot be told is left out.
-pub(crate) fn over_wifi(
-    paths: impl IntoIterator<Item = (ConnectionId, Path)>,
-) -> Vec<ConnectionId> {
-    let wifi = wifi_interfaces();
-    if wifi.is_empty() {
-        return Vec::new();
-    }
-    let addresses = match listed() {
-        Ok(addresses) => addresses,
-        Err(error) => {
-            tracing::debug!(%error, "the interfaces could not be listed, so no connection is found on Wi-Fi");
+/// The interfaces the system named when it was last asked, and whether each is Wi-Fi. It takes 5 to 20 ms to answer and
+/// what it says rarely changes, so it is asked again only when a connection leaves by an interface it did not name.
+#[derive(Default)]
+pub(crate) struct Interfaces(Mutex<BTreeMap<String, bool>>);
+
+impl Interfaces {
+    /// Those of `paths` that go over Wi-Fi now. One whose way out cannot be told is left out.
+    pub(crate) fn over_wifi(
+        &self,
+        paths: impl IntoIterator<Item = (ConnectionId, Path)>,
+    ) -> Vec<ConnectionId> {
+        if !cfg!(target_os = "macos") {
             return Vec::new();
         }
-    };
-    paths
-        .into_iter()
-        .filter(|(connection, path)| {
-            let interface =
+        let addresses = match listed() {
+            Ok(addresses) => addresses,
+            Err(error) => {
+                tracing::debug!(%error, "the interfaces could not be listed, so no connection is found on Wi-Fi");
+                return Vec::new();
+            }
+        };
+        let ways = paths.into_iter().filter_map(|(connection, path)| {
+            let way =
                 route_from(path.peer).and_then(|route| interface_of(route, path.setup, &addresses));
-            if interface.is_none() {
+            if way.is_none() {
                 tracing::debug!(
                     ?connection,
                     "which interface the connection leaves by cannot be told"
                 );
             }
-            interface.is_some_and(|interface| wifi.iter().any(|wifi| wifi == interface))
-        })
-        .map(|(connection, _)| connection)
-        .collect()
+            Some((connection, way?))
+        });
+        self.wifi_among(&ways.collect::<Vec<_>>(), named)
+    }
+
+    /// The connections whose interface is Wi-Fi. `ask` has the system name its interfaces.
+    fn wifi_among(
+        &self,
+        ways: &[(ConnectionId, &str)],
+        ask: impl FnOnce() -> BTreeMap<String, bool>,
+    ) -> Vec<ConnectionId> {
+        let mut wifi = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if ways
+            .iter()
+            .any(|(_, interface)| !wifi.contains_key(*interface))
+        {
+            *wifi = ask();
+        }
+        ways.iter()
+            .filter(|(_, interface)| wifi.get(*interface) == Some(&true))
+            .map(|(connection, _)| *connection)
+            .collect()
+    }
 }
 
 /// Every address of every interface, link-local ones too: `if-addrs` lists those only with its `link-local` feature.
@@ -82,15 +107,24 @@ fn route_from(peer: SocketAddr) -> Option<SocketAddr> {
 }
 
 /// The interface a connection's packets leave by now. `route` is the address the kernel sends from to the other
-/// computer's address of now; `setup` is the one the handshake came in on. When the two differ, the connection moved
-/// and nobody can tell which way it takes: none. A link-local address can stand on several interfaces at once (AWDL and
-/// its low-latency twin share one), so only its scope names the interface, and without a scope that names one of those
-/// that have the address, none. Any other address names the interface that has it, when only one has.
+/// computer's address of now; `setup` is the one the handshake came in on. When the interface does not have that one
+/// too, the connection moved and nobody can tell which way it takes: none. The two may differ on one interface: macOS
+/// accepts on its lasting IPv6 address and sends from a temporary one, of which it takes a new one every day.
 fn interface_of(route: SocketAddr, setup: Option<IpAddr>, addresses: &[Address]) -> Option<&str> {
+    let interface = interface_with(route, addresses)?;
+    let has = |ip: IpAddr| {
+        addresses.iter().any(|address| {
+            address.interface == interface && address.ip.to_canonical() == ip.to_canonical()
+        })
+    };
+    setup.is_none_or(has).then_some(interface)
+}
+
+/// The interface that has the address `route`. A link-local address can stand on several at once (AWDL and its
+/// low-latency twin share one), so only its scope names the interface, and without a scope that names one of those that
+/// have the address, none. Any other address names the interface that has it, when only one has.
+fn interface_with(route: SocketAddr, addresses: &[Address]) -> Option<&str> {
     let ip = route.ip().to_canonical();
-    if setup.is_some_and(|setup| setup.to_canonical() != ip) {
-        return None;
-    }
     let mut having = addresses
         .iter()
         .filter(|address| address.ip.to_canonical() == ip);
@@ -108,27 +142,24 @@ fn interface_of(route: SocketAddr, setup: Option<IpAddr>, addresses: &[Address])
         .then_some(first.interface.as_str())
 }
 
-/// The BSD names of the interfaces System Configuration calls IEEE 802.11.
+/// The interfaces System Configuration has, by their BSD names, and whether it calls each IEEE 802.11.
 #[cfg(target_os = "macos")]
-fn wifi_interfaces() -> Vec<String> {
+fn named() -> BTreeMap<String, bool> {
     use system_configuration::network_configuration::{SCNetworkInterfaceType, get_interfaces};
 
     get_interfaces()
         .iter()
-        .filter(|interface| {
-            matches!(
-                interface.interface_type(),
-                Some(SCNetworkInterfaceType::IEEE80211)
-            )
+        .filter_map(|interface| {
+            let kind = interface.interface_type();
+            let wifi = matches!(kind, Some(SCNetworkInterfaceType::IEEE80211));
+            Some((interface.bsd_name()?.to_string(), wifi))
         })
-        .filter_map(|interface| interface.bsd_name())
-        .map(|name| name.to_string())
         .collect()
 }
 
 #[cfg(not(target_os = "macos"))]
-fn wifi_interfaces() -> Vec<String> {
-    Vec::new()
+fn named() -> BTreeMap<String, bool> {
+    BTreeMap::new()
 }
 
 #[cfg(test)]
@@ -235,7 +266,28 @@ mod tests {
     }
 
     #[test]
-    fn a_route_that_differs_from_the_handshake_names_none() {
+    fn a_temporary_address_beside_the_lasting_one_is_the_same_interface() {
+        let mut addresses = this_mac();
+        addresses.push(address("en0", 16, "2001:db8::7a3f"));
+        let temporary = v6("2001:db8::7a3f", 0);
+        assert_eq!(
+            interface_of(temporary, Some(ip("2001:db8::20")), &addresses),
+            Some("en0")
+        );
+        // The next day the kernel sends from a new one, and the handshake's is still there.
+        addresses.push(address("en0", 16, "2001:db8::c1d4"));
+        assert_eq!(
+            interface_of(
+                v6("2001:db8::c1d4", 0),
+                Some(ip("2001:db8::7a3f")),
+                &addresses
+            ),
+            Some("en0")
+        );
+    }
+
+    #[test]
+    fn a_route_on_another_interface_than_the_handshake_names_none() {
         let addresses = this_mac();
         // The connection came in on Wi-Fi and moved to Ethernet since: quinn's address is the old one.
         assert_eq!(
@@ -244,6 +296,11 @@ mod tests {
         );
         assert_eq!(
             interface_of(v6("fe80::7", 9), Some(ip("fe80::20")), &addresses),
+            None
+        );
+        // No interface has the handshake's address any more.
+        assert_eq!(
+            interface_of(v4("192.0.2.20"), Some(ip("192.0.2.77")), &addresses),
             None
         );
         // A dialed connection has no address from its handshake: the route alone decides.
@@ -261,6 +318,30 @@ mod tests {
         assert_eq!(interface_of(v4("192.0.2.20"), None, &[]), None);
         addresses.push(address("bridge0", 30, "192.0.2.20"));
         assert_eq!(interface_of(v4("192.0.2.20"), None, &addresses), None);
+    }
+
+    #[test]
+    fn the_system_is_asked_again_only_about_an_interface_it_did_not_name() {
+        let named = |wifi: &[(&str, bool)]| -> BTreeMap<String, bool> {
+            let owned = wifi.iter().map(|&(name, wifi)| (name.to_owned(), wifi));
+            owned.collect()
+        };
+        let [one, two] = [1, 2].map(ConnectionId::new);
+        let interfaces = Interfaces::default();
+        let first = || named(&[("en0", true), ("en7", false)]);
+        assert_eq!(
+            interfaces.wifi_among(&[(one, "en0"), (two, "en7")], first),
+            [one]
+        );
+        let never = || unreachable!("it named both");
+        assert_eq!(interfaces.wifi_among(&[(two, "en0")], never), [two]);
+        // A tunnel is none of its interfaces, however often it is asked. An adapter plugged in since is one.
+        assert_eq!(interfaces.wifi_among(&[(one, "utun4")], first), []);
+        let plugged_in = || named(&[("en0", true), ("en7", false), ("en9", true)]);
+        assert_eq!(
+            interfaces.wifi_among(&[(one, "en9"), (two, "utun4")], plugged_in),
+            [one]
+        );
     }
 
     /// The real route and the real list of interfaces: the way to this computer's own loopback leaves by loopback.

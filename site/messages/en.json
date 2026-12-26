@@ -31,7 +31,7 @@
   "mac": "macOS",
   "macFeatures": "Preview for Apple silicon. Allow Accessibility and Input Monitoring to share input.",
   "windows": "Windows",
-  "winFeatures": "Build from source and install the Windows service to share the keyboard, mouse and clipboard.",
+  "winFeatures": "Build from source and install the Windows service to share the keyboard, mouse and clipboard. Mac gestures act as they do on a Windows touchpad.",
   "linux": "Linux",
   "linuxFeatures": "Keyboard and mouse sharing on Linux is still in development.",
   "findTitle": "Pairing",

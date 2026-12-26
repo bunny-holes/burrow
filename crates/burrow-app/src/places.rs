@@ -2,11 +2,11 @@
 //! on, and the person says which networks belong to which place.
 //!
 //! At a place this computer is told to others nearby, takes their connections and shares with the paired ones on the
-//! place's desk. Outside of every place, and while the network is not known, it does none of that: it takes itself off
-//! the network. So a computer that has this one on its desk sees it offline, which is the truth on both desks. Nothing
-//! is shared, nobody is asked for a code, and no card promises that the pointer can cross. Staying connected would need
-//! a word between the two for "paired, and not sharing here", or that computer would take the silence for a pairing that
-//! still waits for its code.
+//! place's desk. Outside of every place it does none of that: nobody on the network there is told of it, and none of
+//! their connections is taken. So a computer that has this one on its desk sees it offline, which is the truth on both
+//! desks. Nothing is shared, nobody is asked for a code, and no card promises that the pointer can cross. What it does
+//! take there is what comes over Tailscale (`tailscale`): a way to the paired computers for Remote Desktop, on which
+//! nothing is shared either. While the network is not known this computer is off it altogether.
 //!
 //! Forgetting a network or a place never ends a pairing. Trust is the pairing's (`pairing::trusts`), not a desk's.
 
@@ -16,12 +16,14 @@ use burrow_domain::{
 
 use crate::connections::Connections;
 use crate::control;
-use crate::dialing::Dialing;
+use crate::dialing::{Dialing, PAUSE_NEARBY};
 use crate::effect::Effect;
 use crate::pairing;
+use crate::port::transport::Callers;
 use crate::port::{network, store};
 use crate::snapshot::{DiscoveryStatus, ListeningStatus};
 use crate::state::{Phase, State};
+use crate::tailscale;
 use crate::update::Changed;
 
 /// Whether this computer is at a place, so that others can be put on a desk beside it.
@@ -29,39 +31,62 @@ pub(crate) fn has_a_desk(state: &State) -> bool {
     matches!(state.places.whereabouts(), Whereabouts::At { .. })
 }
 
-/// Whether this computer is on the network and shares: sharing is on, and it is at a place.
+/// Whether this computer is told to others nearby and shares with them: sharing is on, and it is at a place.
 pub(crate) fn is_open(state: &State) -> bool {
     matches!(state.phase, Phase::Sharing { .. }) && has_a_desk(state)
 }
 
-/// Goes on the network when this computer may: it listens, and once it does it is told to computers nearby. Every one of
-/// them answers at once, as after a start, so for a moment none of that is news.
-pub(crate) fn open(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>) {
-    if !is_open(state) {
-        return;
+/// Whose connections this computer takes. None while it is off the network.
+pub(crate) fn callers(state: &State) -> Option<Callers> {
+    if is_open(state) {
+        Some(Callers::Everyone)
+    } else if tailscale::is_open(state) {
+        Some(Callers::OverTailscale)
+    } else {
+        None
     }
+}
+
+/// Goes on the network as far as this computer may: it listens, and at a place it is told to computers nearby once it
+/// does. Every one of them answers at once, as after a start, so for a moment none of that is news.
+pub(crate) fn open(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>) {
+    let Some(callers) = callers(state) else {
+        return;
+    };
     state.phase = Phase::Sharing { since: now };
+    // A network that was made a place was one to listen on over Tailscale. Listening anew ends what stood so far.
+    state.tailscale.forget_connections();
+    state.listening = ListeningStatus::Off;
     // Computers nearby dial the port mDNS tells, so this computer is told only once it listens.
-    effects.push(Effect::Listen(PortRange::AUTO));
-    tracing::info!("watching the clipboard");
-    effects.push(Effect::StartClipboard);
+    let ports = PortRange::AUTO;
+    effects.push(Effect::Listen { ports, callers });
+    if callers == Callers::Everyone {
+        tracing::info!("watching the clipboard");
+        effects.push(Effect::StartClipboard);
+    }
 }
 
 /// Goes off the network. Stopping the ports sends no more events (no `Closed`, no `Gone`), so the core lets go of what
 /// stood on them itself. The desk stays: it is what the user placed, not what the network showed. The last clipboard is a
 /// past transfer, so it stays visible too.
 pub(crate) fn close(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>) {
-    if !is_open(state) {
+    let Some(callers) = callers(state) else {
         return;
+    };
+    let shares = callers == Callers::Everyone;
+    if shares {
+        // While the connections still stand, so that the other computer hears it.
+        control::let_go(state, now, effects);
+        effects.push(Effect::StopDiscovery);
     }
-    // While the connections still stand, so that the other computer hears it.
-    control::let_go(state, now, effects);
-    effects.push(Effect::StopDiscovery);
     effects.push(Effect::StopListening);
-    effects.push(Effect::StopClipboard);
+    if shares {
+        effects.push(Effect::StopClipboard);
+    }
     state.connections = Connections::new();
+    state.tailscale.forget_connections();
     state.asks.clear();
-    state.dialing = Dialing::new();
+    state.dialing = Dialing::new(PAUSE_NEARBY);
     state.shelf.forget_heard();
     // Whoever dropped off a moment ago did so because this computer is leaving.
     state.news.drop_held();
@@ -242,6 +267,7 @@ pub(crate) fn forget_network(
     state.places.forget_network(network);
     keep(state, effects);
     log_where(state);
+    open(state, now, effects);
     Changed::Yes
 }
 
@@ -275,7 +301,8 @@ pub(crate) fn forget(
     if matches!(whereabouts, Whereabouts::Between { .. }) || state.places.find(place).is_none() {
         return Changed::No;
     }
-    if whereabouts.place() == Some(place) {
+    let is_here = whereabouts.place() == Some(place);
+    if is_here {
         leave(state, now, effects);
     }
     let waiting = &state.waiting;
@@ -284,5 +311,8 @@ pub(crate) fn forget(
     });
     tracing::info!("a place was forgotten; the computers on its desk stay paired");
     keep(state, effects);
+    if is_here {
+        open(state, now, effects);
+    }
     Changed::Yes
 }

@@ -4,7 +4,7 @@ use std::time::Duration;
 use burrow_domain::{
     Along, Cell, CertificateDigest, ComputerId, ComputerKey, Copied, Edge, Input, InputPermission,
     InputStatus, KeptPlaces, Mark, Nearby, NetworkId, PairingCode, PlaceId, PlaceName, PortNumber,
-    RemoteDesktopStatus, WindowFocus,
+    RemoteDesktopStatus, Tailscale, WindowFocus,
 };
 
 use crate::port::airdrop::{self, Visibility};
@@ -28,6 +28,8 @@ pub enum Msg {
     NetworkSettled(Option<NetworkId>),
     /// Which network this computer is on cannot be told.
     NetworkFailed(network::Error),
+    /// How the Tailscale on this computer is.
+    TailscaleTold(Tailscale),
     NearbyHeard(Nearby),
     NearbyGone(ComputerId),
     DiscoveryFailed(discovery::Error),
@@ -282,6 +284,7 @@ impl From<network::Event> for Msg {
         match event {
             network::Event::Left => Self::NetworkLeft,
             network::Event::Settled(network) => Self::NetworkSettled(network),
+            network::Event::Tailscale(tailscale) => Self::TailscaleTold(tailscale),
         }
     }
 }

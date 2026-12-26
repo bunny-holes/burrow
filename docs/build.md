@@ -1,41 +1,40 @@
 # Build and test
 
-Every developer task goes through cargo. `cargo xtask` says what each command takes, and the steps are in Rust in
-`crates/xtask`.
+Every developer task is `cargo xtask` and a word. `cargo xtask` alone says what each takes. The first four are the same in
+all our repositories and come from [jeopseon-tasks](https://github.com/bunny-holes/jeopseon). The steps of the others
+are in Rust in `crates/xtask`.
 
 | Command | What it does |
 | --- | --- |
-| `cargo dev` | opens this build of Burrow on this computer |
-| `cargo desktop` | builds Burrow for this computer, and puts it in place with `--install` |
-| `cargo mac` | builds `Burrow.app`, and puts it on this Mac and others with `--install` |
-| `cargo verify` | runs rustfmt, cargo-deny, Clippy and the tests |
-| `cargo dist` | makes the files of a preview |
-| `cargo site` | checks and builds the homepage and these guides |
-| `cargo compare` | puts pictures of the app beside the draft's |
+| `cargo xtask check` | runs Clippy on the code and its tests |
+| `cargo xtask test` | runs the tests |
+| `cargo xtask verify` | runs rustfmt, cargo-deny, Clippy and the tests: the one check before a commit |
+| `cargo xtask clean` | deletes everything cargo built; the finished app, homepage and pictures stay |
+| `cargo xtask dev` | opens this build of Burrow on this computer |
+| `cargo xtask desktop` | builds Burrow for this computer, and puts it in place with `--install` |
+| `cargo xtask mac` | builds `Burrow.app`, and puts it on this Mac and others with `--install` |
+| `cargo xtask dist` | makes the files of a preview |
+| `cargo xtask site` | checks and builds the homepage and these guides |
+| `cargo xtask compare` | puts pictures of the app beside the draft's |
 
-Nothing is installed or published unless you ask for it. A command builds in a folder of its own under `target/jobs`
-and removes it at the end, also when it fails or you stop it. What it made replaces the one before only once it is
+Nothing is installed or published unless you ask for it. What a command makes replaces the one before only once it is
 whole.
 
-This is quick with [sccache](https://github.com/mozilla/sccache), which keeps the compiled crates. Without it each
-command compiles everything anew. Then, or for checks in quick succession, name a folder that stays, as CI does for its
-cache:
-
-```sh
-CARGO_TARGET_DIR=target cargo verify
-```
+What was built stays in `target` for the next command, about 5 GB. After each command, what no command uses any more is
+removed, so the folder does not grow and you need not delete it. A cargo command of your own, with another choice of
+crates, builds the dependencies a second time, with other features.
 
 ## Rust app
 
 Use Git to check out `main` and rustup to install the toolchain in `rust-toolchain.toml`.
 For the workspace checks, install cargo-nextest and cargo-deny. The Ubuntu CI job also installs
 `libxkbcommon-x11-dev`, `libwayland-dev`, `libx11-xcb-dev` and `libfontconfig-dev` for GPUI.
-CI runs the checks on Linux, but Burrow does not support Linux yet.
+CI runs the checks on Linux and Windows, but Burrow does not support Linux yet.
 
 ```sh
 git clone --branch main https://github.com/bunny-holes/burrow.git
 cd burrow
-cargo dev
+cargo xtask dev
 ```
 
 On a Mac without the team's Developer ID this opens Burrow only to look at: macOS keeps no permission to use the
@@ -49,7 +48,7 @@ Debug and release builds share this computer's identity key, desk and permission
 To inspect the UI with sample data, use the debug build's Library. It skips the core and leaves the identity key alone.
 
 ```sh
-cargo dev --library
+cargo xtask dev --library
 ```
 
 ## Try a build on a Mac
@@ -59,9 +58,9 @@ to the next only as one `/Applications/Burrow.app` signed with the team's Develo
 real Mac with these commands, and never give a permission to a bare `burrow` or to another copy.
 
 ```sh
-cargo dev                                   # this Mac
-cargo mac --install studio laptop           # this Mac and each host over ssh
-cargo mac --install --dry-run studio        # build and sign, then only print what it would do
+cargo xtask dev                                   # this Mac
+cargo xtask mac --install studio laptop           # this Mac and each host over ssh
+cargo xtask mac --install --dry-run studio        # build and sign, then only print what it would do
 ```
 
 Both build and sign Burrow.app (`--release` for the release build), and on each Mac:
@@ -79,20 +78,22 @@ Both build and sign Burrow.app (`--release` for the release build), and on each 
 the opened app. Burrow writes its [log](diagnostics.md) to `~/Library/Logs/Burrow/burrow.log`.
 
 The signing identity is `BURROW_SIGN_IDENTITY` or the keychain's one Developer ID Application of team
-`FN2KZ2J47B`. Without one nothing is installed. `cargo mac` alone leaves the signed app in `target/Burrow.app` and
+`FN2KZ2J47B`. Without one nothing is installed. `cargo xtask mac` alone leaves the signed app in `target/Burrow.app` and
 prints its path. Without the Developer ID it signs ad hoc, and macOS asks for the permissions again after every build.
 
 ## Checks
 
 ```sh
-cargo verify                    # rustfmt, cargo-deny, Clippy and the workspace tests
-cargo verify --all              # and the tests that need an OS or a network
-cargo verify -p burrow-net      # Clippy and the tests of one crate
+cargo xtask verify                     # rustfmt, cargo-deny, Clippy and the workspace tests
+cargo xtask verify --all               # and the tests that need an OS or a network
+cargo xtask check -p burrow-net        # Clippy on one crate
+cargo xtask test -p burrow-net         # the tests of one crate
+cargo xtask test -- a_part_of_a_name   # the tests with this in their name
 reuse lint
 ```
 
-Use a test environment for `--all`, because clipboard tests can replace the system clipboard. It runs those
-tests one at a time, so they do not get in each other's way.
+Use a test environment for `--all`, because clipboard tests can replace the system clipboard. The tests that share the
+clipboard, the pointer or the network of the computer run one at a time (`.config/nextest.toml`).
 See [AGENTS.md](../AGENTS.md) for the checks that apply to a change.
 
 ## Homepage and draft
@@ -101,7 +102,7 @@ Use Node.js, pnpm, an authenticated GitHub CLI (`gh`) with read access to the pu
 repository and Python 3 for the local server. Run these from the repository root.
 
 ```sh
-cargo site
+cargo xtask site
 python3 -m http.server --bind 127.0.0.1 --directory target/site 8000
 ```
 
@@ -130,7 +131,7 @@ page lets the prerenderer discover its counterpart. Keep the same keys in both f
 names the original in a Markdown comment so the build can check order. The changelog remains
 in English in both languages.
 
-For a release of the website, `cargo site --deploy` runs the same checks and publishes
+For a release of the website, `cargo xtask site --deploy` runs the same checks and publishes
 the static files to [burrow.xiyo.dev](https://burrow.xiyo.dev) with Wrangler via `vpx`.
 Without `--deploy` it builds locally.
 

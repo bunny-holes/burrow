@@ -2,10 +2,12 @@
 //!
 //! Each check takes `open`, which opens the store on the same data folder. Calling it again is the next start.
 
+use std::net::IpAddr;
+
 use burrow_app::port::store::{IdentityKey, Store};
 use burrow_domain::{
-    Arranger, Cell, Computer, ComputerId, ComputerName, KeptPlace, KeptPlaces, Mark, NetworkId, Os,
-    PlaceName, Placed,
+    Arranger, Cell, Computer, ComputerId, ComputerName, KeptPlace, KeptPlaces, KeptWay, Mark,
+    NetworkId, Os, PlaceName, Placed, PortNumber, TailscaleAddresses, TailscaleWay,
 };
 
 pub fn a_new_store_holds_no_identity_key(open: impl Fn() -> Box<dyn Store>) {
@@ -111,6 +113,28 @@ fn two_places() -> KeptPlaces {
         ],
         unplaced: vec![computer("9d0e1f", "the \"old\" one", Os::Other)],
         desk_without_a_place: Vec::new(),
+        ways: vec![
+            way("3d4e5f", &[[100, 64, 0, 7].into()], 24800),
+            way(
+                "9d0e1f",
+                &[
+                    [100, 127, 255, 1].into(),
+                    [0xfd7a, 0x115c, 0xa1e0, 0, 0, 0, 0, 9].into(),
+                ],
+                65535,
+            ),
+        ],
+    }
+}
+
+fn way(id: &str, addresses: &[IpAddr], port: u16) -> KeptWay {
+    KeptWay {
+        computer: ComputerId::from_claim(id).expect("a test id is letters, digits and dashes"),
+        way: TailscaleWay {
+            addresses: TailscaleAddresses::from_claim(addresses.iter().copied())
+                .expect("one of Tailscale's"),
+            port: PortNumber::new(port).expect("a test port is not 0"),
+        },
     }
 }
 

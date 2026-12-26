@@ -77,7 +77,7 @@
 <Section id="source" title={m.buildTwo()}>
   <Panel class="p-6">
     <p>{m.compile()}</p>
-    <p class="my-4 border-l border-accent bg-panel2 p-4"><code>cargo dev</code></p>
+    <p class="my-4 border-l border-accent bg-panel2 p-4"><code>cargo xtask dev</code></p>
     <p>{m.sourceMac()}</p>
     <p class="mt-3"><a class="link" href={localizeHref("/docs/build/")}>{m.buildSteps()}</a></p>
   </Panel>

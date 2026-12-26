@@ -6,16 +6,20 @@ Window
   Heading "Places"  level=2
   Label  value="The desk follows this computer’s network."
   Button "Add this network to a place…"  on_action=Click,Focus
-  List "Your places"
-    ListItem "Office, mark Steps, 2 networks, desk-pc, thinkpad"
+  Group "Your places"
+    Group "Office, mark Steps, 2 networks, desk-pc, thinkpad"
+      Label  value=Office
+      Label  value="2 networks · desk-pc, thinkpad"
       Button "Rename Office"  on_action=Click,Focus
       Button "Delete Office"  on_action=Click,Focus
-    ListItem "Home, mark Ears, 1 network, surface-7, kiosk, thinkpad"
+    Group "Home, mark Ears, 1 network, surface-7, kiosk, thinkpad"
+      Label  value=Home
+      Label  value="1 network · surface-7, kiosk, thinkpad"
       Button "Rename Home"  on_action=Click,Focus
       Button "Delete Home"  on_action=Click,Focus
 
-story              0,0 388x318
-places             0,0 388x318
-place-row-0        8,138 372x84
-place-row-1        8,226 372x84
-place-add-network  16,77 356x36
+story              0,0 388x239
+places             0,0 388x239
+place-row-0        0,129 388x55
+place-row-1        0,184 388x55
+place-add-network  16,76 356x36

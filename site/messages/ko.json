@@ -31,7 +31,7 @@
   "mac": "macOS",
   "macFeatures": "Apple Silicon용 프리뷰를 제공합니다. 입력 공유에는 손쉬운 사용과 입력 모니터링 권한이 필요합니다.",
   "windows": "Windows",
-  "winFeatures": "키보드, 마우스, 클립보드 공유를 지원합니다. 소스 빌드와 Windows 서비스 설치가 필요합니다.",
+  "winFeatures": "키보드, 마우스, 클립보드 공유를 지원하며 Mac 제스처는 Windows 터치패드에서처럼 작동합니다. 소스 빌드와 Windows 서비스 설치가 필요합니다.",
   "linux": "Linux",
   "linuxFeatures": "Linux에서는 키보드·마우스 공유를 아직 지원하지 않습니다.",
   "findTitle": "컴퓨터 연결",

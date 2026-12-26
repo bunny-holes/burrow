@@ -3,20 +3,19 @@
 use std::mem;
 
 use burrow_app::{Msg, Outbox, Snapshot};
-use gpui::{
-    AnyElement, AnyWindowHandle, App, AppContext as _, ClickEvent, Context, Entity, FocusHandle,
-    IntoElement, Pixels, Point, Render, Subscription, Task, Window,
+use saseon::{
+    AnyElement, AnyWindowHandle, App, AppContext as _, ClickEvent, Context, Entity, IntoElement,
+    Render, Subscription, Task, Window,
 };
 
 use crate::app::closing::close_desk;
 use crate::app::window::{
-    DebugWindow, HINT_FOR, HOLD, Held, HeldFrom, LettingGo, Page, PlacesScreen, RemoteWindows,
-    RunActions, RunLook, Running, SharingState, StartRemoteScreen, ToolbarState, WindowActions,
-    WindowView, held_share, open_debug, sharing_state,
+    DebugWindow, Page, PlacesScreen, RemoteWindows, Running, SharingState, StartRemoteScreen,
+    ToolbarState, WindowActions, WindowView, open_debug, sharing_state,
 };
 use crate::pages::debug::DebugScreen;
 use crate::pages::desk::{
-    DeskScreen, MakeThisAPlace, NoticeScreen, OpenRemoteDesktop, PairingScreen, ShowDesk, ShowShelf,
+    DeskScreen, MakeThisAPlace, Notices, OpenRemoteDesktop, PairingScreen, ShowDesk, ShowShelf,
 };
 use crate::pages::log::{LogState, LogView};
 use crate::pages::settings::{SettingsState, SettingsView};
@@ -42,41 +41,13 @@ impl DebugWindowState {
     }
 }
 
-/// What the run button is in the middle of: the draft's `Hold` button state and `AppWindow`'s `holdHint`. Dropping a task
-/// cancels it, so ending a hold or a hint is dropping its timer.
-#[derive(Default)]
-struct RunHold {
-    held: Option<Held>,
-    /// Fires once the button has been held for `HOLD`.
-    hold_timer: Option<Task<()>>,
-    /// Where the pointer is on the button, in window coordinates, for the ring.
-    pointer: Option<Point<Pixels>>,
-    /// The number of the last hold that ended early, until `HINT_FOR` has passed.
-    hint: Option<u64>,
-    hint_timer: Option<Task<()>>,
-    letting_go: Option<LettingGo>,
-    /// Holds that ended early so far: each gets its own number, so its motion starts over.
-    short_holds: u64,
-}
-
-impl RunHold {
-    fn look(&self) -> RunLook {
-        RunLook {
-            held: self.held,
-            pointer: self.pointer,
-            hint: self.hint,
-            letting_go: self.letting_go,
-        }
-    }
-}
-
 /// The window's root. The page it shows is the `app` layer's own state (`design/UI.md`, "Where state lives"): no page
 /// owns it and the core does not know it. The debug window, which belongs to this window, is the same.
 pub(crate) struct Root {
     desk: Entity<DeskScreen>,
-    /// The notice floats over the panel whichever page is open, so no page owns it.
-    notice: Entity<NoticeScreen>,
-    /// The pairing dialog stands over the whole window whichever page is open, so no page owns it either.
+    /// A notice comes whichever page is open, so no page owns it.
+    notices: Entity<Notices>,
+    /// The pairing dialog comes whichever page is open, so no page owns it either.
     pairing: Entity<PairingScreen>,
     page: Page,
     /// What the toolbar says of sharing, as the core last presented it.
@@ -88,21 +59,17 @@ pub(crate) struct Root {
     places: Entity<PlacesScreen>,
     /// The windows with the screens of other computers.
     remotes: Entity<RemoteWindows>,
-    run: RunHold,
-    /// The run button's focus: when it goes, a hold in progress ends.
-    run_focus: FocusHandle,
     to_core: Outbox,
     /// Hear the notice when it is pressed: to the shelf, or to the desk.
     _notice_presses: [Subscription; 2],
     _remote_opened: Subscription,
     _place_asked: Subscription,
-    _run_blur: Subscription,
 }
 
 /// What the root puts together.
 pub(crate) struct Parts {
     pub(crate) desk: Entity<DeskScreen>,
-    pub(crate) notice: Entity<NoticeScreen>,
+    pub(crate) notices: Entity<Notices>,
     pub(crate) pairing: Entity<PairingScreen>,
     pub(crate) places: Entity<PlacesScreen>,
 }
@@ -117,15 +84,15 @@ impl Root {
     ) -> Self {
         let Parts {
             desk,
-            notice,
+            notices,
             pairing,
             places,
         } = parts;
         let notice_presses = [
-            cx.subscribe_in(&notice, window, |root, _, _: &ShowShelf, window, cx| {
+            cx.subscribe_in(&notices, window, |root, _, _: &ShowShelf, window, cx| {
                 root.show_shelf(window, cx);
             }),
-            cx.subscribe_in(&notice, window, |root, _, _: &ShowDesk, _, cx| {
+            cx.subscribe_in(&notices, window, |root, _, _: &ShowDesk, _, cx| {
                 root.open(Page::Desk, cx);
             }),
         ];
@@ -142,11 +109,9 @@ impl Root {
             });
         // The debug window belongs to this one: it goes when this window does.
         cx.on_release(Self::close_debug_window).detach();
-        let run_focus = cx.focus_handle();
-        let run_blur = cx.on_blur(&run_focus, window, |root, _, cx| root.let_go(cx));
         Self {
             desk,
-            notice,
+            notices,
             pairing,
             page: Page::Desk,
             sharing: SharingState::default(),
@@ -154,22 +119,19 @@ impl Root {
             debug: DebugWindowState::Closed,
             places,
             remotes: cx.new(|_| RemoteWindows::new(remote_screens)),
-            run: RunHold::default(),
-            run_focus,
             to_core,
             _notice_presses: notice_presses,
             _remote_opened: remote_opened,
             _place_asked: place_asked,
-            _run_blur: run_blur,
         }
     }
 
-    /// Hands the latest snapshot to the pages, the notice, the pairing dialog, the toolbar, the debug window and the
+    /// Hands the latest snapshot to the pages, the notices, the pairing dialog, the toolbar, the debug window and the
     /// windows with other screens. The Desk tab's dot follows the shelf, so the root draws again too.
     pub(crate) fn show(&mut self, snapshot: &Snapshot, cx: &mut Context<Self>) {
         self.desk.update(cx, |desk, cx| desk.show(snapshot, cx));
-        self.notice
-            .update(cx, |notice, cx| notice.show(snapshot, cx));
+        self.notices
+            .update(cx, |notices, cx| notices.show(snapshot, cx));
         self.pairing
             .update(cx, |pairing, cx| pairing.show(snapshot, cx));
         self.places
@@ -190,25 +152,9 @@ impl Root {
         cx.notify();
     }
 
-    /// Escape declines a computer that asks to pair, as the dialog's Decline does; with no dialog it ends a drag or
-    /// choosing a cell with the Place button. A question in saseon's ask dialog takes Escape itself, as Cancel.
+    /// Escape ends a drag, or choosing a cell with the Place button. A dialog over the window takes Escape itself.
     pub(crate) fn cancel(&mut self, cx: &mut Context<Self>) {
-        if self.pairing.read(cx).is_open() {
-            self.pairing.update(cx, PairingScreen::decline);
-            return;
-        }
         self.desk.update(cx, DeskScreen::stop_picking);
-    }
-
-    /// Tab and Shift-Tab in the pairing dialog: the focus stays inside it. Elsewhere saseon's root moves it.
-    pub(crate) fn move_focus(
-        &mut self,
-        forward: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.pairing
-            .update(cx, |pairing, cx| pairing.move_focus(forward, window, cx));
     }
 
     /// The footer's debug button: opens the debug window where this window's screen is, or closes it.
@@ -237,7 +183,7 @@ impl Root {
 
     fn debug_window_opened(
         &mut self,
-        opened: gpui::Result<(AnyWindowHandle, Entity<DebugWindow>)>,
+        opened: saseon::Result<(AnyWindowHandle, Entity<DebugWindow>)>,
         cx: &mut Context<Self>,
     ) {
         self.debug = match opened {
@@ -253,88 +199,12 @@ impl Root {
         cx.notify();
     }
 
-    /// The run button was pressed: starts the hold, unless one is going. When `HOLD` has passed, it acts.
-    fn press(&mut self, from: HeldFrom, cx: &mut Context<Self>) {
-        if self.run.held.is_some() {
-            return;
-        }
-        self.run.letting_go = None;
-        self.run.held = Some(Held {
-            from,
-            since: cx.background_executor().now(),
-        });
-        self.run.hold_timer = Some(cx.spawn(async move |root, cx| {
-            cx.background_executor().timer(HOLD).await;
-            root.update(cx, Self::held_long_enough).ok();
-        }));
-        cx.notify();
-    }
-
-    /// The hold has gone on for `HOLD`: what the button shows is what it flips, so Stop stops and Start starts. The
-    /// ring goes until the pointer moves again, and what was said of a short press is forgotten.
-    fn held_long_enough(&mut self, cx: &mut Context<Self>) {
-        if self.run.held.take().is_none() {
-            return;
-        }
-        self.run.hold_timer = None;
-        self.run.pointer = None;
-        self.run.hint = None;
-        self.run.hint_timer = None;
-        self.run.letting_go = None;
+    /// The run button was held long enough: what it shows is what it flips, so Stop stops and Start starts.
+    fn run_or_stop(&self) {
         self.to_core.send(match self.sharing.running {
             Running::On { .. } => Msg::StopSharing,
             Running::Off => Msg::StartSharing,
         });
-        cx.notify();
-    }
-
-    /// The press ended before `HOLD` was up, which does nothing but say to keep holding for `HINT_FOR`. A press with
-    /// nothing held is no early end.
-    fn let_go(&mut self, cx: &mut Context<Self>) {
-        let Some(held) = self.run.held.take() else {
-            return;
-        };
-        self.run.hold_timer = None;
-        self.run.short_holds += 1;
-        let number = self.run.short_holds;
-        self.run.hint = Some(number);
-        match held.from {
-            HeldFrom::Pointer => {
-                self.run.letting_go = Some(LettingGo {
-                    filled: held_share(
-                        cx.background_executor()
-                            .now()
-                            .saturating_duration_since(held.since),
-                    ),
-                    number,
-                });
-            }
-            // The draft hides a ring that stood on the button at once.
-            HeldFrom::Keyboard => {
-                self.run.letting_go = None;
-                self.run.pointer = None;
-            }
-        }
-        self.run.hint_timer = Some(cx.spawn(async move |root, cx| {
-            cx.background_executor().timer(HINT_FOR).await;
-            root.update(cx, |root, cx| {
-                root.run.hint = None;
-                cx.notify();
-            })
-            .ok();
-        }));
-        cx.notify();
-    }
-
-    /// The pointer moved over the run button, or left it. Leaving ends a hold, as the draft's `pointerleave` does.
-    fn pointer(&mut self, at: Option<Point<Pixels>>, cx: &mut Context<Self>) {
-        if self.run.pointer != at {
-            self.run.pointer = at;
-            cx.notify();
-        }
-        if at.is_none() {
-            self.let_go(cx);
-        }
     }
 
     fn close_debug_window(&mut self, cx: &mut App) {
@@ -364,34 +234,33 @@ impl Root {
     }
 
     #[cfg(test)]
-    pub(crate) fn shelf_is_focused(&self, window: &Window, cx: &gpui::App) -> bool {
+    pub(crate) fn shelf_is_focused(&self, window: &Window, cx: &saseon::App) -> bool {
         self.desk.read(cx).shelf_is_focused(window)
     }
 
     #[cfg(test)]
-    pub(crate) fn notice_is_focused(&self, window: &Window, cx: &gpui::App) -> bool {
-        self.notice.read(cx).notice_is_focused(window)
-    }
-
-    #[cfg(test)]
-    pub(crate) fn card_names(&self, cx: &gpui::App) -> Vec<String> {
+    pub(crate) fn card_names(&self, cx: &saseon::App) -> Vec<String> {
         self.desk.read(cx).card_names()
     }
 }
 
 impl Render for Root {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // A question the desk asks goes over the window in saseon's dialog, once this frame is drawn.
-        let desk = self.desk.clone();
+        // What stands over the window goes there through saseon, once this frame is drawn.
+        let (desk, notices, pairing) = (
+            self.desk.clone(),
+            self.notices.clone(),
+            self.pairing.clone(),
+        );
         window.defer(cx, move |window, cx| {
-            desk.update(cx, |desk, cx| desk.put_question(window, cx));
+            desk.update(cx, |desk, cx| desk.put_over_window(window, cx));
+            notices.update(cx, |notices, cx| notices.put(window, cx));
+            pairing.update(cx, |pairing, cx| pairing.put_dialog(window, cx));
         });
         let to_core = self.to_core.clone();
         let toolbar = ToolbarState {
             page: self.page,
             sharing: self.sharing.clone(),
-            run: self.run.look(),
-            run_focus: Some(self.run_focus.clone()),
         };
         let actions = WindowActions {
             on_close: Box::new(move |_, _, cx| close_desk(&|msg| to_core.send(msg), cx)),
@@ -399,27 +268,12 @@ impl Render for Root {
             on_toggle_debug: Box::new(cx.listener(|root, _: &ClickEvent, window, cx| {
                 root.toggle_debug(window, cx);
             })),
-            run: RunActions {
-                on_press: Box::new(
-                    cx.listener(|root, from: &HeldFrom, _, cx| root.press(*from, cx)),
-                ),
-                on_let_go: Box::new(cx.listener(|root, (): &(), _, cx| root.let_go(cx))),
-                on_pointer: Box::new(
-                    cx.listener(|root, at: &Option<Point<Pixels>>, _, cx| root.pointer(*at, cx)),
-                ),
-            },
+            on_run: Box::new(cx.listener(|root, (): &(), _, _| root.run_or_stop())),
         };
-        let desk = self.desk.read(cx);
-        let view = WindowView::new(actions, toolbar, self.panel())
+        WindowView::new(actions, toolbar, self.panel())
             .place(self.places.clone())
-            .notice(self.notice.clone())
-            .toast(desk.toast())
-            .shelf_waiting(desk.shelf_waiting())
-            .debug_open(self.debug.is_pressed());
-        if self.pairing.read(cx).is_open() {
-            return view.dialog(self.pairing.clone());
-        }
-        view
+            .shelf_waiting(self.desk.read(cx).shelf_waiting())
+            .debug_open(self.debug.is_pressed())
     }
 }
 

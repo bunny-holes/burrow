@@ -1,4 +1,4 @@
-// Burrow's public homepage serves target/site from `cargo site` as static assets with no Worker code.
+// Burrow's public homepage serves target/site from `cargo xtask site` as static assets with no Worker code.
 {
   "name": "bunny-holes-burrow",
   "compatibility_date": "2026-12-01",

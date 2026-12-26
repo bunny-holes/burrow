@@ -2,8 +2,8 @@
 //! takes a Mac's one Wi-Fi radio off the network's channel now and then, and the pointer on the other computer stalls.
 //! Burrow only says so; it never changes the setting.
 //!
-//! Every `EVERY`, while sharing with a connection standing, the core reads `AirDrop`, and only while `AirDrop` is
-//! discoverable does it ask the transport which connections go over Wi-Fi. The notice shows while `AirDrop` is
+//! Every `EVERY`, while sharing with a connection standing, the core reads `AirDrop`, once the last reading is there, and
+//! only while `AirDrop` is discoverable does it ask the transport which connections go over Wi-Fi. The notice shows while `AirDrop` is
 //! discoverable and the newest answer found a connection that still stands on Wi-Fi.
 
 use std::time::Duration;
@@ -25,6 +25,9 @@ pub(crate) struct AirDropWatch {
     exists: bool,
     /// When `AirDrop` is read next, while there is a connection to watch.
     due: Option<Timestamp>,
+    /// Whether a reading is still out. No other starts meanwhile, so an answer never comes after a newer one, and none
+    /// pile up while the system keeps one waiting.
+    reading: bool,
     visibility: Visibility,
     /// The newest Wi-Fi check asked, and the newest one whose answer was taken. An answer no newer than that is
     /// dropped, and so is one to a check asked before `AirDrop` was last found hidden.
@@ -39,6 +42,7 @@ impl AirDropWatch {
         Self {
             exists: false,
             due: None,
+            reading: false,
             visibility: Visibility::Hidden,
             asked: WifiCheck::default(),
             answered: WifiCheck::default(),
@@ -51,8 +55,9 @@ impl AirDropWatch {
         self.exists = true;
     }
 
+    /// While a reading is out its answer wakes the core.
     pub(crate) fn wake_at(&self) -> Option<Timestamp> {
-        self.due
+        self.due.filter(|_| !self.reading)
     }
 
     /// Forgets what was read, and drops the answer to any Wi-Fi check still on its way.
@@ -79,9 +84,11 @@ pub(crate) fn watch(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>
         return Changed::No;
     }
     if is_watched(state) {
-        if state.airdrop.due.is_none_or(|due| now >= due) {
+        let watch = &mut state.airdrop;
+        if !watch.reading && watch.due.is_none_or(|due| now >= due) {
             effects.push(Effect::CheckAirDrop);
-            state.airdrop.due = Some(now + EVERY);
+            watch.reading = true;
+            watch.due = Some(now + EVERY);
         }
         return Changed::No;
     }
@@ -104,6 +111,7 @@ pub(crate) fn checked(
     visibility: Visibility,
     effects: &mut Vec<Effect>,
 ) -> Changed {
+    state.airdrop.reading = false;
     if !state.airdrop.exists || !is_watched(state) {
         return Changed::No;
     }

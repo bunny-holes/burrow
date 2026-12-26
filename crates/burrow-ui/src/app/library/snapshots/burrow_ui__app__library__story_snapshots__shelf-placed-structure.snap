@@ -8,7 +8,7 @@ Window
       Button "Undo placing air-13"  on_action=Click,Focus
     Group "surface-7, Windows, waiting"
       Button "Ignore surface-7"  on_action=Click,Focus
-      Button "Place surface-7"  on_action=Click,Focus toggled=False
+      Button "Place surface-7"  on_action=Click,Focus selected=false toggled=False
     Group "kiosk-02, Windows, ignored"
       Button "Restore kiosk-02"  on_action=Click,Focus
 
