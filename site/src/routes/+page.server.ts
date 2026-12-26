@@ -1,3 +1,4 @@
+import { latestPreview } from "#lib/server/preview.js";
 import { m } from "#lib/paraglide/messages.js";
 import cargo from "../../../Cargo.toml?raw";
 import draft from "../../../design/src/routes/+page.svelte?raw";
@@ -26,6 +27,7 @@ export const load: PageServerLoad = () => {
   required(ui.match(/^## (Porting the draft)$/m)?.[1], "UI.md Porting the draft");
   return {
     version,
+    preview: latestPreview(),
     name: required(cover.match(/>(BURROW)<\/span>/)?.[1], "draft wordmark"),
     tagline: [m.keyboard(), m.mouse(), m.oneDesk()],
     uiTitle: m.porting(),

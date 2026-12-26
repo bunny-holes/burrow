@@ -18,7 +18,7 @@
   <p class="micro">{m.releaseSource()}</p>
   <h1 class="mt-3 font-display text-5xl font-semibold">{m.getBurrow()}</h1>
   <p class="mt-4 max-w-[65ch] text-lg">{m.sameBuild()}</p>
-  <p class="mt-3 max-w-[65ch]">{m.linuxFeatures()}</p>
+  <p class={["mt-3 max-w-[65ch]"]}>{m.noInstaller()} {m.linuxFeatures()}</p>
 </header>
 
 <Section id="preview" title={m.preview()}>
@@ -29,12 +29,21 @@
       {#if preview}<time class="micro ml-auto" datetime={preview.date}>{m.releaseTime({date:preview.date})}</time>{/if}
     </div>
     {#if preview}
+      <p class={["mt-4"]}>{m.noBuild()}</p>
+      {#if preview.tagName === "v2.0.0-next.1"}
+        <p class={["mt-2"]}><a class={["link"]} href={localizeHref("/changelog/")}>{m.previewWarning()}</a></p>
+      {/if}
       {#each preview.files as item (item.name)}
         <div class="mt-5 grid gap-3 border-t border-hair pt-5 md:grid-cols-[8rem_1fr]">
           <h4 class="font-display text-lg font-semibold">{item.label}</h4>
           <div class="grid gap-1 lg:grid-cols-[minmax(0,1.4fr)_1fr] lg:gap-6">
             <div>
-              <a class="link font-mono text-sm wrap-anywhere" data-asset href={item.url}>{item.name}</a>
+              {#if item.url === preview.mac.url}
+                <a class={["cmd cmd-primary"]} data-asset data-mac-download href={item.url}>{m.downloadMac()}</a>
+                <p class={["mt-2 font-mono text-xs wrap-anywhere"]}>{item.name}</p>
+              {:else}
+                <a class={["link font-mono text-sm wrap-anywhere"]} data-asset href={item.url}>{item.name}</a>
+              {/if}
               <p class="mt-1 font-mono text-xs text-muted">{m.fileSize({bytes:item.bytes})}</p>
             </div>
             <p class="text-muted">{item.open}</p>
@@ -53,7 +62,7 @@
       <Panel class="p-6">
         <h3 class="font-display text-xl font-semibold">{m.checkFile()}</h3>
         <p class="my-3">{m.verify()}</p>
-        <code>shasum -a 256 FILE</code>
+        <code class={["break-all"]}>shasum -a 256 {preview.mac.name}</code>
       </Panel>
       <Panel class="p-6">
         <h3 class="font-display text-xl font-semibold">{m.firstMac()}</h3>

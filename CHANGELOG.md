@@ -74,6 +74,10 @@ to move.
 
 ### Changed
 
+- The site and desk illustration have plain backgrounds without the dot grid.
+- The site reuses cached fonts when moving between pages and keeps text in place if a font arrives late.
+- The homepage and both READMEs link directly to the Apple silicon preview ZIP. They show a looping desk animation and describe place profiles, Windows Remote Desktop
+  and VNC development. The homepage includes a pause control. The Mac app and website share a new rabbit icon.
 - The whole window is made of [saseon](https://github.com/bunny-holes/saseon)'s parts now, the design system Burrow shares
   with its sibling apps, and only the logo is drawn by Burrow itself. Buttons, fields, lists, dialogs and what is told
   look and work the same everywhere in it. What you may notice: a notice and a toast both stay for five seconds, Tab

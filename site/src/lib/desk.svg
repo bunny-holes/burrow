@@ -1,0 +1,135 @@
+<svg id="burrow-desk" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 620" width="1080" height="620">
+  <style>
+    @media (prefers-reduced-motion: no-preference) {
+      #burrow-desk .cursor {
+        transform: none;
+        offset-path: path("M302 310 Q454 175 656 231");
+        offset-rotate: 0deg;
+        offset-anchor: 0 0;
+        animation-name: burrow-cross;
+      }
+      #burrow-desk .trail { animation-name: burrow-trace }
+      #burrow-desk .pulse { transform-origin: 656px 231px; animation-name: burrow-click }
+      #burrow-desk .editor { animation-name: burrow-open }
+      #burrow-desk .type { animation-name: burrow-first; animation-timing-function: steps(8) }
+      #burrow-desk .second { animation-name: burrow-second }
+      #burrow-desk .third { animation-name: burrow-third }
+      #burrow-desk .keys { animation-name: burrow-keys }
+      #burrow-desk :is(.cursor, .trail, .pulse, .editor, .type, .keys) {
+        animation-duration: 8s;
+        animation-iteration-count: infinite;
+        animation-play-state: var(--desk-play-state, running);
+      }
+    }
+    @supports not (offset-path: path("M0 0L1 1")) {
+      #burrow-desk .cursor { transform: translate(656px, 231px); }
+    }
+    @keyframes burrow-cross {
+      0%, 7%, 96%, 100% { offset-distance: 0% }
+      31%, 73% { offset-distance: 100% }
+    }
+    @keyframes burrow-trace {
+      0%, 7%, 96%, 100% { stroke-dashoffset: 1 }
+      31%, 73% { stroke-dashoffset: 0 }
+    }
+    @keyframes burrow-click {
+      0%, 30% { opacity: 0; transform: scale(.2) }
+      33% { opacity: 1; transform: scale(.65) }
+      40%, 100% { opacity: 0; transform: scale(1.55) }
+    }
+    @keyframes burrow-open {
+      0%, 33%, 86%, 100% { opacity: 0; transform: translateY(14px) }
+      38%, 75% { opacity: 1; transform: translateY(0) }
+    }
+    @keyframes burrow-first {
+      0%, 38% { stroke-dashoffset: 1 }
+      45%, 100% { stroke-dashoffset: 0 }
+    }
+    @keyframes burrow-second {
+      0%, 45% { stroke-dashoffset: 1 }
+      52%, 100% { stroke-dashoffset: 0 }
+    }
+    @keyframes burrow-third {
+      0%, 52% { stroke-dashoffset: 1 }
+      59%, 100% { stroke-dashoffset: 0 }
+    }
+    @keyframes burrow-keys {
+      0%, 38%, 45%, 52%, 59%, 100% { opacity: 0 }
+      41%, 48%, 55% { opacity: 1 }
+    }
+  </style>
+  <defs>
+    <mask id="reveal">
+      <path class="trail" d="M302 310Q454 175 656 231" pathLength="1" stroke-dasharray="1" stroke="white" stroke-width="18" fill="none"/>
+    </mask>
+    <radialGradient id="sky" cx=".58" cy=".42" r=".74">
+      <stop stop-color="#353741"/><stop offset="1" stop-color="#101014"/>
+    </radialGradient>
+    <linearGradient id="metal" x2=".2" y2="1">
+      <stop stop-color="#ececf0"/><stop offset=".25" stop-color="#93939d"/>
+      <stop offset=".62" stop-color="#555661"/><stop offset="1" stop-color="#acadb6"/>
+    </linearGradient>
+    <linearGradient id="dawn" x2=".9" y2=".6">
+      <stop stop-color="#ffca92"/><stop offset=".55" stop-color="#ff722c"/><stop offset="1" stop-color="#ba3222"/>
+    </linearGradient>
+    <linearGradient id="hill" x2=".25" y2="1">
+      <stop stop-color="#454151"/><stop offset="1" stop-color="#14131b"/>
+    </linearGradient>
+    <clipPath id="glass">
+      <rect x="101" y="211" width="386" height="242" rx="9"/>
+      <rect x="535" y="116" width="464" height="288" rx="8"/>
+    </clipPath>
+    <path id="pointer" d="M0 0 13 67 27 49 43 78 55 71 39 43 63 41Z" stroke-linejoin="round"/>
+  </defs>
+  <rect width="1080" height="620" fill="url(#sky)"/>
+  <ellipse cx="546" cy="502" rx="502" ry="24" fill="#08080b" opacity=".58"/>
+  <path d="M714 401h106l12 88H702Z" fill="url(#metal)"/>
+  <rect x="652" y="488" width="230" height="9" rx="4" fill="url(#metal)"/>
+  <g fill="#101014" stroke="url(#metal)" stroke-width="4">
+    <rect x="520" y="101" width="494" height="318" rx="21"/>
+    <rect x="86" y="196" width="416" height="286" rx="22"/>
+  </g>
+  <g clip-path="url(#glass)">
+    <path fill="url(#dawn)" d="M80 100h930v360H80z"/>
+    <circle cx="794" cy="237" r="77" fill="#ffebbb"/>
+    <g stroke="#fff3cf" opacity=".36" fill="none">
+      <circle cx="794" cy="237" r="99"/><circle cx="794" cy="237" r="125"/>
+      <circle cx="794" cy="237" r="158"/><circle cx="794" cy="237" r="200"/>
+    </g>
+    <path fill="#c1462d" d="M80 303Q220 276 400 368T738 300Q905 167 1020 239V460H80Z"/>
+    <path fill="#80322d" d="M80 246C234 250 313 392 529 362S770 228 1020 291V460H80Z"/>
+    <path fill="url(#hill)" d="M80 375C288 279 445 425 636 377S873 256 1020 251V460H80Z"/>
+    <path fill="#151620" d="M80 359C274 351 303 416 511 422S785 302 1020 341V460H80Z"/>
+  </g>
+  <path d="M47 473H541Q536 497 505 497H83Q52 497 47 473" fill="url(#metal)"/>
+  <path d="M247 473h94l-7 7h-80Z" fill="#54545d"/>
+  <g mask="url(#reveal)" fill="none" stroke-linecap="round">
+    <path d="M302 310Q454 175 656 231" stroke="#17151b" stroke-width="10" opacity=".22"/>
+    <path d="M302 310Q454 175 656 231" stroke="white" stroke-width="5" stroke-dasharray="6 16"/>
+  </g>
+  <g class="editor">
+    <rect x="718" y="203" width="222" height="121" rx="18" fill="#14131b" opacity=".22"/>
+    <rect x="718" y="196" width="222" height="121" rx="18" fill="#24212e"/>
+    <circle cx="741" cy="217" r="5" fill="#ff7938"/>
+    <path d="M757 217H790" stroke="#a29bab" stroke-width="6" stroke-linecap="round"/>
+    <g stroke="#fff1de" stroke-width="9">
+      <path class="type" d="M741 247h166" pathLength="1" stroke-dasharray="1"/>
+      <path class="type second" d="M741 269h145" pathLength="1" stroke-dasharray="1"/>
+      <path class="type third" d="M741 291h100" pathLength="1" stroke-dasharray="1"/>
+    </g>
+  </g>
+  <use href="#pointer" transform="translate(302 310) scale(.65)" stroke="white" stroke-width="5" fill="#252330" opacity=".7"/>
+  <circle class="pulse" cx="656" cy="231" r="47" fill="white" fill-opacity=".22" stroke="white" stroke-width="3"/>
+  <g class="cursor" transform="translate(656 231)">
+    <use href="#pointer" stroke="#16161c" stroke-width="11" fill="#16161c"/>
+    <use href="#pointer" stroke="white" stroke-width="3" fill="white"/>
+  </g>
+  <g transform="translate(390 525)">
+    <rect width="239" height="54" rx="8" fill="#272730" stroke="url(#metal)" stroke-width="3"/>
+    <path d="M10 11H230M10 22H230M10 33H230M10 44H68M173 44H230" stroke="#aaaab4" stroke-width="7" stroke-dasharray="11 4"/>
+    <path class="keys" d="M40 11h11M85 22h11M145 33h11M190 11h11" stroke="#ff8c4b" stroke-width="8" opacity="0"/>
+    <rect x="71" y="41" width="98" height="7" rx="2" fill="#ff792f"/>
+    <rect x="263" width="36" height="54" rx="18" fill="url(#metal)"/>
+    <path stroke="#34343a" stroke-width="3" d="M281 7v12"/>
+  </g>
+</svg>
