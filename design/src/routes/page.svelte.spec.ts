@@ -868,9 +868,8 @@ for (const width of [1440, 900]) {
       await expect.element(win.getByText(/^Home · Tailscale · \d+ ms$/)).toBeVisible();
       const screen = document.querySelector<HTMLElement>("[data-anchor=remote-screen]")!;
       expect(screen.scrollWidth).toBe(screen.clientWidth);
-      await still(() => win.getByRole("radio", { name: "Actual size" }).click());
-      expect(screen.scrollWidth).toBe(1920);
-      await still(() => win.getByRole("radio", { name: "Fit the window" }).click());
+      expect(screen.scrollHeight).toBe(screen.clientHeight);
+      await expect.element(win.getByRole("radiogroup")).not.toBeInTheDocument();
       await still(() => win.getByRole("button", { name: "Send Ctrl+Alt+Del" }).click());
       await expect
         .element(win.getByRole("status"))

@@ -8,7 +8,6 @@ use saseon::input::{InputEvent, InputState};
 use saseon::keys::pressed_key;
 use saseon::live_picture::{LivePicture, LivePictureState};
 use saseon::prelude::FluentBuilder as _;
-use saseon::scroll::ScrollableElement as _;
 use saseon::theme::Fill;
 use saseon::{ActiveTheme as _, StyledExt as _, ThemeStyled, WindowExt as _};
 use saseon::{
@@ -16,7 +15,7 @@ use saseon::{
     InteractiveElement, IntoElement, KeyUpEvent, KeystrokeEvent, ModifiersChangedEvent,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point, Render, Role,
     ScrollEvent, StatefulInteractiveElement as _, Styled, Subscription, Task, WeakEntity, Window,
-    canvas, div, px,
+    canvas, div,
 };
 
 use super::sign_in_view::{SignInActions, SignInView};
@@ -52,7 +51,6 @@ pub(crate) struct RemoteScreen {
     screen_focus: FocusHandle,
     /// The strip's button, where the keyboard goes when it leaves the screen.
     strip_focus: FocusHandle,
-    fit: bool,
     /// How to get the keyboard back is said over the screen, and the user has not answered it yet.
     telling: bool,
     /// Ends what the button says of Ctrl+Alt+Del.
@@ -129,7 +127,6 @@ impl RemoteScreen {
             password,
             screen_focus,
             strip_focus: cx.focus_handle(),
-            fit: true,
             telling: false,
             sent: None,
             typing: false,
@@ -339,35 +336,18 @@ impl RemoteScreen {
         cx.notify();
     }
 
-    fn set_fit(&mut self, fit: bool, cx: &mut Context<Self>) {
-        self.fit = fit;
-        cx.notify();
-    }
-
-    /// The window has this much room for the screen now. The other computer is asked for that size only while its whole
-    /// screen is fitted: at its actual size it keeps the one it has.
     fn set_room(&mut self, room: ScreenSize) {
-        if self.fit && self.room != Some(room) {
+        if self.room != Some(room) {
             self.room = Some(room);
             (self.to_core)(Msg::Room(room));
         }
     }
 
-    fn screen(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
-        let Stage::Shown { picture, .. } = &self.snapshot.stage else {
+    fn screen(&self, cx: &mut Context<Self>) -> AnyElement {
+        let Stage::Shown { .. } = &self.snapshot.stage else {
             return div().into_any_element();
         };
-        let drawn = LivePicture::new("remote-picture", &self.picture);
-        let drawn = if self.fit {
-            drawn.size_full()
-        } else {
-            let device = window.scale_factor();
-            drawn
-                .flex_none()
-                .w(px(f32::from(picture.width) / device))
-                .h(px(f32::from(picture.height) / device))
-        };
-        let screen = div()
+        div()
             .id("remote-screen")
             .debug_selector(|| "remote-screen".to_owned())
             .role(Role::Group)
@@ -390,14 +370,9 @@ impl RemoteScreen {
             .on_modifiers_changed(
                 cx.listener(|screen, event, _, _| screen.modifiers_changed(event)),
             )
-            .when(!self.snapshot.is_reachable, ThemeStyled::faint);
-        if self.fit {
-            screen.child(drawn).into_any_element()
-        } else {
-            screen
-                .child(div().size_full().overflow_scrollbar().child(drawn))
-                .into_any_element()
-        }
+            .when(!self.snapshot.is_reachable, ThemeStyled::faint)
+            .child(LivePicture::new("remote-picture", &self.picture).size_full())
+            .into_any_element()
     }
 
     /// Follows a button that went down on the screen past its edge and past the window's, and hears it come up there.
@@ -457,17 +432,13 @@ fn room_of(width: Pixels, height: Pixels, window: &Window) -> ScreenSize {
 }
 
 impl Render for RemoteScreen {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let strip = StripView {
             state: api::strip_state(&self.snapshot),
-            fit: self.fit,
             sent: self.sent.is_some(),
             focus: Some(self.strip_focus.clone()),
             actions: StripActions {
                 close: Box::new(|_: &ClickEvent, window, _| window.remove_window()),
-                set_fit: Box::new(
-                    cx.listener(|screen, fit: &bool, _, cx| screen.set_fit(*fit, cx)),
-                ),
                 send_ctrl_alt_del: Box::new(
                     cx.listener(|screen, _: &ClickEvent, _, cx| screen.send_ctrl_alt_del(cx)),
                 ),
@@ -485,7 +456,7 @@ impl Render for RemoteScreen {
                 },
             }
             .into_any_element(),
-            None => self.screen(window, cx),
+            None => self.screen(cx),
         };
         div()
             .size_full()

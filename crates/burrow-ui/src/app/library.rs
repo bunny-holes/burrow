@@ -421,7 +421,7 @@ const STORIES: [Story; 103] = [
     },
     Story {
         key: "remote-strip-sent",
-        title: "Remote screen: Ctrl+Alt+Del sent, at its actual size",
+        title: "Remote screen: Ctrl+Alt+Del sent",
         frame: StoryFrame::Draft(DRAFT_REMOTE_WIDTH),
         pointer: None,
         view: remote_strip_sent,
@@ -2169,12 +2169,10 @@ fn remote_strip_as(
             is_reachable,
             is_shown,
         },
-        fit: !sent,
         sent,
         focus: None,
         actions: StripActions {
             close: Box::new(|_, _, _| {}),
-            set_fit: Box::new(|_, _, _| {}),
             send_ctrl_alt_del: Box::new(|_, _, _| {}),
         },
     }

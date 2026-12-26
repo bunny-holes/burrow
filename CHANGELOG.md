@@ -74,6 +74,8 @@ to move.
 
 ### Changed
 
+- Remote Desktop always fits the whole screen to the window. The Fit and 1:1 buttons are gone. (#135)
+
 - Outside your places, the board shows computers linked over Tailscale. Open Remote Desktop from a Windows card.
   Computers that do not answer stay on the shelf. **Here** shows this computer and the state of Tailscale. (#135)
 

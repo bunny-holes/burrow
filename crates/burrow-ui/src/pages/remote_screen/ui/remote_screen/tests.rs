@@ -12,7 +12,7 @@ use saseon::test::a11y_tree;
 use saseon::theme::{Scheme, Theme, ThemeMode};
 use saseon::{
     Keystroke, Modifiers, MouseButton, ScrollDelta, TestAppContext, TouchPhase, VisualTestContext,
-    point, size,
+    point, px, size,
 };
 
 use super::*;
@@ -232,16 +232,14 @@ fn the_core_hears_how_much_room_the_window_has(cx: &mut TestAppContext) {
     window.simulate_resize(size(px(600.), px(340.)));
     assert_eq!(core.heard_with_room(&mut window), [room(600., 300.)]);
 
-    // At its actual size the other computer keeps the screen it has.
     window.simulate_resize(size(px(900.), px(340.)));
     core.show(snapshot(shown()), &mut window);
     press(&mut window, "remote-got-it");
-    press(&mut window, "remote-actual");
     core.heard_with_room(&mut window);
     window.simulate_resize(size(px(800.), px(340.)));
-    assert_eq!(core.heard_with_room(&mut window), []);
-    press(&mut window, "remote-fit");
     assert_eq!(core.heard_with_room(&mut window), [room(800., 300.)]);
+    window.simulate_resize(size(px(960.), px(580.)));
+    assert_eq!(core.heard_with_room(&mut window), [room(960., 540.)]);
 }
 
 #[saseon::test]

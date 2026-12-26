@@ -126,7 +126,7 @@ Remote Desktop app.
    the system keeps for itself, such as ⌘Tab, stay here.
 3. **Ctrl+Alt+Del** in the title strip sends those three keys. On a Mac the right Option is the right Alt there, which types
    Hangul or English on a Korean Windows.
-4. The other screen takes the size of the window. **1:1** keeps the size it has, and scrolls when the window is smaller.
+4. Resize the window to resize the remote screen. The whole screen stays in view.
 
 So that the screen keeps up with you, Burrow asks Windows to leave out the animations of menus and windows, and to show only
 the frame of a window while you drag it. Windows does so for this connection alone.

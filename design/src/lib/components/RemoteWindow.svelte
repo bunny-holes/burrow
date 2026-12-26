@@ -21,7 +21,6 @@
 	const linked = $derived(desk.isLinked(id));
 	const latency = $derived(linked ? desk.latency(id) : null);
 	const way = $derived(!linked ? 'Not reachable' : `${far ? [far.place?.name, 'Tailscale'].filter(Boolean).join(' · ') : 'Nearby'}${latency === null ? '' : ` · ${latency} ms`}`);
-	let fit = $state(true);
 	let sent = $state(false);
 	let telling = $state(false);
 	let stage = $state<'asking' | 'signingIn' | 'shown'>('asking');
@@ -42,7 +41,6 @@
 		const shown = el.matches(':popover-open');
 		if (desk.remoteId && !shown) {
 			opener = document.activeElement as HTMLElement | null;
-			fit = true;
 			telling = false;
 			stage = 'asking';
 			password = '';
@@ -116,12 +114,7 @@
 			<h2 class="flex items-center gap-2 font-display text-[17px] leading-none font-semibold"><Icon name={osIcon(machine.os)} size={16} />{machine.name}</h2>
 			<p class="truncate font-mono text-[12px] tabular-nums {linked ? 'text-muted' : 'text-accent-text'}">{way}</p>
 
-			<div class="ml-auto flex shrink-0 items-center gap-3">
-				<div role="radiogroup" aria-label="Size of the screen" class="flex border border-ink">
-					{#each [[true, 'Fit', 'Fit the window'], [false, '1:1', 'Actual size']] as const as [value, label, name] (label)}
-						<button type="button" role="radio" aria-checked={fit === value} aria-label={name} disabled={stage !== 'shown'} class="group relative h-[26px] w-11 cursor-pointer font-mono disabled:cursor-default disabled:opacity-45 text-[12px] tracking-[.06em] {fit === value ? 'bg-plate text-onplate hover:bg-(--plate-hover)' : 'text-muted hover:bg-panel2 hover:text-ink'}" onclick={() => (fit = value)}>{label}<Tip text={name} /></button>
-					{/each}
-				</div>
+			<div class="ml-auto flex shrink-0 items-center">
 				<button type="button" aria-label="Send Ctrl+Alt+Del" class="group relative cmd cmd-line h-7 px-3 font-mono text-[12px] font-medium" disabled={!linked || stage !== 'shown'} onclick={sendKeys}>
 					<span class="stack place-items-center"><span class={sent ? 'invisible' : ''}>Ctrl+Alt+Del</span><span class={sent ? '' : 'invisible'}>Sent</span></span>
 					<Tip text="Send Ctrl+Alt+Del" />
@@ -130,7 +123,6 @@
 			<span class="sr-only" role="status">{sent ? `Sent Ctrl+Alt+Del to ${machine.name}.` : linked ? '' : `${machine.name} can't be reached.`}</span>
 		</div>
 
-		<!-- Fitted, the whole screen shows; at 1:1 this box scrolls over it. Its own size never changes. -->
 		<div class="relative">
 			{#if stage !== 'shown'}
 				<form class="grid aspect-video w-full place-items-center bg-panel p-8" onsubmit={signIn} data-anchor="remote-sign-in">
@@ -147,8 +139,8 @@
 			{:else}
 				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 				<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-				<div bind:this={screen} role="group" tabindex="0" aria-label="Screen of {machine.name}" aria-describedby={telling ? 'remote-told' : undefined} class="aspect-video w-full bg-ground outline-offset-[-3px]! {fit ? 'overflow-hidden' : 'overflow-auto'} {linked ? '' : 'opacity-40'}" onkeydown={press} onkeyup={(e) => down.delete(e.code)} onblur={() => down.clear()} data-anchor="remote-screen">
-					<SampleScreen name={machine.name} class={fit ? 'block size-full' : 'block h-[1080px] w-[1920px] max-w-none'} />
+				<div bind:this={screen} role="group" tabindex="0" aria-label="Screen of {machine.name}" aria-describedby={telling ? 'remote-told' : undefined} class="aspect-video w-full bg-ground outline-offset-[-3px]! overflow-hidden {linked ? '' : 'opacity-40'}" onkeydown={press} onkeyup={(e) => down.delete(e.code)} onblur={() => down.clear()} data-anchor="remote-screen">
+					<SampleScreen name={machine.name} class="block size-full" />
 				</div>
 			{/if}
 			{#if telling}

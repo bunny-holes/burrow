@@ -1,6 +1,6 @@
 use burrow_domain::Os;
 use saseon::a11y::static_text;
-use saseon::button::{Button, Toggle, ToggleGroup};
+use saseon::button::Button;
 use saseon::component::Size;
 use saseon::label::Label;
 use saseon::space::Space;
@@ -26,14 +26,12 @@ pub(crate) struct StripState {
     /// How it is reached: nearby and how far, or not at all.
     pub(crate) way: SharedString,
     pub(crate) is_reachable: bool,
-    /// There is a screen: its size can be chosen and keys sent to it.
+    /// The screen is ready to receive Ctrl+Alt+Del.
     pub(crate) is_shown: bool,
 }
 
 pub(crate) struct StripActions {
     pub(crate) close: Callback<ClickEvent>,
-    /// Whether the whole screen is to be fitted into the window.
-    pub(crate) set_fit: Callback<bool>,
     pub(crate) send_ctrl_alt_del: Callback<ClickEvent>,
 }
 
@@ -41,7 +39,6 @@ pub(crate) struct StripActions {
 #[derive(IntoElement)]
 pub(crate) struct StripView {
     pub(crate) state: StripState,
-    pub(crate) fit: bool,
     /// Ctrl+Alt+Del was sent a moment ago.
     pub(crate) sent: bool,
     /// Where the keyboard goes when it leaves the screen.
@@ -61,7 +58,6 @@ impl RenderOnce for StripView {
         } = self.state;
         let StripActions {
             close,
-            set_fit,
             send_ctrl_alt_del,
         } = self.actions;
         let mut keys = Button::new("remote-ctrl-alt-del")
@@ -122,32 +118,6 @@ impl RenderOnce for StripView {
                     .flex()
                     .flex_none()
                     .items_center()
-                    .gap_by(Space::Gap)
-                    .child(
-                        ToggleGroup::new("remote-size")
-                            .segmented()
-                            .single()
-                            .accessibility_label("Size of the screen")
-                            .with_size(Size::Small)
-                            .disabled(!is_shown)
-                            .child(
-                                Toggle::new("remote-fit")
-                                    .label("Fit")
-                                    .accessibility_label("Fit the window")
-                                    .tooltip("Fit the window")
-                                    .checked(self.fit),
-                            )
-                            .child(
-                                Toggle::new("remote-actual")
-                                    .label("1:1")
-                                    .accessibility_label("Actual size")
-                                    .tooltip("Actual size")
-                                    .checked(!self.fit),
-                            )
-                            .on_click(move |cells: &Vec<bool>, window, cx| {
-                                set_fit(&cells.first().copied().unwrap_or(true), window, cx);
-                            }),
-                    )
                     .child(keys),
             )
     }
