@@ -6,7 +6,7 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use burrow_app::port::transport::{
-    ConnectionId, Direction, KeyExchange, Message, Peer, Trust, Typed, Verdict,
+    ConnectionId, Direction, KeyExchange, Message, Pairing, Peer, Trust, Typed, Verdict,
 };
 use burrow_app::{
     Changed, ComputerStatus, Disagreement, Effect, Msg, PairingAsk, State, Toast, update,
@@ -368,7 +368,10 @@ fn the_right_code_shows_it_in_the_mirrored_cell_arranged_by_it_and_pairs() {
         [
             keeps(vec![placed(air(), cell(1, 1), Arranger::Other)]),
             send(1, Message::Accepted),
-            Effect::TakeClipboards(connection(1)),
+            Effect::SetPairing {
+                connection: connection(1),
+                pairing: Pairing::OnDesk,
+            },
         ]
     );
     let snapshot = state.snapshot();
@@ -405,7 +408,10 @@ fn with_the_mirrored_cell_taken_it_stands_elsewhere_and_both_are_told_the_desks_
                     by: mini().name,
                 }
             ),
-            Effect::TakeClipboards(connection(1)),
+            Effect::SetPairing {
+                connection: connection(1),
+                pairing: Pairing::OnDesk,
+            },
         ]
     );
     assert_eq!(status_of(&state, &air()), Some(ComputerStatus::Connected));
@@ -608,7 +614,10 @@ fn the_right_code_replacing_the_old_key_takes_it_off_and_puts_the_new_one_where_
                 placed(air(), cell(1, 1), Arranger::Other),
             ]),
             send(1, Message::Accepted),
-            Effect::TakeClipboards(connection(1)),
+            Effect::SetPairing {
+                connection: connection(1),
+                pairing: Pairing::OnDesk,
+            },
         ]
     );
     assert_eq!(status_of(&state, &old_air()), None, "no longer trusted");
@@ -854,7 +863,10 @@ fn ending_the_pairing_here_takes_it_off_and_tells_it() {
             [
                 send(1, Message::Unpair),
                 keeps(Vec::new()),
-                Effect::RefuseClipboards(connection(1)),
+                Effect::SetPairing {
+                    connection: connection(1),
+                    pairing: Pairing::Unpaired,
+                },
             ]
         );
         assert!(status_of(&state, &air()).is_none());
@@ -873,7 +885,10 @@ fn a_pairing_ended_there_takes_it_off_here_with_a_notice() {
         [
             Effect::Notify(Notice::of(NoticeKind::PairingEnded, air())),
             keeps(Vec::new()),
-            Effect::RefuseClipboards(connection(1)),
+            Effect::SetPairing {
+                connection: connection(1),
+                pairing: Pairing::Unpaired,
+            },
         ]
     );
     assert!(status_of(&state, &air()).is_none());
@@ -963,7 +978,10 @@ fn when_both_arrange_the_larger_fingerprint_follows_the_smaller() {
         [
             keeps(vec![placed(mini(), cell(2, 2), Arranger::Other)]),
             send(1, Message::Accepted),
-            Effect::TakeClipboards(connection(1)),
+            Effect::SetPairing {
+                connection: connection(1),
+                pairing: Pairing::OnDesk,
+            },
         ]
     );
     assert_eq!(status_of(&state, &mini()), Some(ComputerStatus::Connected));
@@ -1376,4 +1394,55 @@ fn a_code_can_be_typed_again_when_its_connection_was_replaced_before_the_verdict
     let (_, effects) = typed(&mut state, enter(&air(), the_code()));
 
     assert!(effects.contains(&send(2, Message::Accepted)), "{effects:?}");
+}
+
+#[test]
+fn pairing_ask_notifications_wait_ten_seconds_between_asks() {
+    let mut state = started();
+    let _ = apply_at(&mut state, 60, stood(1, AIR));
+    let _ = apply_at(&mut state, 60, stood(2, MINI));
+
+    let (_, first) = apply_at(&mut state, 60, pair(1, &air(), cell(3, 1)));
+    assert_eq!(
+        first,
+        [Effect::Notify(Notice::of(NoticeKind::PairingAsked, air()))]
+    );
+
+    // Asking and taking it back in a loop cannot flood OS notifications, even from another computer.
+    let _ = apply_at(&mut state, 61, received(1, Message::Unpair));
+    let (_, second) = apply_at(&mut state, 61, pair(1, &air(), cell(3, 1)));
+    assert_eq!(second, []);
+    assert_eq!(state.snapshot().pairing, Some(ask(air(), 0)));
+
+    let (_, other) = apply_at(&mut state, 65, pair(2, &mini(), cell(0, 1)));
+    assert_eq!(other, []);
+
+    let _ = apply_at(&mut state, 69, received(1, Message::Unpair));
+    let (_, too_soon) = apply_at(&mut state, 69, pair(1, &air(), cell(3, 1)));
+    assert_eq!(too_soon, []);
+
+    let _ = apply_at(&mut state, 70, received(1, Message::Unpair));
+    let (_, after_pause) = apply_at(&mut state, 70, pair(1, &air(), cell(3, 1)));
+    assert_eq!(
+        after_pause,
+        [Effect::Notify(Notice::of(NoticeKind::PairingAsked, air()))]
+    );
+}
+
+#[test]
+fn an_ask_while_active_does_not_spend_the_os_notification_pause() {
+    let mut state = started();
+    let _ = apply_at(&mut state, 60, Msg::WindowFocus(WindowFocus::Active));
+    let _ = apply_at(&mut state, 60, stood(1, AIR));
+
+    let (_, active) = apply_at(&mut state, 60, pair(1, &air(), cell(3, 1)));
+    assert_eq!(active, []);
+
+    let _ = apply_at(&mut state, 61, Msg::WindowFocus(WindowFocus::Inactive));
+    let _ = apply_at(&mut state, 61, received(1, Message::Unpair));
+    let (_, inactive) = apply_at(&mut state, 61, pair(1, &air(), cell(3, 1)));
+    assert_eq!(
+        inactive,
+        [Effect::Notify(Notice::of(NoticeKind::PairingAsked, air()))]
+    );
 }

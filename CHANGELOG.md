@@ -9,6 +9,10 @@ to move.
 
 ### Security
 
+- Burrow reads up to 100 messages a second from each unpaired connection after the first 64. Pairing lifts
+  this limit. Clipboards stay on the same desk. Pairing requests still appear in the window, with at
+  most one OS notification every 10 seconds. Burrow logs the first 100 copies of a line in 10 seconds and counts
+  repeats. At 4 MiB it starts a new log and keeps only the previous file. (#188)
 - A computer you place is trusted only once the code this computer shows was typed on it. Before, only the other
   computer checked the code, and this one took its word: a modified build on the same network, under the name of one of
   yours, was paired as soon as you placed it, got your clipboard and could take control. Now each connection has a code

@@ -6,7 +6,9 @@ use std::net::SocketAddr;
 
 use burrow_app::port::commands::{Answer, Command, CommandId, Refusal, Trusted};
 use burrow_app::port::remote::{self, Host};
-use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Message, Peer, Trust};
+use burrow_app::port::transport::{
+    ConnectionId, Direction, KeyExchange, Message, Pairing, Peer, Trust,
+};
 use burrow_app::{
     Changed, ComputerStatus, Disagreement, Effect, Msg, State, Toast, TrustAsk, update,
 };
@@ -389,7 +391,10 @@ fn trusting_the_key_of_a_computer_that_trusts_this_one_answers_it_as_its_code_wo
                     how: Trusted::Followed(cell(1, 1)),
                 }
             ),
-            Effect::TakeClipboards(ConnectionId::new(1)),
+            Effect::SetPairing {
+                connection: ConnectionId::new(1),
+                pairing: Pairing::OnDesk,
+            },
         ]
     );
     assert_eq!(status_of(&state, &air()), Some(ComputerStatus::Connected));

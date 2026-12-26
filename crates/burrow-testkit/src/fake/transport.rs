@@ -7,8 +7,8 @@ use std::time::Duration;
 
 use burrow_app::port::Sink;
 use burrow_app::port::transport::{
-    Callers, ConnectionId, Direction, Error, Event, KeyExchange, Message, Peer, Transport, Typed,
-    Verdict, WifiCheck,
+    Callers, ConnectionId, Direction, Error, Event, KeyExchange, Message, Pairing, Peer, Transport,
+    Typed, Verdict, WifiCheck,
 };
 use burrow_domain::{Copied, Fingerprint, PairingCode, PortNumber, PortRange, is_of_tailscale};
 
@@ -225,22 +225,17 @@ impl Transport for FakeTransport {
         }
     }
 
-    fn take_clipboards(&mut self, connection: ConnectionId) {
+    fn set_pairing(&mut self, connection: ConnectionId, pairing: Pairing) {
         let here = self.end(connection);
         let mut network = lock(&self.network);
         let Some(clipboards) = network.clipboards_for(here) else {
             return;
         };
-        clipboards.taken = true;
-        if let Some(copied) = clipboards.waiting.take() {
+        clipboards.taken = pairing == Pairing::OnDesk;
+        if clipboards.taken
+            && let Some(copied) = clipboards.waiting.take()
+        {
             network.deliver_clipboard(here, copied);
-        }
-    }
-
-    fn refuse_clipboards(&mut self, connection: ConnectionId) {
-        let here = self.end(connection);
-        if let Some(clipboards) = lock(&self.network).clipboards_for(here) {
-            clipboards.taken = false;
         }
     }
 

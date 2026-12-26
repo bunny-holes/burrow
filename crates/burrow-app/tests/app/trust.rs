@@ -9,7 +9,7 @@ use std::net::SocketAddr;
 use std::sync::LazyLock;
 
 use burrow_app::port::transport::{
-    ConnectionId, Direction, KeyExchange, Message, Peer, Trust, Typed, Verdict,
+    ConnectionId, Direction, KeyExchange, Message, Pairing, Peer, Trust, Typed, Verdict,
 };
 use burrow_app::{ComputerStatus, Effect, Msg, Snapshot, State, update};
 use burrow_domain::{
@@ -409,7 +409,10 @@ fn holds(steps: Vec<Step>) -> Result<(), TestCaseError> {
                         );
                     }
                 }
-                Effect::TakeClipboards(on) => {
+                Effect::SetPairing {
+                    connection: on,
+                    pairing: Pairing::OnDesk,
+                } => {
                     prop_assert!(studio.shares_on(&snapshot, *on), "{step:?}: {on:?}");
                 }
                 Effect::Enter { .. } | Effect::Emulate(_) | Effect::WriteClipboard(_) => {

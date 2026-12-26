@@ -22,16 +22,16 @@
 //! and `Unpair` ends the pairing at every place.
 
 use burrow_domain::{
-    Arranger, Cell, Computer, ComputerId, ComputerName, Delivery, Fingerprint, Followed, Notice,
-    NoticeKind, Os, PAIRING_PATIENCE, PAIRING_TRIES, PairingCode, Placed, Standing, Timestamp,
+    Arranger, Cell, Computer, ComputerId, ComputerName, Fingerprint, Followed, NoticeKind, Os,
+    PAIRING_PATIENCE, PAIRING_TRIES, PairingCode, Placed, Standing, Timestamp,
 };
 
 use crate::control;
 use crate::effect::Effect;
 use crate::logged::{Short, name_of, name_of_id, short_id};
-use crate::news::{announce, announce_on_desk};
+use crate::news::{announce, announce_on_desk, pairing_asked};
 use crate::places;
-use crate::port::transport::{ConnectionId, Message, Trust, Typed, Verdict};
+use crate::port::transport::{ConnectionId, Message, Pairing, Trust, Typed, Verdict};
 use crate::remote_desktop;
 use crate::snapshot::{Disagreement, Toast};
 use crate::state::State;
@@ -132,6 +132,29 @@ pub(crate) fn paired_on(state: &State, connection: ConnectionId) -> Option<Finge
         let linked = over_tailscale.fingerprint_on(connection);
         linked.filter(|peer| over_tailscale.is_paired(*peer))
     })
+}
+
+/// Both kinds of pairing lift message pacing (#188). Only computers on this desk share a clipboard (#185).
+pub(crate) fn tell_pairing(state: &mut State, effects: &mut Vec<Effect>) {
+    for (connections, paired) in [
+        (&mut state.connections, Pairing::OnDesk),
+        (&mut state.tailscale.connections, Pairing::Elsewhere),
+    ] {
+        for standing in connections.iter_mut() {
+            if standing.told_paired == standing.paired {
+                continue;
+            }
+            standing.told_paired = standing.paired;
+            effects.push(Effect::SetPairing {
+                connection: standing.id,
+                pairing: if standing.paired {
+                    paired
+                } else {
+                    Pairing::Unpaired
+                },
+            });
+        }
+    }
 }
 
 /// A connection stood to a computer: what this desk holds of it is said again, as nothing said on an earlier
@@ -1055,12 +1078,7 @@ fn ask(
         return Changed::No;
     }
     tracing::info!(name = %computer.name, fingerprint = %Short(fingerprint), "it placed this computer: asking the user for the code it shows");
-    if state.window.delivery() == Delivery::Os {
-        effects.push(Effect::Notify(Notice::of(
-            NoticeKind::PairingAsked,
-            computer.clone(),
-        )));
-    }
+    pairing_asked(state, now, computer.clone(), effects);
     state.asks.push(Ask {
         fingerprint,
         computer,

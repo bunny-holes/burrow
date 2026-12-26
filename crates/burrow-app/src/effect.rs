@@ -7,7 +7,7 @@ use burrow_domain::{
 
 use crate::port::commands::{Answer, CommandId};
 use crate::port::remote::Host;
-use crate::port::transport::{Callers, ConnectionId, Message, WifiCheck};
+use crate::port::transport::{Callers, ConnectionId, Message, Pairing, WifiCheck};
 
 /// Everything the app wants done. The loop hands each one to a port.
 #[derive(Clone, PartialEq, Debug)]
@@ -78,10 +78,11 @@ pub enum Effect {
         connection: ConnectionId,
         copied: Copied,
     },
-    /// The computer at the other end of this connection is paired with this one: take what is copied there.
-    TakeClipboards(ConnectionId),
-    /// It no longer is: take nothing more, and let go of a clipboard on its way.
-    RefuseClipboards(ConnectionId),
+    /// Tell the transport which messages and clipboards the pairing allows.
+    SetPairing {
+        connection: ConnectionId,
+        pairing: Pairing,
+    },
     /// Put what a trusted computer copied onto this computer's clipboard.
     WriteClipboard(Contents),
     /// Capture the pointer when it crosses one of these edges of this computer's screen. Replaces the ones before.

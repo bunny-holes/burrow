@@ -37,8 +37,8 @@ pub(crate) struct Standing {
     pub(crate) remote_desktop: RemoteDesktopThere,
     /// And of the certificate that Remote Desktop shows, once it was asked.
     pub(crate) remote_desktop_certificate: CertificateThere,
-    /// The transport was told to take the clipboards of the other end.
-    pub(crate) takes_clipboards: bool,
+    /// The transport was told that this connection is paired.
+    pub(crate) told_paired: bool,
 }
 
 /// A kept connection that is over: who was at the other end, and when it stood.

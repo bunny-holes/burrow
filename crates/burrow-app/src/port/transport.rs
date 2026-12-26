@@ -48,6 +48,17 @@ pub struct Peer {
     pub code: PairingCode,
 }
 
+/// What may cross this connection once the two computers have said that they trust each other.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Pairing {
+    /// Messages are paced and clipboards left unread.
+    Unpaired,
+    /// The two computers share a desk.
+    OnDesk,
+    /// The two computers can speak at full speed but share no clipboard.
+    Elsewhere,
+}
+
 /// Whether the sender of `Message::Pair` trusts the receiver already.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Trust {
@@ -257,14 +268,10 @@ pub trait Transport: Send {
     /// here until the other end takes clipboards.
     fn send_clipboard(&mut self, connection: ConnectionId, copied: Copied);
 
-    /// Takes the clipboards of the other end from now on. A connection starts without: it can be to any computer on the
-    /// network, and what such a one sends must not fill this one's memory (#143). An unknown or closed connection is
-    /// left alone.
-    fn take_clipboards(&mut self, connection: ConnectionId);
-
-    /// Takes no clipboard of the other end any more. One on its way is let go of, and none is told after this returns
-    /// but one that was whole already. An unknown or closed connection is left alone.
-    fn refuse_clipboards(&mut self, connection: ConnectionId);
+    /// A connection starts unpaired. Read messages at full speed once paired (#188), and accept clipboards
+    /// only from a computer on this desk (#143, #185). When permission ends, drop any clipboard still arriving.
+    /// Leave an unknown or closed connection alone.
+    fn set_pairing(&mut self, connection: ConnectionId, pairing: Pairing);
 
     /// Finds which of `connections` go over Wi-Fi now: through the interface their packets leave by today, not the one
     /// a connection stood on, as a connection can move. Returns at once; one `WifiChecked` with the same `check`

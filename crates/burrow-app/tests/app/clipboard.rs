@@ -1,5 +1,5 @@
 use burrow_app::port::clipboard;
-use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Peer};
+use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Pairing, Peer};
 use burrow_app::{Changed, ClipboardSize, Effect, LastClipboard, Msg, State, update};
 use burrow_domain::{
     Arranger, Cell, ClipboardImage, ClipboardText, Contents, Copied, Notice, NoticeKind, Placed,
@@ -329,16 +329,11 @@ fn stopping_sharing_keeps_the_last_clipboard() {
     assert_eq!(state.snapshot().last_clipboard, Some(previous));
 }
 
-/// What the transport is told of whose clipboards to take.
+/// What the transport is told of which connections are paired.
 fn told(effects: Vec<Effect>) -> Vec<Effect> {
     effects
         .into_iter()
-        .filter(|effect| {
-            matches!(
-                effect,
-                Effect::TakeClipboards(_) | Effect::RefuseClipboards(_)
-            )
-        })
+        .filter(|effect| matches!(effect, Effect::SetPairing { .. }))
         .collect()
 }
 
@@ -363,7 +358,13 @@ fn clipboards_are_taken_from_a_computer_only_while_it_is_paired() {
     let connected = apply(&mut state, stands(1, 8, Direction::Dialed)).1;
     assert_eq!(told(connected), [], "on the desk, but not paired yet");
     let paired = apply(&mut state, accepted_on(one)).1;
-    assert_eq!(told(paired), [Effect::TakeClipboards(one)]);
+    assert_eq!(
+        told(paired),
+        [Effect::SetPairing {
+            connection: one,
+            pairing: Pairing::OnDesk,
+        }]
+    );
     let again = apply(&mut state, accepted_on(one)).1;
     assert_eq!(told(again), [], "said once");
 
@@ -371,7 +372,13 @@ fn clipboards_are_taken_from_a_computer_only_while_it_is_paired() {
         &mut state,
         Msg::UndoPlace(computer_with_fingerprint(8, "other").id),
     );
-    assert_eq!(told(ended.1), [Effect::RefuseClipboards(one)]);
+    assert_eq!(
+        told(ended.1),
+        [Effect::SetPairing {
+            connection: one,
+            pairing: Pairing::Unpaired,
+        }]
+    );
 }
 
 #[test]
@@ -385,5 +392,11 @@ fn clipboards_are_taken_on_the_connection_that_replaces_a_paired_one() {
     assert_eq!(told(replaced), [], "not paired on it yet");
     let paired = apply(&mut state, accepted_on(ConnectionId::new(2))).1;
 
-    assert_eq!(told(paired), [Effect::TakeClipboards(ConnectionId::new(2))]);
+    assert_eq!(
+        told(paired),
+        [Effect::SetPairing {
+            connection: ConnectionId::new(2),
+            pairing: Pairing::OnDesk,
+        }]
+    );
 }

@@ -5,7 +5,7 @@
 use std::net::SocketAddr;
 
 use burrow_app::port::transport::{
-    Callers, ConnectionId, Direction, KeyExchange, Message, Peer, Trust,
+    Callers, ConnectionId, Direction, KeyExchange, Message, Pairing, Peer, Trust,
 };
 use burrow_app::{
     CertificateThere, ComputerStatus, DiscoveryStatus, Effect, Far, InputStatus, ListeningStatus,
@@ -85,18 +85,14 @@ fn places(ways: &[u8]) -> KeptPlaces {
     }
 }
 
-/// Without what other tests are about: which edges are watched, whose clipboards are taken, and what is kept.
+/// Leave out the checks for screen edges, local input and Remote Desktop.
 fn step(state: &mut State, secs: u64, msg: Msg) -> Vec<Effect> {
     let mut effects = Vec::new();
     let _ = update(state, at(secs), msg, &mut effects);
     effects.retain(|effect| {
         !matches!(
             effect,
-            Effect::WatchEdges(_)
-                | Effect::WatchOwnInput(_)
-                | Effect::TakeClipboards(_)
-                | Effect::RefuseClipboards(_)
-                | Effect::CheckRemoteDesktop
+            Effect::WatchEdges(_) | Effect::WatchOwnInput(_) | Effect::CheckRemoteDesktop
         )
     });
     effects
@@ -390,7 +386,14 @@ fn two_that_trust_each_other_are_linked_and_say_what_goes_over_it() {
     );
     assert_eq!(
         step(&mut state, CAME + 3, says(1, Message::Trusts)),
-        [send(1, own_way())]
+        [
+            send(1, own_way()),
+            Effect::SetPairing {
+                connection: ConnectionId::new(1),
+                pairing: Pairing::Elsewhere,
+            },
+        ],
+        "trust over Tailscale lifts message pacing without enabling clipboard sharing"
     );
     assert_eq!(
         reaches(&state),
@@ -562,9 +565,16 @@ fn ending_a_pairing_here_is_said_over_tailscale_and_then_the_connection_goes() {
     let ended = step(&mut state, CAME + 10, Msg::EndPairing(computer(MINI).id));
 
     assert_eq!(ended[0], send(MINI.into(), Message::Unpair));
-    let [_, Effect::KeepPlaces(kept)] = &ended[..] else {
-        panic!("the word, and what is kept: {ended:?}");
+    let [_, Effect::KeepPlaces(kept), last] = &ended[..] else {
+        panic!("the word, what is kept and the end of trust: {ended:?}");
     };
+    assert_eq!(
+        *last,
+        Effect::SetPairing {
+            connection: ConnectionId::new(MINI.into()),
+            pairing: Pairing::Unpaired,
+        }
+    );
     assert_eq!(kept.ways, []);
     assert_eq!(reaches(&state), []);
     assert_eq!(

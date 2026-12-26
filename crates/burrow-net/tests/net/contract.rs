@@ -161,6 +161,12 @@ fn a_clipboard_waits_until_the_other_end_takes_it() {
 
 #[test]
 #[ignore = "needs UDP sockets on loopback"]
+fn computers_paired_elsewhere_exchange_messages_without_sharing_clipboards() {
+    transport::computers_paired_elsewhere_exchange_messages_without_sharing_clipboards(join);
+}
+
+#[test]
+#[ignore = "needs UDP sockets on loopback"]
 fn no_clipboard_comes_once_they_are_refused_again() {
     transport::no_clipboard_comes_once_they_are_refused_again(join);
 }

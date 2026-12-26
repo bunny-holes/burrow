@@ -3,7 +3,7 @@
 
 use std::net::SocketAddr;
 
-use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Message, Peer};
+use burrow_app::port::transport::{ConnectionId, Direction, KeyExchange, Message, Pairing, Peer};
 use burrow_app::{Changed, Effect, InControl, InputStatus, Msg, State, update};
 use burrow_domain::{
     Along, Arranger, Button, Cell, ComputerId, Edge, Input, KeyCode, Placed, Press,
@@ -199,7 +199,10 @@ fn a_connected_computer_must_be_paired_and_report_both_permissions() {
         apply(&mut state, accepted_on(connection(1))),
         [
             send(1, ready.clone()),
-            Effect::TakeClipboards(connection(1))
+            Effect::SetPairing {
+                connection: connection(1),
+                pairing: Pairing::OnDesk,
+            }
         ]
     );
     for status in [
@@ -817,7 +820,10 @@ fn taking_the_computer_off_the_desk_while_sending_tells_it_to_leave() {
             Effect::ReleaseCapture,
             send(1, Message::Leave),
             send(1, Message::Unpair),
-            Effect::RefuseClipboards(connection(1)),
+            Effect::SetPairing {
+                connection: connection(1),
+                pairing: Pairing::Unpaired,
+            },
             Effect::WatchEdges(vec![])
         ]
     );

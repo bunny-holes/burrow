@@ -433,8 +433,12 @@ impl Together {
             Effect::SendClipboard { connection, copied } => {
                 one.transport.send_clipboard(connection, copied);
             }
-            Effect::TakeClipboards(connection) => one.transport.take_clipboards(connection),
-            Effect::RefuseClipboards(connection) => one.transport.refuse_clipboards(connection),
+            Effect::SetPairing {
+                connection,
+                pairing,
+            } => {
+                one.transport.set_pairing(connection, pairing);
+            }
             Effect::WriteClipboard(contents) => one.pasted = Some(Copied::Whole(contents)),
             Effect::CheckWifi { check, connections } => {
                 one.transport.check_wifi(check, connections);

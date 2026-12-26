@@ -149,6 +149,14 @@ fn a_clipboard_waits_until_the_other_end_takes_it() {
 }
 
 #[test]
+fn computers_paired_elsewhere_exchange_messages_without_sharing_clipboards() {
+    let wire = Wire::new();
+    transport::computers_paired_elsewhere_exchange_messages_without_sharing_clipboards(|| {
+        join(&wire)
+    });
+}
+
+#[test]
 fn no_clipboard_comes_once_they_are_refused_again() {
     let wire = Wire::new();
     transport::no_clipboard_comes_once_they_are_refused_again(|| join(&wire));

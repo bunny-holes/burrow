@@ -158,8 +158,12 @@ fn perform(
         Effect::SendClipboard { connection, copied } => {
             ports.transport.send_clipboard(connection, copied);
         }
-        Effect::TakeClipboards(connection) => ports.transport.take_clipboards(connection),
-        Effect::RefuseClipboards(connection) => ports.transport.refuse_clipboards(connection),
+        Effect::SetPairing {
+            connection,
+            pairing,
+        } => {
+            ports.transport.set_pairing(connection, pairing);
+        }
         Effect::WriteClipboard(contents) => ports.clipboard.write(&contents),
         Effect::StartInput => {
             let sink = sink_to_core(&begin(&mut runs.input_capture, outbox));

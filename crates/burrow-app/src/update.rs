@@ -54,7 +54,7 @@ pub fn update(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Eff
     let expired = pairing::expire(state, now, effects);
     let settled = pairing::settle(state, effects);
     let told = news::tell(state, now, effects);
-    clipboard::tell_whose_to_take(state, effects);
+    pairing::tell_pairing(state, effects);
     control::watch_edges(state, effects);
     control::watch_own_input(state, effects);
     let went = if state.control == control {
@@ -167,7 +167,7 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
                 input: InputStatus::Checking,
                 remote_desktop: RemoteDesktopThere::NotSaid,
                 remote_desktop_certificate: CertificateThere::NotAsked,
-                takes_clipboards: false,
+                told_paired: false,
             },
             effects,
         ),
