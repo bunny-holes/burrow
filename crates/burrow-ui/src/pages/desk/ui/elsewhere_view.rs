@@ -1,6 +1,7 @@
 use std::rc::Rc;
 
-use burrow_domain::{ComputerId, Mark};
+use burrow_domain::{ComputerId, Mark, Os};
+use saseon::board::{Piece, PieceVariant};
 use saseon::button::Button;
 use saseon::draw::{live_ring, offline_ring};
 use saseon::group_box::GroupBox;
@@ -15,6 +16,8 @@ use saseon::{
 };
 use saseon::{InteractiveElement as _, a11y::static_text};
 
+use super::remote_desktop_view::RemoteDesktopSwitch;
+use crate::entities::computer::os_icon;
 use crate::entities::place::PlaceMark;
 use crate::shared::callback::Callback;
 
@@ -28,7 +31,12 @@ pub(crate) enum ElsewhereState {
         tailscale: Option<TailscaleState>,
     },
     /// Whether the network can become a place now: not while it is being found out, or when nothing tells it from others.
-    Outside { can_ask: bool },
+    Outside {
+        can_ask: bool,
+        name: SharedString,
+        os: Os,
+        tailscale: Option<TailscaleState>,
+    },
 }
 
 /// The Tailscale on this computer, which is the way to them.
@@ -58,10 +66,12 @@ pub(crate) struct FarState {
     /// How it is reached, or why it is not.
     pub(crate) reach: SharedString,
     pub(crate) is_selected: bool,
+    pub(crate) switch: Option<RemoteDesktopSwitch>,
 }
 
 pub(crate) struct ElsewhereActions {
     pub(crate) select: Callback<ComputerId>,
+    pub(crate) remote: Callback<ComputerId>,
     pub(crate) make_a_place: Callback<ClickEvent>,
 }
 
@@ -79,6 +89,7 @@ impl RenderOnce for ElsewhereView {
         let theme = *cx.theme();
         let ElsewhereActions {
             select,
+            remote,
             make_a_place,
         } = self.actions;
         let (title, body) = match self.state {
@@ -87,11 +98,31 @@ impl RenderOnce for ElsewhereView {
                 div()
                     .v_flex()
                     .gap_by(Space::Gap)
-                    .child(groups_of(groups, select, &theme))
+                    .child(groups_of(groups, select, remote, &theme))
                     .children(tailscale.map(|tailscale| the_way(tailscale, &theme)))
                     .into_any_element(),
             ),
-            ElsewhereState::Outside { can_ask } => ("Here", here(can_ask, make_a_place)),
+            ElsewhereState::Outside {
+                can_ask,
+                name,
+                os,
+                tailscale,
+            } => (
+                "Here",
+                div()
+                    .v_flex()
+                    .gap_by(Space::Gap)
+                    .child(
+                        div().w_full().aspect_ratio(2.5).child(
+                            Piece::new("here", name)
+                                .icon(os_icon(os))
+                                .with_variant(PieceVariant::Accent),
+                        ),
+                    )
+                    .child(here(can_ask, make_a_place))
+                    .children(tailscale.map(|tailscale| the_way(tailscale, &theme)))
+                    .into_any_element(),
+            ),
         };
         GroupBox::new()
             .id("elsewhere")
@@ -152,17 +183,41 @@ fn the_way(tailscale: TailscaleState, theme: &Theme) -> impl IntoElement {
         ))
 }
 
-fn groups_of(groups: Vec<FarGroup>, select: Callback<ComputerId>, theme: &Theme) -> AnyElement {
+fn groups_of(
+    groups: Vec<FarGroup>,
+    select: Callback<ComputerId>,
+    remote: Callback<ComputerId>,
+    theme: &Theme,
+) -> AnyElement {
+    if groups.is_empty() {
+        let help = "Paired computers that are at another place show here.";
+        return static_text(
+            "elsewhere-empty",
+            help,
+            div().step(Step::Small).tone(Tone::Muted, theme).child(help),
+        )
+        .into_any_element();
+    }
     let select = Rc::new(select);
+    let remote = Rc::new(remote);
     div()
         .v_flex()
         .gap_by(Space::Gap)
         .children(groups.into_iter().enumerate().map(|(group, far)| {
-            let rows = far
-                .computers
-                .into_iter()
-                .enumerate()
-                .map(|(index, far)| far_row((group, index), far, Rc::clone(&select), theme));
+            let place = far
+                .place
+                .as_ref()
+                .map_or_else(String::new, |(name, _)| format!(", at {name}"));
+            let rows = far.computers.into_iter().enumerate().map(|(index, far)| {
+                far_row(
+                    (group, index),
+                    far,
+                    &place,
+                    Rc::clone(&select),
+                    &remote,
+                    theme,
+                )
+            });
             div()
                 .v_flex()
                 .children(
@@ -192,27 +247,46 @@ fn place_heading(group: usize, name: SharedString, mark: Mark) -> impl IntoEleme
 fn far_row(
     (group, index): (usize, usize),
     far: FarState,
+    at: &str,
     select: Rc<Callback<ComputerId>>,
+    remote: &Rc<Callback<ComputerId>>,
     theme: &Theme,
-) -> impl IntoElement {
+) -> impl IntoElement + use<> {
     let FarState {
         id,
         name,
         is_reached,
         reach,
         is_selected,
+        switch,
     } = far;
     let ring = if is_reached {
         live_ring(RING_SIZE, theme.tone(Tone::Ink)).into_any_element()
     } else {
         offline_ring(RING_SIZE, theme.tone(Tone::Muted)).into_any_element()
     };
-    ListItem::new(SharedString::from(format!("far-{group}-{index}")))
+    let row = ListItem::new(SharedString::from(format!("far-{group}-{index}")))
         .title(name.clone())
-        .accessibility_label(format!("{name}, {reach}"))
+        .accessibility_label(format!("{name}{at}, {reach}"))
         .meta(reach)
         .leading(ring)
         .offline(!is_reached)
-        .selected(is_selected)
-        .on_click(move |_, window, cx| select(&id, window, cx))
+        .selected(is_selected);
+    // Opening a screen leaves the selection alone. The two buttons are siblings.
+    let action = switch.map(|switch| {
+        let computer = id.clone();
+        let remote = Rc::clone(remote);
+        switch
+            .beside(format!("far-remote-{}", id.as_str()), &name)
+            .on_click(move |_, window, cx| remote(&computer, window, cx))
+    });
+    div()
+        .h_flex()
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .child(row.on_click(move |_, window, cx| select(&id, window, cx))),
+        )
+        .children(action)
 }

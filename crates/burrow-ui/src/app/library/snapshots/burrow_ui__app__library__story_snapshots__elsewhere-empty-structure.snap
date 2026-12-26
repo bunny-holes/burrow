@@ -1,0 +1,13 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Group "Elsewhere"
+    Label  value="Paired computers that are at another place show here."
+    Label  value="Tailscale: On"
+    Label  value="The way to computers at other places."
+
+story      0,0 260x132
+elsewhere  0,0 260x132
+tailscale  0,76 260x56

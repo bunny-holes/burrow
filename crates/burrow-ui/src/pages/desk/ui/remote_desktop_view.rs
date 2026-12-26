@@ -31,6 +31,14 @@ pub(crate) enum RemoteDesktopSwitch {
 }
 
 impl RemoteDesktopSwitch {
+    pub(super) fn label(self) -> &'static str {
+        match self {
+            Self::Open => "Open Remote Desktop",
+            Self::TurnOn => "Turn on Remote Desktop",
+            Self::TurningOn => TURNING_ON,
+        }
+    }
+
     /// What the button beside a computer's name says.
     fn short_label(self) -> &'static str {
         match self {
@@ -40,8 +48,16 @@ impl RemoteDesktopSwitch {
         }
     }
 
+    pub(super) fn beside(self, id: impl Into<saseon::ElementId>, name: &str) -> Button {
+        Button::new(id)
+            .label(self.short_label())
+            .accessibility_label(self.says(name))
+            .with_size(Size::Small)
+            .disabled(self == Self::TurningOn)
+    }
+
     /// What it does, for a button that is read out alone.
-    fn says(self, name: &str) -> SharedString {
+    pub(super) fn says(self, name: &str) -> SharedString {
         match self {
             Self::Open => format!("Open Remote Desktop to {name}").into(),
             Self::TurnOn => format!("Turn on Remote Desktop to {name}").into(),
@@ -82,11 +98,8 @@ impl RenderOnce for RemoteDesktopOffersView {
             ListItem::new(("remote-desktop-computer", index))
                 .title(name.clone())
                 .action(
-                    Button::new(("remote-desktop-offer", index))
-                        .label(switch.short_label())
-                        .accessibility_label(switch.says(&name))
-                        .with_size(Size::Small)
-                        .disabled(switch == RemoteDesktopSwitch::TurningOn)
+                    switch
+                        .beside(("remote-desktop-offer", index), &name)
                         .on_click(move |_, window, cx| press(&computer, window, cx)),
                 )
         });
@@ -121,14 +134,9 @@ impl<F: Fn(&ClickEvent, &mut Window, &mut App) + 'static> RenderOnce for RemoteD
             cx.theme(),
         )
         .children(switch.map(|switch| {
-            let (label, waiting) = match switch {
-                RemoteDesktopSwitch::Open => ("Open Remote Desktop", false),
-                RemoteDesktopSwitch::TurnOn => ("Turn on Remote Desktop", false),
-                RemoteDesktopSwitch::TurningOn => (TURNING_ON, true),
-            };
             Button::new("remote-desktop-button")
-                .label(label)
-                .disabled(waiting)
+                .label(switch.label())
+                .disabled(switch == RemoteDesktopSwitch::TurningOn)
                 .on_click(press)
         }))
     }

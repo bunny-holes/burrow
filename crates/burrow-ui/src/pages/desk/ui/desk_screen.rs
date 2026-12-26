@@ -660,10 +660,19 @@ impl Render for DeskScreen {
             Some(picking) => board.picking(picking),
             None => board,
         };
-        let outside = self.snapshot.as_ref().and_then(api::outside_state);
+        let outside = self
+            .snapshot
+            .as_ref()
+            .and_then(|snapshot| api::outside_state(snapshot, self.chosen.as_ref()));
         let desk = match outside {
-            // Nothing is heard nearby either, so there is no shelf.
-            Some(state) => OutsideView { state }.into_any_element(),
+            Some(state) => OutsideView {
+                state,
+                select: Box::new(cx.listener(|desk, id: &ComputerId, _, cx| desk.choose(id, cx))),
+                remote: Box::new(
+                    cx.listener(|desk, id: &ComputerId, _, cx| desk.press_remote_desktop(id, cx)),
+                ),
+            }
+            .into_any_element(),
             None => div()
                 .v_flex()
                 .gap_by(Space::Inset)
@@ -678,7 +687,7 @@ impl Render for DeskScreen {
         let elsewhere = self
             .snapshot
             .as_ref()
-            .map(|snapshot| api::elsewhere_state(snapshot, self.chosen.as_ref()));
+            .and_then(|snapshot| api::elsewhere_state(snapshot, self.chosen.as_ref()));
         // The draft's frame: the board and the shelf in the left column, the inspector at the right.
         div()
             .size_full()
@@ -749,9 +758,14 @@ impl Render for DeskScreen {
                                     )),
                                 }
                             }))
-                            .children(elsewhere.into_iter().flatten().map(|state| ElsewhereView {
+                            .children(elsewhere.map(|state| ElsewhereView {
                                 state,
                                 actions: ElsewhereActions {
+                                    remote: Box::new(cx.listener(
+                                        |desk, id: &ComputerId, _, cx| {
+                                            desk.press_remote_desktop(id, cx);
+                                        },
+                                    )),
                                     select: Box::new(cx.listener(
                                         |desk, computer: &ComputerId, _, cx| {
                                             desk.choose(computer, cx);

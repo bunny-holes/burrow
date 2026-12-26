@@ -30,12 +30,17 @@ them that means nothing on another computer. On Linux the system is not asked: o
 With [Tailscale](https://tailscale.com) on both, two paired computers find each other when they are apart: the one at work
 from home, or either from a café. **Elsewhere** lists the computers of your other places and says how each is reached.
 
+Outside your places, **Elsewhere** takes the room of the board. Open Remote Desktop from a linked Windows
+computer’s card, or select any card to see its details. Computers that do not answer are on the shelf below.
+**Here** shows this computer, the state of Tailscale and **Make this a place**. When you return to a known network,
+its desk opens automatically.
+
 - **Tailscale · 18 ms:** it is linked, and that is how long the way there and back takes. Choose a Windows computer to
   open its screen, or to turn Remote Desktop on there first, as the sections below say.
 - **Not answering:** this computer knows where it is, but gets no answer. It is off or asleep, Burrow does not run there,
   or Tailscale is off there. Burrow tries again by itself.
 - **Not reachable:** Tailscale is off on this computer, sharing is stopped here, or that computer never said where it
-  answers. The line below the list says which.
+  answers. The Tailscale note says which.
 - **Nearby, on the shelf:** it is on this network. Place it to share with it here.
 
 Nothing needs to be set up. Two computers tell each other where they answer over Tailscale while they are connected at one
@@ -108,9 +113,10 @@ other desks after about ten seconds.
 
 ## Open a Windows computer's screen
 
-**Remote Desktop**, at the right of the board, lists the connected Windows computers whose screen can be opened. Choose
-**Open** beside one, or choose its card and then **Open Remote Desktop**. Its screen gets a window of its own, so the desk
-stays free beside it. Burrow connects by itself; no other Remote Desktop app is needed.
+Choose **Open** beside a connected Windows computer under **Remote Desktop** for this desk or **Elsewhere** for
+another place. Outside your places, choose **Open Remote Desktop** on its card. You can also select the computer
+and open it from its details. Its screen gets a window of its own. Burrow connects directly, so you need no other
+Remote Desktop app.
 
 1. Sign in with an account of that computer that has a password and is an administrator there or one of its Remote Desktop
    users: its name, `DOMAIN\name`, or the e-mail address of a Microsoft account. The password goes to that computer alone and

@@ -38,11 +38,12 @@ use crate::pages::debug::{
 use crate::pages::desk::{
     self, AccessState, AccessView, AirDropNoticeView, BoardCardState, BoardPicking, BoardState,
     BoardView, CardLook, ElsewhereActions, ElsewhereState, ElsewhereView, FarGroup, FarState,
-    InspectorState, InspectorView, JoinLook, JoinState, LockScreen, NoticeState, OutsideState,
-    OutsideView, PairingHintState, PairingHintView, PairingState, PairingView, PermissionsState,
-    PermissionsView, RemoteDesktopOffer, RemoteDesktopOffersView, RemoteDesktopState,
-    RemoteDesktopSwitch, RemoteDesktopView, ShelfActions, ShelfCardLook, ShelfCardState,
-    ShelfState, ShelfView, SshOffer, TailscaleState, ToastNews, code_field, pairing_dialog_of,
+    InspectorState, InspectorView, JoinLook, JoinState, LockScreen, NoticeState, OutsideCard,
+    OutsideState, OutsideView, PairingHintState, PairingHintView, PairingState, PairingView,
+    PermissionsState, PermissionsView, RemoteDesktopOffer, RemoteDesktopOffersView,
+    RemoteDesktopState, RemoteDesktopSwitch, RemoteDesktopView, ShelfActions, ShelfCardLook,
+    ShelfCardState, ShelfState, ShelfView, SshOffer, TailscaleState, ToastNews, code_field,
+    pairing_dialog_of,
 };
 use crate::pages::log::{LogLevel, LogLine, LogState, LogView};
 use crate::pages::remote_screen::{
@@ -102,7 +103,7 @@ struct Story {
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 101] = [
+const STORIES: [Story; 103] = [
     Story {
         key: "window",
         title: "Window: the frame and its rows, with the toolbar sharing and an empty panel",
@@ -800,11 +801,25 @@ const STORIES: [Story; 101] = [
         view: outside_desk,
     },
     Story {
+        key: "outside-empty",
+        title: "Desk: outside with Tailscale off",
+        frame: StoryFrame::Draft(DRAFT_DESK_WIDTH),
+        pointer: None,
+        view: outside_empty,
+    },
+    Story {
         key: "elsewhere",
         title: "Desk: the paired computers of other places",
         frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
         pointer: None,
         view: elsewhere,
+    },
+    Story {
+        key: "elsewhere-empty",
+        title: "Desk: nobody elsewhere",
+        frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
+        pointer: None,
+        view: elsewhere_empty,
     },
     Story {
         key: "elsewhere-tailscale-off",
@@ -1095,21 +1110,60 @@ fn place_form_existing(_: &Theme) -> AnyElement {
     NamingAPlace { existing: true }.into_any_element()
 }
 
-fn outside_desk(_: &Theme) -> AnyElement {
+fn outside_as(state: OutsideState) -> AnyElement {
     OutsideView {
-        state: OutsideState {
-            heading: "Nothing is shared on this network".into(),
-            why: "It is not one of your places. Make it one, and the computers here can share."
-                .into(),
-        },
+        state,
+        select: Box::new(|_, _, _| {}),
+        remote: Box::new(|_, _, _| {}),
     }
     .into_any_element()
+}
+
+fn outside_desk(_: &Theme) -> AnyElement {
+    let card = |id: &str, name: &'static str, office: bool, linked: bool| OutsideCard {
+        id: ComputerId::from_claim(id).expect("a sample id is letters"),
+        name: name.into(),
+        os: Os::Windows,
+        place: Some(if office {
+            ("Office".into(), Mark::Steps)
+        } else {
+            ("Home".into(), Mark::Ears)
+        }),
+        reach: match (linked, office) {
+            (true, true) => "Tailscale · 19 ms",
+            (true, false) => "Tailscale · 18 ms",
+            (false, _) => "Not answering",
+        }
+        .into(),
+        selected: id == "surface",
+        switch: linked.then_some(RemoteDesktopSwitch::Open),
+    };
+    outside_as(OutsideState {
+        linked: vec![
+            card("desk", "desk-pc", true, true),
+            card("surface", "surface-7", false, true),
+        ],
+        silent: vec![
+            card("thinkpad", "thinkpad", true, false),
+            card("kiosk", "kiosk-02", false, false),
+        ],
+        why: "None of them answers.".into(),
+    })
+}
+
+fn outside_empty(_: &Theme) -> AnyElement {
+    outside_as(OutsideState {
+        linked: vec![],
+        silent: vec![],
+        why: "Tailscale is off on this computer.".into(),
+    })
 }
 
 fn elsewhere_as(state: ElsewhereState) -> AnyElement {
     ElsewhereView {
         state,
         actions: ElsewhereActions {
+            remote: Box::new(|_, _, _| {}),
             select: Box::new(|_, _, _| {}),
             make_a_place: Box::new(|_, _, _| {}),
         },
@@ -1124,6 +1178,7 @@ fn elsewhere(_: &Theme) -> AnyElement {
         is_reached,
         reach: SharedString::new_static(reach),
         is_selected,
+        switch: (id == "surface").then_some(RemoteDesktopSwitch::Open),
     };
     let groups = vec![
         FarGroup {
@@ -1135,7 +1190,7 @@ fn elsewhere(_: &Theme) -> AnyElement {
                     (true, "Tailscale \u{b7} 18 ms"),
                     false,
                 ),
-                far("kiosk", "kiosk", (false, "Not answering"), true),
+                far("kiosk", "kiosk-02", (false, "Not answering"), true),
                 far(
                     "thinkpad",
                     "thinkpad",
@@ -1170,6 +1225,7 @@ fn elsewhere_tailscale_off(_: &Theme) -> AnyElement {
                 is_reached: false,
                 reach: "Not reachable".into(),
                 is_selected: false,
+                switch: None,
             }],
         }],
         tailscale: Some(TailscaleState {
@@ -1181,8 +1237,28 @@ fn elsewhere_tailscale_off(_: &Theme) -> AnyElement {
     })
 }
 
+fn tailscale_here() -> TailscaleState {
+    TailscaleState {
+        status: "On".into(),
+        is_on: true,
+        note: "The way to computers at other places.".into(),
+    }
+}
+
+fn elsewhere_empty(_: &Theme) -> AnyElement {
+    elsewhere_as(ElsewhereState::Computers {
+        groups: Vec::new(),
+        tailscale: Some(tailscale_here()),
+    })
+}
+
 fn elsewhere_outside(_: &Theme) -> AnyElement {
-    elsewhere_as(ElsewhereState::Outside { can_ask: true })
+    elsewhere_as(ElsewhereState::Outside {
+        can_ask: true,
+        name: "studio-mac".into(),
+        os: Os::Mac,
+        tailscale: Some(tailscale_here()),
+    })
 }
 
 fn inspector_elsewhere(_: &Theme) -> AnyElement {

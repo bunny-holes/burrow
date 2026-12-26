@@ -1,0 +1,13 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Region "Elsewhere"
+    Label  value="No computer can be reached from here"
+    Label  value="Tailscale is off on this computer."
+  Region "Not answering"
+
+story    0,0 914x578
+outside  0,0 914x411.5
+silent   0,427.5 914x150.5

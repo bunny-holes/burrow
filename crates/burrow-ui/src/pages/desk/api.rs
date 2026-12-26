@@ -21,9 +21,10 @@ use crate::shared::text::whole_milliseconds;
 use super::ui::{
     AccessState, BoardCardState, BoardState, CardLook, ElsewhereState, FarGroup, FarState,
     InspectorState, JoinLook, JoinState, LockScreen, Namesake, NoticeState, OpenRemoteDesktop,
-    OutsideState, PairingAskState, PairingHintState, PermissionsState, RemoteDesktopAsk,
-    RemoteDesktopOffer, RemoteDesktopState, RemoteDesktopSwitch, RemoveAsk, ShelfCardLook,
-    ShelfCardState, ShelfState, SshAsk, SshOffer, TailscaleState, ToastNews, ToastState, TrustAsk,
+    OutsideCard, OutsideState, PairingAskState, PairingHintState, PermissionsState,
+    RemoteDesktopAsk, RemoteDesktopOffer, RemoteDesktopState, RemoteDesktopSwitch, RemoveAsk,
+    ShelfCardLook, ShelfCardState, ShelfState, SshAsk, SshOffer, TailscaleState, ToastNews,
+    ToastState, TrustAsk,
 };
 
 /// This computer's permissions, whatever they are. While sharing is stopped nothing asks the system, so no answer stands.
@@ -151,34 +152,66 @@ fn desks_text(snapshot: &Snapshot, computer: &ComputerId) -> SharedString {
 
 /// What stands in the board's room while this computer is at no place; none at one. Between two networks the desk of the
 /// last place stays in sight.
-pub(super) fn outside_state(snapshot: &Snapshot) -> Option<OutsideState> {
-    let (heading, why) = match snapshot.whereabouts {
+pub(super) fn outside_state(
+    snapshot: &Snapshot,
+    chosen: Option<&ComputerId>,
+) -> Option<OutsideState> {
+    let why = match snapshot.whereabouts {
         Whereabouts::At { .. } | Whereabouts::Between { last: Some(_) } => return None,
-        Whereabouts::Between { last: None } => (
-            "Checking the network",
-            "The desk opens once it is known which network this is.",
-        ),
-        Whereabouts::Outside { network: Some(_) } => (
-            "Nothing is shared on this network",
-            "It is not one of your places. Make it one, and the computers here can share.",
-        ),
-        Whereabouts::Outside { network: None } => (
-            "Nothing is shared here",
-            "This computer is on no network that Burrow can know again.",
-        ),
+        Whereabouts::Between { last: None } => "The network changed.",
+        Whereabouts::Outside { .. } => match snapshot.tailscale {
+            Some(Tailscale::Off) => "Tailscale is off on this computer.",
+            Some(Tailscale::NotInstalled) => "Tailscale is not installed on this computer.",
+            _ if snapshot.sharing != Sharing::On => "Sharing is stopped on this computer.",
+            _ => "None of them answers.",
+        },
     };
-    Some(OutsideState {
-        heading: heading.into(),
+    let mut state = OutsideState {
+        linked: Vec::new(),
+        silent: Vec::new(),
         why: why.into(),
-    })
+    };
+    for far in &snapshot.elsewhere {
+        let computer = &far.computer;
+        let place = snapshot
+            .places
+            .iter()
+            .find(|place| Some(place.id) == far.place);
+        let linked = matches!(far.reach, Reach::Tailscale { .. });
+        let card = OutsideCard {
+            id: computer.id.clone(),
+            name: computer.name.to_string().into(),
+            os: computer.os,
+            place: place.map(|place| (place.name.to_string().into(), place.mark)),
+            reach: reach_text(far.reach).1,
+            selected: chosen == Some(&computer.id),
+            switch: remote_switch(snapshot, computer),
+        };
+        if linked {
+            state.linked.push(card);
+        } else {
+            state.silent.push(card);
+        }
+    }
+    Some(state)
 }
 
-/// The paired computers that are not on the desk in sight, under their places, and outside what makes the network a place.
-/// None at a place that has every one of them on its desk.
+/// At a place the panel lists the other computers. Outside they have the board, leaving this computer here.
 pub(super) fn elsewhere_state(
     snapshot: &Snapshot,
     chosen: Option<&ComputerId>,
-) -> Vec<ElsewhereState> {
+) -> Option<ElsewhereState> {
+    if snapshot.whereabouts.place().is_none() {
+        return Some(ElsewhereState::Outside {
+            can_ask: matches!(
+                snapshot.whereabouts,
+                Whereabouts::Outside { network: Some(_) }
+            ),
+            name: snapshot.this_computer.name.to_string().into(),
+            os: snapshot.this_computer.os,
+            tailscale: tailscale_state(snapshot),
+        });
+    }
     let mut groups: Vec<FarGroup> = Vec::new();
     let places = snapshot.places.iter().map(Some).chain([None]);
     for place in places {
@@ -194,6 +227,7 @@ pub(super) fn elsewhere_state(
                     is_reached,
                     reach,
                     is_selected: chosen == Some(&far.computer.id),
+                    switch: remote_switch(snapshot, &far.computer),
                 }
             })
             .collect();
@@ -204,20 +238,10 @@ pub(super) fn elsewhere_state(
             });
         }
     }
-    let outside = match snapshot.whereabouts {
-        Whereabouts::At { .. } | Whereabouts::Between { last: Some(_) } => None,
-        Whereabouts::Between { last: None } => Some(ElsewhereState::Outside { can_ask: false }),
-        Whereabouts::Outside { network } => Some(ElsewhereState::Outside {
-            can_ask: network.is_some(),
-        }),
-    };
-    outside
-        .into_iter()
-        .chain((!groups.is_empty()).then(|| ElsewhereState::Computers {
-            groups,
-            tailscale: tailscale_state(snapshot),
-        }))
-        .collect()
+    (!groups.is_empty() || snapshot.tailscale.is_some()).then(|| ElsewhereState::Computers {
+        groups,
+        tailscale: tailscale_state(snapshot),
+    })
 }
 
 /// How the Tailscale on this computer is, and what that means for the computers elsewhere: why they cannot be reached, or
@@ -804,33 +828,22 @@ pub(super) fn remote_desktop_state(
     })
 }
 
-/// The Windows computers whose screen can be opened from here now, or whose Remote Desktop can be turned on: those of the
-/// desk, then those elsewhere that are linked, and each but the one chosen, of which `remote_desktop_state` says more.
+/// Windows computers connected on the desk. Elsewhere has its own buttons, and the inspector has the chosen one's.
 pub(super) fn remote_desktop_offers(
     snapshot: &Snapshot,
     chosen: Option<&ComputerId>,
 ) -> Vec<RemoteDesktopOffer> {
-    let on_desk = |id: &ComputerId| {
-        let mut desk = snapshot.desk.iter();
-        desk.any(|on_desk| &on_desk.computer.id == id)
-    };
-    let elsewhere = snapshot.elsewhere.iter().map(|far| &far.computer);
-    let others = snapshot.desk.iter().map(|on_desk| &on_desk.computer);
-    others
-        .chain(elsewhere.filter(|computer| !on_desk(&computer.id)))
-        .filter(|computer| computer.os == Os::Windows && Some(&computer.id) != chosen)
+    if snapshot.whereabouts.place().is_none() {
+        return Vec::new();
+    }
+    snapshot
+        .desk
+        .iter()
+        .filter(|on_desk| on_desk.status == ComputerStatus::Connected)
+        .map(|on_desk| &on_desk.computer)
+        .filter(|computer| Some(&computer.id) != chosen)
         .filter_map(|computer| {
-            let switch = match remote_desktop_there(snapshot, &computer.id)? {
-                RemoteDesktopThere::Said(RemoteDesktopStatus::On) => RemoteDesktopSwitch::Open,
-                RemoteDesktopThere::Said(RemoteDesktopStatus::Off) => RemoteDesktopSwitch::TurnOn,
-                RemoteDesktopThere::TurningOn => RemoteDesktopSwitch::TurningOn,
-                RemoteDesktopThere::NotSaid
-                | RemoteDesktopThere::Said(
-                    RemoteDesktopStatus::HeldOff
-                    | RemoteDesktopStatus::NoHost
-                    | RemoteDesktopStatus::Unreadable,
-                ) => return None,
-            };
+            let switch = remote_switch(snapshot, computer)?;
             Some(RemoteDesktopOffer {
                 computer: computer.id.clone(),
                 name: computer.name.to_string().into(),
@@ -838,6 +851,23 @@ pub(super) fn remote_desktop_offers(
             })
         })
         .collect()
+}
+
+fn remote_switch(snapshot: &Snapshot, computer: &Computer) -> Option<RemoteDesktopSwitch> {
+    if computer.os != Os::Windows {
+        return None;
+    }
+    Some(match remote_desktop_there(snapshot, &computer.id)? {
+        RemoteDesktopThere::Said(RemoteDesktopStatus::On) => RemoteDesktopSwitch::Open,
+        RemoteDesktopThere::Said(RemoteDesktopStatus::Off) => RemoteDesktopSwitch::TurnOn,
+        RemoteDesktopThere::TurningOn => RemoteDesktopSwitch::TurningOn,
+        RemoteDesktopThere::NotSaid
+        | RemoteDesktopThere::Said(
+            RemoteDesktopStatus::HeldOff
+            | RemoteDesktopStatus::NoHost
+            | RemoteDesktopStatus::Unreadable,
+        ) => return None,
+    })
 }
 
 /// What a paired computer said of Remote Desktop to it; none while it is connected neither nearby nor over Tailscale.
@@ -1839,7 +1869,7 @@ mod tests {
         let said = |reach| {
             let (snapshot, _) = with_far(reach);
             let states = elsewhere_state(&snapshot, None);
-            let Some(ElsewhereState::Computers { groups, .. }) = states.last() else {
+            let Some(ElsewhereState::Computers { groups, .. }) = states.as_ref() else {
                 panic!("it is listed: {states:?}");
             };
             let far = &groups[0].computers[0];
@@ -1859,6 +1889,93 @@ mod tests {
         for reach in [Reach::OutOfReach, Reach::NoWay] {
             assert_eq!(said(reach), (false, "Not reachable".to_owned()));
         }
+    }
+
+    #[test]
+    fn tailscale_is_shown_before_there_is_anybody_elsewhere() {
+        let mut snapshot = butterbook();
+        snapshot.tailscale = Some(tailscale_on(1));
+        let Some(ElsewhereState::Computers { groups, tailscale }) =
+            elsewhere_state(&snapshot, None)
+        else {
+            panic!("the panel stays at a place");
+        };
+        assert_eq!(groups, []);
+        assert!(tailscale.expect("the system says").is_on);
+    }
+
+    #[test]
+    fn outside_only_linked_computers_have_a_screen_to_open() {
+        let (mut snapshot, id) = with_far(LINKED);
+        snapshot.whereabouts = Whereabouts::Outside {
+            network: Some(burrow_testkit::build::network(9)),
+        };
+        snapshot.tailscale = Some(tailscale_on(1));
+        snapshot.elsewhere.push(Far {
+            computer: computer_with_fingerprint(8, "mini"),
+            place: None,
+            reach: Reach::Silent,
+        });
+        let state = outside_state(&snapshot, Some(&id)).expect("no place");
+        assert_eq!(state.linked.len(), 1);
+        assert!(state.linked[0].selected);
+        assert_eq!(state.linked[0].switch, Some(RemoteDesktopSwitch::Open));
+        assert_eq!(state.silent.len(), 1);
+        assert_eq!(state.silent[0].reach.as_str(), "Not answering");
+        assert_eq!(state.silent[0].switch, None);
+        assert!(matches!(
+            elsewhere_state(&snapshot, Some(&id)),
+            Some(ElsewhereState::Outside {
+                can_ask: true,
+                tailscale: Some(TailscaleState { is_on: true, .. }),
+                ..
+            })
+        ));
+        assert_eq!(remote_desktop_offers(&snapshot, None), []);
+        snapshot.whereabouts = Whereabouts::Between {
+            last: burrow_testkit::build::at_home().place(),
+        };
+        assert_eq!(outside_state(&snapshot, None), None);
+    }
+
+    #[test]
+    fn outside_an_empty_board_explains_why_nobody_answers() {
+        let (mut snapshot, _) = with_far(Reach::OutOfReach);
+        snapshot.whereabouts = Whereabouts::Outside { network: None };
+        snapshot.sharing = Sharing::On;
+        for (tailscale, why) in [
+            (Tailscale::Off, "Tailscale is off on this computer."),
+            (
+                Tailscale::NotInstalled,
+                "Tailscale is not installed on this computer.",
+            ),
+            (tailscale_on(1), "None of them answers."),
+        ] {
+            snapshot.tailscale = Some(tailscale);
+            let state = outside_state(&snapshot, None).expect("outside");
+            assert_eq!(state.linked, []);
+            assert_eq!(state.why.as_str(), why);
+        }
+        snapshot.sharing = Sharing::Stopped;
+        assert_eq!(
+            outside_state(&snapshot, None)
+                .expect("outside")
+                .why
+                .as_str(),
+            "Sharing is stopped on this computer."
+        );
+        snapshot.whereabouts = Whereabouts::Between { last: None };
+        assert_eq!(
+            outside_state(&snapshot, None)
+                .expect("between")
+                .why
+                .as_str(),
+            "The network changed."
+        );
+        assert!(matches!(
+            elsewhere_state(&snapshot, None),
+            Some(ElsewhereState::Outside { can_ask: false, .. })
+        ));
     }
 
     #[test]
@@ -1933,9 +2050,15 @@ mod tests {
 
         let state = remote_desktop_state(&snapshot, Some(&id)).expect("it is described");
         assert_eq!(state.switch, Some(RemoteDesktopSwitch::Open));
-        let offers = remote_desktop_offers(&snapshot, None).into_iter();
-        let offered: Vec<_> = offers.map(|offer| (offer.computer, offer.switch)).collect();
-        assert_eq!(offered, [(id.clone(), RemoteDesktopSwitch::Open)]);
+        assert_eq!(remote_desktop_offers(&snapshot, None), []);
+        let Some(ElsewhereState::Computers { groups, .. }) = elsewhere_state(&snapshot, None)
+        else {
+            panic!("it has a row")
+        };
+        assert_eq!(
+            groups[0].computers[0].switch,
+            Some(RemoteDesktopSwitch::Open)
+        );
         let opened = open_remote_desktop(&snapshot, &id).expect("it opens");
         assert_eq!(opened.computer.id, id);
         assert_eq!(opened.there, There::of(&snapshot, &id));
@@ -1979,8 +2102,8 @@ mod tests {
         assert!(!asked.everywhere, "off this desk, as any card");
         assert_eq!(
             remote_desktop_offers(&snapshot, None).len(),
-            1,
-            "it is offered once"
+            0,
+            "only its row in Elsewhere offers it"
         );
         assert!(open_remote_desktop(&snapshot, &id).is_some());
     }

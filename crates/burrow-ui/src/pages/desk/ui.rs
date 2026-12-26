@@ -40,9 +40,9 @@ pub(crate) use inspector_view::{InspectorState, LockScreen, SshOffer};
 #[cfg(debug_assertions)]
 pub(crate) use notices::notice;
 pub(crate) use notices::{NoticeState, Notices, ShowDesk, ShowShelf};
-pub(crate) use outside_view::OutsideState;
 #[cfg(debug_assertions)]
 pub(crate) use outside_view::OutsideView;
+pub(crate) use outside_view::{OutsideCard, OutsideState};
 pub(crate) use pairing_hint_view::PairingHintState;
 #[cfg(debug_assertions)]
 pub(crate) use pairing_hint_view::PairingHintView;

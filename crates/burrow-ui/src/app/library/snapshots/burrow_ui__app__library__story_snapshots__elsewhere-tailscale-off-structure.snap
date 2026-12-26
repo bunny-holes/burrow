@@ -5,7 +5,7 @@ expression: light
 Window
   Group "Elsewhere"
     Heading "Home"  level=4
-    Button "surface-7, Not reachable"  on_action=Click,Focus
+    Button "surface-7, at Home, Not reachable"  on_action=Click,Focus
       Label  value=surface-7
       Label  value="Not reachable"
     Label  value="Tailscale: Off"
