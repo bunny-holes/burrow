@@ -36,9 +36,7 @@ burrow-testkit = { path = "crates/burrow-testkit" }
 # Our own crate (bunny-holes/saseon), following its main branch; Cargo.lock holds the commit, and
 # `cargo update -p saseon` takes the latest. Its parts and its charts, without the carousel, the diff and the speech,
 # which Burrow does not use.
-# TODO(#64): until bunny-holes/saseon#141, #143, #144, #148, #150, #151, #152 and #171 to #176 are in its `main`, this is
-# the branch that has them all; then it is `branch = "main"` again.
-saseon = { git = "https://github.com/bunny-holes/saseon", branch = "XIYO/burrow-64-integration", default-features = false, features = ["parts", "chart"] }
+saseon = { git = "https://github.com/bunny-holes/saseon", branch = "main", default-features = false, features = ["parts", "chart"] }
 # The channel GPUI already uses: the core thread hands snapshots to a GPUI foreground task through it.
 async-channel = "2"
 # The Objective-C runtime, through which burrow-clipboard asks the macOS pasteboard.
@@ -72,12 +70,10 @@ tracing = { version = "0.1", default-features = false, features = ["std"] }
 # another's in, on macOS and Windows) for `burrow-input`, `remote_desktop` (says whether Windows takes Remote Desktop
 # connections, and turns that on) for `burrow-remote-desktop`. It follows jeopseon's main branch; Cargo.lock holds the
 # commit. mdns-sd writes `log` lines, which the bin routes into tracing.
-# Until bunny-holes/jeopseon#41, #61 and #67 are merged, this one and the next follow a branch that holds all three: a
-# Mac's gestures on Windows (#105), the lock screen left alone (#128) and Tailscale (#185).
-jeopseon = { git = "https://github.com/bunny-holes/jeopseon", branch = "XIYO/burrow-integration" }
+jeopseon = { git = "https://github.com/bunny-holes/jeopseon", branch = "main" }
 # Which network this computer is on, by its router, and how its Tailscale is, on macOS and Windows: `burrow-network`. A crate
 # of its own beside the one above.
-jeopseon-network = { git = "https://github.com/bunny-holes/jeopseon", branch = "XIYO/burrow-integration" }
+jeopseon-network = { git = "https://github.com/bunny-holes/jeopseon", branch = "main" }
 # Core Foundation on macOS, for `burrow-input` to read whether Universal Control is on and `burrow-airdrop` whether
 # AirDrop is. The version jeopseon builds; `-sys` for the preference calls it does not wrap.
 core-foundation = "=0.10.1"
