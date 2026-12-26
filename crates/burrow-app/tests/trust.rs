@@ -380,7 +380,10 @@ proptest! {
                             prop_assert!(studio.is_vouched(computer), "{step:?}: {computer:?} is kept");
                         }
                     }
-                    Effect::TakeClipboards(on) => {
+                    Effect::SetPaired {
+                        connection: on,
+                        paired: true,
+                    } => {
                         prop_assert!(studio.shares_on(&snapshot, *on), "{step:?}: {on:?}");
                     }
                     Effect::Enter { .. } | Effect::Emulate(_) | Effect::WriteClipboard(_) => {

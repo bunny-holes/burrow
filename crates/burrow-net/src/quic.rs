@@ -227,16 +227,9 @@ impl Transport for QuicTransport {
         });
     }
 
-    fn take_clipboards(&mut self, connection: ConnectionId) {
+    fn set_paired(&mut self, connection: ConnectionId, paired: bool) {
         self.queue(connection, |standing| {
-            standing.set_takes(true);
-            true
-        });
-    }
-
-    fn refuse_clipboards(&mut self, connection: ConnectionId) {
-        self.queue(connection, |standing| {
-            standing.set_takes(false);
+            standing.set_paired(paired);
             true
         });
     }
@@ -337,17 +330,22 @@ struct Standing {
     clipboards: Arc<streams::Newest>,
     /// Told once for each code the core expects to be typed on the other end. It keeps one that is not used yet.
     expected: Arc<Notify>,
-    /// Whether the core takes the clipboards of the other end, which the readers of its streams follow.
-    takes: watch::Sender<bool>,
+    /// Whether the other end is paired with this computer, which the readers of its streams follow: clipboards are left
+    /// unread (#143) and messages are paced (#188) until then.
+    paired: watch::Sender<bool>,
 }
 
 impl Standing {
-    fn set_takes(&self, takes: bool) {
-        // Streams the other end was allowed before it was refused can still come. Their readers leave them unread.
-        let streams = if takes { ONE_WAY_STREAMS } else { BEFORE_TAKEN };
+    fn set_paired(&self, paired: bool) {
+        // Streams the other end was allowed before it was unpaired can still come. Their readers leave them unread.
+        let streams = if paired {
+            ONE_WAY_STREAMS
+        } else {
+            BEFORE_TAKEN
+        };
         self.connection
             .set_max_concurrent_uni_streams(VarInt::from_u32(streams));
-        self.takes.send_replace(takes);
+        self.paired.send_replace(paired);
     }
 }
 
@@ -517,7 +515,7 @@ async fn hold(connection: Connection, peer: Peer, side: Side, shared: &Arc<Share
     let (outbox, messages) = unbounded_channel();
     let clipboards = Arc::new(streams::Newest::default());
     let expected = Arc::new(Notify::new());
-    let (takes, readers_follow) = watch::channel(false);
+    let (paired, readers_follow) = watch::channel(false);
     shared.stand(
         id,
         Standing {
@@ -525,7 +523,7 @@ async fn hold(connection: Connection, peer: Peer, side: Side, shared: &Arc<Share
             outbox,
             clipboards: Arc::clone(&clipboards),
             expected: Arc::clone(&expected),
-            takes,
+            paired,
             other: peer.fingerprint,
         },
     );
@@ -745,9 +743,12 @@ mod tests {
 
     impl Raw {
         /// What the core says once the two are paired, or are no longer.
-        fn set_takes(&self, takes: bool) {
+        fn set_paired(&self, paired: bool) {
             let standing = self.shared.standing.lock().expect("no test panicked");
-            standing.get(&self.id).expect("it stands").set_takes(takes);
+            standing
+                .get(&self.id)
+                .expect("it stands")
+                .set_paired(paired);
         }
 
         /// What the core says when it shows the code, and after each wrong one it counted.
@@ -811,7 +812,7 @@ mod tests {
             let loopback = Loopback::new();
             for tags in [&[2][..], &[0, 0], &[1], &[0, 1]] {
                 let raw = loopback.stand().await;
-                raw.set_takes(true);
+                raw.set_paired(true);
                 for tag in tags {
                     let mut stream = raw.connection.open_uni().await.expect("open");
                     stream.write_all(&[*tag]).await.expect("write tag");
@@ -866,7 +867,7 @@ mod tests {
             assert!(another.await.is_err(), "no third stream one way");
 
             // Once the two are paired the rest comes.
-            raw.set_takes(true);
+            raw.set_paired(true);
             stream.write_all(&bytes[written..]).await.expect("the rest");
             stream.finish().expect("finish stream");
             let told = tokio::time::timeout(PATIENCE, async {
@@ -885,14 +886,14 @@ mod tests {
     fn a_clipboard_on_its_way_when_the_pairing_ends_is_let_go_of() {
         on_loopback(async {
             let raw = Loopback::new().stand().await;
-            raw.set_takes(true);
+            raw.set_paired(true);
             let (_, bytes) = large_clipboard();
             let half = bytes.len() / 2;
             let mut stream = raw.connection.open_uni().await.expect("open");
             // More than may be on its way, so this much was read when it is all written.
             stream.write_all(&bytes[..half]).await.expect("half of it");
 
-            raw.set_takes(false);
+            raw.set_paired(false);
 
             let stopped = tokio::time::timeout(PATIENCE, stream.stopped()).await;
             assert_eq!(
@@ -1023,6 +1024,65 @@ mod tests {
                 "{closed}"
             );
             raw.holding.await.expect("reader ended");
+        });
+    }
+
+    async fn recv_probes(events: &mut UnboundedReceiver<Event>, count: usize) {
+        let mut seen = 0;
+        while seen < count {
+            match events.recv().await {
+                Some(Event::Received {
+                    message: Message::Probe(_),
+                    ..
+                }) => seen += 1,
+                Some(_) => {}
+                None => panic!("events ended after {seen} messages"),
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "needs UDP sockets on loopback"]
+    fn messages_from_an_unpaired_computer_are_paced_and_unpaced_once_paired() {
+        on_loopback(async {
+            let mut raw = Loopback::new().stand().await;
+            let mut stream = raw.connection.open_uni().await.expect("open");
+            let mut batch = vec![wire::MESSAGES];
+            for number in 0..84_u64 {
+                batch.extend(wire::frame(&Message::Probe(number)));
+            }
+            stream.write_all(&batch).await.expect("write burst");
+
+            // The 64-message burst arrives right away; 20 more after it take about 200 ms at 100/s.
+            tokio::time::timeout(PATIENCE, recv_probes(&mut raw.events, 64))
+                .await
+                .expect("the initial burst arrives");
+            let started = std::time::Instant::now();
+            tokio::time::timeout(PATIENCE, recv_probes(&mut raw.events, 20))
+                .await
+                .expect("the paced messages arrive");
+            assert!(
+                started.elapsed() >= Duration::from_millis(150),
+                "unpaired messages arrived too fast: {:?}",
+                started.elapsed()
+            );
+
+            // Once paired, messages arrive without pacing.
+            raw.set_paired(true);
+            let mut paired_batch = Vec::new();
+            for number in 100..300_u64 {
+                paired_batch.extend(wire::frame(&Message::Probe(number)));
+            }
+            let started = std::time::Instant::now();
+            stream.write_all(&paired_batch).await.expect("write paired");
+            tokio::time::timeout(PATIENCE, recv_probes(&mut raw.events, 200))
+                .await
+                .expect("paired messages arrive");
+            assert!(
+                started.elapsed() < Duration::from_millis(500),
+                "paired messages were paced: {:?}",
+                started.elapsed()
+            );
         });
     }
 }

@@ -9,6 +9,11 @@ to move.
 
 ### Security
 
+- An unpaired computer can no longer exhaust memory, stall paired control, fill the disk with logs, or flood OS
+  notifications. Messages from an unpaired connection are paced after a 64-message burst to 100 a second (paired
+  connections stay unlimited), repeated identical log lines are capped at 100 per 10 seconds with a summary count, log
+  files rotate at 4 MiB keeping only the previous file, and pairing-request OS notifications pause for 10 seconds
+  between notices. (#188)
 - A computer you place is trusted only once the code this computer shows was typed on it. Before, only the other
   computer checked the code, and this one took its word: a modified build on the same network, under the name of one of
   yours, was paired as soon as you placed it, got your clipboard and could take control. Now each connection has a code

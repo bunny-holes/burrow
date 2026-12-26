@@ -42,8 +42,7 @@ fn is_pairing(effect: &Effect) -> bool {
                 | Message::Unpair,
             ..
         } | Effect::ExpectCode(_)
-            | Effect::TakeClipboards(_)
-            | Effect::RefuseClipboards(_)
+            | Effect::SetPaired { .. }
     )
 }
 

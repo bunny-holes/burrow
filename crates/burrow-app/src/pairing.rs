@@ -22,14 +22,14 @@
 //! and `Unpair` ends the pairing at every place.
 
 use burrow_domain::{
-    Arranger, Cell, Computer, ComputerId, ComputerName, Delivery, Fingerprint, Followed, Notice,
-    NoticeKind, Os, PAIRING_PATIENCE, PAIRING_TRIES, PairingCode, Placed, Standing, Timestamp,
+    Arranger, Cell, Computer, ComputerId, ComputerName, Fingerprint, Followed, NoticeKind, Os,
+    PAIRING_PATIENCE, PAIRING_TRIES, PairingCode, Placed, Standing, Timestamp,
 };
 
 use crate::control;
 use crate::effect::Effect;
 use crate::logged::{Short, name_of, name_of_id, short_id};
-use crate::news::{announce_on_desk, announce_pairing_ended};
+use crate::news::{announce_on_desk, announce_pairing_ended, pairing_asked};
 use crate::places;
 use crate::port::transport::{ConnectionId, Message, Trust, Typed, Verdict};
 use crate::remote_desktop;
@@ -110,6 +110,22 @@ pub(crate) enum Side {
 /// cross between the two.
 pub(crate) fn is_paired(state: &State, fingerprint: Fingerprint) -> bool {
     state.computer_on_desk(fingerprint).is_some() && state.connections.is_paired(fingerprint)
+}
+
+/// After every message: the transport knows which standing connections are paired with this computer and which are not,
+/// so it takes clipboards (#143) and reads messages at full speed (#188) only from those that are, and holds back every
+/// other. A computer that comes off the desk is no longer paired.
+pub(crate) fn tell_paired(state: &mut State, effects: &mut Vec<Effect>) {
+    for standing in state.connections.iter_mut() {
+        if standing.told_paired == standing.paired {
+            continue;
+        }
+        standing.told_paired = standing.paired;
+        effects.push(Effect::SetPaired {
+            connection: standing.id,
+            paired: standing.paired,
+        });
+    }
 }
 
 /// A connection stood to a computer: what this desk holds of it is said again, as nothing said on an earlier
@@ -1011,12 +1027,7 @@ fn ask(
         return Changed::No;
     }
     tracing::info!(name = %computer.name, fingerprint = %Short(fingerprint), "it placed this computer: asking the user for the code it shows");
-    if state.window.delivery() == Delivery::Os {
-        effects.push(Effect::Notify(Notice::of(
-            NoticeKind::PairingAsked,
-            computer.clone(),
-        )));
-    }
+    pairing_asked(state, now, computer.clone(), effects);
     state.asks.push(Ask {
         fingerprint,
         computer,

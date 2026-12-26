@@ -387,7 +387,10 @@ fn trusting_the_key_of_a_computer_that_trusts_this_one_answers_it_as_its_code_wo
                     how: Trusted::Followed(cell(1, 1)),
                 }
             ),
-            Effect::TakeClipboards(ConnectionId::new(1)),
+            Effect::SetPaired {
+                connection: ConnectionId::new(1),
+                paired: true,
+            },
         ]
     );
     assert_eq!(state.snapshot().pairing, None);

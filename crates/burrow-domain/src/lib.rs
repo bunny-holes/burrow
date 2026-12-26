@@ -37,7 +37,9 @@ pub use input::{Along, Button, Edge, Input, KeyCode, Press};
 pub use key::{ComputerKey, KeyError};
 pub use mark::Mark;
 pub use network::NetworkId;
-pub use notice::{Delivery, Notice, NoticeKind, STARTUP_QUIET, WindowFocus, is_startup_burst};
+pub use notice::{
+    Delivery, Notice, NoticeKind, PAIRING_ASK_PAUSE, STARTUP_QUIET, WindowFocus, is_startup_burst,
+};
 pub use pairing::{PAIRING_PATIENCE, PAIRING_TRIES, PairingCode};
 pub use place::{Place, PlaceId, PlaceName};
 pub use places::{KeptPlace, KeptPlaces, Places, Whereabouts};

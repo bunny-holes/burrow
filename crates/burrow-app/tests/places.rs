@@ -98,8 +98,7 @@ fn apply_at(state: &mut State, secs: u64, msg: Msg) -> (Changed, Vec<Effect>) {
             effect,
             Effect::WatchEdges(_)
                 | Effect::WatchOwnInput(_)
-                | Effect::TakeClipboards(_)
-                | Effect::RefuseClipboards(_)
+                | Effect::SetPaired { .. }
                 | Effect::Send {
                     message: Message::Access(_),
                     ..

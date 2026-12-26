@@ -207,22 +207,15 @@ impl Transport for FakeTransport {
         }
     }
 
-    fn take_clipboards(&mut self, connection: ConnectionId) {
+    fn set_paired(&mut self, connection: ConnectionId, paired: bool) {
         let here = self.end(connection);
         let mut network = lock(&self.network);
         let Some(clipboards) = network.clipboards_for(here) else {
             return;
         };
-        clipboards.taken = true;
-        if let Some(copied) = clipboards.waiting.take() {
+        clipboards.taken = paired;
+        if paired && let Some(copied) = clipboards.waiting.take() {
             network.deliver_clipboard(here, copied);
-        }
-    }
-
-    fn refuse_clipboards(&mut self, connection: ConnectionId) {
-        let here = self.end(connection);
-        if let Some(clipboards) = lock(&self.network).clipboards_for(here) {
-            clipboards.taken = false;
         }
     }
 

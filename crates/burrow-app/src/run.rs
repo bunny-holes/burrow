@@ -120,8 +120,9 @@ fn perform(effect: Effect, ports: &mut Ports, outbox: &Outbox, replies: &mut Vec
         Effect::SendClipboard { connection, copied } => {
             ports.transport.send_clipboard(connection, copied);
         }
-        Effect::TakeClipboards(connection) => ports.transport.take_clipboards(connection),
-        Effect::RefuseClipboards(connection) => ports.transport.refuse_clipboards(connection),
+        Effect::SetPaired { connection, paired } => {
+            ports.transport.set_paired(connection, paired);
+        }
         Effect::WriteClipboard(contents) => ports.clipboard.write(&contents),
         Effect::StartInput => {
             let capture = ports.input_capture.start(sink_to_core(outbox));

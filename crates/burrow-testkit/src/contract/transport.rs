@@ -580,8 +580,8 @@ fn with_connection(
     check: impl FnOnce(&mut Started, ConnectionId, &mut Started, ConnectionId),
 ) {
     with_strangers(join, |dialer, on_dialer, listener, on_listener| {
-        dialer.transport.take_clipboards(on_dialer);
-        listener.transport.take_clipboards(on_listener);
+        dialer.transport.set_paired(on_dialer, true);
+        listener.transport.set_paired(on_listener, true);
         check(dialer, on_dialer, listener, on_listener);
     });
 }
@@ -709,7 +709,7 @@ pub fn a_clipboard_to_a_closed_connection_is_dropped(join: impl FnMut() -> Joine
         from.transport.connect(loopback(to.port));
         let fresh = wait_to_connect(&from.ears).connection;
         let other = wait_to_connect(&to.ears).connection;
-        to.transport.take_clipboards(other);
+        to.transport.set_paired(other, true);
         from.transport
             .send_clipboard(closed, Copied::from_text("old"));
         let expected = Copied::from_text("new");
@@ -751,7 +751,7 @@ pub fn a_clipboard_waits_until_the_other_end_takes_it(join: impl FnMut() -> Join
         }
         no_clipboard_comes(from, on_from, to, on_to);
 
-        to.transport.take_clipboards(on_to);
+        to.transport.set_paired(on_to, true);
 
         assert_eq!(next_clipboard(&to.ears), (on_to, Copied::from_text("new")));
     });
@@ -763,7 +763,7 @@ pub fn no_clipboard_comes_once_they_are_refused_again(join: impl FnMut() -> Join
             .send_clipboard(on_from, Copied::from_text("one"));
         assert_eq!(next_clipboard(&to.ears), (on_to, Copied::from_text("one")));
 
-        to.transport.refuse_clipboards(on_to);
+        to.transport.set_paired(on_to, false);
         from.transport
             .send_clipboard(on_from, picture(3 * CLIPBOARD_LIMIT));
 
@@ -776,8 +776,8 @@ pub fn taking_clipboards_of_a_connection_it_does_not_know_does_nothing(
 ) {
     with_connection(join, |from, on_from, to, on_to| {
         let unknown = ConnectionId::new(u64::MAX);
-        to.transport.refuse_clipboards(unknown);
-        to.transport.take_clipboards(unknown);
+        to.transport.set_paired(unknown, false);
+        to.transport.set_paired(unknown, true);
 
         from.transport
             .send_clipboard(on_from, Copied::from_text("hi"));

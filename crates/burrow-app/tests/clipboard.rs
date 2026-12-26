@@ -329,16 +329,11 @@ fn stopping_sharing_keeps_the_last_clipboard() {
     assert_eq!(state.snapshot().last_clipboard, Some(previous));
 }
 
-/// What the transport is told of whose clipboards to take.
+/// What the transport is told of which connections are paired.
 fn told(effects: Vec<Effect>) -> Vec<Effect> {
     effects
         .into_iter()
-        .filter(|effect| {
-            matches!(
-                effect,
-                Effect::TakeClipboards(_) | Effect::RefuseClipboards(_)
-            )
-        })
+        .filter(|effect| matches!(effect, Effect::SetPaired { .. }))
         .collect()
 }
 
@@ -363,7 +358,13 @@ fn clipboards_are_taken_from_a_computer_only_while_it_is_paired() {
     let connected = apply(&mut state, stands(1, 8, Direction::Dialed)).1;
     assert_eq!(told(connected), [], "on the desk, but not paired yet");
     let paired = apply(&mut state, accepted_on(one)).1;
-    assert_eq!(told(paired), [Effect::TakeClipboards(one)]);
+    assert_eq!(
+        told(paired),
+        [Effect::SetPaired {
+            connection: one,
+            paired: true,
+        }]
+    );
     let again = apply(&mut state, accepted_on(one)).1;
     assert_eq!(told(again), [], "said once");
 
@@ -371,7 +372,13 @@ fn clipboards_are_taken_from_a_computer_only_while_it_is_paired() {
         &mut state,
         Msg::UndoPlace(computer_with_fingerprint(8, "other").id),
     );
-    assert_eq!(told(ended.1), [Effect::RefuseClipboards(one)]);
+    assert_eq!(
+        told(ended.1),
+        [Effect::SetPaired {
+            connection: one,
+            paired: false,
+        }]
+    );
 }
 
 #[test]
@@ -385,6 +392,9 @@ fn clipboards_are_taken_on_the_connection_that_replaces_a_paired_one() {
 
     assert_eq!(
         told(replaced),
-        [Effect::TakeClipboards(ConnectionId::new(2))]
+        [Effect::SetPaired {
+            connection: ConnectionId::new(2),
+            paired: true,
+        }]
     );
 }
