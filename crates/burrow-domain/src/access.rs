@@ -10,7 +10,7 @@ pub enum InputStatus {
     MissingAccessibility,
     MissingInputMonitoring,
     MissingBoth,
-    /// The OS grants access, but one of the input mechanisms could not start.
+    /// The OS grants access, but the input mechanisms or the screen are unavailable.
     Unavailable,
 }
 

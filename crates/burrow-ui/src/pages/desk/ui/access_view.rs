@@ -23,7 +23,9 @@ impl RenderOnce for AccessView {
             InputStatus::MissingAccessibility => "Accessibility",
             InputStatus::MissingInputMonitoring => "Input Monitoring",
             InputStatus::MissingBoth => "Accessibility and Input Monitoring",
-            InputStatus::Unavailable => "Input could not start. Burrow will try again.",
+            InputStatus::Unavailable => {
+                "Input is unavailable. Check that Burrow is running in the active session."
+            }
             InputStatus::Checking => "Waiting for Burrow to report its permissions.",
             InputStatus::Allowed => return div(),
         };

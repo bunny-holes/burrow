@@ -24,19 +24,13 @@ use super::told::told;
 use crate::pages::remote_screen::api;
 use crate::pages::remote_screen::lib::{ModifiersDown, Wheel, button_of, key_of};
 use crate::pages::remote_screen::model::Shown;
+use crate::shared::text::GIVE_BACK;
 
 #[cfg(test)]
 mod tests;
 
 /// How long the button says that Ctrl+Alt+Del was sent.
 const SENT_FOR: Duration = Duration::from_millis(1400);
-
-/// The four left modifiers, as the keyboard here names them.
-const GIVE_BACK: [&str; 4] = if cfg!(target_os = "macos") {
-    ["Control", "Shift", "Option", "Command"]
-} else {
-    ["Ctrl", "Shift", "Alt", "Windows"]
-};
 
 /// The window with the screen of another computer. It draws the last snapshot of its core and tells it what the user does;
 /// whether a screen opens, and what goes there, the core decides. The password is in its field until it is sent, and

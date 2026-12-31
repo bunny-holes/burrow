@@ -182,6 +182,8 @@ impl FromWindow {
             | Msg::Captured(_)
             | Msg::CaptureReleased
             | Msg::OwnInput
+            | Msg::EntryRefused
+            | Msg::ScreenChanged(_)
             | Msg::InputChecked(_)
             | Msg::AirDropChecked(_)
             | Msg::RemoteDesktopChecked(_)

@@ -1,0 +1,11 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Heading "Hold all four left keys to regain control"  level=1
+  Label "Control + Shift + Option + Command"
+
+story        0,0 440x80
+return-how   47.5,16 345x20
+return-keys  36,40 368x24

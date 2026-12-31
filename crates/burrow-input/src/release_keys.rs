@@ -35,7 +35,9 @@ impl ReleaseKeys {
                 *self = Self::default();
                 false
             }
-            Event::Input(_) | Event::Reached { .. } | Event::OwnInput => false,
+            Event::Input(_) | Event::Reached { .. } | Event::OwnInput | Event::ScreenChanged(_) => {
+                false
+            }
         }
     }
 

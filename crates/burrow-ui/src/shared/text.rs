@@ -9,6 +9,13 @@ use saseon::{
     StatefulInteractiveElement as _, ThemeStyled as _, div,
 };
 
+/// The four left modifiers, as the keyboard here names them.
+pub(crate) const GIVE_BACK: [&str; 4] = if cfg!(target_os = "macos") {
+    ["Control", "Shift", "Option", "Command"]
+} else {
+    ["Ctrl", "Shift", "Alt", "Windows"]
+};
+
 /// A heading, which a screen reader finds by its `level`, set in `step`. A test finds it by its id.
 pub(crate) fn heading(
     id: &'static str,

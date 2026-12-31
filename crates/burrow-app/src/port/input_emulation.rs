@@ -26,7 +26,9 @@ pub trait InputEmulation: Send {
     /// Puts the cursor at this computer's screen's `edge`, `along` it, before the input that follows: where the pointer
     /// comes in from the computer in control. Returns at once. Reaching the edge it stands at is told again after it
     /// (`input_capture::Event::Reached`).
-    fn enter(&mut self, edge: Edge, along: Along);
+    /// Wakes a sleeping display on entry when supported. Returns false if the session cannot
+    /// accept the crossing. A release also cancels an entry waiting for the display.
+    fn enter(&mut self, edge: Edge, along: Along) -> bool;
 
     /// Cancels any open gesture and releases all keys and buttons (`PLAN.md` §0: when control leaves or the connection ends).
     fn release_all(&mut self);

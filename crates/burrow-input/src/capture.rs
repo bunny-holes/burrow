@@ -74,7 +74,7 @@ impl port::InputCapture for SystemInputCapture {
         let _ = permission;
     }
 
-    fn start(&mut self, sink: Sink<port::Event>) -> Result<(), port::Error> {
+    fn start(&mut self, sink: Sink<port::Event>) -> Result<port::Screen, port::Error> {
         self.stop();
         if !std::mem::replace(&mut self.asked, true) {
             ask_for_permissions();
@@ -88,13 +88,17 @@ impl port::InputCapture for SystemInputCapture {
         let capture = Arc::new(Mutex::new(capture));
         let sink: SharedSink = Arc::new(Mutex::new(Some(sink)));
         let lease = Arc::new(Mutex::new(Lease::default()));
+        #[cfg(target_os = "macos")]
+        let screen = crate::screen::current();
+        #[cfg(not(target_os = "macos"))]
+        let screen = port::Screen::Ready;
         let hearing = thread::Builder::new()
             .name("burrow-input-capture".to_owned())
             .spawn({
                 let capture = Arc::downgrade(&capture);
                 let sink = Arc::clone(&sink);
                 let lease = Arc::clone(&lease);
-                move || hear(&events, &capture, &sink, &lease)
+                move || hear(&events, &capture, &sink, &lease, screen)
             })
             .map_err(|error| {
                 port::Error::Failed(format!("no thread to hear the capture: {error}"))
@@ -106,7 +110,7 @@ impl port::InputCapture for SystemInputCapture {
             lease,
             hearing,
         });
-        Ok(())
+        Ok(screen)
     }
 
     fn watch(&mut self, edges: &[Edge]) {
@@ -195,6 +199,7 @@ fn hear(
     capture: &Weak<Mutex<Capture>>,
     sink: &SharedSink,
     lease: &Mutex<Lease>,
+    initial: port::Screen,
 ) {
     let release = || {
         if let Some(capture) = capture.upgrade() {
@@ -203,6 +208,10 @@ fn hear(
     };
     let mut release_keys = ReleaseKeys::default();
     let mut check = Instant::now();
+    #[cfg(target_os = "macos")]
+    let (mut screen, mut screen_check) = (initial, check);
+    #[cfg(not(target_os = "macos"))]
+    let _ = initial;
     loop {
         // Check on a deadline, not just when the mouse is still. On loss the core stops both
         // mechanisms and retries them together, including when no tap could start at all. A tap that
@@ -225,7 +234,23 @@ fn hear(
             );
             release();
         }
-        let wait = lock(lease).wait(now, check.saturating_duration_since(now));
+        #[cfg(target_os = "macos")]
+        let deadline = {
+            if now >= screen_check {
+                let current = crate::screen::current();
+                if current != screen {
+                    screen = current;
+                    if let Some(sink) = lock(sink).as_ref() {
+                        sink.send(port::Event::ScreenChanged(screen));
+                    }
+                }
+                screen_check = now + Duration::from_millis(250);
+            }
+            check.min(screen_check)
+        };
+        #[cfg(not(target_os = "macos"))]
+        let deadline = check;
+        let wait = lock(lease).wait(now, deadline.saturating_duration_since(now));
         let event = match events.recv_timeout(wait) {
             Ok(event) => event,
             Err(RecvTimeoutError::Timeout) => continue,
@@ -259,6 +284,7 @@ fn deliver(
         port::Event::Reached { .. }
         | port::Event::Input(_)
         | port::Event::OwnInput
+        | port::Event::ScreenChanged(_)
         | port::Event::AccessLost(_) => {}
     }
     if keys.completed_by(&told) {
@@ -284,6 +310,7 @@ fn log(told: &port::Event) {
         port::Event::Input(input) => tracing::trace!(?input, "captured"),
         port::Event::Released => tracing::info!("the capture ended"),
         port::Event::OwnInput => tracing::debug!("this computer's own mouse or keyboard was used"),
+        port::Event::ScreenChanged(screen) => tracing::debug!(?screen, "screen changed"),
         port::Event::AccessLost(status) => tracing::warn!(?status, "capture stopped"),
     }
 }

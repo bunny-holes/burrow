@@ -29,8 +29,8 @@ use crate::app::window::{
     At, ListActions, PlaceButtonView, PlaceForm, PlaceListView, PlaceRow, PlacesState,
 };
 use crate::app::window::{
-    DESK_SIZE, NO_DESK_WIDTH, NoDeskView, Page, Running, SharingState, TabsActions, TabsView,
-    ToolbarFacts, ToolbarState, ToolbarView, WindowActions, WindowView,
+    DESK_SIZE, NO_DESK_WIDTH, NoDeskView, Page, RETURN_SIZE, ReturnKeysView, Running, SharingState,
+    TabsActions, TabsView, ToolbarFacts, ToolbarState, ToolbarView, WindowActions, WindowView,
 };
 use crate::pages::debug::{
     ComputerLink, DebugComputer, DebugFacts, DebugState, DebugView, debug_border, debug_window_size,
@@ -82,6 +82,7 @@ const DRAFT_PANEL_HEIGHT: f32 = 682.;
 enum StoryFrame {
     Own,
     Draft(f32),
+    PopUp(Size<Pixels>),
     Window,
 }
 
@@ -103,7 +104,7 @@ struct Story {
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 103] = [
+const STORIES: [Story; 106] = [
     Story {
         key: "window",
         title: "Window: the frame and its rows, with the toolbar sharing and an empty panel",
@@ -126,6 +127,20 @@ const STORIES: [Story; 103] = [
         frame: StoryFrame::Window,
         pointer: None,
         view: window_debug_open,
+    },
+    Story {
+        key: "return-keys-mac",
+        title: "Bring the pointer back on a Mac",
+        frame: StoryFrame::PopUp(RETURN_SIZE),
+        pointer: None,
+        view: |_| ReturnKeysView(["Control", "Shift", "Option", "Command"]).into_any_element(),
+    },
+    Story {
+        key: "return-keys-windows",
+        title: "Bring the pointer back on Windows",
+        frame: StoryFrame::PopUp(RETURN_SIZE),
+        pointer: None,
+        view: |_| ReturnKeysView(["Ctrl", "Shift", "Alt", "Windows"]).into_any_element(),
     },
     Story {
         key: "no-desk",
@@ -297,15 +312,14 @@ const STORIES: [Story; 103] = [
         title: "Desk: Input Monitoring missing on air-13",
         frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
         pointer: None,
-        view: |_| {
-            AccessView {
-                state: AccessState {
-                    computer: "air-13".into(),
-                    status: InputStatus::MissingInputMonitoring,
-                },
-            }
-            .into_any_element()
-        },
+        view: |_| access_there(InputStatus::MissingInputMonitoring),
+    },
+    Story {
+        key: "access-unavailable",
+        title: "Desk: input unavailable on air-13",
+        frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
+        pointer: None,
+        view: |_| access_there(InputStatus::Unavailable),
     },
     Story {
         key: "inspector",
@@ -949,6 +963,14 @@ fn framed(story: &Story, theme: &Theme) -> impl IntoElement {
     let frame = match story.frame {
         StoryFrame::Own => div().fill(Fill::Panel, theme).self_start(),
         StoryFrame::Draft(width) => div().fill(Fill::Panel, theme).w(px(width)),
+        // A pop-up gets its background from its frame, with no text colour inherited from a panel.
+        StoryFrame::PopUp(size) => {
+            return div().w(size.width).h(size.height).child(
+                WindowBorder::new()
+                    .maximized(false)
+                    .child((story.view)(theme)),
+            );
+        }
         StoryFrame::Window => div()
             .fill(Fill::Ground, theme)
             .w(DESK_SIZE.width)
@@ -1391,6 +1413,16 @@ fn board_dragging(_: &Theme) -> AnyElement {
             Cell::new(1, 1).expect("B2 is on the board"),
         )
         .into_any_element()
+}
+
+fn access_there(status: InputStatus) -> AnyElement {
+    AccessView {
+        state: AccessState {
+            computer: "air-13".into(),
+            status,
+        },
+    }
+    .into_any_element()
 }
 
 /// This computer's two permissions as the system last told them, `None` while sharing is stopped.

@@ -10,8 +10,9 @@ use saseon::{
 
 use crate::app::closing::close_desk;
 use crate::app::window::{
-    DebugWindow, Page, PlacesScreen, RemoteWindows, Running, SharingState, StartRemoteScreen,
-    ToolbarState, WindowActions, WindowView, open_debug, sharing_state,
+    DebugWindow, Page, PlacesScreen, RemoteWindows, ReturnKeys, Running, SharingState,
+    StartRemoteScreen, ToolbarState, WindowActions, WindowView, open_debug, sharing_state,
+    show_return_keys,
 };
 use crate::pages::debug::DebugScreen;
 use crate::pages::desk::{
@@ -55,6 +56,7 @@ pub(crate) struct Root {
     /// Kept whether the debug window is open or not, so it shows the latest facts the moment it opens.
     debug_screen: Entity<DebugScreen>,
     debug: DebugWindowState,
+    return_keys: Option<Entity<ReturnKeys>>,
     /// Where this computer is, in the toolbar of every page.
     places: Entity<PlacesScreen>,
     /// The windows with the screens of other computers.
@@ -117,6 +119,7 @@ impl Root {
             sharing: SharingState::default(),
             debug_screen: cx.new(|_| DebugScreen::new()),
             debug: DebugWindowState::Closed,
+            return_keys: None,
             places,
             remotes: cx.new(|_| RemoteWindows::new(remote_screens)),
             to_core,
@@ -129,6 +132,11 @@ impl Root {
     /// Hands the latest snapshot to the pages, the notices, the pairing dialog, the toolbar, the debug window and the
     /// windows with other screens. The Desk tab's dot follows the shelf, so the root draws again too.
     pub(crate) fn show(&mut self, snapshot: &Snapshot, cx: &mut Context<Self>) {
+        if show_return_keys(snapshot) {
+            self.return_keys.get_or_insert_with(|| ReturnKeys::show(cx));
+        } else {
+            self.return_keys = None;
+        }
         self.desk.update(cx, |desk, cx| desk.show(snapshot, cx));
         self.notices
             .update(cx, |notices, cx| notices.show(snapshot, cx));

@@ -37,6 +37,9 @@ to move.
 
 ### Added
 
+- While your mouse and keyboard control another computer, the sending screen shows which four keys
+  to hold together to bring them back. The hint stays readable in light and dark modes until control returns. (#68)
+
 - The core logs at `warn`, once for each kind until input is put in again, when the OS refuses input Burrow puts in:
   motion, a button, a key, the wheel, scrolling or a gesture. The line names the kind only, never a key or a
   position. (#105)
@@ -128,6 +131,13 @@ to move.
   computer that leaves the network. (#157)
 
 ### Fixed
+
+- Crossing to a paired Mac now requests display wake and sends mouse and keyboard input to
+  the lock screen of the signed-in session. The connection alone does not wake the display. (#68)
+
+- The pointer comes back when a peer answers but stops reporting input for a second after a crossing
+  or mouse action. Typing alone does not restart that timer because a password field can hide key
+  events from the input observer. (#68)
 
 - On a Mac, closing the desk puts away the desk and the Debug window alone. Before, Close hid the whole app, so a window
   with another computer's screen went too, and all of them came back whenever the app came forward, which some window

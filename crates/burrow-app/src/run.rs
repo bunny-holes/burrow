@@ -169,16 +169,17 @@ fn perform(
             let sink = sink_to_core(&begin(&mut runs.input_capture, outbox));
             let capture = ports.input_capture.start(sink);
             // There is no use for a running emulator without a capture to see the way back.
-            let emulation = capture
-                .as_ref()
-                .ok()
-                .map(|()| ports.input_emulation.start());
+            let emulation = capture.as_ref().ok().map(|_| ports.input_emulation.start());
             let mut status = ports.input_capture.permissions();
             if !matches!(emulation, Some(Ok(()))) {
                 tracing::debug!(?capture, ?emulation, "input did not start");
                 if status.controllable() {
                     status = burrow_domain::InputStatus::Unavailable;
                 }
+            }
+            // Never announce working permissions before the initial screen has been checked.
+            if let Ok(screen) = capture {
+                replies.push_back(Msg::ScreenChanged(screen));
             }
             replies.push_back(Msg::InputChecked(status));
         }
@@ -210,7 +211,11 @@ fn perform(
         Effect::ReleaseCaptureTo { edge, along } => ports.input_capture.release_to(edge, along),
         Effect::KeepCapture => ports.input_capture.keep(),
         Effect::WatchOwnInput(watch) => ports.input_capture.watch_own_input(watch),
-        Effect::Enter { edge, along } => ports.input_emulation.enter(edge, along),
+        Effect::Enter { edge, along } => {
+            if !ports.input_emulation.enter(edge, along) {
+                replies.push_back(Msg::EntryRefused);
+            }
+        }
         Effect::Emulate(input) => ports.input_emulation.emulate(input),
         Effect::ReleaseEmulated => ports.input_emulation.release_all(),
         Effect::BringForward => ports.presenter.bring_forward(),

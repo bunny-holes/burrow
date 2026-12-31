@@ -13,6 +13,7 @@ use crate::held::Held;
 use crate::keys::{self, Introducing};
 use crate::news::News;
 use crate::pairing::{self, Ask, Unsettled, Waiting};
+use crate::port::input_capture::Screen;
 use crate::port::remote::Host;
 use crate::port::transport::ConnectionId;
 use crate::remote_desktop::RemoteDesktopWatch;
@@ -78,6 +79,7 @@ pub struct State {
     pub(crate) watching_own_input: bool,
     /// Whether the OS lets Burrow use the mouse and keyboard.
     pub(crate) input: InputStatus,
+    pub(crate) screen: Screen,
     /// Whether other computers can use the lock screen here; none where nobody chose.
     secure_desktop: Option<SecureDesktop>,
     /// When to start the mouse and keyboard again, while the OS has not allowed them yet.
@@ -166,6 +168,7 @@ impl State {
             arrived: None,
             watching_own_input: false,
             input: InputStatus::Checking,
+            screen: Screen::Ready,
             secure_desktop: None,
             input_retry_at: None,
             airdrop: AirDropWatch::new(),
@@ -183,6 +186,16 @@ impl State {
     /// turns it on when one asks.
     pub fn watch_remote_desktop(&mut self) {
         self.remote_desktop.exists();
+    }
+
+    /// A paired computer can wake and drive this session even while it is locked.
+    /// Never advertise access to another user's console.
+    pub(crate) fn input_access(&self) -> InputStatus {
+        if self.input.controllable() && self.screen == Screen::Unknown {
+            InputStatus::Unavailable
+        } else {
+            self.input
+        }
     }
 
     /// Whether other computers can use the lock screen here, as whoever installed Burrow chose. The adapter that puts
@@ -323,7 +336,7 @@ impl State {
             desk.iter()
                 .find(|on_desk| on_desk.cell == cell)
                 .is_some_and(|on_desk| match on_desk.status {
-                    ComputerStatus::ThisComputer => self.input.controllable(),
+                    ComputerStatus::ThisComputer => self.input_access().controllable(),
                     ComputerStatus::Connected => self
                         .connections
                         .controllable(&on_desk.computer.id)

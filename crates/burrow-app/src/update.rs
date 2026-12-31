@@ -11,6 +11,7 @@ use crate::connections::{Arrival, Ended, Standing};
 use crate::effect::Effect;
 use crate::logged::{NOT_HEARD, Short, name_of, name_of_id, short_id, side};
 use crate::msg::Msg;
+use crate::port::input_capture::Screen;
 use crate::port::transport::{self, ConnectionId, Direction, KeyExchange, Message, Peer};
 use crate::snapshot::{
     CertificateThere, DiscoveryStatus, InputStatus, ListeningStatus, RemoteDesktopThere,
@@ -193,7 +194,7 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
             Changed::No
         }
         Msg::Captured(input) => {
-            control::captured(state, input, effects);
+            control::captured(state, now, input, effects);
             Changed::No
         }
         Msg::CaptureReleased => {
@@ -210,6 +211,13 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
             tracing::warn!(%error, "clipboard watching could not start");
             Changed::No
         }
+        Msg::EntryRefused => {
+            if matches!(state.control, Control::Receiving { .. }) {
+                control::let_go(state, now, effects);
+            }
+            Changed::No
+        }
+        Msg::ScreenChanged(screen) => screen_changed(state, now, screen, effects),
         Msg::InputChecked(status) => input_checked(state, now, status, effects),
         // The user may look at a permission that is on as well, to check it or turn it off.
         Msg::OpenInputSettings(permission) => {
@@ -245,7 +253,11 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
                     connection,
                     message: Message::Progress {
                         probe,
-                        put_in: put_in && state.inputs > 0,
+                        // A hand can stop at the edge to wait for the lock screen. Its actual
+                        // cursor entry is progress even before the first keystroke.
+                        put_in: put_in
+                            && (state.inputs > 0
+                                || matches!(state.screen, Screen::Locked | Screen::Asleep)),
                     },
                 });
             }
@@ -292,6 +304,8 @@ fn is_told_by_a_port(msg: &Msg) -> bool {
                 | Msg::Captured(_)
                 | Msg::CaptureReleased
                 | Msg::OwnInput
+                | Msg::EntryRefused
+                | Msg::ScreenChanged(_)
                 | Msg::InputChecked(_)
                 | Msg::RemoteDesktopChecked(_)
                 | Msg::RemoteDesktopTried(_)
@@ -394,7 +408,39 @@ fn input_checked(
         return Changed::No;
     }
     state.input = status;
-    tracing::info!(?status, "input access changed");
+    tracing::info!(?status, screen = ?state.screen, "input access changed");
+    tell_input_access(state, effects);
+    Changed::Yes
+}
+
+fn screen_changed(
+    state: &mut State,
+    now: Timestamp,
+    screen: Screen,
+    effects: &mut Vec<Effect>,
+) -> Changed {
+    if state.screen == screen {
+        return Changed::No;
+    }
+    let before = state.input_access();
+    state.screen = screen;
+    tracing::info!(?screen, "screen state changed");
+    // A lock on the sending computer must give its own keyboard back. The receiving
+    // computer keeps the same controller through lock and unlock.
+    if screen == Screen::Unknown
+        || (screen != Screen::Ready && matches!(state.control, Control::Sending { .. }))
+    {
+        control::let_go(state, now, effects);
+    }
+    if state.input_access() == before {
+        return Changed::No;
+    }
+    tell_input_access(state, effects);
+    Changed::Yes
+}
+
+fn tell_input_access(state: &State, effects: &mut Vec<Effect>) {
+    let status = state.input_access();
     for (connection, peer) in state.connections.peers() {
         if pairing::is_paired(state, peer) {
             effects.push(Effect::Send {
@@ -403,7 +449,6 @@ fn input_checked(
             });
         }
     }
-    Changed::Yes
 }
 
 /// Starting again stops what started before, so the edges and this computer's own input are told again after it.

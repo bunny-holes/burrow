@@ -1118,7 +1118,7 @@ fn tell_of_this_computer(state: &State, fingerprint: Fingerprint, effects: &mut 
     if let Some(connection) = state.connections.connection_to(fingerprint) {
         effects.push(Effect::Send {
             connection,
-            message: Message::Access(state.input),
+            message: Message::Access(state.input_access()),
         });
         remote_desktop::tell(state, connection, effects);
         tailscale::tell_way(state, connection, effects);

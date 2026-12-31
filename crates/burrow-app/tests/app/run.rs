@@ -967,6 +967,47 @@ fn the_other_computer_receives_each_gesture_step_and_releases_a_rotation_in_prog
 }
 
 #[test]
+fn a_locked_computer_takes_keyboard_and_mouse_and_reports_the_way_back() {
+    use input_capture::Screen;
+    let (studio, air) = studio_and_air_side_by_side();
+    let sender = &studio.fakes.input_capture;
+    let receiver = &air.fakes.input_capture;
+    receiver.set_screen(Screen::Locked);
+    receiver.wait_for_watched(&[]);
+    sender.cross(Edge::Right);
+    sender.input(key());
+    sender.input(click());
+    air.fakes
+        .input_emulation
+        .wait_for_emulated(&[key(), click()]);
+    receiver.wait_for_watched(&[Edge::Left]);
+    receiver.reach(Edge::Left);
+    sender.wait_for_releases(1);
+    air.fakes.input_emulation.wait_for_releases(1);
+    receiver.wait_for_watched(&[]);
+    receiver.set_screen(Screen::Ready);
+    receiver.wait_for_watched(&[Edge::Left]);
+    assert_eq!(receiver.starts(), 1);
+    assert_eq!(receiver.stops(), 0);
+    studio.quit();
+    air.quit();
+}
+
+#[test]
+fn a_refused_crossing_returns_the_pointer_before_an_input_is_put_in() {
+    let (studio, air) = studio_and_air_side_by_side();
+    air.fakes.input_emulation.refuse_next_entry();
+    studio.fakes.input_capture.cross(Edge::Right);
+    studio.fakes.input_capture.input(click());
+    studio.fakes.input_capture.wait_for_releases(1);
+    air.fakes.input_emulation.wait_for_releases(1);
+    assert_eq!(air.fakes.input_emulation.entered(), []);
+    assert_eq!(air.fakes.input_emulation.emulated(), []);
+    studio.quit();
+    air.quit();
+}
+
+#[test]
 fn loss_and_regrant_change_both_desks_without_reconnecting() {
     use burrow_domain::InputStatus;
 

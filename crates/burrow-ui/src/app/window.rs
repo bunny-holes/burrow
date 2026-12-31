@@ -7,6 +7,8 @@ mod no_desk_view;
 mod no_desk_window;
 mod places;
 mod remote_window;
+mod return_keys;
+mod return_keys_view;
 mod run_button_view;
 mod tabs_view;
 mod title_bar_view;
@@ -30,7 +32,7 @@ use crate::app::root::{Parts, Root};
 use crate::app::theme;
 use crate::pages::desk::{DeskScreen, Notices, PairingScreen};
 
-pub(crate) use api::sharing_state;
+pub(crate) use api::{sharing_state, show_return_keys};
 pub(crate) use debug_window::{DebugWindow, open_debug};
 pub(crate) use no_desk_view::NoDeskView;
 #[cfg(debug_assertions)]
@@ -45,6 +47,11 @@ pub(crate) use remote_window::RemoteWindows;
 #[cfg(target_os = "macos")]
 pub(crate) use remote_window::shows_another_computer;
 pub use remote_window::{StartRemoteScreen, UiScreenPresenter};
+pub(crate) use return_keys::ReturnKeys;
+#[cfg(target_os = "macos")]
+pub(crate) use return_keys::ReturnKeysWindow;
+#[cfg(debug_assertions)]
+pub(crate) use return_keys_view::{RETURN_SIZE, ReturnKeysView};
 pub(crate) use tabs_view::{Page, TabsActions, TabsView};
 pub(crate) use title_bar_view::TitleBarView;
 // For the Library, which draws the draft's toolbar as it stands in each state.
@@ -653,6 +660,37 @@ pub(crate) mod tests {
             ("desk-pc", ComputerStatus::Connected),
             ("thinkpad", ComputerStatus::Offline),
         ])
+    }
+
+    #[saseon::test]
+    fn the_return_keys_stay_until_control_comes_back(cx: &mut TestAppContext) {
+        use burrow_app::InControl;
+        let (mut presenter, mut window) = the_desk_that_says_it_closed(cx);
+        let desk = the_desk_window(cx);
+        window.simulate_keystrokes(CLOSE);
+        assert!(desk_closed(cx));
+        window.deactivate_window();
+        let mut snapshot = one_of_two_connected();
+        snapshot.in_control = InControl::Sending {
+            to: "desk-pc".into(),
+        };
+        presenter.present(snapshot.clone());
+        cx.run_until_parked();
+        let popup = cx
+            .windows()
+            .into_iter()
+            .find(|&w| w != desk)
+            .expect("a separate window");
+        let mut hint = VisualTestContext::from_window(popup, cx);
+        let keys = crate::shared::text::GIVE_BACK.join(" + ");
+        assert!(node_named(&accessibility_nodes(&mut hint), "Label", &keys).is_some());
+        presenter.present(snapshot);
+        outlast_the_notice(cx);
+        assert_eq!(cx.windows().len(), 2);
+        assert!(cx.windows().contains(&popup));
+        presenter.present(one_of_two_connected());
+        cx.run_until_parked();
+        assert_eq!(cx.windows(), [desk]);
     }
 
     #[saseon::test]

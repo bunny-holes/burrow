@@ -11,6 +11,7 @@ use burrow_domain::{Along, ComputerId, Edge, Fingerprint, Input, Timestamp};
 
 use crate::effect::Effect;
 use crate::logged::{Beyond, Short, name_of, side};
+use crate::port::input_capture::Screen;
 use crate::port::transport::{ConnectionId, Message};
 use crate::snapshot::InControl;
 use crate::state::{Control, Phase, State};
@@ -126,15 +127,24 @@ fn cross_toward_neighbour(
 }
 
 /// What the user did while the pointer and keyboard are captured. Only a computer the pointer was sent to hears it.
-pub(crate) fn captured(state: &mut State, input: Input, effects: &mut Vec<Effect>) {
+pub(crate) fn captured(state: &mut State, now: Timestamp, input: Input, effects: &mut Vec<Effect>) {
     let Control::Sending { to } = state.control else {
         tracing::debug!("captured input while not sending: dropped");
         return;
     };
     // A crossing to a third computer can leave the rest of a gesture without its beginning. Only the gesture is noted
     // here: the computer the pointer is on keeps what is held down there, and probes keep it alive.
-    if matches!(input, Input::Gesture(_)) && !state.held.note(input) {
-        return;
+    match input {
+        Input::Gesture(_) if !state.held.note(input) => return,
+        // Secure fields can hide keyboard events from the receiving session's observer.
+        // Starting a deadline here could redirect the rest of a password to this computer.
+        Input::Key { .. } | Input::KeyRepeat { .. } | Input::Gesture(_) => {}
+        Input::Motion { .. }
+        | Input::Button { .. }
+        | Input::Wheel { .. }
+        | Input::Scroll { .. } => {
+            state.return_home.sent_input(now);
+        }
     }
     state.inputs += 1;
     if state.inputs == 1 {
@@ -189,7 +199,13 @@ pub(crate) fn check_quiet(state: &mut State, now: Timestamp, effects: &mut Vec<E
     let quiet = now.since(state.last_input);
     match state.control {
         Control::Sending { .. } if state.return_home.expired(now) => {
-            tracing::warn!("the other computer stopped answering or put no input in: coming home");
+            if state.return_home.silent(now) {
+                tracing::warn!("the other computer stopped answering: coming home");
+            } else {
+                tracing::warn!(
+                    "the other computer answers but reports no input progress: coming home"
+                );
+            }
             let_go(state, now, effects);
         }
         Control::Receiving { from } if !state.held.is_empty() && quiet >= QUIET => {
@@ -406,7 +422,7 @@ fn entered(
     along: Along,
     effects: &mut Vec<Effect>,
 ) {
-    if !state.input.controllable()
+    if !state.input_access().controllable()
         || state
             .computer_on_desk(sender)
             .is_none_or(|computer| state.connections.controllable(&computer.id).is_none())
@@ -613,7 +629,7 @@ pub(crate) fn watch_edges(state: &mut State, effects: &mut Vec<Effect>) {
             .filter_map(|(edge, watched)| watched.then_some(edge))
             .collect::<Vec<_>>();
         if edges.is_empty() {
-            tracing::info!("watching no edge: no connected computer beside this one on the desk");
+            tracing::info!("watching no edge for a crossing");
         } else {
             tracing::info!(
                 ?edges,
@@ -638,7 +654,7 @@ pub(crate) fn watch_own_input(state: &mut State, effects: &mut Vec<Effect>) {
 /// The computer on the desk beside `of` on `edge`, when a connection stands to it and it placed this computer too: the
 /// pointer goes only to a computer that takes it.
 fn connected_neighbour(state: &State, of: &ComputerId, edge: Edge) -> Option<Fingerprint> {
-    if !state.input.controllable() {
+    if state.screen != Screen::Ready || !state.input.controllable() {
         return None;
     }
     let neighbour = state.places.desk().neighbour(of, edge)?;

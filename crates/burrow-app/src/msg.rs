@@ -88,6 +88,9 @@ pub enum Msg {
     CaptureReleased,
     /// This computer's own mouse or keyboard was used while it was watched for.
     OwnInput,
+    ScreenChanged(input_capture::Screen),
+    /// The screen became unavailable before the pointer could enter.
+    EntryRefused,
     InputChecked(InputStatus),
     /// The user asked to see `permission` in the system's settings, whether it is on or not.
     OpenInputSettings(InputPermission),
@@ -348,6 +351,7 @@ impl From<input_capture::Event> for Msg {
             input_capture::Event::Input(input) => Self::Captured(input),
             input_capture::Event::Released => Self::CaptureReleased,
             input_capture::Event::OwnInput => Self::OwnInput,
+            input_capture::Event::ScreenChanged(screen) => Self::ScreenChanged(screen),
             input_capture::Event::AccessLost(status) => Self::InputChecked(status),
         }
     }
