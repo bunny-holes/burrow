@@ -17,6 +17,7 @@ pub mod remote_screen;
 pub mod shown_certificate;
 pub mod store;
 pub mod transport;
+pub mod updates;
 
 use std::sync::Arc;
 

@@ -22,12 +22,12 @@ Window
     Tab "Log"  on_action=Click,Focus position_in_set=2 selected=false
   TabPanel "Desk"
   Button "Debug window"  on_action=Click,Focus selected=true toggled=True
-  Label  value="2.0.0-next.1"
+  Label  value="2.0.0"
 
 story                   0,0 1312x841
 window-panel            65,102 1246x701
 window-footer           1,803 1310x37
-app-version             1204,814 87x16
+app-version             1255,814 36x16
 debug-window            39,808 28x28
 title-bar-logo          21,10.5 20x20
 window-bar              1,1 1310x40

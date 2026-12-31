@@ -25,6 +25,7 @@ mod remote_screen;
 mod shown_certificate;
 mod store;
 mod transport;
+mod updates;
 
 pub use airdrop::FakeAirDrop;
 pub use clipboard::FakeClipboard;
@@ -36,6 +37,7 @@ pub use remote_screen::FakeRemoteScreen;
 pub use shown_certificate::FakeShownCertificate;
 pub use store::{FakeStore, MemoryFolder};
 pub use transport::{FakeTransport, Wire};
+pub use updates::FakeUpdates;
 
 /// What a fake keeps, and the signal that it changed.
 struct Observed<T> {

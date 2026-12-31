@@ -130,6 +130,7 @@ mod tests {
     fn snapshot(listening: ListeningStatus, key_exchange: Option<KeyExchange>) -> Snapshot {
         Snapshot {
             this_computer: computer("this", "this-mac"),
+            automatic_updates: burrow_app::AutomaticUpdates::default(),
             this_fingerprint: Fingerprint::from_sha256(std::array::from_fn(|at| at as u8)),
             whereabouts: burrow_testkit::build::at_home(),
             places: vec![burrow_testkit::build::home()],

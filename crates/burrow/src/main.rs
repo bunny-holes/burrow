@@ -63,6 +63,15 @@ fn main() -> anyhow::Result<()> {
         .skip(1)
         .map(|argument| argument.to_string_lossy().into_owned())
         .collect();
+    if arguments == ["--version"] {
+        use std::io::Write as _;
+        writeln!(
+            std::io::stdout().lock(),
+            "{APP_NAME} {}",
+            env!("CARGO_PKG_VERSION")
+        )?;
+        return Ok(());
+    }
     // A command from a terminal asks the running app and ends; it opens no window and writes no log.
     if let Some(cli) = cli::parse(&arguments) {
         std::process::exit(cli::run(cli, &where_burrow_listens(&data_folder()?)));
@@ -75,7 +84,7 @@ fn main() -> anyhow::Result<()> {
         )
     })?;
     match command {
-        Command::Desk => open_desk(),
+        Command::Desk(sharing) => open_desk(sharing),
         // The Library is the app's stories with no core behind them.
         #[cfg(debug_assertions)]
         Command::Library => {
@@ -119,7 +128,7 @@ fn where_burrow_listens(_: &FileStore) -> Endpoint {
 
 /// The desk window. A GUI program on Windows has no console to print an error that stops it to, so the log keeps it
 /// too.
-fn open_desk() -> anyhow::Result<()> {
+fn open_desk(sharing: burrow_app::Sharing) -> anyhow::Result<()> {
     #[cfg(windows)]
     if programs::open_the_window_from_a_terminal()
         .map_err(|error| anyhow!("the program that opens the desk did not start: {error}"))?
@@ -137,12 +146,12 @@ fn open_desk() -> anyhow::Result<()> {
         }
     };
     logging::start();
-    run_desk().inspect_err(|error| tracing::error!("Burrow could not start: {error:#}"))
+    run_desk(sharing).inspect_err(|error| tracing::error!("Burrow could not start: {error:#}"))
 }
 
 /// The window, with the core on a thread of this process.
 #[cfg(not(windows))]
-fn run_desk() -> anyhow::Result<()> {
+fn run_desk(sharing: burrow_app::Sharing) -> anyhow::Result<()> {
     #[cfg(target_os = "macos")]
     permissions::warn_outside_the_app();
 
@@ -154,7 +163,13 @@ fn run_desk() -> anyhow::Result<()> {
     let handle = runtime.handle().clone();
     let store = data_folder()?;
     let commands = LocalCommands::new(where_burrow_listens(&store), handle.clone());
-    let core = core::Core::new(store, handle.clone(), commands, SshRemote::system())?;
+    let core = core::Core::new(
+        store,
+        handle.clone(),
+        commands,
+        SshRemote::system(),
+        sharing,
+    )?;
     app.run(move |cx| desk::open(cx, core, handle));
     // It lives until the process ends, which is now: the screens that are open end with it, not before it.
     std::mem::forget(runtime);
@@ -163,7 +178,7 @@ fn run_desk() -> anyhow::Result<()> {
 
 /// The window alone: its core runs in Burrow's service. Without a core, a window says why.
 #[cfg(windows)]
-fn run_desk() -> anyhow::Result<()> {
+fn run_desk(_sharing: burrow_app::Sharing) -> anyhow::Result<()> {
     let runtime = network_runtime()?;
     match burrow_pipe::reach(runtime.handle(), burrow_pipe::CoreOfThisComputer) {
         Ok(core) => {

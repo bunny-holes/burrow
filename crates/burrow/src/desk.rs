@@ -13,6 +13,10 @@ use crate::remote_screens;
 /// Opens the desk window and starts the core on its own thread. When the core ends, this ends GPUI. The screens of other
 /// computers connect on `runtime`.
 pub(crate) fn open(cx: &mut App, core: Core, runtime: Handle) {
+    #[cfg(target_os = "macos")]
+    if let Some(bundle) = crate::app_bundle::path() {
+        cx.set_restart_path(bundle);
+    }
     cx.set_app_identity(crate::APP_ID, crate::APP_NAME);
     let (to_core, inbox) = mailbox();
     let remote_screens = remote_screens::starter(runtime, to_core.clone());
@@ -43,8 +47,7 @@ pub(crate) fn open(cx: &mut App, core: Core, runtime: Handle) {
     end_the_core_when_gpui_quits(cx, to_core, core_ended);
 }
 
-/// The only place GPUI is ended by the app itself: Quit, and Close where there is no tray, reach it as
-/// `Msg::Quit`, which stops the core, and starting again as `Msg::StartAgain`.
+/// Quit and both kinds of restart wait for the core to release input and stop every port.
 fn end_gpui_when_the_core_ends(
     cx: &mut App,
     core: thread::JoinHandle<Ending>,
@@ -60,6 +63,14 @@ fn end_gpui_when_the_core_ends(
             Ending::Quit => cx.quit(),
             // Opens the app anew once this process is gone, so the two never run at once.
             Ending::StartAgain => cx.restart(),
+            Ending::Updated(sharing) => {
+                let arguments = match sharing {
+                    burrow_app::Sharing::On => vec![],
+                    burrow_app::Sharing::Stopped => vec!["--sharing-stopped".into()],
+                };
+                cx.set_restart_arguments(arguments);
+                cx.restart();
+            }
         });
     })
     .detach();

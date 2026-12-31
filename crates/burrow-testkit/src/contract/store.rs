@@ -218,3 +218,11 @@ pub fn the_places_and_the_identity_key_are_kept_apart(open: impl Fn() -> Box<dyn
     );
     assert_eq!(store.places().expect("kept places are readable"), places);
 }
+
+pub fn automatic_updates_keep_the_opt_out(open: impl Fn() -> Box<dyn Store>) {
+    assert_eq!(open().automatic_updates(), Ok(None));
+    for enabled in [false, true] {
+        assert_eq!(open().keep_automatic_updates(enabled), Ok(()));
+        assert_eq!(open().automatic_updates(), Ok(Some(enabled)));
+    }
+}

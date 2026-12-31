@@ -1,28 +1,28 @@
-//! `cargo xtask dist`: the files of a preview, in `target/dist`: the ZIP for Macs with Apple silicon, signed ad hoc,
-//! and `sums.txt`. `.github/workflows/preview.yml` runs it, and publishes them for a tag.
+//! `cargo xtask dist` makes the native release package for this platform. The publishing job signs the combined checksums.
 
 use std::fs;
 use std::path::{self, Path};
 
 use anyhow::{Context as _, bail, ensure};
 
-use crate::builds::Profile;
+use crate::builds::{self, Profile};
 use crate::bundle::{self, Signing};
 use crate::job::Job;
 use crate::shell::{Cmd, Machine, say, text};
 
 /// Makes them, for `tag` when one is given: then it has to be the tag of this version, on a commit of `main`.
 pub(crate) fn dist(job: &Job, tag: Option<&str>) -> anyhow::Result<()> {
-    if !cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-        bail!(
-            "cargo xtask dist runs only on a Mac with Apple silicon, the one computer there are previews for"
-        );
+    if !cfg!(any(
+        all(target_os = "macos", target_arch = "aarch64"),
+        all(windows, target_arch = "x86_64")
+    )) {
+        bail!("Burrow packages are built on Apple silicon Macs and Windows x64");
     }
     let here = Machine::ThisComputer;
     let version = bundle::version()?;
     ensure!(
-        is_preview(&version),
-        "{version} is no preview, as 2.0.0-next.1 is"
+        can_publish(&version),
+        "{version} must be a stable 2.x version or a numbered 2.0.0 preview"
     );
     if let Some(tag) = tag {
         ensure!(
@@ -36,9 +36,19 @@ pub(crate) fn dist(job: &Job, tag: Option<&str>) -> anyhow::Result<()> {
         );
     }
 
-    let bundle = bundle::bundle(job, Profile::Release, &Signing::AdHoc)?;
     let files = job.folder().join("dist");
     fs::create_dir(&files)?;
+    let place = Path::new("target/dist");
+    if cfg!(windows) {
+        let program = builds::burrow(job, Profile::Release)?;
+        let exe = format!("burrow-{version}-windows-x64.exe");
+        fs::rename(program, files.join(&exe))?;
+        job.publish(&files, place)?;
+        say(path::absolute(place.join(exe))?.display());
+        return Ok(());
+    }
+
+    let bundle = bundle::bundle(job, Profile::Release, &Signing::Distribution)?;
     let zip = format!("burrow-{version}-macos-arm64.zip");
     let packed = files.join(&zip);
     let (bundle, packed) = (text(&bundle)?, text(&packed)?);
@@ -53,7 +63,6 @@ pub(crate) fn dist(job: &Job, tag: Option<&str>) -> anyhow::Result<()> {
     let summed = here.read(&Cmd::new(["shasum", "-a", "256", packed]))?;
     fs::write(files.join("sums.txt"), sums(&summed, &zip)?)?;
 
-    let place = Path::new("target/dist");
     job.publish(&files, place)?;
     let place = path::absolute(place)?;
     for file in [&zip, "sums.txt"] {
@@ -62,11 +71,18 @@ pub(crate) fn dist(job: &Job, tag: Option<&str>) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Whether `version` is `2.0.0-next.N`.
-fn is_preview(version: &str) -> bool {
-    version
-        .strip_prefix("2.0.0-next.")
-        .is_some_and(|number| !number.is_empty() && number.chars().all(|c| c.is_ascii_digit()))
+/// Published versions have canonical names, so build metadata cannot alias another asset.
+fn can_publish(version: &str) -> bool {
+    let Ok(parsed) = semver::Version::parse(version) else {
+        return false;
+    };
+    if parsed.major != 2 || !parsed.build.is_empty() {
+        return false;
+    }
+    parsed.pre.is_empty()
+        || version
+            .strip_prefix("2.0.0-next.")
+            .is_some_and(|number| number.parse::<u64>().is_ok())
 }
 
 /// The line for `file` in `sums.txt`, from what `shasum` said of it: the digest and the bare name, so that
@@ -85,16 +101,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_a_numbered_preview_is_one() {
-        assert!(is_preview("2.0.0-next.1") && is_preview("2.0.0-next.12"));
+    fn the_release_and_numbered_previews_have_separate_tags() {
+        assert!(can_publish("2.0.0") && can_publish("2.0.1"));
+        assert!(can_publish("2.0.0-next.1") && can_publish("2.0.0-next.12"));
         for other in [
-            "2.0.0",
+            "2.0.0+local",
+            "2.0.0-next.01",
             "2.0.0-next",
             "2.0.0-next.",
             "2.0.0-next.1a",
             "2.1.0-next.1",
         ] {
-            assert!(!is_preview(other), "{other}");
+            assert!(!can_publish(other), "{other}");
         }
     }
 

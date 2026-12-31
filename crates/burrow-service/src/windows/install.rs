@@ -393,6 +393,10 @@ fn stop(service: &Service) -> Result<(), Error> {
             ));
         }
     }
+    wait_until_stopped(service)
+}
+
+fn wait_until_stopped(service: &Service) -> Result<(), Error> {
     let give_up = Instant::now() + SERVICE_PATIENCE;
     loop {
         let state = service
@@ -407,6 +411,56 @@ fn stop(service: &Service) -> Result<(), Error> {
         }
         thread::sleep(LOOK_AGAIN);
     }
+}
+
+/// Only the installed program may participate. Never take a path or service name from the network or the window.
+fn our_service(access: ServiceAccess) -> Result<Service, Error> {
+    let program = programs::program()?;
+    let manager = manager(ServiceManagerAccess::CONNECT)?;
+    let service = find(&manager, NAME, access | ServiceAccess::QUERY_CONFIG)?
+        .ok_or_else(|| Error::Failed("Burrow is not installed".into()))?;
+    if std::env::current_exe().as_ref().ok() != Some(&program)
+        || !runs(&command_of(&service)?, &program.to_string_lossy())
+    {
+        return Err(Error::Failed("the installed Burrow does not match".into()));
+    }
+    Ok(service)
+}
+
+/// The service waits for this core to exit. Start a copy of the replacement to wait for the service in turn.
+pub fn restart_after_update(stopped: bool) -> Result<(), Error> {
+    let service = our_service(ServiceAccess::STOP | ServiceAccess::START)?;
+    let mut resume = Command::new(programs::program()?);
+    resume.args(["service", "resume-update"]);
+    if stopped {
+        resume.arg(crate::SHARING_STOPPED);
+    }
+    let mut child = resume
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|error| Error::failed("the new program could not start", error))?;
+    if let Err(error) = service.stop() {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(Error::failed("the old service could not stop", error));
+    }
+    Ok(())
+}
+
+/// No reinstall: the registered program, firewall and secure desktop choices stay in place.
+pub fn resume_after_update(stopped: bool) -> Result<(), Error> {
+    let service = our_service(ServiceAccess::QUERY_STATUS | ServiceAccess::START)?;
+    wait_until_stopped(&service)?;
+    let args = if stopped {
+        &[crate::SHARING_STOPPED][..]
+    } else {
+        &[]
+    };
+    service
+        .start(args)
+        .map_err(|error| Error::failed("the updated service could not start", error))
 }
 
 /// The system restarts the service when it fails: after a second, five, then half a minute; a day without failing

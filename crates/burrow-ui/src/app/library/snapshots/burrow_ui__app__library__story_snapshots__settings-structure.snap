@@ -28,6 +28,9 @@ Window
   Group "Clipboard"
     Switch "Share the clipboard"  toggled=True
     Switch "Tell me when it is too big to share"  toggled=True
+  Group "Updates"
+    Switch "Automatic updates"  on_action=Click,Focus toggled=True
+    Label  value="Updates from GitHub Releases restart Burrow immediately."
 
 story     0,0 1198x338
 settings  0,0 1198x338

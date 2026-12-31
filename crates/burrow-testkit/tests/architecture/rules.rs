@@ -117,6 +117,7 @@ fn ring(name: &str) -> Option<Ring> {
         | "burrow-net"
         | "burrow-input"
         | "burrow-clipboard"
+        | "burrow-updates"
         | "burrow-airdrop"
         | "burrow-commands"
         | "burrow-store"

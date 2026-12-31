@@ -154,6 +154,7 @@ mod tests {
     ) -> Snapshot {
         Snapshot {
             this_computer: computer("this", "this-mac"),
+            automatic_updates: burrow_app::AutomaticUpdates::default(),
             this_fingerprint: fingerprint(1),
             whereabouts: burrow_testkit::build::at_home(),
             places: vec![burrow_testkit::build::home()],

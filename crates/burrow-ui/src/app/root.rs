@@ -19,7 +19,7 @@ use crate::pages::desk::{
     DeskScreen, MakeThisAPlace, Notices, OpenRemoteDesktop, PairingScreen, ShowDesk, ShowShelf,
 };
 use crate::pages::log::{LogState, LogView};
-use crate::pages::settings::{SettingsState, SettingsView};
+use crate::pages::settings::SettingsScreen;
 
 /// Whether the debug window is open. Like the page, it is the `app` layer's own state: the core does not know it.
 enum DebugWindowState {
@@ -55,6 +55,7 @@ pub(crate) struct Root {
     sharing: SharingState,
     /// Kept whether the debug window is open or not, so it shows the latest facts the moment it opens.
     debug_screen: Entity<DebugScreen>,
+    settings: Entity<SettingsScreen>,
     debug: DebugWindowState,
     return_keys: Option<Entity<ReturnKeys>>,
     /// Where this computer is, in the toolbar of every page.
@@ -117,6 +118,7 @@ impl Root {
             pairing,
             page: Page::Desk,
             sharing: SharingState::default(),
+            settings: cx.new(|_| SettingsScreen::new(to_core.clone())),
             debug_screen: cx.new(|_| DebugScreen::new()),
             debug: DebugWindowState::Closed,
             return_keys: None,
@@ -145,6 +147,8 @@ impl Root {
         self.places
             .update(cx, |places, cx| places.show(snapshot, cx));
         self.sharing = sharing_state(snapshot);
+        self.settings
+            .update(cx, |settings, cx| settings.show(snapshot, cx));
         self.debug_screen
             .update(cx, |screen, cx| screen.show(snapshot, cx));
         self.remotes.update(cx, |remotes, _| remotes.show(snapshot));
@@ -230,12 +234,11 @@ impl Root {
         self.desk.update(cx, |desk, cx| desk.show_shelf(window, cx));
     }
 
-    /// The open page's panel. Settings and Log show what the core has none of yet.
+    /// The open page's panel.
     fn panel(&self) -> AnyElement {
         match self.page {
             Page::Desk => self.desk.clone().into_any_element(),
-            // The core knows no setting yet (until `Store`), so the page is drawn empty, not with the draft's values.
-            Page::Settings => SettingsView::new(SettingsState::default()).into_any_element(),
+            Page::Settings => self.settings.clone().into_any_element(),
             // The core keeps no log yet, so the page is drawn empty, not with the draft's lines.
             Page::Log => LogView::new(LogState::default()).into_any_element(),
         }

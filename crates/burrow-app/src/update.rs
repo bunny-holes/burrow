@@ -46,6 +46,7 @@ pub fn update(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Eff
     let control = state.control;
     control::check_quiet(state, now, effects);
     let decided = decide(state, now, msg, effects);
+    state.updates.check(now, effects);
     let airdrop = airdrop::watch(state, now, effects);
     remote_desktop::watch(state, now, effects);
     control::probe(state, now, effects);
@@ -82,6 +83,22 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
     }
     match msg {
         Msg::Started => start(state, now, effects),
+        Msg::SetAutomaticUpdates(enabled) => state.updates.set(now, enabled, effects),
+        Msg::AutomaticUpdatesNotKept(error) => {
+            tracing::warn!(%error, "automatic update choice applies only until quit");
+            state.updates.setting.status = crate::UpdateStatus::NotSaved;
+            Changed::Yes
+        }
+        Msg::Update(event) => state.updates.heard(now, event, effects),
+        Msg::UpdateInstalled(result) => {
+            if !state.updates.installing() {
+                return Changed::No;
+            }
+            match result {
+                Ok(()) => end(state, now, Ending::Updated(state.sharing()), effects),
+                Err(error) => state.updates.failed(now, error),
+            }
+        }
         Msg::NetworkLeft => places::network_left(state, now, effects),
         Msg::NetworkSettled(network) => places::network_settled(state, now, network, effects),
         Msg::NetworkFailed(error) => places::network_failed(state, now, &error, effects),
@@ -281,6 +298,7 @@ fn decide(state: &mut State, now: Timestamp, msg: Msg, effects: &mut Vec<Effect>
 fn end(state: &mut State, now: Timestamp, ending: Ending, effects: &mut Vec<Effect>) -> Changed {
     tracing::info!(?ending, "ending: stopping every port");
     control::let_go(state, now, effects);
+    state.updates.stop(effects);
     state.phase = Phase::Over(ending);
     effects.push(Effect::StopNetwork);
     effects.push(Effect::StopDiscovery);
@@ -343,16 +361,20 @@ fn is_told_by_the_transport(msg: &Msg) -> bool {
 }
 
 fn start(state: &mut State, now: Timestamp, effects: &mut Vec<Effect>) -> Changed {
-    if state.phase != Phase::NotStarted {
+    let Phase::NotStarted(sharing) = state.phase else {
         return Changed::No;
-    }
+    };
+    state.updates.start(now);
     // The kept places are read before the network is told, so the desk of the one it opens is there by then, with every
     // computer trusted at an earlier start on it.
     effects.push(Effect::RecallPlaces);
     // A terminal reaches the running app whether it shares or not: the desk can be changed while stopped.
     effects.push(Effect::StartCommands);
     effects.push(Effect::ReadSshHosts);
-    begin_sharing(state, now, effects);
+    match sharing {
+        crate::Sharing::On => begin_sharing(state, now, effects),
+        crate::Sharing::Stopped => state.phase = Phase::Stopped,
+    }
     // Told while stopped too: the desk in sight follows the network, shared or not.
     effects.push(Effect::WatchNetwork);
     Changed::Yes

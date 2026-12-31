@@ -57,7 +57,8 @@ connection fell back, or a dash when there is no connection.
 ### Settings
 
 Leave only choices Burrow cannot make for you. These cover ports, crossing a screen
-edge, sharing the clipboard and reporting an oversized copy. Discovery, admitting
+edge, sharing the clipboard, reporting an oversized copy and automatic updates.
+Updates are on by default. The switch explains that Burrow restarts immediately. Discovery, admitting
 trusted computers, connecting and remembering computers by name happen automatically.
 Apply switches immediately and numbers on leaving a field. Omit Save. Confirm a port
 change because it interrupts connections. Burrow sets the clipboard limit and tells

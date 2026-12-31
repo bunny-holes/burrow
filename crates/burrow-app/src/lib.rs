@@ -27,6 +27,7 @@ mod snapshot;
 mod state;
 mod tailscale;
 mod update;
+mod updates;
 
 pub use effect::Effect;
 pub use identity::identity_key;
@@ -34,10 +35,10 @@ pub use mailbox::{Inbox, Outbox, mailbox};
 pub use msg::Msg;
 pub use run::{Ports, run};
 pub use snapshot::{
-    CertificateThere, ClipboardSize, ComputerStatus, Connection, DeskJoin, Disagreement,
-    DiscoveryStatus, Far, InControl, InputStatus, LastClipboard, ListeningStatus, NamedPlace,
-    OnDesk, PairingAsk, Reach, RemoteDesktopThere, SecureDesktop, Sharing, Snapshot, Toast,
-    TrustAsk, WindowNotice, WindowToast,
+    AutomaticUpdates, CertificateThere, ClipboardSize, ComputerStatus, Connection, DeskJoin,
+    Disagreement, DiscoveryStatus, Far, InControl, InputStatus, LastClipboard, ListeningStatus,
+    NamedPlace, OnDesk, PairingAsk, Reach, RemoteDesktopThere, SecureDesktop, Sharing, Snapshot,
+    Toast, TrustAsk, UpdateStatus, WindowNotice, WindowToast,
 };
 pub use state::{Ending, State};
 pub use update::{Changed, update};

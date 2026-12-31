@@ -5,7 +5,7 @@ members = ["crates/*"]
 exclude = ["design/gpui"]
 
 [workspace.package]
-version = "2.0.0-next.1"
+version = "2.0.0"
 edition = "2024"
 rust-version = "1.101"
 license = "GPL-3.0-or-later"
@@ -16,6 +16,7 @@ publish = false
 burrow-domain = { path = "crates/burrow-domain" }
 burrow-app = { path = "crates/burrow-app" }
 burrow-airdrop = { path = "crates/burrow-airdrop" }
+burrow-updates = { path = "crates/burrow-updates" }
 burrow-clipboard = { path = "crates/burrow-clipboard" }
 burrow-commands = { path = "crates/burrow-commands" }
 burrow-discovery = { path = "crates/burrow-discovery" }
@@ -159,6 +160,11 @@ toml = "1"
 # Reads JSON: what cargo says of the workspace (`crates/xtask`, the architecture test) and, in burrow-ui's tests, the
 # accessibility tree GPUI dumps.
 serde_json = "1"
+# GitHub Releases, version tags and an atomic exchange of two complete bundles on macOS.
+reqwest = { version = "0.13.5", default-features = false, features = ["native-tls"] }
+semver = "1.0.28"
+rustix = { version = "1.1.7", features = ["fs"] }
+hex = "0.4.3"
 
 # The bin's build script: Burrow's icon as a Windows resource. GPUI already builds this version.
 embed-resource = "3"

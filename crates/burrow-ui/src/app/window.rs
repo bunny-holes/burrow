@@ -247,6 +247,7 @@ pub(crate) mod tests {
             store: Box::new(MemoryFolder::at_home().open()),
             input_capture: Box::new(FakeInputCapture::new()),
             clipboard: Box::new(burrow_testkit::FakeClipboard::default()),
+            updates: Box::new(burrow_testkit::FakeUpdates::default()),
             airdrop: Box::new(burrow_testkit::FakeAirDrop::default()),
             remote_desktop: Box::new(burrow_testkit::FakeRemoteDesktop::default()),
             shown_certificate: Box::new(burrow_testkit::FakeShownCertificate::default()),
@@ -331,6 +332,7 @@ pub(crate) mod tests {
     fn snapshot_with(shelf: Vec<OnShelf>) -> Snapshot {
         Snapshot {
             this_computer: computer("this", "this-mac"),
+            automatic_updates: burrow_app::AutomaticUpdates::default(),
             this_fingerprint: fingerprint(1),
             whereabouts: burrow_testkit::build::at_home(),
             places: vec![burrow_testkit::build::home()],
@@ -837,6 +839,27 @@ pub(crate) mod tests {
         assert!(node_named(&nodes, "Heading", "Desk").is_some());
         assert!(tab_is_selected(&nodes, "Desk"));
         assert!(window.debug_bounds("shelf").is_some(), "the desk is back");
+    }
+
+    #[saseon::test]
+    fn automatic_updates_can_be_turned_off_from_settings(cx: &mut TestAppContext) {
+        use saseon::test::TestWindowExt as _;
+
+        let (to_core, core, mut presenter, mut window) = the_desk_over_a_sharing_core(cx);
+        press_tab(&mut window, Page::Settings);
+        let switch = |window: &mut VisualTestContext| {
+            window.update(|window, _| window.find("settings-automatic-updates").checked())
+        };
+        assert_eq!(switch(&mut window), Some(true));
+        window.update(|window, cx| window.click("settings-automatic-updates", cx));
+        window.run_until_parked();
+        let off = core
+            .presenter
+            .wait_for("automatic updates off", |s| !s.automatic_updates.enabled);
+        presenter.present(off);
+        cx.run_until_parked();
+        assert_eq!(switch(&mut window), Some(false));
+        core.quit(&to_core);
     }
 
     #[saseon::test]

@@ -49,7 +49,7 @@ use crate::pages::log::{LogLevel, LogLine, LogState, LogView};
 use crate::pages::remote_screen::{
     SignInActions, SignInState, SignInView, StripActions, StripState, StripView, told,
 };
-use crate::pages::settings::{PortLook, SettingsState, SettingsView};
+use crate::pages::settings::{PortLook, SettingsActions, SettingsState, SettingsView};
 use crate::shared::logo::logo;
 
 /// The width of the draft's left column on a 1600-pixel-wide page, in pixels, which the board and the shelf fill. Their
@@ -1628,6 +1628,8 @@ fn shelf_seven(_: &Theme) -> AnyElement {
 /// The draft's settings as it opens. Its sample values live only here.
 fn draft_settings() -> SettingsState {
     SettingsState {
+        automatic_updates: Some(true),
+        update_detail: "Updates from GitHub Releases restart Burrow immediately.",
         port: PortLook::Auto {
             first: 24800,
             last: 24809,
@@ -1641,22 +1643,32 @@ fn draft_settings() -> SettingsState {
     }
 }
 
+fn settings_actions() -> SettingsActions {
+    SettingsActions {
+        automatic_updates: Box::new(|_| {}),
+    }
+}
+
 fn settings(_: &Theme) -> AnyElement {
-    SettingsView::new(draft_settings()).into_any_element()
+    SettingsView::new(draft_settings(), settings_actions()).into_any_element()
 }
 
 /// The draft once the port is set by hand and the clipboard is no longer shared, which dims the notice about it.
 fn settings_manual(_: &Theme) -> AnyElement {
-    SettingsView::new(SettingsState {
-        port: PortLook::Manual(24800),
-        share_clipboard: false,
-        ..draft_settings()
-    })
+    SettingsView::new(
+        SettingsState {
+            port: PortLook::Manual(24800),
+            share_clipboard: false,
+            automatic_updates: Some(false),
+            ..draft_settings()
+        },
+        settings_actions(),
+    )
     .into_any_element()
 }
 
 fn settings_empty(_: &Theme) -> AnyElement {
-    SettingsView::new(SettingsState::default()).into_any_element()
+    SettingsView::new(SettingsState::default(), settings_actions()).into_any_element()
 }
 
 /// The draft's sample log. Its lines live only here.

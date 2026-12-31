@@ -21,6 +21,12 @@ fn keeping_another_identity_key_replaces_the_first() {
 }
 
 #[test]
+fn automatic_updates_keep_the_opt_out() {
+    let folder = MemoryFolder::new();
+    contract::store::automatic_updates_keep_the_opt_out(|| Box::new(folder.open()));
+}
+
+#[test]
 fn a_new_store_holds_no_places() {
     let folder = MemoryFolder::new();
     contract::store::a_new_store_holds_no_places(|| Box::new(folder.open()));

@@ -26,9 +26,16 @@ mod windows;
 
 pub use command_line::command_line;
 pub use secure_desktop::SecureDesktop;
+pub use terminal_program::for_a_terminal;
 pub use told_to_stop::stop_when_input_ends;
 #[cfg(windows)]
-pub use windows::{Config, Error, Installed, Status, install, run, status, uninstall};
+pub use windows::{
+    Config, Error, Installed, Status, install, restart_after_update, resume_after_update, run,
+    status, uninstall,
+};
+
+/// A one-time startup argument. It never changes the service's permanent command line.
+pub const SHARING_STOPPED: &str = "--sharing-stopped";
 
 /// What the person who installs the service said. What they left out stays as it was.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]

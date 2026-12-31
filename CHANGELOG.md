@@ -7,6 +7,8 @@ to move.
 
 ## [Unreleased]
 
+## 2.0.0 - 2026-12-31
+
 ### Security
 
 - Burrow reads up to 100 messages a second from each unpaired connection after the first 64. Pairing lifts
@@ -36,6 +38,11 @@ to move.
   choice, and `burrow service status` and the window say how it is. (#128)
 
 ### Added
+
+- Apple silicon and Windows x64 releases check GitHub Releases for signed updates by default. Burrow releases
+  the keyboard and mouse and restarts as soon as an update is ready, even while sharing.
+  Turn off **Automatic updates** in Settings to stop checks and cancel pending updates.
+  Install 2.0.0 manually if you use next.1. (#195)
 
 - While your mouse and keyboard control another computer, the sending screen shows which four keys
   to hold together to bring them back. The hint stays readable in light and dark modes until control returns. (#68)
@@ -105,7 +112,7 @@ to move.
   The whole check is `cargo xtask verify`, and `cargo xtask check` is Clippy alone now. `cargo xtask try` is
   `cargo xtask dev` or, with hosts, `cargo xtask mac --install [host…]`, `cargo xtask bundle` is `cargo xtask mac`, and
   `scripts/site.sh` is `cargo xtask site`. `cargo xtask desktop --install` builds and installs the Windows service, and
-  `cargo xtask dist` makes the files of a preview. What was built stays in `target` for the next command, and what none
+  `cargo xtask dist` makes the release packages. What was built stays in `target` for the next command, and what none
   uses any more is removed, so the folder no longer grows by gigabytes; run `cargo xtask clean` once. The
   [build guide](docs/build.md) lists them. (#154, #170)
 - Building from source takes Rust 1.101.0, which rustup installs by itself. (#170)
@@ -119,7 +126,7 @@ to move.
   itself on, so there nothing changes. On any other network open Burrow once and say which place it is. (#135)
 - **`desk.toml` holds your places, each with its desk, and an earlier build cannot read it.** The desk of an earlier
   build is read and kept anew by itself. (#135)
-- **On Windows, the window and Burrow's service speak pipe protocol 12, and refuse a build that speaks another.** Run
+- **On Windows, the window and Burrow's service speak pipe protocol 13, and refuse a build that speaks another.** Run
   `burrow service install` from the new build, as after every build. (#72, #128, #130, #133, #135, #146, #157, #185)
 - On Windows, `burrow service install` puts Burrow's folder on the system's `Path`, and beside `burrow.exe` a `burrow.com`,
   the same program for a terminal. `burrow` then works in every terminal opened from then on: the shell waits for it,

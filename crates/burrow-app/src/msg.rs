@@ -22,6 +22,10 @@ use crate::port::{
 pub enum Msg {
     /// The loop began. `run` sends it first, itself.
     Started,
+    SetAutomaticUpdates(bool),
+    AutomaticUpdatesNotKept(store::Error),
+    Update(crate::port::updates::Event),
+    UpdateInstalled(Result<(), crate::port::updates::Error>),
     /// The network this computer was on went away or changed, and which one it is on now is not known yet.
     NetworkLeft,
     /// This computer is on this network, or on none that can be told from another.
@@ -229,6 +233,12 @@ pub enum Msg {
     Quit,
     /// The user has Burrow end and start again, as macOS wants it for a change of Input Monitoring.
     StartAgain,
+}
+
+impl From<crate::port::updates::Event> for Msg {
+    fn from(event: crate::port::updates::Event) -> Self {
+        Self::Update(event)
+    }
 }
 
 impl From<transport::Event> for Msg {

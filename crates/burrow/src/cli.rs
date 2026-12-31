@@ -27,6 +27,7 @@ const UNANSWERED: i32 = 3;
 pub(crate) const USAGE: &str = "\
 Usage:
   burrow                                  Open Burrow.
+  burrow --version                        Print the version and exit.
   burrow key                              Print this computer's key, to trust it on another computer.
   burrow trust <key> [--name <name>] [--replace]
                                           Trust the computer whose key this is. `-` reads the key from the input:

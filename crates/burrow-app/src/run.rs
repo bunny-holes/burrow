@@ -24,6 +24,7 @@ use crate::update::{Changed, update};
 
 /// The adapters the loop drives: the real ones in the bin, fakes in the tests.
 pub struct Ports {
+    pub updates: Box<dyn crate::port::updates::Updates>,
     pub network: Box<dyn Network>,
     pub discovery: Box<dyn Discovery>,
     pub transport: Box<dyn Transport>,
@@ -43,9 +44,11 @@ pub struct Ports {
 
 /// The core loop, on the thread that calls it. For each message it reads the clock once, calls `update`, hands each
 /// effect to its port and, when something changed, a snapshot to the screen. When the state asks to be woken at a
-/// moment and nothing comes by then, the message is `Msg::Woke`. It returns after `Msg::Quit` or `Msg::StartAgain`, once
-/// every port is stopped, and says which.
+/// moment and nothing comes by then, the message is `Msg::Woke`. On quit, restart or successful update it returns
+/// once every port is stopped.
 pub fn run(mut state: State, mut ports: Ports, inbox: &Inbox) -> Ending {
+    state.updates =
+        crate::updates::Updates::load(ports.updates.installed(), ports.store.automatic_updates());
     if ports.airdrop.exists() {
         state.watch_airdrop();
     }
@@ -81,6 +84,7 @@ pub fn run(mut state: State, mut ports: Ports, inbox: &Inbox) -> Ending {
 /// stands.
 #[derive(Default)]
 struct Runs {
+    updates: Run,
     discovery: Run,
     transport: Run,
     clipboard: Run,
@@ -104,6 +108,31 @@ fn perform(
     replies: &mut VecDeque<Msg>,
 ) {
     match effect {
+        Effect::KeepAutomaticUpdates(enabled) => replies.extend(
+            ports
+                .store
+                .keep_automatic_updates(enabled)
+                .err()
+                .map(Msg::AutomaticUpdatesNotKept),
+        ),
+        Effect::ListUpdates => {
+            ports
+                .updates
+                .list(sink_to_core(&begin(&mut runs.updates, outbox)));
+        }
+        Effect::PrepareUpdate(release) => {
+            ports
+                .updates
+                .prepare(release, sink_to_core(&begin(&mut runs.updates, outbox)));
+        }
+        Effect::InstallUpdate => {
+            runs.updates.end();
+            replies.push_back(Msg::UpdateInstalled(ports.updates.install()));
+        }
+        Effect::CancelUpdate => {
+            runs.updates.end();
+            ports.updates.cancel();
+        }
         Effect::WatchNetwork => replies.extend(
             ports
                 .network

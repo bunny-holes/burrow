@@ -18,11 +18,7 @@ const COFF_HEADER: usize = 20;
 const OPTIONAL_HEADERS: [u16; 2] = [0x10B, 0x20B];
 
 /// `program`, a window program of Windows, marked as one for a console. None when it is not a window program.
-#[cfg_attr(
-    not(any(windows, test)),
-    expect(dead_code, reason = "only Windows has the installation")
-)]
-pub(crate) fn for_a_terminal(program: &[u8]) -> Option<Vec<u8>> {
+pub fn for_a_terminal(program: &[u8]) -> Option<Vec<u8>> {
     let field = subsystem(program)?;
     if u16_at(program, field.start)? != WINDOWS {
         return None;

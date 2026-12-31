@@ -12,6 +12,11 @@ use crate::port::transport::{Callers, ConnectionId, Message, Pairing, WifiCheck}
 /// Everything the app wants done. The loop hands each one to a port.
 #[derive(Clone, PartialEq, Debug)]
 pub enum Effect {
+    KeepAutomaticUpdates(bool),
+    ListUpdates,
+    PrepareUpdate(crate::port::updates::Release),
+    InstallUpdate,
+    CancelUpdate,
     /// Tell which network this computer is on, from now on.
     WatchNetwork,
     /// Tell it no more.
