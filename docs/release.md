@@ -1,50 +1,39 @@
 # Releases
 
-## Burrow 2.0 previews
+## Stable releases and previews
 
-Develop Burrow on `main`. Tag previews `v2.0.0-next.N` and publish them as GitHub pre-releases.
-The workspace version identifies a source build even before a preview is available.
-Development builds with different protocol numbers cannot connect. For a compatibility break,
-follow the migration note in the [changelog](../CHANGELOG.md).
+Develop Burrow on `main` through a pull request. A stable version such as `2.0.0` has the tag
+`v2.0.0` and becomes the latest GitHub release. A numbered `v2.0.0-next.N` tag is always a
+pre-release and never gets the Latest label. The [changelog](../CHANGELOG.md) covers upgrades
+and protocol changes.
 
-## Before the first preview
+## Before tagging
 
-Test discovery, connection, input and clipboard sharing on two real Macs.
-Use the same revision on both. Try pairing and declining, cross and return through a shared edge,
-hold and release a key, copy text, then stop sharing and check that control returns.
-Check notifications with the window active and in the background.
+Check the workspace version, lockfile and release notes. Try both computers together with the
+same build. Check discovery, pairing and declining, crossing and returning through a shared edge,
+releasing held keys, sharing text and pictures, stopping sharing and receiving notifications.
+Check that an update releases control and reconnects, and that disabling updates persists.
 
-The [handoff](../HANDOFF.md) tracks remaining verification and CI work. Follow
-[AGENTS.md](../AGENTS.md) for the release checks, including a green CI run before tagging.
-The [plan](../design/PLAN.md) describes the preview sequence.
-
-## Make the preview files
-
-Check the workspace and lockfile versions before tagging. Then build the Apple silicon ZIP once on the
-branch of the release pull request:
+Build both packages on the release branch without publishing them.
 
 ```sh
 gh workflow run preview.yml -R bunny-holes/burrow --ref BRANCH
 ```
 
-`.github/workflows/preview.yml` keeps it as the artifact `preview-arm64` and publishes nothing. It does not
-run on pull requests by itself. `cargo xtask dist` makes the ZIP and `sums.txt`. It signs the app ad hoc, without
-Developer ID signing or Apple notarization. See [Install Burrow](install.md) for the first launch.
-On Windows, [build from source](build.md). Linux is not supported yet, so there is no file for it.
+The workflow runs `cargo xtask dist` on macOS and Windows. The artifacts are `burrow-macos-arm64`
+and `burrow-windows-x64`. The Mac app is ad hoc signed without Apple notarization. The Windows
+EXE has no Authenticode signature. See [Install Burrow](install.md) for setup.
 
-After the checks, pushing a `v2.0.0-next.N` tag on the reviewed commit runs the same job.
-The tag must match the package version and the commit must belong to `main`. Once the build
-passes, only the publish job gets write access. It checks the ZIP against `sums.txt`
-and uses the repository token to attach both files in one
-`gh release create --verify-tag --prerelease --latest=false` call. Verify that the pre-release
-has no Latest label and rebuild the website.
+## Publish and verify
 
-When GitHub has no macOS runner free for 15 minutes it cancels the `macos` job, and nothing is published.
-Leave the tag where it is and run only that job and the publish job again, in the same run:
+After CI passes and the pull request is merged, tag the reviewed commit on `main`. The tag
+must match the workspace version. The publishing job checks both packages and signs the
+[SHA-256 list](build.md) for automatic updates. It publishes the ZIP, EXE and `sums.txt` together.
+Verify the release type, hashes, signature and files before publishing the [website](build.md).
+
+If a runner was unavailable, keep the tag and rerun the failed jobs on the same commit.
 
 ```sh
-gh run list -R bunny-holes/burrow --workflow preview.yml --branch v2.0.0-next.1
+gh run list -R bunny-holes/burrow --workflow preview.yml --branch v2.0.0
 gh run rerun RUN_ID -R bunny-holes/burrow --failed
 ```
-
-The rerun uses the same commit and tag.

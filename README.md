@@ -5,15 +5,12 @@
 
 <p align="center"><strong>Keyboard and mouse sharing</strong></p>
 <p align="center">
-  <a href="https://github.com/bunny-holes/burrow/releases/download/v2.0.0-next.1/burrow-2.0.0-next.1-macos-arm64.zip"><strong>Download Mac ZIP · Apple silicon</strong></a> ·
-  <a href="https://github.com/bunny-holes/burrow/releases/download/v2.0.0-next.1/sums.txt">SHA-256</a> ·
+  <a href="https://github.com/bunny-holes/burrow/releases/latest"><strong>Download Burrow 2.0.0 · Mac and Windows</strong></a> ·
   <a href="https://burrow.xiyo.dev/download/">Install guide</a> ·
   <a href="https://burrow.xiyo.dev/draft/">Try the demo (Korean)</a> ·
   <a href="docs/README.md">Guides</a> ·
   <a href="README.ko.md">한국어</a>
 </p>
-
-**Preview next.1** lacks the [pairing security fix](CHANGELOG.md#unreleased). Use it only on a trusted network.
 
 [![A pointer crosses from a laptop to a desktop monitor above one keyboard and mouse](site/src/lib/desk.svg)](https://burrow.xiyo.dev/)
 
@@ -24,15 +21,16 @@ keyboard input switches to the adjacent computer. The shared clipboard supports 
 
 | Build | Where to start |
 | --- | --- |
-| [2.0.0-next.1 preview](https://burrow.xiyo.dev/download/) | Apple silicon Macs. [Verify the ZIP and grant input permissions](docs/install.md). |
+| [2.0.0 release](https://burrow.xiyo.dev/download/) | Apple silicon Mac ZIP and Windows x64 EXE. [Verify your download and install Burrow](docs/install.md). |
 | [Development build](docs/build.md) | Build the same revision of `main` on macOS and Windows. Install the [Windows service](docs/install.md) on each Windows PC. |
 
-**Use the same build on both computers.** The development build uses `burrow/13` and cannot connect to next.1.
-See the [security fixes and upgrade notes](CHANGELOG.md#unreleased) before switching. Linux input sharing is still in development.
+**Use the same version on every computer.** Burrow 2.0.0 uses `burrow/14` and cannot connect to next.1.
+Install 2.0.0 manually over next.1 and review the computers you trust. [Automatic updates](docs/settings.md)
+are on by default. Linux input sharing is still in development.
 
 ## Connect two computers
 
-1. **Choose a network.** Open Burrow on both computers on the same trusted network. On `main`, choose **Make this a place** if the toolbar says **Outside**.
+1. **Choose a network.** Open Burrow on both computers on the same trusted network. Choose **Make this a place** if the toolbar says **Outside**.
 2. **Arrange the desk.** Find the other computer on the shelf, choose **Place** and pick the cell beside yours that matches its physical position.
 3. **[Pair](docs/pairing.md).** Check the name and enter the six digits on the other computer. Move across the shared edge to try it.
 
@@ -41,12 +39,12 @@ Hold the power button for 0.8 seconds to stop sharing. To reclaim the pointer, p
 
 ## Profiles and remote access
 
-### [Desk profiles by place](docs/desk.md) · main
+### [Desk profiles by place](docs/desk.md)
 
 Arrange a desk for home and another for work. Burrow switches layouts when it recognizes the network.
 Add Wi-Fi and Ethernet to the same place to keep one layout. On a new network, sharing waits until you choose a place.
 
-### [Windows Remote Desktop (RDP)](docs/desk.md) · main
+### [Windows Remote Desktop (RDP)](docs/desk.md)
 
 On a connected Windows PC that supports incoming RDP, enable Remote Desktop and choose **Open Remote Desktop**.
 Sign in with a Windows account. The screen follows the window size, and the focused window receives your keyboard
@@ -55,7 +53,7 @@ and mouse input. The remote session does not yet carry clipboard data, sound, fi
 ### VNC · In development
 
 VNC support is in development for viewing and controlling the desktop visible on the other computer.
-Neither the preview nor `main` can open a VNC connection yet.
+Burrow 2.0.0 cannot open a VNC connection.
 
 ## Build from source
 

@@ -6,7 +6,7 @@
   import Section from "#lib/Section.svelte";
   import type { PageProps } from "./$types";
   let { data }: PageProps = $props();
-  const preview = $derived(data.preview);
+  const release = $derived(data.release);
 </script>
 
 <svelte:head>
@@ -21,25 +21,28 @@
   <p class={["mt-3 max-w-[65ch]"]}>{m.noInstaller()} {m.linuxFeatures()}</p>
 </header>
 
-<Section id="preview" title={m.preview()}>
+<Section id="release" title={m.release()}>
   <Panel marks class="p-5 sm:p-7">
     <div class="flex flex-wrap items-center gap-3">
-      <Ring kind={preview ? "live" : "empty"} size={26} />
-      <h3 class="font-display text-2xl font-semibold">{preview?.tagName ?? m.unavailable()}</h3>
-      {#if preview}<time class="micro ml-auto" datetime={preview.date}>{m.releaseTime({date:preview.date})}</time>{/if}
+      <Ring kind={release ? "live" : "empty"} size={26} />
+      <h3 class="font-display text-2xl font-semibold">{release?.tagName ?? m.unavailable()}</h3>
+      {#if release}<time class="micro ml-auto" datetime={release.date}>{m.releaseTime({date:release.date})}</time>{/if}
     </div>
-    {#if preview}
+    {#if release}
       <p class={["mt-4"]}>{m.noBuild()}</p>
-      {#if preview.tagName === "v2.0.0-next.1"}
+      {#if release.tagName === "v2.0.0-next.1"}
         <p class={["mt-2"]}><a class={["link"]} href={localizeHref("/changelog/")}>{m.previewWarning()}</a></p>
       {/if}
-      {#each preview.files as item (item.name)}
+      {#each release.files as item (item.name)}
         <div class="mt-5 grid gap-3 border-t border-hair pt-5 md:grid-cols-[8rem_1fr]">
           <h4 class="font-display text-lg font-semibold">{item.label}</h4>
           <div class="grid gap-1 lg:grid-cols-[minmax(0,1.4fr)_1fr] lg:gap-6">
             <div>
-              {#if item.url === preview.mac.url}
+              {#if item.url === release.mac.url}
                 <a class={["cmd cmd-primary"]} data-asset data-mac-download href={item.url}>{m.downloadMac()}</a>
+                <p class={["mt-2 font-mono text-xs wrap-anywhere"]}>{item.name}</p>
+              {:else if item.url === release.windows?.url}
+                <a class={["cmd cmd-primary"]} data-asset data-windows-download href={item.url}>{m.downloadWindows()}</a>
                 <p class={["mt-2 font-mono text-xs wrap-anywhere"]}>{item.name}</p>
               {:else}
                 <a class={["link font-mono text-sm wrap-anywhere"]} data-asset href={item.url}>{item.name}</a>
@@ -56,13 +59,16 @@
   </Panel>
 </Section>
 
-{#if preview}
+{#if release}
   <Section id="open" title={m.beforeOpening()}>
     <div class="grid gap-6 md:grid-cols-2">
       <Panel class="p-6">
         <h3 class="font-display text-xl font-semibold">{m.checkFile()}</h3>
         <p class="my-3">{m.verify()}</p>
-        <code class={["break-all"]}>shasum -a 256 {preview.mac.name}</code>
+        <code class={["block break-all"]}>shasum -a 256 {release.mac.name}</code>
+        {#if release.windows}
+          <code class={["mt-3 block break-all"]}>Get-FileHash -Algorithm SHA256 {release.windows.name}</code>
+        {/if}
       </Panel>
       <Panel class="p-6">
         <h3 class="font-display text-xl font-semibold">{m.firstMac()}</h3>

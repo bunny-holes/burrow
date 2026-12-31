@@ -4,8 +4,8 @@
   import { localizeHref } from "#lib/paraglide/runtime.js";
   import desk from "./desk.svg?raw";
   import { Icon } from "./draft";
-  let { version, name, tagline, preview }: {
-    preview: { tagName: string; mac: { url: string } } | null;
+  let { version, name, tagline, release }: {
+    release: { tagName: string; mac: { url: string }; windows?: { url: string } } | null;
     version: string;
     name: string;
     tagline: string[];
@@ -24,23 +24,26 @@
     </h1>
     <p class={["max-w-[40ch] text-lg leading-relaxed text-pretty break-keep"]}>{m.intro()}</p>
     <div class={["mt-6 flex flex-wrap gap-3"]}>
-      {#if preview}
-        <a class={["cmd cmd-primary"]} href={preview.mac.url} data-mac-download>
+      {#if release}
+        <a class={["cmd cmd-primary"]} href={release.mac.url} data-mac-download>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <path d="M12 3v12m-6-6 6 6 6-6M4 16v5h16v-5"/>
           </svg>
           {m.downloadMac()}
         </a>
+        {#if release.windows}
+          <a class={["cmd cmd-primary"]} href={release.windows.url} data-windows-download>{m.downloadWindows()}</a>
+        {/if}
       {:else}
         <a class={["cmd cmd-primary"]} href={localizeHref("/download/")}>{m.getBuild()} <Icon name="arrow" /></a>
       {/if}
       <a class={["cmd cmd-line"]} href="/draft/" rel="external" hreflang="ko">{m.seeDesk()}</a>
     </div>
-    {#if preview}
-      <p class={["mt-4 text-sm text-muted"]}>Apple Silicon · {preview.tagName} · ZIP ·
+    {#if release}
+      <p class={["mt-4 text-sm text-muted"]}>{release.tagName} ·
         <a class={["link"]} href={localizeHref("/download/")}>{m.installGuide()}</a>
       </p>
-      {#if preview.tagName === "v2.0.0-next.1"}
+      {#if release.tagName === "v2.0.0-next.1"}
         <p class={["mt-2 text-sm text-pretty break-keep"]}>
           <a class={["link"]} href={localizeHref("/changelog/")}>{m.previewWarning()}</a>
         </p>

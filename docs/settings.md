@@ -1,8 +1,28 @@
 # Settings
 
-Open the gear tab to see the three settings groups. The current Rust build draws these controls
-in their empty or off states. They are disabled. In particular, **an off-looking clipboard switch
-does not mean clipboard sharing is off**.
+Open the gear tab and choose **Updates → Automatic updates**. The switch is on by default.
+Turn it off to stop checks, cancel a download or discard a pending update. Burrow saves your
+choice immediately in `automatic-updates` in its data folder.
+
+## Automatic updates
+
+The Apple silicon and Windows x64 releases of Burrow check [GitHub Releases](https://github.com/bunny-holes/burrow/releases)
+30 seconds after launch and every six hours after that. Turning the switch back on checks immediately.
+A preview can move to a newer preview or a stable release. A stable build stays on stable releases.
+On Windows the service applies this choice to the whole computer, even when the window is closed.
+Ordinary source builds and platforms without a release package save the choice without contacting GitHub.
+
+**Burrow restarts as soon as the update is ready**, even during keyboard and mouse sharing.
+It releases held keys and buttons first. Your desk and pairings stay in place. If sharing was on,
+Burrow reconnects to compatible computers. If sharing was off, it stays off. Two previews with
+different protocols can reconnect once both computers have updated to compatible versions.
+
+If a check, download or verification fails, the current app keeps running and tries again in an hour.
+If macOS asks for permissions again, follow the [installation guide](install.md).
+
+## Other settings
+
+The other three groups are disabled. **An off-looking clipboard switch does not mean clipboard sharing is off.**
 
 | Group | Current behaviour |
 | --- | --- |

@@ -20,8 +20,13 @@ const STEPS: [&[&str]; 5] = [
     &["pnpm", "--dir", "design", "build"],
 ];
 
-/// The tag of the preview published last, or nothing.
-const NEWEST_PREVIEW: &str = r#"[.[] | select(.isPrerelease and (.tagName | test("^v2[.]0[.]0-next[.][0-9]+$")))] | sort_by(.publishedAt) | last | .tagName // empty"#;
+/// Prefer GitHub's latest stable 2.x release. Show a numbered preview only until a stable build exists.
+const NEWEST_RELEASE: &str = r#"
+[.[] | select(
+    ((.isPrerelease | not) and (.tagName | test("^v2[.][0-9]+[.][0-9]+$"))) or
+    (.isPrerelease and (.tagName | test("^v2[.]0[.]0-next[.][0-9]+$")))
+)] | sort_by([(.isPrerelease | not), .isLatest, .publishedAt]) | last | .tagName // empty
+"#;
 
 pub(crate) fn site(job: &Job, deploy: bool) -> anyhow::Result<()> {
     let here = Machine::ThisComputer;
@@ -50,13 +55,13 @@ pub(crate) fn site(job: &Job, deploy: bool) -> anyhow::Result<()> {
 }
 
 /// Leaves what the download page lists in `target/releases.json`, where the build of the site reads it: the files of the
-/// preview published last, or null.
+/// selected release, or null.
 fn list_downloads(job: &Job) -> anyhow::Result<()> {
     let gh = |args: &[&str]| {
         let args = [&["gh", "release"], args, &["-R", REPOSITORY]].concat();
         Machine::ThisComputer.read(&Cmd::new(args))
     };
-    let fields = "tagName,isPrerelease,publishedAt";
+    let fields = "tagName,isPrerelease,isLatest,publishedAt";
     let newest = gh(&[
         "list",
         "--exclude-drafts",
@@ -65,9 +70,9 @@ fn list_downloads(job: &Job) -> anyhow::Result<()> {
         "--json",
         fields,
         "--jq",
-        NEWEST_PREVIEW,
+        NEWEST_RELEASE,
     ])?;
-    let preview = match newest.trim() {
+    let release = match newest.trim() {
         "" => "null".to_owned(),
         tag => gh(&[
             "view",
@@ -79,7 +84,7 @@ fn list_downloads(job: &Job) -> anyhow::Result<()> {
         ])?,
     };
     let list = job.folder().join("releases.json");
-    fs::write(&list, format!("{{\"preview\":{}}}\n", preview.trim()))?;
+    fs::write(&list, format!("{{\"release\":{}}}\n", release.trim()))?;
     job.publish(&list, Path::new("target/releases.json"))
 }
 

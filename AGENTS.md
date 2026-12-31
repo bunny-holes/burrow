@@ -1,6 +1,7 @@
 # Branches
 
 - Burrow 2.0 is a new Rust app developed on `main`. Target `main` with pull requests.
+- Tag stable releases `v2.x.y` and publish the macOS and Windows packages together as Latest.
 - Tag previews `v2.0.0-next.N` and publish them as GitHub pre-releases. Never mark a preview as Latest.
 - Debug and release builds are the same app. Both use `io.github.bunny-holes.burrow`, the name `Burrow` and the data folder `burrow`. They share the identity key, desk and permissions. Use `BURROW_LOG` for more detail. The debug-only `--library` opens without the core and leaves the identity alone.
 

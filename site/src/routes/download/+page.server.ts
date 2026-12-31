@@ -1,4 +1,4 @@
-import { latestPreview } from "#lib/server/preview.js";
+import { latestRelease } from "#lib/server/release.js";
 import type { PageServerLoad } from "./$types";
 
-export const load: PageServerLoad = () => ({ preview: latestPreview() });
+export const load: PageServerLoad = () => ({ release: latestRelease() });

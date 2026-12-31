@@ -5,6 +5,7 @@
 ## 버전과 브랜치
 
 - Burrow 2.0 is a new Rust app developed on `main` under GPL-3.0-or-later.
+- 정식판은 `v2.x.y` 태그로 Apple Silicon용 ZIP, Windows x64용 EXE, 서명한 `sums.txt`를 함께 최신 릴리스로 게시한다.
 - Publish `v2.0.0-next.N` tags as GitHub pre-releases. Never mark a preview as Latest or publish it to winget.
 - 첫 미리보기는 근처 찾기, 연결, 마우스·키보드, 클립보드가 실제로 될 때 낸다.
 

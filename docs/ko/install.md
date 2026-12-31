@@ -1,36 +1,40 @@
 # Burrow 설치 <!-- Install Burrow -->
 
-첫 미리 보기는 Apple silicon Mac용입니다. Windows에서는 [소스에서 빌드하세요](build.md).
+[Burrow 2.0.0 릴리스](https://github.com/bunny-holes/burrow/releases/tag/v2.0.0)에서 Apple Silicon Mac용 ZIP 또는 Windows x64용 EXE를 받으세요.
 Linux는 아직 지원하지 않습니다.
 
-두 컴퓨터에서 같은 미리 보기를 사용하고 같은 네트워크에 연결하세요. 예전 디버그 빌드에서 맺은 짝을 유지하려면
+두 컴퓨터에서 같은 버전을 사용하고 같은 네트워크에 연결하세요. 예전 디버그 빌드에서 맺은 짝을 유지하려면
 처음 실행하기 전에 [변경 기록](../../CHANGELOG.md)에 따라 파일을 옮기세요. 공유는 자동으로 시작됩니다.
 [짝을 맺기](pairing.md) 전에 [복사한 내용](clipboard.md)을 어느 컴퓨터에서 받아야 하는지 확인하세요.
 
+첫 미리 보기(`2.0.0-next.1`)에는 자동 업데이트 기능이 없습니다. [자동 업데이트](settings.md)가 있는
+배포판을 한 번은 직접 설치하세요. macOS에서는 앱을 교체할 수 있는 폴더에 `Burrow.app`이라는 이름으로 두세요.
+업데이트 서명은 Apple의 앱 서명 및 공증과 별개입니다.
+
 ## 받은 파일 확인하기 <!-- Verify your download -->
 
-[다운로드 페이지](https://burrow.xiyo.dev/ko/download/)에서 ZIP과 같은 미리 보기의 `sums.txt`를 받으세요.
-다운로드 폴더에서 다음 명령을 실행하세요. 아래 예시는 2.0.0-next.1 기준입니다.
+같은 릴리스에서 Mac용 ZIP과 `sums.txt`를 받으세요. Windows용 명령은 아래에 있습니다.
+다운로드 폴더에서 다음 명령을 실행하세요. 아래 예시는 2.0.0 기준입니다.
 
 ```sh
-shasum -a 256 burrow-2.0.0-next.1-macos-arm64.zip
+shasum -a 256 burrow-2.0.0-macos-arm64.zip
 ```
 
 결과를 `sums.txt`에서 파일 이름이 정확히 일치하는 줄의 SHA-256 값과 비교하세요.
-다르면 중단하세요. 아직 미리 보기가 없다면 [소스에서 빌드하세요](build.md).
+다르면 중단하세요. 해당 파일이 없다면 [소스에서 빌드하세요](build.md).
 
 ## Apple silicon용 macOS <!-- macOS on Apple silicon -->
 
-확인한 ZIP을 풀고 Burrow.app을 응용 프로그램 폴더로 옮긴 뒤 여세요. 이 미리 보기에는 임시 서명만 있고 Developer ID 서명과
+확인한 ZIP을 풀고 Burrow.app을 응용 프로그램 폴더로 옮긴 뒤 여세요. 이 배포판에는 임시 서명만 있고 Developer ID 서명과
 Apple 공증은 없습니다. macOS가 개발자를 확인할 수 없다면 [Apple의 첫 실행 안내](https://support.apple.com/en-us/102445)를
 따르세요. 출처를 신뢰하고 파일을 확인한 경우에만 처음 열어 본 뒤 **시스템 설정 → 개인정보 보호 및 보안**에서
 **그래도 열기**를 선택하고 확인하세요.
 
 키보드와 마우스를 공유하려면 요청이 뜰 때 **Burrow**에 **손쉬운 사용**과 **입력 모니터링**을 허용하세요.
 
-## 새 미리 보기로 바꾼 뒤 <!-- After you replace a preview -->
+## Burrow를 업데이트한 뒤 <!-- After you update Burrow -->
 
-**새 미리 보기로 바꿀 때마다 macOS가 손쉬운 사용과 입력 모니터링을 다시 켜 달라고 할 수 있습니다.**
+**업데이트할 때마다 macOS가 손쉬운 사용과 입력 모니터링을 다시 켜 달라고 할 수 있습니다.**
 macOS는 두 권한을 서명에 묶어 두는데, 임시 서명은 빌드할 때마다 달라집니다. 둘 다 켜질 때까지 컴퓨터는 연결되고
 클립보드도 되지만 포인터는 넘어가지 않습니다.
 
@@ -49,7 +53,23 @@ Linux는 아직 지원하지 않습니다. 소스는 빌드되지만 실제 Linu
 Windows에서 `burrow`는 창만 엽니다. Burrow의 코어는 **Burrow** 서비스 안에서 SYSTEM으로, 컴퓨터 자체 화면에 보이는 세션에서 돕니다.
 그래서 원격 데스크톱으로 로그인해 있어도 다른 컴퓨터의 입력은 그 화면에 닿고, 잠금 화면, 로그인 화면과 권한 상승 창에도 닿습니다.
 
-**관리자 권한으로 실행**한 터미널에서 Burrow를 빌드하고 서비스와 함께 설치하세요.
+Windows x64에서는 같은 릴리스에서 EXE와 `sums.txt`를 받으세요. **관리자 권한으로 실행**한 PowerShell에서
+다운로드 폴더로 이동하고 아래 파일 이름을 실제로 받은 이름으로 바꾸세요. 해시가 해당 파일의 줄과 일치할 때만 설치하세요.
+EXE에는 Authenticode 서명이 없습니다.
+
+```powershell
+$program = ".\burrow-2.0.0-windows-x64.exe"
+Get-FileHash -Algorithm SHA256 $program
+```
+
+```powershell
+& $program service install | Out-String
+```
+
+새 터미널에서 `burrow`를 실행하세요. 자동 업데이트를 켜 두면 설치된 코어가 GitHub를 확인하고 검증된 파일로 교체한 뒤
+서비스를 재시작합니다. 열려 있던 창은 로그인한 사용자 계정으로 다시 열립니다. 방화벽과 보안 데스크톱 설정은 그대로 유지됩니다. 설치가 끝나면 다운로드한 EXE는 지워도 됩니다.
+
+소스에서 직접 빌드하려면 관리자 터미널에서 저장소로 이동해 실행하세요.
 
 ```powershell
 cargo xtask desktop --install

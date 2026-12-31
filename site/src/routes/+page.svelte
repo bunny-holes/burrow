@@ -42,7 +42,7 @@
   />
 </svelte:head>
 
-<Hero preview={data.preview} version={data.version} name={data.name} tagline={data.tagline} />
+<Hero release={data.release} version={data.version} name={data.name} tagline={data.tagline} />
 <Section id="features" title={m.featuresTitle()}>
   <div class="grid gap-4 md:grid-cols-3">
     {#each features as [icon, title, body, slug] (slug)}

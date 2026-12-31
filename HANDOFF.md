@@ -215,6 +215,8 @@
 
 ## 진행 중
 
+- #195 (2026-12-31) Apple silicon 및 Windows x64 배포판의 자동 업데이트. 내장 공개 키가 있는 macOS 배포 번들이나 Program Files에 설치한 Windows 서비스만 확인한다. 소스 빌드도 설정은 저장한다. 배포 시 `.github/workflows/preview.yml`이 서명하고, `burrow-updates`가 검증하고 교체한다. 로컬 파이프는 13. Windows x64에서 실행 중인 프로그램 교체와 복구, 서비스 설치, 업데이트용 재시작 도우미와 재시작 후 릴리스 조회를 확인했다. 2.0.0이 자동 업데이트를 지원하는 첫 정식판이다. 기존 next.1 배포본은 한 번 직접 교체해야 한다. 다음 정식판에서 2.0.0으로부터의 교체, 재시작과 macOS 권한을 확인한다.
+
 - #64: Burrow의 UI를 saseon으로만 짓기. 첫 단계(위)가 끝났다. 남은 것은 saseon이 부품을 더한 뒤 하나씩 옮기는 것(#64 댓글의 표: 글자 역할, 작은 아이콘 단추, 탭 줄, 꾹 누르기 단추, 알림, 대화상자 틀, 입력 칸, 설정 부품, 카드와 배치판 그림, 디버그 창의 틀과 머리, accent 토큰 둘), saseon#34 뒤에 `gpui` 의존 빼기, 그리고 saseon을 거치지 않는 글꼴·컨트롤 검사(지금 넣으면 글꼴 24곳 등이 걸려 날짜 붙은 예외 파일이 필요하고, 그것은 사람이 정한다).
 - **Windows는 컴퓨터 자체 화면을 움직인다**(2026-12-14, #74, 이 브랜치는 #69 위). 서비스 `Burrow`(LocalSystem, 자동)가 화면의 세션에서 코어를 SYSTEM으로 띄우고(`burrow service core`), `burrow`는 Windows에서 창만 연다. 창과 코어는 `burrow-pipe`로 이야기하고, 신원과 책상은 `%ProgramData%\io.github.bunny-holes.burrow`(SYSTEM·관리자만)에 있다. 왜 이렇게 나눴는지는 `ARCHITECTURE.md` §1. 입력 데스크톱 따라가기는 jeopseon #31에 있고, 그것이 병합되면 `Cargo.toml`의 jeopseon을 `branch = "main"`으로 되돌린다.
   - 확인한 것: Mac에서 `scripts/check.sh`, Windows 대상 clippy(`burrow-domain`, `-app`, `-pipe`, `-service`, `-store`, `-input`), 감독 상태 기계와 파이프(가짜 리스너 + 실제 코어 루프) 시험.
@@ -310,7 +312,7 @@
   - 포트 라디오와 포트 칸은 2단계에서 잇는다. 시안은 바꾸기 전에 묻는다.
   - 숫자 칸 둘과 스위치 넷은 그것을 쓰는 기능과 `Store`가 올 때 잇는다.
   - 그때 할 일:
-    - Screen과 Actions를 만든다.
+    - 자동 업데이트에서 만든 `SettingsScreen`과 `SettingsActions`에 잇는다.
     - `PortLook::Auto`·`Manual`의 `expect(dead_code)`를 지운다.
     - 지금 View에 있는 시안의 규칙(클립보드를 나누지 않으면 크기 알림 스위치가 흐리다)을 코어로 옮긴다.
     - 시안 spec의 설정 테스트 셋을 옮긴다: 스위치는 바로 적용, 크기 알림 스위치는 나눌 때만, 포트는 묻고 적용.

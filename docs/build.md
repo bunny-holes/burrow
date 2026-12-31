@@ -13,7 +13,7 @@ are in Rust in `crates/xtask`.
 | `cargo xtask dev` | opens this build of Burrow on this computer |
 | `cargo xtask desktop` | builds Burrow for this computer, and puts it in place with `--install` |
 | `cargo xtask mac` | builds `Burrow.app`, and puts it on this Mac and others with `--install` |
-| `cargo xtask dist` | makes the files of a preview |
+| `cargo xtask dist` | makes the release package for this platform |
 | `cargo xtask site` | checks and builds the homepage and these guides |
 | `cargo xtask compare` | puts pictures of the app beside the draft's |
 
@@ -81,6 +81,22 @@ The signing identity is `BURROW_SIGN_IDENTITY` or the keychain's one Developer I
 `FN2KZ2J47B`. Without one nothing is installed. `cargo xtask mac` alone leaves the signed app in `target/Burrow.app` and
 prints its path. Without the Developer ID it signs ad hoc, and macOS asks for the permissions again after every build.
 
+## Signing automatic updates
+
+The macOS distribution bundle carries the full release number in `Contents/Resources/Burrow.version`.
+On Windows x64, only the installed program under Program Files can update itself.
+The release workflow builds it with the repository variable `BURROW_UPDATE_PUBLIC_KEY` (the 32-byte
+Ed25519 public key in lowercase hex). Without the embedded key the app never checks for updates.
+
+The publishing job uses the matching Actions secret `BURROW_UPDATE_PRIVATE_KEY` (an Ed25519 private key
+in PEM format). It signs both SHA-256 lines in `sums.txt`, including the ZIP and EXE names and the final newline,
+then appends the signature in a comment. Burrow verifies the signature and the file digest before use.
+On macOS it checks the bundle identifier, code signature and version. On Windows it checks the EXE version
+and prepares a matching terminal copy before replacing both programs. The publishing job takes the Windows x64 EXE
+and Apple silicon ZIP from separate runs of `cargo xtask dist`.
+Keep the signing key out of the repository and the build job. Changing keys requires a transition
+release signed with the previous key or a manual installation.
+
 ## Checks
 
 ```sh
@@ -106,11 +122,10 @@ cargo xtask site
 python3 -m http.server --bind 127.0.0.1 --directory target/site 8000
 ```
 
-Open the local server at port 8000. The command uses `gh release list` to find the most recently published
-`v2.0.0-next.N` pre-release. If it finds one, `gh release view` supplies the files for the
-download page. Otherwise the page shows how to build from source. The command saves the result
-in `target/releases.json` outside the site. For a published preview, the build requires the Apple silicon ZIP
-and `sums.txt`. Missing metadata, a mismatched tag or an unexpected asset stops the build.
+Open the local server at port 8000. The command uses `gh release list` to select the latest
+stable 2.x release, falling back to a numbered preview only if no stable release exists. It reads the assets with
+`gh release view` and saves the result in `target/releases.json` outside the site. A stable release must provide
+the Apple silicon ZIP, the Windows x64 EXE and `sums.txt`. Missing metadata or an unexpected asset stops the build.
 
 The command installs both lockfiles before checking the site. `site/src/lib/draft.ts` imports
 the Svelte components directly from `design/src/lib` so the static pages and the interactive
