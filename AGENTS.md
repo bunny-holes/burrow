@@ -1,6 +1,7 @@
 # Branches
 
 - Burrow 2.0 is a new Rust app developed on `main`. Target `main` with pull requests.
+- Tag stable releases `v2.x.y` and publish the macOS and Windows packages together as Latest.
 - Tag previews `v2.0.0-next.N` and publish them as GitHub pre-releases. Never mark a preview as Latest.
 - Debug and release builds are the same app. Both use `io.github.bunny-holes.burrow`, the name `Burrow` and the data folder `burrow`. They share the identity key, desk and permissions. Use `BURROW_LOG` for more detail. The debug-only `--library` opens without the core and leaves the identity alone.
 
@@ -27,7 +28,7 @@ A Cargo workspace at the repo root, crates in `crates/`; `design/gpui` is exclud
 |---|---|---|---|
 | Entities | `burrow-domain` | Places, desk, shelf, computer, layout rev, control, screen edges, notice rules. Time and ids are arguments. | — |
 | Use cases | `burrow-app` | `State`, `Msg`, `Effect`, `Snapshot`, `update`, the ports, the core loop | domain |
-| Adapters | `burrow-network`, `burrow-discovery`, `burrow-net`, `burrow-input`, `burrow-clipboard`, `burrow-airdrop`, `burrow-remote-desktop`, `burrow-rdp`, `burrow-store`, `burrow-commands` | One mechanism each, behind its port | app, domain |
+| Adapters | `burrow-network`, `burrow-discovery`, `burrow-net`, `burrow-input`, `burrow-clipboard`, `burrow-airdrop`, `burrow-remote-desktop`, `burrow-rdp`, `burrow-store`, `burrow-commands`, `burrow-updates` | One mechanism each, behind its port | app, domain |
 | Adapters | `burrow-ui` | GPUI views, the tray, the `Presenter` and `Notifier` adapters | app, domain |
 | Adapters | `burrow-pipe` | The `Presenter` and `Notifier` of a core whose window is in another process, and the window's end of that pipe | app, domain |
 | Adapters | `burrow-service` | The Windows service: which session runs the core, when it starts again, installing it | — |
@@ -51,7 +52,7 @@ A Cargo workspace at the repo root, crates in `crates/`; `design/gpui` is exclud
 
 - Everything that happens to the app (a click, a key, a packet, a computer found nearby, a timer) arrives as a `Msg`. Everything it wants done is an `Effect`, which the loop turns into a port call.
 - No skipping: UI → `Msg` → `update` → `Effect` → port. The UI never calls a port or an adapter.
-- Ports live in `burrow_app::port`, one module each: `Network`, `Discovery`, `Transport`, `InputCapture`, `InputEmulation`, `Clipboard`, `AirDrop`, `RemoteDesktop`, `ShownCertificate`, `RemoteScreen`, `Store`, `Commands`, `Remote`, `Presenter`, `Notifier`, `Clock`. Name them after what the app needs (`Transport::send_pointer`), never after the mechanism. A port module holds the trait and the types it speaks, nothing else.
+- Ports live in `burrow_app::port`, one module each: `Network`, `Discovery`, `Transport`, `InputCapture`, `InputEmulation`, `Clipboard`, `AirDrop`, `RemoteDesktop`, `ShownCertificate`, `RemoteScreen`, `Store`, `Updates`, `Commands`, `Remote`, `Presenter`, `Notifier`, `Clock`. Name them after what the app needs (`Transport::send_pointer`), never after the mechanism. A port module holds the trait and the types it speaks, nothing else.
 - A port that produces events is started with a sink for its own event type (`port::discovery::Event`). Adapters and contract suites never name `Msg`; `run` maps port events into `Msg`.
 - A port whose adapter can fail has its own error enum; no mechanism type (quinn, mdns-sd, arboard, OS handles) crosses a port. Errors tell "a permission is needed" apart from "it failed".
 - Adapters only translate. A decision found in an adapter or in the UI moves into `burrow-app`.

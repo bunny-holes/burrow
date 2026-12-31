@@ -16,7 +16,7 @@ These guides describe the **Burrow 2.0 development build** on `main`.
 
 - [Structure](structure.md) follows a user action through the app.
 - [Build and test](build.md) covers the app, website and interactive draft.
-- [Releases](release.md) explains how to prepare, tag and publish a preview.
+- [Releases](release.md) explains how to prepare, tag and publish a stable release or a preview.
 - [Changelog](../CHANGELOG.md) lists changes and compatibility breaks.
 
 ## Source notes

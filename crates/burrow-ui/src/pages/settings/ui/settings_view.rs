@@ -1,10 +1,13 @@
+use saseon::a11y::static_text;
 use saseon::form::{field, v_form};
 use saseon::group_box::{GroupBox, GroupBoxVariants as _};
 use saseon::space::Space;
 use saseon::switch::Switch;
+use saseon::text::Step;
+use saseon::theme::Tone;
 use saseon::{
-    App, Disableable as _, IconName, InteractiveElement as _, IntoElement, ParentElement as _,
-    RenderOnce, Styled as _, ThemeStyled as _, Window, div,
+    ActiveTheme as _, App, Disableable as _, IconName, InteractiveElement as _, IntoElement,
+    ParentElement as _, RenderOnce, Styled as _, ThemeStyled as _, Window, div,
 };
 
 use super::controls::{NumberField, PortRange, port_choice};
@@ -35,14 +38,15 @@ pub(crate) enum PortLook {
     Manual(u16),
 }
 
-/// What the settings page shows. The default is what the app shows while the core has no settings (until `Store`):
-/// no port, empty fields, and every switch off, which is true while no feature stands behind them.
+/// Empty fields and unavailable controls stay that way until the core has a value.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 #[expect(
     clippy::struct_excessive_bools,
     reason = "four independent switches, each one the draft's own; none depends on another"
 )]
 pub(crate) struct SettingsState {
+    pub(crate) automatic_updates: Option<bool>,
+    pub(crate) update_detail: &'static str,
     pub(crate) port: PortLook,
     pub(crate) wait_at_edge_ms: Option<u32>,
     pub(crate) double_tap_ms: Option<u32>,
@@ -52,21 +56,24 @@ pub(crate) struct SettingsState {
     pub(crate) too_big_notice: bool,
 }
 
-/// The draft's settings: three sections, in two columns, of the few things Burrow cannot settle by itself. Every control is
-/// drawn only: each comes with the feature it sets.
+pub(crate) struct SettingsActions {
+    pub(crate) automatic_updates: Box<dyn Fn(bool)>,
+}
+
 #[derive(IntoElement)]
 pub(crate) struct SettingsView {
     state: SettingsState,
+    actions: SettingsActions,
 }
 
 impl SettingsView {
-    pub(crate) fn new(state: SettingsState) -> Self {
-        Self { state }
+    pub(crate) fn new(state: SettingsState, actions: SettingsActions) -> Self {
+        Self { state, actions }
     }
 }
 
 impl RenderOnce for SettingsView {
-    fn render(self, _window: &mut Window, _: &mut App) -> impl IntoElement {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let state = self.state;
         div()
             .debug_selector(|| "settings".into())
@@ -78,6 +85,7 @@ impl RenderOnce for SettingsView {
             .child(network(state.port))
             .child(switching(&state))
             .child(clipboard(&state))
+            .child(updates(&state, self.actions, cx))
     }
 }
 
@@ -87,6 +95,26 @@ fn section(id: &'static str, title: &'static str) -> GroupBox {
         .outline()
         .title(title)
         .accessibility_label(title)
+}
+
+fn updates(state: &SettingsState, actions: SettingsActions, cx: &App) -> GroupBox {
+    section("settings-updates", "Updates")
+        .child(
+            Switch::new("settings-automatic-updates")
+                .label("Automatic updates")
+                .icon(IconName::Refresh)
+                .checked(state.automatic_updates.unwrap_or(false))
+                .disabled(state.automatic_updates.is_none())
+                .on_change(move |enabled, _, _| (actions.automatic_updates)(*enabled)),
+        )
+        .child(static_text(
+            "settings-update-detail",
+            state.update_detail,
+            div()
+                .step(Step::Small)
+                .tone(Tone::Muted, cx.theme())
+                .child(state.update_detail),
+        ))
 }
 
 fn network(port: PortLook) -> GroupBox {
@@ -183,13 +211,20 @@ mod tests {
 
     impl Render for Page {
         fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-            div().w(px(1198.)).child(SettingsView::new(self.0.clone()))
+            div().w(px(1198.)).child(SettingsView::new(
+                self.0.clone(),
+                SettingsActions {
+                    automatic_updates: Box::new(|_| {}),
+                },
+            ))
         }
     }
 
     /// The draft's own values, as the Library draws them.
     fn draft_values() -> SettingsState {
         SettingsState {
+            automatic_updates: Some(true),
+            update_detail: "Updates from GitHub Releases restart Burrow immediately.",
             port: PortLook::Auto {
                 first: 24800,
                 last: 24809,
@@ -224,6 +259,7 @@ mod tests {
         for (control, on) in [
             ("RadioButton \"Auto\"", true),
             ("RadioButton \"Manual\"", false),
+            ("Switch \"Automatic updates\"", true),
             ("Switch \"Relative mouse movement\"", false),
             ("Switch \"Scroll Lock keeps the cursor here\"", true),
             ("Switch \"Share the clipboard\"", true),
@@ -274,7 +310,7 @@ mod tests {
 
     /// Each comes with the feature it sets (`design/UI.md`, "Porting the draft").
     #[saseon::test]
-    fn the_controls_are_drawn_only(cx: &mut TestAppContext) {
+    fn only_automatic_updates_can_change(cx: &mut TestAppContext) {
         let tree = tree_of(cx, draft_values());
 
         for control in tree.lines().filter(|line| {
@@ -282,7 +318,11 @@ mod tests {
                 .iter()
                 .any(|role| line.trim_start().starts_with(role))
         }) {
-            assert!(!control.contains("Click"), "{control}");
+            assert_eq!(
+                control.contains("Click"),
+                control.contains("Automatic updates"),
+                "{control}"
+            );
         }
     }
 }

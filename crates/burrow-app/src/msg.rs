@@ -22,6 +22,10 @@ use crate::port::{
 pub enum Msg {
     /// The loop began. `run` sends it first, itself.
     Started,
+    SetAutomaticUpdates(bool),
+    AutomaticUpdatesNotKept(store::Error),
+    Update(crate::port::updates::Event),
+    UpdateInstalled(Result<(), crate::port::updates::Error>),
     /// The network this computer was on went away or changed, and which one it is on now is not known yet.
     NetworkLeft,
     /// This computer is on this network, or on none that can be told from another.
@@ -88,6 +92,9 @@ pub enum Msg {
     CaptureReleased,
     /// This computer's own mouse or keyboard was used while it was watched for.
     OwnInput,
+    ScreenChanged(input_capture::Screen),
+    /// The screen became unavailable before the pointer could enter.
+    EntryRefused,
     InputChecked(InputStatus),
     /// The user asked to see `permission` in the system's settings, whether it is on or not.
     OpenInputSettings(InputPermission),
@@ -228,6 +235,12 @@ pub enum Msg {
     StartAgain,
 }
 
+impl From<crate::port::updates::Event> for Msg {
+    fn from(event: crate::port::updates::Event) -> Self {
+        Self::Update(event)
+    }
+}
+
 impl From<transport::Event> for Msg {
     fn from(event: transport::Event) -> Self {
         match event {
@@ -348,6 +361,7 @@ impl From<input_capture::Event> for Msg {
             input_capture::Event::Input(input) => Self::Captured(input),
             input_capture::Event::Released => Self::CaptureReleased,
             input_capture::Event::OwnInput => Self::OwnInput,
+            input_capture::Event::ScreenChanged(screen) => Self::ScreenChanged(screen),
             input_capture::Event::AccessLost(status) => Self::InputChecked(status),
         }
     }

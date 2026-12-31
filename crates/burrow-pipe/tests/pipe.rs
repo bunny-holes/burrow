@@ -147,6 +147,7 @@ impl Computer {
             store: Box::new(MemoryFolder::at_home().open()),
             input_capture: Box::new(FakeInputCapture::new()),
             clipboard: Box::new(FakeClipboard::default()),
+            updates: Box::new(burrow_testkit::FakeUpdates::default()),
             airdrop: Box::new(burrow_testkit::FakeAirDrop::default()),
             remote_desktop: Box::new(burrow_testkit::FakeRemoteDesktop::default()),
             shown_certificate: Box::new(burrow_testkit::FakeShownCertificate::default()),

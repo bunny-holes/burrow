@@ -32,6 +32,7 @@ pub(crate) struct Core {
     /// The terminal's `burrow key`, `burrow trust` and `burrow pair --ssh`.
     commands: LocalCommands,
     remote: SshRemote,
+    updates: burrow_updates::GitHubUpdates,
     shown_certificate: RdpCertificate,
     input_emulation: SystemInputEmulation,
 }
@@ -44,6 +45,7 @@ impl Core {
         runtime: Handle,
         commands: LocalCommands,
         remote: SshRemote,
+        sharing: burrow_app::Sharing,
     ) -> anyhow::Result<Self> {
         tracing::info!(
             data_folder = %store.folder().display(),
@@ -61,7 +63,12 @@ impl Core {
         })?;
         let fingerprint = identity.fingerprint();
         Ok(Self {
-            state: State::new(this_computer::new(fingerprint), fingerprint),
+            state: State::starting(this_computer::new(fingerprint), fingerprint, sharing),
+            updates: burrow_updates::GitHubUpdates::new(
+                runtime.clone(),
+                #[cfg(all(windows, target_arch = "x86_64"))]
+                burrow_service::for_a_terminal,
+            ),
             network: SystemNetwork::new(&key),
             transport: QuicTransport::new(identity, runtime.clone()),
             store,
@@ -96,6 +103,7 @@ impl Core {
             notifier,
             store: Box::new(self.store),
             clipboard: Box::new(burrow_clipboard::SystemClipboard::default()),
+            updates: Box::new(self.updates),
             airdrop: Box::new(burrow_airdrop::SystemAirDrop),
             remote_desktop: Box::new(burrow_remote_desktop::SystemRemoteDesktop::default()),
             shown_certificate: Box::new(self.shown_certificate),

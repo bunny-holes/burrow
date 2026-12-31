@@ -7,6 +7,8 @@ mod no_desk_view;
 mod no_desk_window;
 mod places;
 mod remote_window;
+mod return_keys;
+mod return_keys_view;
 mod run_button_view;
 mod tabs_view;
 mod title_bar_view;
@@ -30,7 +32,7 @@ use crate::app::root::{Parts, Root};
 use crate::app::theme;
 use crate::pages::desk::{DeskScreen, Notices, PairingScreen};
 
-pub(crate) use api::sharing_state;
+pub(crate) use api::{sharing_state, show_return_keys};
 pub(crate) use debug_window::{DebugWindow, open_debug};
 pub(crate) use no_desk_view::NoDeskView;
 #[cfg(debug_assertions)]
@@ -45,6 +47,11 @@ pub(crate) use remote_window::RemoteWindows;
 #[cfg(target_os = "macos")]
 pub(crate) use remote_window::shows_another_computer;
 pub use remote_window::{StartRemoteScreen, UiScreenPresenter};
+pub(crate) use return_keys::ReturnKeys;
+#[cfg(target_os = "macos")]
+pub(crate) use return_keys::ReturnKeysWindow;
+#[cfg(debug_assertions)]
+pub(crate) use return_keys_view::{RETURN_SIZE, ReturnKeysView};
 pub(crate) use tabs_view::{Page, TabsActions, TabsView};
 pub(crate) use title_bar_view::TitleBarView;
 // For the Library, which draws the draft's toolbar as it stands in each state.
@@ -240,6 +247,7 @@ pub(crate) mod tests {
             store: Box::new(MemoryFolder::at_home().open()),
             input_capture: Box::new(FakeInputCapture::new()),
             clipboard: Box::new(burrow_testkit::FakeClipboard::default()),
+            updates: Box::new(burrow_testkit::FakeUpdates::default()),
             airdrop: Box::new(burrow_testkit::FakeAirDrop::default()),
             remote_desktop: Box::new(burrow_testkit::FakeRemoteDesktop::default()),
             shown_certificate: Box::new(burrow_testkit::FakeShownCertificate::default()),
@@ -324,6 +332,7 @@ pub(crate) mod tests {
     fn snapshot_with(shelf: Vec<OnShelf>) -> Snapshot {
         Snapshot {
             this_computer: computer("this", "this-mac"),
+            automatic_updates: burrow_app::AutomaticUpdates::default(),
             this_fingerprint: fingerprint(1),
             whereabouts: burrow_testkit::build::at_home(),
             places: vec![burrow_testkit::build::home()],
@@ -656,6 +665,37 @@ pub(crate) mod tests {
     }
 
     #[saseon::test]
+    fn the_return_keys_stay_until_control_comes_back(cx: &mut TestAppContext) {
+        use burrow_app::InControl;
+        let (mut presenter, mut window) = the_desk_that_says_it_closed(cx);
+        let desk = the_desk_window(cx);
+        window.simulate_keystrokes(CLOSE);
+        assert!(desk_closed(cx));
+        window.deactivate_window();
+        let mut snapshot = one_of_two_connected();
+        snapshot.in_control = InControl::Sending {
+            to: "desk-pc".into(),
+        };
+        presenter.present(snapshot.clone());
+        cx.run_until_parked();
+        let popup = cx
+            .windows()
+            .into_iter()
+            .find(|&w| w != desk)
+            .expect("a separate window");
+        let mut hint = VisualTestContext::from_window(popup, cx);
+        let keys = crate::shared::text::GIVE_BACK.join(" + ");
+        assert!(node_named(&accessibility_nodes(&mut hint), "Label", &keys).is_some());
+        presenter.present(snapshot);
+        outlast_the_notice(cx);
+        assert_eq!(cx.windows().len(), 2);
+        assert!(cx.windows().contains(&popup));
+        presenter.present(one_of_two_connected());
+        cx.run_until_parked();
+        assert_eq!(cx.windows(), [desk]);
+    }
+
+    #[saseon::test]
     fn a_listening_core_shows_its_facts_in_the_toolbar(cx: &mut TestAppContext) {
         let (mut presenter, mut window) = the_desk(cx);
 
@@ -799,6 +839,27 @@ pub(crate) mod tests {
         assert!(node_named(&nodes, "Heading", "Desk").is_some());
         assert!(tab_is_selected(&nodes, "Desk"));
         assert!(window.debug_bounds("shelf").is_some(), "the desk is back");
+    }
+
+    #[saseon::test]
+    fn automatic_updates_can_be_turned_off_from_settings(cx: &mut TestAppContext) {
+        use saseon::test::TestWindowExt as _;
+
+        let (to_core, core, mut presenter, mut window) = the_desk_over_a_sharing_core(cx);
+        press_tab(&mut window, Page::Settings);
+        let switch = |window: &mut VisualTestContext| {
+            window.update(|window, _| window.find("settings-automatic-updates").checked())
+        };
+        assert_eq!(switch(&mut window), Some(true));
+        window.update(|window, cx| window.click("settings-automatic-updates", cx));
+        window.run_until_parked();
+        let off = core
+            .presenter
+            .wait_for("automatic updates off", |s| !s.automatic_updates.enabled);
+        presenter.present(off);
+        cx.run_until_parked();
+        assert_eq!(switch(&mut window), Some(false));
+        core.quit(&to_core);
     }
 
     #[saseon::test]

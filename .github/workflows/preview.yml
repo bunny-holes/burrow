@@ -1,18 +1,25 @@
-name: Burrow 2.0 preview
+name: Burrow releases
 
 on:
   # By hand on the branch of a release, so that its tag runs nothing for the first time. Not on every pull request: a run
   # fails when GitHub has no macOS runner free for 15 minutes (#151).
   workflow_dispatch:
   push:
-    tags: ['v2.0.0-next.*']
+    tags: ['v2.*.*']
 
 permissions:
   contents: read
 
 jobs:
-  macos:
-    runs-on: macos-15
+  package:
+    strategy:
+      matrix:
+        include:
+          - os: macos-15
+            package: macos-arm64
+          - os: windows-2025
+            package: windows-x64
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -22,44 +29,81 @@ jobs:
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
-          key: preview
-      - name: Make the ZIP for Apple silicon and sums.txt
+          key: burrow-${{ matrix.package }}
+      - name: Build the release package
         shell: bash
+        env:
+          BURROW_UPDATE_PUBLIC_KEY: ${{ vars.BURROW_UPDATE_PUBLIC_KEY }}
         run: |
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            [[ "$BURROW_UPDATE_PUBLIC_KEY" =~ ^[0-9a-f]{64}$ ]] || { echo "Missing or invalid update public key"; exit 1; }
             cargo xtask dist --tag "$GITHUB_REF_NAME"
           else
             cargo xtask dist
           fi
       - uses: actions/upload-artifact@v7
         with:
-          name: preview-arm64
+          name: burrow-${{ matrix.package }}
           path: target/dist/
           if-no-files-found: error
           compression-level: 0
 
   publish:
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: macos
+    needs: package
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: preview-arm64
-      - name: Publish the ZIP as a pre-release
+          pattern: burrow-*
+          merge-multiple: true
+      # Only this step sees the publisher key. The build and the app receive the public half alone.
+      - name: Authenticate the version, platform and digest for automatic updates
+        shell: bash
+        env:
+          PUBLIC_KEY: ${{ vars.BURROW_UPDATE_PUBLIC_KEY }}
+          PRIVATE_KEY: ${{ secrets.BURROW_UPDATE_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          public=$(printf '%s\n' "$PRIVATE_KEY" | openssl pkey -pubout -outform DER | xxd -p -c 256)
+          [[ "$public" == "302a300506032b6570032100$PUBLIC_KEY" ]] || { echo "Update keys do not match"; exit 1; }
+          zip="burrow-${GITHUB_REF_NAME#v}-macos-arm64.zip"
+          exe="burrow-${GITHUB_REF_NAME#v}-windows-x64.exe"
+          [[ "$(sha256sum "$zip")" == "$(cat sums.txt)" ]]
+          sha256sum "$exe" >> sums.txt
+          signature=$(printf '%s\n' "$PRIVATE_KEY" | openssl pkeyutl -sign -rawin -inkey /dev/stdin -in sums.txt | xxd -p -c 256)
+          [[ "${#signature}" == 128 ]]
+          printf '# ed25519 %s\n' "$signature" >> sums.txt
+      - name: Publish both packages and their signed checksums
         env:
           GH_TOKEN: ${{ github.token }}
           NOTES: |
-            For Macs with Apple silicon. Use the same preview on both Macs, and verify the ZIP against `sums.txt` before opening it.
+            Share your keyboard, mouse and clipboard between Apple silicon Macs and Windows x64 PCs. Save a desk for each place and open a Windows screen over Remote Desktop.
 
-            The app is signed ad hoc, without Developer ID signing or Apple notarization. Each time you replace it with a new preview, macOS may ask you to turn on Accessibility and Input Monitoring again. The [installation guide](https://burrow.xiyo.dev/docs/install/) covers the first launch and those permissions.
+            **Upgrade all computers together.** This release uses burrow/14 and cannot connect to next.1. Install manually over next.1, then review the computers you trust. Your desk and pairings are kept.
 
-            On Windows, build from source. Linux is not supported yet.
+            **Installation**
+            - Download the package for your platform and verify its SHA-256 against the matching line in `sums.txt`.
+            - **Apple silicon** — extract the ZIP and move Burrow.app to Applications. The app is ad hoc signed and has no Apple notarization. You may need to grant Accessibility and Input Monitoring again.
+            - **Windows x64** — in an administrator PowerShell window, run the downloaded EXE with `service install`, then open `burrow` in a new terminal. The EXE has no Authenticode signature.
+            - [Installation guide](https://github.com/bunny-holes/burrow/blob/main/docs/install.md) · [한국어 설치 안내](https://github.com/bunny-holes/burrow/blob/main/docs/ko/install.md) · [Changes](https://github.com/bunny-holes/burrow/blob/main/CHANGELOG.md)
+
+            Automatic updates are on by default. Burrow verifies signed updates and restarts immediately, even while sharing. You can turn this off in Settings.
+        shell: bash
         run: |
+          set -euo pipefail
           zip="burrow-${GITHUB_REF_NAME#v}-macos-arm64.zip"
+          exe="burrow-${GITHUB_REF_NAME#v}-windows-x64.exe"
           sha256sum --check --strict sums.txt
+          if [[ "$GITHUB_REF_NAME" =~ ^v2\.[0-9]+\.[0-9]+$ ]]; then
+            flags=(--latest)
+          elif [[ "$GITHUB_REF_NAME" =~ ^v2\.0\.0-next\.[0-9]+$ ]]; then
+            flags=(--prerelease --latest=false)
+          else
+            exit 1
+          fi
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-            --verify-tag --prerelease --latest=false --title "Burrow $GITHUB_REF_NAME" \
-            --notes "$NOTES" "$zip" sums.txt
+            --verify-tag "${flags[@]}" --title "Burrow $GITHUB_REF_NAME" \
+            --notes "$NOTES" "$zip" "$exe" sums.txt

@@ -21,6 +21,7 @@ use etcetera::app_strategy::{AppStrategy, AppStrategyArgs, choose_native_strateg
 use tempfile::NamedTempFile;
 
 const IDENTITY_KEY_FILE: &str = "identity.key";
+const AUTOMATIC_UPDATES: &str = "automatic-updates";
 const DESK_FILE: &str = "desk.toml";
 /// Empty: only the lock on it says anything.
 const CLAIM_FILE: &str = "burrow.lock";
@@ -111,6 +112,25 @@ impl FileStore {
 }
 
 impl Store for FileStore {
+    fn automatic_updates(&mut self) -> Result<Option<bool>, Error> {
+        let path = self.folder.join(AUTOMATIC_UPDATES);
+        match fs::read(&path) {
+            Ok(bytes) => match bytes.as_slice() {
+                b"on\n" => Ok(Some(true)),
+                b"off\n" => Ok(Some(false)),
+                _ => Err(Error::Failed("invalid automatic update setting".into())),
+            },
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(translate(&path, &error)),
+        }
+    }
+
+    fn keep_automatic_updates(&mut self, enabled: bool) -> Result<(), Error> {
+        let path = self.folder.join(AUTOMATIC_UPDATES);
+        self.write_whole(&path, if enabled { b"on\n" } else { b"off\n" })
+            .map_err(|error| translate(&path, &error))
+    }
+
     fn identity_key(&mut self) -> Result<Option<IdentityKey>, Error> {
         let path = self.identity_key_path();
         match fs::read(&path) {

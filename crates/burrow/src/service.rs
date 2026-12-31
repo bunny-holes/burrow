@@ -26,25 +26,25 @@ pub(crate) fn serve_core(
     endpoint: Endpoint,
     store: FileStore,
     secure_desktop: burrow_service::SecureDesktop,
+    sharing: burrow_app::Sharing,
     runtime: &Runtime,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<burrow_app::Ending> {
     let commands = LocalCommands::new(endpoint, runtime.handle().clone());
     // This process is the system's, with nothing of the user's SSH: the terminal that asks has it (#83).
     let remote = SshRemote::through(commands.terminals());
-    let core = Core::new(store, runtime.handle().clone(), commands, remote)?.with_secure_desktop(
-        match secure_desktop {
+    let core = Core::new(store, runtime.handle().clone(), commands, remote, sharing)?
+        .with_secure_desktop(match secure_desktop {
             burrow_service::SecureDesktop::Open => SecureDesktop::Open,
             burrow_service::SecureDesktop::Shut => SecureDesktop::Shut,
-        },
-    );
+        });
     let (to_core, inbox) = mailbox();
     let window = burrow_pipe::serve(runtime.handle(), listen, to_core.clone());
     burrow_service::stop_when_input_ends(move || to_core.send(Msg::Quit))
         .context("the core could not listen for the service to stop it")?;
     let (state, ports) = core.ports(Box::new(window.presenter), Box::new(window.notifier));
-    run(state, ports, &inbox);
+    let ending = run(state, ports, &inbox);
     tracing::info!("the core stopped");
-    Ok(())
+    Ok(ending)
 }
 
 #[cfg(not(windows))]
@@ -83,7 +83,11 @@ mod on_windows {
             Service::Uninstall => uninstall(),
             Service::Status => status(),
             Service::Run(secure_desktop) => run_service(secure_desktop),
-            Service::Core(secure_desktop) => run_core(secure_desktop),
+            Service::Core(secure_desktop, sharing) => run_core(secure_desktop, sharing),
+            Service::ResumeUpdate(sharing) => {
+                burrow_service::resume_after_update(sharing == burrow_app::Sharing::Stopped)?;
+                Ok(())
+            }
         }
     }
 
@@ -143,14 +147,18 @@ mod on_windows {
     }
 
     /// The core, as the service starts it: as SYSTEM in the session on the screen.
-    fn run_core(secure_desktop: SecureDesktop) -> anyhow::Result<()> {
+    fn run_core(secure_desktop: SecureDesktop, sharing: burrow_app::Sharing) -> anyhow::Result<()> {
         let computer = this_computer()?;
         logging::start_in(&computer.folder().join(CORE_LOG))?;
         let ran = crate::network_runtime().and_then(|runtime| {
             let pipe = NamedPipe::create(runtime.handle())
                 .map_err(|error| anyhow!("the pipe for the window could not be made: {error}"))?;
             let endpoint = Endpoint::of_this_computer();
-            serve_core(pipe, endpoint, computer, secure_desktop, &runtime)
+            let ending = serve_core(pipe, endpoint, computer, secure_desktop, sharing, &runtime)?;
+            if let burrow_app::Ending::Updated(choice) = ending {
+                burrow_service::restart_after_update(choice == burrow_app::Sharing::Stopped)?;
+            }
+            Ok(())
         });
         if let Err(error) = &ran {
             tracing::error!(error = %format!("{error:#}"), "the core could not run");

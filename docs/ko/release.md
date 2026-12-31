@@ -1,46 +1,37 @@
 # 릴리스 <!-- Releases -->
 
-## Burrow 2.0 미리 보기 <!-- Burrow 2.0 previews -->
+## 정식판과 미리 보기 <!-- Stable releases and previews -->
 
-Burrow는 `main`에서 개발합니다. 미리 보기는 `v2.0.0-next.N` 태그를 붙여 GitHub 사전 릴리스로 게시합니다.
-미리 보기를 내기 전에도 워크스페이스 버전으로 소스 빌드를 식별할 수 있습니다.
-통신 규약 번호가 다른 개발 빌드끼리는 연결할 수 없습니다. 호환성이 깨지면 [변경 기록](../../CHANGELOG.md)의 이전 안내를 따르세요.
+Burrow는 풀 리퀘스트를 통해 `main`에서 개발합니다. 정식판 `2.0.0`에는 `v2.0.0` 태그를 붙여 GitHub 최신 릴리스로 게시합니다.
+`v2.0.0-next.N` 형식의 미리 보기는 사전 릴리스로 게시하며 Latest 표시를 붙이지 않습니다.
+업그레이드와 프로토콜 변경은 [변경 기록](../../CHANGELOG.md)에서 확인하세요.
 
-## 첫 미리 보기를 내기 전에 <!-- Before the first preview -->
+## 태그를 붙이기 전에 <!-- Before tagging -->
 
-실제 Mac 두 대에서 근처 찾기, 연결, 입력과 클립보드 공유를 검증하세요.
-양쪽에 같은 커밋을 사용하세요. 짝 맺기와 거절, 공유하는 변을 통한 왕복, 키를 길게 누르고 떼기, 텍스트 복사를 시험하세요.
-공유를 멈춰 조종권이 돌아오는지 확인하세요. 창이 활성일 때와 뒤에 있을 때 모두 알림을 확인하세요.
+워크스페이스와 잠금 파일의 버전, 릴리스 설명을 확인하세요. 두 컴퓨터에 같은 빌드를 설치해 근처 찾기,
+짝 맺기와 거절, 공유하는 변을 통한 왕복, 누른 키 해제, 텍스트와 그림 복사, 공유 중지와 알림을 확인하세요.
+업데이트 시 조종권이 돌아오고 다시 연결되는지, 자동 업데이트를 끄면 그 선택이 유지되는지도 확인하세요.
 
-[인수인계 문서](../../HANDOFF.md)에 남은 검증과 CI 작업이 있습니다. 태그 전에 CI 통과를 확인하는 등 릴리스 검사는 [AGENTS.md](../../AGENTS.md)를 따르세요.
-[계획](../../design/PLAN.md)에 미리 보기 순서가 있습니다.
-
-## 미리 보기 파일 만들기 <!-- Make the preview files -->
-
-태그를 붙이기 전에 워크스페이스와 잠금 파일의 버전을 확인하세요. 그런 다음 릴리스 풀 리퀘스트의 브랜치에서
-Apple silicon용 ZIP을 한 번 만들어 보세요.
+릴리스 브랜치에서 게시하지 않고 두 플랫폼의 파일을 만들어 보세요.
 
 ```sh
 gh workflow run preview.yml -R bunny-holes/burrow --ref BRANCH
 ```
 
-`.github/workflows/preview.yml`은 ZIP을 `preview-arm64` 아티팩트로 남기고 아무것도 게시하지 않습니다.
-풀 리퀘스트에서 저절로 돌지는 않습니다. ZIP과 `sums.txt`는 `cargo xtask dist`가 만들며, 앱에는 임시 서명만 합니다. Developer ID 서명과 Apple 공증은 없습니다.
-처음 여는 방법은 [설치 안내](install.md)에 있습니다. Windows에서는 [소스에서 빌드하세요](build.md).
-Linux는 아직 지원하지 않으므로 파일도 없습니다.
+워크플로가 macOS와 Windows에서 `cargo xtask dist`를 실행합니다. 아티팩트는 `burrow-macos-arm64`와
+`burrow-windows-x64`입니다. Mac 앱은 임시 서명만 하고 Apple 공증을 받지 않습니다.
+Windows EXE에는 Authenticode 서명이 없습니다. 설치 방법은 [설치 안내](install.md)를 보세요.
 
-검사를 마치고 검토한 `main` 커밋에 `v2.0.0-next.N` 태그를 푸시하면 같은 작업이 실행됩니다.
-태그가 패키지 버전과 일치하고 커밋이 `main`에 포함돼야 합니다. 빌드가 통과하면 게시 작업만
-쓰기 권한을 받습니다. ZIP을 `sums.txt`와 대조하고 저장소 내장 토큰으로
-`gh release create --verify-tag --prerelease --latest=false`를 한 번 실행해 두 파일을 첨부합니다.
-사전 릴리스에 Latest 표시가 없는지 확인하고 웹사이트를 다시 빌드하세요.
+## 게시와 확인 <!-- Publish and verify -->
 
-GitHub가 15분 동안 macOS 러너를 배정하지 못하면 `macos` 작업을 취소하고, 아무것도 게시되지 않습니다.
-태그는 그대로 두고 같은 실행에서 그 작업과 게시 작업만 다시 실행하세요.
+CI가 통과하고 풀 리퀘스트가 병합되면 `main`에서 검토한 커밋에 태그를 붙이세요.
+태그는 워크스페이스 버전과 일치해야 합니다. 게시 작업은 두 파일을 검사하고 자동 업데이트를 위해
+[SHA-256 목록](build.md)에 서명합니다. ZIP과 EXE, `sums.txt`를 함께 게시합니다.
+릴리스 유형, 해시, 서명과 파일을 확인한 뒤 [홈페이지](build.md)를 배포하세요.
+
+실행 환경을 배정받지 못하면 태그를 그대로 두고 같은 커밋에서 실패한 작업만 다시 실행하세요.
 
 ```sh
-gh run list -R bunny-holes/burrow --workflow preview.yml --branch v2.0.0-next.1
+gh run list -R bunny-holes/burrow --workflow preview.yml --branch v2.0.0
 gh run rerun RUN_ID -R bunny-holes/burrow --failed
 ```
-
-다시 실행해도 같은 커밋과 태그를 사용합니다.

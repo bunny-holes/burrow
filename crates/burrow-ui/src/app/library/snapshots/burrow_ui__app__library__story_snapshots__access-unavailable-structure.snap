@@ -1,0 +1,10 @@
+---
+source: crates/burrow-ui/src/app/library/story_snapshots.rs
+expression: light
+---
+Window
+  Label  value="air-13 can’t be controlled"
+  Label  value="Input is unavailable. Check that Burrow is running in the active session."
+
+story         0,0 260x116
+input-access  0,0 260x116

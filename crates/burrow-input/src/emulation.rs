@@ -16,7 +16,8 @@ type Current = Arc<Mutex<Option<Releaser>>>;
 /// The `InputEmulation` port over jeopseon. Each start makes an emulator and stop ends it.
 pub struct SystemInputEmulation {
     emulator: Option<(Emulator, Progress)>,
-    first: bool,
+    #[cfg(target_os = "macos")]
+    display: crate::wake::Display,
     current: Current,
     /// The kinds of input the OS refused that were logged since the emulator started, so each is logged once.
     refused: Vec<Kind>,
@@ -27,7 +28,8 @@ impl SystemInputEmulation {
     pub fn new() -> Self {
         Self {
             emulator: None,
-            first: true,
+            #[cfg(target_os = "macos")]
+            display: crate::wake::Display::default(),
             current: Arc::default(),
             refused: Vec::new(),
             leaves_secure_desktop: false,
@@ -73,6 +75,21 @@ impl LetGo {
 
 impl port::InputEmulation for SystemInputEmulation {
     fn take_progress(&mut self) -> bool {
+        #[cfg(target_os = "macos")]
+        if self.display.waiting() {
+            if let Some(crossing) = self.display.ready()
+                && let Some((emulator, progress)) = &mut self.emulator
+            {
+                tracing::info!("the display woke for the shared pointer");
+                progress.take();
+                emulator.enter(convert::edge_to(crossing.edge), crossing.along.fraction());
+                for input in crossing.inputs {
+                    self.emulate(input);
+                }
+            }
+            // Waking alone never acknowledges an input.
+            return false;
+        }
         self.emulator
             .as_mut()
             .is_some_and(|(_, progress)| progress.take())
@@ -89,20 +106,19 @@ impl port::InputEmulation for SystemInputEmulation {
         let progress = Progress::start()?;
         *lock(&self.current) = Some(emulator.releaser());
         self.emulator = Some((emulator, progress));
-        self.first = true;
         self.refused.clear();
         tracing::info!("putting in the mouse and keyboard is ready");
         Ok(())
     }
 
     fn emulate(&mut self, input: Input) {
-        let Some((emulator, progress)) = &mut self.emulator else {
+        #[cfg(target_os = "macos")]
+        if self.display.defer(input) {
+            return;
+        }
+        let Some((emulator, _)) = &mut self.emulator else {
             return;
         };
-        if std::mem::take(&mut self.first) {
-            // Discard progress from before this crossing, including automatic key releases.
-            progress.take();
-        }
         tracing::trace!(?input, "putting in");
         if let Some(input) = convert::to_put_in(input) {
             emulator.put(input);
@@ -119,17 +135,30 @@ impl port::InputEmulation for SystemInputEmulation {
         }
     }
 
-    fn enter(&mut self, edge: Edge, along: Along) {
-        let Some((emulator, _)) = &self.emulator else {
-            return;
+    fn enter(&mut self, edge: Edge, along: Along) -> bool {
+        let Some((emulator, progress)) = &mut self.emulator else {
+            return false;
         };
+        #[cfg(target_os = "macos")]
+        {
+            if !self.display.enter(edge, along) {
+                return false;
+            }
+            if self.display.waiting() {
+                return true;
+            }
+        }
+        // Discard progress from the previous crossing, including automatic releases.
+        progress.take();
         tracing::trace!(?edge, along = along.fraction(), "the pointer comes in");
         emulator.enter(convert::edge_to(edge), along.fraction());
+        true
     }
 
     fn release_all(&mut self) {
         if let Some((emulator, _)) = &self.emulator {
-            self.first = true;
+            #[cfg(target_os = "macos")]
+            self.display.cancel();
             emulator.release_all();
             tracing::info!("asked to release keys and buttons and cancel any open gesture");
         }
@@ -137,6 +166,8 @@ impl port::InputEmulation for SystemInputEmulation {
 
     /// Dropping the emulator lets go of what it holds and waits for its thread.
     fn stop(&mut self) {
+        #[cfg(target_os = "macos")]
+        self.display.cancel();
         *lock(&self.current) = None;
         self.emulator = None;
     }

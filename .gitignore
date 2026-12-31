@@ -11,3 +11,6 @@
 # AI helper files
 **/[cC]laude.[mM][dD]
 **/CLAUDE.[mM][dD]
+
+# Wrangler local account cache
+/.wrangler/

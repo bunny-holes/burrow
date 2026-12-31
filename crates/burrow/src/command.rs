@@ -1,5 +1,6 @@
 //! What the command line asks for.
 
+use burrow_app::Sharing;
 use burrow_service::firewall::{Networks, Senders};
 use burrow_service::{Asked, SecureDesktop};
 
@@ -7,7 +8,7 @@ use burrow_service::{Asked, SecureDesktop};
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(crate) enum Command {
     /// The desk window. On Windows the core runs in the service, and this is the window alone.
-    Desk,
+    Desk(Sharing),
     /// The app's stories with no core behind them.
     #[cfg(debug_assertions)]
     Library,
@@ -26,7 +27,9 @@ pub(crate) enum Service {
     /// The service itself, as the Service Control Manager starts it.
     Run(SecureDesktop),
     /// Burrow's core, as the service starts it in the session on the screen.
-    Core(SecureDesktop),
+    Core(SecureDesktop, Sharing),
+    /// The replacement waits for the old service to stop, then starts the updated service.
+    ResumeUpdate(Sharing),
 }
 
 /// The arguments the Service Control Manager starts the service with, before those of its `SecureDesktop`.
@@ -42,13 +45,22 @@ pub(crate) const RUN: &[&str] = &["service", "run"];
 )]
 pub(crate) const CORE: &[&str] = &["service", "core"];
 
+fn sharing_on_restart<'a>(words: &'a [&'a str]) -> (&'a [&'a str], Sharing) {
+    match words {
+        [options @ .., burrow_service::SHARING_STOPPED] => (options, Sharing::Stopped),
+        _ => (words, Sharing::On),
+    }
+}
+
 /// What the arguments after the program's name ask for; `None` when they are not understood.
 pub(crate) fn parse<S: AsRef<str>>(arguments: &[S]) -> Option<Command> {
     let words: Vec<&str> = arguments.iter().map(AsRef::as_ref).collect();
     match words.as_slice() {
-        [] => Some(Command::Desk),
+        [] => Some(Command::Desk(Sharing::On)),
+        #[cfg(not(windows))]
+        ["--sharing-stopped"] => Some(Command::Desk(Sharing::Stopped)),
         // An older macOS gives an app opened from Finder its process serial number.
-        [serial] if serial.starts_with("-psn_") => Some(Command::Desk),
+        [serial] if serial.starts_with("-psn_") => Some(Command::Desk(Sharing::On)),
         #[cfg(debug_assertions)]
         ["--library"] => Some(Command::Library),
         ["service", "install", options @ ..] => install(options),
@@ -58,7 +70,13 @@ pub(crate) fn parse<S: AsRef<str>>(arguments: &[S]) -> Option<Command> {
             secure_desktop(rest).map(|it| Command::Service(Service::Run(it)))
         }
         ["service", "core", rest @ ..] => {
-            secure_desktop(rest).map(|it| Command::Service(Service::Core(it)))
+            let (rest, sharing) = sharing_on_restart(rest);
+            secure_desktop(rest).map(|it| Command::Service(Service::Core(it, sharing)))
+        }
+        ["service", "resume-update", rest @ ..] => {
+            let (rest, sharing) = sharing_on_restart(rest);
+            rest.is_empty()
+                .then_some(Command::Service(Service::ResumeUpdate(sharing)))
         }
         _ => None,
     }
@@ -99,8 +117,8 @@ mod tests {
 
     #[test]
     fn no_arguments_open_the_desk() {
-        assert_eq!(parse::<&str>(&[]), Some(Command::Desk));
-        assert_eq!(parse(&["-psn_0_12345"]), Some(Command::Desk));
+        assert_eq!(parse::<&str>(&[]), Some(Command::Desk(Sharing::On)));
+        assert_eq!(parse(&["-psn_0_12345"]), Some(Command::Desk(Sharing::On)));
     }
 
     #[test]
@@ -167,9 +185,25 @@ mod tests {
         for choice in [SecureDesktop::Open, SecureDesktop::Shut] {
             let started = |with: &[&'static str]| parse(&[with, choice.arguments()].concat());
             assert_eq!(started(RUN), Some(Command::Service(Service::Run(choice))));
-            assert_eq!(started(CORE), Some(Command::Service(Service::Core(choice))));
+            assert_eq!(
+                started(CORE),
+                Some(Command::Service(Service::Core(choice, Sharing::On)))
+            );
         }
         assert_eq!(parse(&["service", "core", "--secure-desktop"]), None);
+        assert_eq!(
+            parse(&[
+                "service",
+                "core",
+                "--secure-desktop",
+                "off",
+                "--sharing-stopped"
+            ]),
+            Some(Command::Service(Service::Core(
+                SecureDesktop::Shut,
+                Sharing::Stopped
+            )))
+        );
     }
 
     #[cfg(debug_assertions)]

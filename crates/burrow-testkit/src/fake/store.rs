@@ -11,6 +11,7 @@ use crate::build::kept_at_home;
 /// The data folder the starts of one test share. `open` is a start: what an earlier start kept is there for the next.
 #[derive(Clone, Default)]
 pub struct MemoryFolder {
+    automatic_updates: Arc<Mutex<Option<bool>>>,
     identity_key: Arc<Mutex<Option<IdentityKey>>>,
     places: Arc<Mutex<KeptPlaces>>,
 }
@@ -77,6 +78,21 @@ impl FakeStore {
 }
 
 impl Store for FakeStore {
+    fn automatic_updates(&mut self) -> Result<Option<bool>, Error> {
+        if let Refusal::Reading(error) = &self.refusal {
+            return Err(error.clone());
+        }
+        Ok(*lock(&self.folder.automatic_updates))
+    }
+
+    fn keep_automatic_updates(&mut self, enabled: bool) -> Result<(), Error> {
+        if let Refusal::Keeping(error) = &self.refusal {
+            return Err(error.clone());
+        }
+        *lock(&self.folder.automatic_updates) = Some(enabled);
+        Ok(())
+    }
+
     fn identity_key(&mut self) -> Result<Option<IdentityKey>, Error> {
         match &self.refusal {
             Refusal::Reading(error) => Err(error.clone()),

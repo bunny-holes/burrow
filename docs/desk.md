@@ -161,17 +161,25 @@ held down on the receiving computer and the sending computer releases its captur
 
 Use the receiving computer's own mouse or keyboard to take control there. To release captured
 input immediately at the sending computer, hold all four **left** modifiers together.
-This works locally without waiting for the other computer to answer.
+The sending screen shows these keys near the bottom until the pointer comes back, even when
+the desk window is put away. The keys work locally without waiting for the other computer to answer.
 
 | Keyboard | Keys |
 | --- | --- |
 | Mac | Control + Shift + Option + Command |
 | Windows | Ctrl + Shift + Alt + Windows |
 
-Burrow also releases capture on disconnection or loss of access, after **600 ms** without a reply,
-or if no input reaches the other system in the first **second** after crossing. After that first
-input, you can leave the pointer still while the other computer continues to answer. Should Burrow
-itself stop responding on the sending computer, the capture is released after a **second**.
+On a paired Mac, crossing the edge asks macOS to wake the display and sends the mouse and
+keyboard to the current session, including its lock screen. Unlock the Mac as usual. Burrow has
+to be running in that session. It cannot start a powered-off Mac or handle the first login after
+a restart. If the display stays off or macOS does not accept input, use the four keys above.
+
+The pointer comes back if the connection drops, access is lost or the other computer goes **600 ms**
+without answering. Even if it answers, Burrow brings the pointer back if the other system reports
+no input for **1 second** after crossing or using the mouse. Typing alone does not restart
+this timer because the system can hide keystrokes in password fields.
+Once input gets through, you can leave the pointer still. If Burrow itself stops responding on
+the sending computer, capture ends after **1 second**.
 
 Releasing input keeps the pairing. To stop sharing altogether, hold the toolbar power button
 for **0.8 seconds** until the ring fills. You can also focus the button and hold Space or Enter.

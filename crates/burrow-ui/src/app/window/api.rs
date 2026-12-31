@@ -8,6 +8,10 @@ use saseon::SharedString;
 use super::toolbar_view::{Running, SharingState, ToolbarFacts};
 use crate::shared::text::whole_milliseconds;
 
+pub(crate) fn show_return_keys(snapshot: &Snapshot) -> bool {
+    matches!(snapshot.in_control, burrow_app::InControl::Sending { .. })
+}
+
 /// The toolbar's sharing line and facts. It says only what the core has: the facts it does not know yet stay `None`.
 pub(crate) fn sharing_state(snapshot: &Snapshot) -> SharingState {
     let others = snapshot
@@ -98,6 +102,21 @@ mod tests {
 
     use super::*;
 
+    #[test]
+    fn only_the_sender_needs_the_return_keys() {
+        use burrow_app::InControl;
+        let mut desk = snapshot(Sharing::On, on(24801), None);
+        assert!(!show_return_keys(&desk));
+        desk.in_control = InControl::Sending {
+            to: "desk-pc".into(),
+        };
+        assert!(show_return_keys(&desk));
+        desk.in_control = InControl::Receiving {
+            from: "desk-pc".into(),
+        };
+        assert!(!show_return_keys(&desk));
+    }
+
     fn on_desk(key: &str, name: &str, column: u8, status: ComputerStatus) -> OnDesk {
         OnDesk {
             computer: computer(key, name),
@@ -135,6 +154,7 @@ mod tests {
     ) -> Snapshot {
         Snapshot {
             this_computer: computer("this", "this-mac"),
+            automatic_updates: burrow_app::AutomaticUpdates::default(),
             this_fingerprint: fingerprint(1),
             whereabouts: burrow_testkit::build::at_home(),
             places: vec![burrow_testkit::build::home()],

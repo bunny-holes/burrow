@@ -1,8 +1,8 @@
 //! The settings screen: the few things Burrow cannot settle by itself.
 
+mod api;
 mod ui;
 
-pub(crate) use ui::{SettingsState, SettingsView};
-// For the Library, which draws the port in every look it can have.
+pub(crate) use ui::SettingsScreen;
 #[cfg(debug_assertions)]
-pub(crate) use ui::PortLook;
+pub(crate) use ui::{PortLook, SettingsActions, SettingsState, SettingsView};

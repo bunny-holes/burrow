@@ -46,16 +46,19 @@ pub fn run(config: Config) -> Result<(), Error> {
         .map_err(|error| Error::failed("only the Service Control Manager runs the service", error))
 }
 
-fn service_main(_arguments: Vec<OsString>) {
+fn service_main(arguments: Vec<OsString>) {
     let Some(config) = CONFIG.get() else {
         return;
     };
-    if let Err(error) = supervise(config) {
+    let stopped = arguments
+        .into_iter()
+        .any(|arg| arg == crate::SHARING_STOPPED);
+    if let Err(error) = supervise(config, stopped) {
         tracing::error!(%error, "the service could not tell the system how it is");
     }
 }
 
-fn supervise(config: &Config) -> windows_service::Result<()> {
+fn supervise(config: &Config, mut stopped: bool) -> windows_service::Result<()> {
     let (events, heard) = mpsc::channel();
     let told = events.clone();
     let status = service_control_handler::register(NAME, move |control| {
@@ -87,12 +90,17 @@ fn supervise(config: &Config) -> windows_service::Result<()> {
         match supervisor.handle(event, Instant::now(), screen) {
             Some(Action::Start(session)) => {
                 let ended = events.clone();
-                let started = Core::start(&config.program, &config.arguments, session, move || {
+                let mut arguments = config.arguments.clone();
+                if stopped {
+                    arguments.push(crate::SHARING_STOPPED);
+                }
+                let started = Core::start(&config.program, &arguments, session, move || {
                     let _ = ended.send(Event::CoreEnded);
                 });
                 match started {
                     Ok(started) => {
                         tracing::info!(session = session.get(), "the core started");
+                        stopped = false;
                         core = Some(started);
                     }
                     Err(error) => {

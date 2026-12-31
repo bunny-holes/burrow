@@ -15,6 +15,7 @@
 		tap: 0,
 		relative: false,
 		lock: true,
+		automaticUpdates: true,
 	});
 	type Settings = typeof s;
 	type NumKey = { [K in keyof Settings]: Settings[K] extends number ? K : never }[keyof Settings];
@@ -93,5 +94,12 @@
 			{@render group('clipboard', 'Clipboard')}
 			<Option bind:checked={desk.clipboardShared} icon="clipboard" title="Share the clipboard" />
 			<Option bind:checked={desk.clipboardTooBigNotice} icon="warn" title="Tell me when it is too big to share" disabled={!desk.clipboardShared} />
+		</div>
+
+		<div class="relative flex flex-col gap-5 border border-hair bg-panel p-5 cut-tr-14">
+			{@render panel()}
+			{@render group('shield', 'Updates')}
+			<Option bind:checked={s.automaticUpdates} icon="down" title="Automatic updates" />
+			<p class="text-sm text-muted">Updates from GitHub Releases restart Burrow immediately.</p>
 		</div>
 	</div>

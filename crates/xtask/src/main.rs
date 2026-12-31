@@ -52,8 +52,8 @@ const OWN: [(&str, &str, &str); 6] = [
     ),
     (
         "dist",
-        "[--tag v2.0.0-next.N]",
-        "Makes the files of a preview in target/dist: the ZIP for Apple silicon and sums.txt.",
+        "[--tag v2.x.y|v2.0.0-next.N]",
+        "Makes the release in target/dist: the Apple silicon ZIP and sums.txt, or the Windows x64 EXE.",
     ),
     (
         "site",

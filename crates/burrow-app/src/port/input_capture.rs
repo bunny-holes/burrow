@@ -12,15 +12,31 @@ use super::Sink;
 /// (`ReturnHome`), ten times as often.
 pub const KEEP_FOR: Duration = Duration::from_secs(1);
 
+/// The local session and its displays, independent of input permissions.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Screen {
+    #[default]
+    Ready,
+    Locked,
+    Asleep,
+    Unknown,
+}
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Event {
     /// This computer's own pointer crossed `edge` of its screen, there `along` it. From now on the pointer and keyboard
     /// are captured: this computer's cursor stays at the edge, and what the user does comes as `Input` until
     /// `Released`.
-    Crossed { edge: Edge, along: Along },
+    Crossed {
+        edge: Edge,
+        along: Along,
+    },
     /// The pointer, moved by input put in from another computer, reached `edge` of this computer's screen, there `along`
     /// it. Nothing is captured. Told once each time it gets there, and again after each `InputEmulation::enter`.
-    Reached { edge: Edge, along: Along },
+    Reached {
+        edge: Edge,
+        along: Along,
+    },
     /// What the user did while captured.
     Input(Input),
     /// The capture ended: the user took the pointer and keyboard back with the release keys (left Control, Shift, Alt
@@ -32,6 +48,7 @@ pub enum Event {
     OwnInput,
     /// A permission was revoked while capture was running.
     AccessLost(InputStatus),
+    ScreenChanged(Screen),
 }
 
 #[derive(Clone, PartialEq, Eq, Debug, thiserror::Error)]
@@ -49,8 +66,8 @@ pub trait InputCapture: Send {
 
     fn open_settings(&self, permission: InputPermission);
 
-    /// Starts, watching no edge. What happens goes to `sink`. Starting again stops first.
-    fn start(&mut self, sink: Sink<Event>) -> Result<(), Error>;
+    /// Starts watching no edge. Returns the initial screen before any changes reported to `sink`.
+    fn start(&mut self, sink: Sink<Event>) -> Result<Screen, Error>;
 
     /// The edges whose crossing captures, in place of those given before. Returns at once.
     fn watch(&mut self, edges: &[Edge]);

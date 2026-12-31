@@ -19,6 +19,6 @@ pub(crate) const PATIENCE: Duration = Duration::from_secs(10);
 pub use fake::{
     FakeAirDrop, FakeClipboard, FakeCommands, FakeDiscovery, FakeInputCapture, FakeInputEmulation,
     FakeNetwork, FakeRemote, FakeRemoteDesktop, FakeRemoteScreen, FakeShownCertificate, FakeStore,
-    FakeTransport, ManualClock, MemoryFolder, NearbyNetwork, RecordingNotifier, RecordingPresenter,
-    SshNetwork, Wire, fake_discovery,
+    FakeTransport, FakeUpdates, ManualClock, MemoryFolder, NearbyNetwork, RecordingNotifier,
+    RecordingPresenter, SshNetwork, Wire, fake_discovery,
 };

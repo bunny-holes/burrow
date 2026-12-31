@@ -1,7 +1,5 @@
-//! The contrast of every pair of colours Burrow's own views put together from saseon's tokens, in light and dark, kept as
-//! a table (`saseon::test::contrast_table`). saseon checks the pairs its parts draw; these are the lines and marks Burrow
-//! sets itself with a tone on a fill. The logo and the lines that only divide need no contrast (WCAG 2.2, 1.4.3 and
-//! 1.4.11), so they are not here.
+//! Contrast in both looks for the colour pairs Burrow uses, including text inherited from a fill.
+//! saseon checks its own components. The logo and purely decorative lines are exempt (WCAG 2.2, 1.4.3 and 1.4.11).
 
 use std::collections::BTreeSet;
 
@@ -71,9 +69,16 @@ const DRAWN: [(&str, Tone, Fill, Need); 9] = [
 ];
 
 fn pairs_drawn(theme: &Theme) -> Vec<Pair> {
+    let (panel, text) = theme.fill(Fill::Panel);
     DRAWN
         .into_iter()
         .map(|(what, tone, fill, need)| Pair::new(what, theme.tone(tone), theme.fill(fill).0, need))
+        .chain([Pair::new(
+            "panel: return keys and instructions",
+            text,
+            panel,
+            Need::Text,
+        )])
         .collect()
 }
 

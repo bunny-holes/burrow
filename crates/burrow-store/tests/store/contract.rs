@@ -29,6 +29,14 @@ fn keeping_another_identity_key_replaces_the_first() {
 }
 
 #[test]
+fn automatic_updates_keep_the_opt_out() {
+    let folder = TempDir::new().expect("a temporary folder is made");
+    contract::store::automatic_updates_keep_the_opt_out(|| {
+        Box::new(FileStore::at(folder.path().to_owned()))
+    });
+}
+
+#[test]
 fn a_new_store_holds_no_places() {
     let folder = TempDir::new().expect("a temporary folder is made");
     contract::store::a_new_store_holds_no_places(|| {

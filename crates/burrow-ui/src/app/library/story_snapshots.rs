@@ -72,6 +72,8 @@ fn selectors() -> Vec<String> {
         "window-bar-minimize",
         "window-bar-zoom",
         "no-desk",
+        "return-how",
+        "return-keys",
     ]);
     add(&[
         "window-toolbar",

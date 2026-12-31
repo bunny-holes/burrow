@@ -29,8 +29,8 @@ use crate::app::window::{
     At, ListActions, PlaceButtonView, PlaceForm, PlaceListView, PlaceRow, PlacesState,
 };
 use crate::app::window::{
-    DESK_SIZE, NO_DESK_WIDTH, NoDeskView, Page, Running, SharingState, TabsActions, TabsView,
-    ToolbarFacts, ToolbarState, ToolbarView, WindowActions, WindowView,
+    DESK_SIZE, NO_DESK_WIDTH, NoDeskView, Page, RETURN_SIZE, ReturnKeysView, Running, SharingState,
+    TabsActions, TabsView, ToolbarFacts, ToolbarState, ToolbarView, WindowActions, WindowView,
 };
 use crate::pages::debug::{
     ComputerLink, DebugComputer, DebugFacts, DebugState, DebugView, debug_border, debug_window_size,
@@ -49,7 +49,7 @@ use crate::pages::log::{LogLevel, LogLine, LogState, LogView};
 use crate::pages::remote_screen::{
     SignInActions, SignInState, SignInView, StripActions, StripState, StripView, told,
 };
-use crate::pages::settings::{PortLook, SettingsState, SettingsView};
+use crate::pages::settings::{PortLook, SettingsActions, SettingsState, SettingsView};
 use crate::shared::logo::logo;
 
 /// The width of the draft's left column on a 1600-pixel-wide page, in pixels, which the board and the shelf fill. Their
@@ -82,6 +82,7 @@ const DRAFT_PANEL_HEIGHT: f32 = 682.;
 enum StoryFrame {
     Own,
     Draft(f32),
+    PopUp(Size<Pixels>),
     Window,
 }
 
@@ -103,7 +104,7 @@ struct Story {
 }
 
 /// Every story, in the order the window draws them.
-const STORIES: [Story; 103] = [
+const STORIES: [Story; 106] = [
     Story {
         key: "window",
         title: "Window: the frame and its rows, with the toolbar sharing and an empty panel",
@@ -126,6 +127,20 @@ const STORIES: [Story; 103] = [
         frame: StoryFrame::Window,
         pointer: None,
         view: window_debug_open,
+    },
+    Story {
+        key: "return-keys-mac",
+        title: "Bring the pointer back on a Mac",
+        frame: StoryFrame::PopUp(RETURN_SIZE),
+        pointer: None,
+        view: |_| ReturnKeysView(["Control", "Shift", "Option", "Command"]).into_any_element(),
+    },
+    Story {
+        key: "return-keys-windows",
+        title: "Bring the pointer back on Windows",
+        frame: StoryFrame::PopUp(RETURN_SIZE),
+        pointer: None,
+        view: |_| ReturnKeysView(["Ctrl", "Shift", "Alt", "Windows"]).into_any_element(),
     },
     Story {
         key: "no-desk",
@@ -297,15 +312,14 @@ const STORIES: [Story; 103] = [
         title: "Desk: Input Monitoring missing on air-13",
         frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
         pointer: None,
-        view: |_| {
-            AccessView {
-                state: AccessState {
-                    computer: "air-13".into(),
-                    status: InputStatus::MissingInputMonitoring,
-                },
-            }
-            .into_any_element()
-        },
+        view: |_| access_there(InputStatus::MissingInputMonitoring),
+    },
+    Story {
+        key: "access-unavailable",
+        title: "Desk: input unavailable on air-13",
+        frame: StoryFrame::Draft(DRAFT_INSPECTOR_WIDTH),
+        pointer: None,
+        view: |_| access_there(InputStatus::Unavailable),
     },
     Story {
         key: "inspector",
@@ -949,6 +963,14 @@ fn framed(story: &Story, theme: &Theme) -> impl IntoElement {
     let frame = match story.frame {
         StoryFrame::Own => div().fill(Fill::Panel, theme).self_start(),
         StoryFrame::Draft(width) => div().fill(Fill::Panel, theme).w(px(width)),
+        // A pop-up gets its background from its frame, with no text colour inherited from a panel.
+        StoryFrame::PopUp(size) => {
+            return div().w(size.width).h(size.height).child(
+                WindowBorder::new()
+                    .maximized(false)
+                    .child((story.view)(theme)),
+            );
+        }
         StoryFrame::Window => div()
             .fill(Fill::Ground, theme)
             .w(DESK_SIZE.width)
@@ -1393,6 +1415,16 @@ fn board_dragging(_: &Theme) -> AnyElement {
         .into_any_element()
 }
 
+fn access_there(status: InputStatus) -> AnyElement {
+    AccessView {
+        state: AccessState {
+            computer: "air-13".into(),
+            status,
+        },
+    }
+    .into_any_element()
+}
+
 /// This computer's two permissions as the system last told them, `None` while sharing is stopped.
 fn permissions(input: Option<InputStatus>) -> AnyElement {
     PermissionsView {
@@ -1596,6 +1628,8 @@ fn shelf_seven(_: &Theme) -> AnyElement {
 /// The draft's settings as it opens. Its sample values live only here.
 fn draft_settings() -> SettingsState {
     SettingsState {
+        automatic_updates: Some(true),
+        update_detail: "Updates from GitHub Releases restart Burrow immediately.",
         port: PortLook::Auto {
             first: 24800,
             last: 24809,
@@ -1609,22 +1643,32 @@ fn draft_settings() -> SettingsState {
     }
 }
 
+fn settings_actions() -> SettingsActions {
+    SettingsActions {
+        automatic_updates: Box::new(|_| {}),
+    }
+}
+
 fn settings(_: &Theme) -> AnyElement {
-    SettingsView::new(draft_settings()).into_any_element()
+    SettingsView::new(draft_settings(), settings_actions()).into_any_element()
 }
 
 /// The draft once the port is set by hand and the clipboard is no longer shared, which dims the notice about it.
 fn settings_manual(_: &Theme) -> AnyElement {
-    SettingsView::new(SettingsState {
-        port: PortLook::Manual(24800),
-        share_clipboard: false,
-        ..draft_settings()
-    })
+    SettingsView::new(
+        SettingsState {
+            port: PortLook::Manual(24800),
+            share_clipboard: false,
+            automatic_updates: Some(false),
+            ..draft_settings()
+        },
+        settings_actions(),
+    )
     .into_any_element()
 }
 
 fn settings_empty(_: &Theme) -> AnyElement {
-    SettingsView::new(SettingsState::default()).into_any_element()
+    SettingsView::new(SettingsState::default(), settings_actions()).into_any_element()
 }
 
 /// The draft's sample log. Its lines live only here.

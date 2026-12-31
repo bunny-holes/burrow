@@ -22,16 +22,22 @@ const ICON_SIZES: [u32; 5] = [16, 32, 128, 256, 512];
 pub(crate) enum Signing {
     /// With this identity of the team (`signing::identity`): every bundle used on a Mac.
     Team(String),
-    /// A signature that changes with every build, so macOS asks for the permissions again each time. Only for the
-    /// previews, which are built where there is no identity.
+    /// A signature that changes with every build, so macOS asks for the permissions again each time. Used when
+    /// looking at a local build without a signing identity.
     AdHoc,
+    /// A distribution build that can receive authenticated updates.
+    Distribution,
 }
 
 /// Builds, wraps, signs and checks the bundle, and gives its full path in the folder of `job`.
 pub(crate) fn bundle(job: &Job, profile: Profile, signing: &Signing) -> anyhow::Result<PathBuf> {
     let program = builds::burrow(job, profile)?;
     let bundle = job.folder().join(format!("{APP_NAME}.app"));
-    wrap(job, &program, &bundle, numbers(&version()?)?)?;
+    let version = version()?;
+    wrap(job, &program, &bundle, numbers(&version)?)?;
+    if *signing == Signing::Distribution {
+        fs::write(bundle.join("Contents/Resources/Burrow.version"), version)?;
+    }
     match signing {
         Signing::Team(identity) => {
             sign(text(&bundle)?, identity)?;
@@ -42,7 +48,7 @@ pub(crate) fn bundle(job: &Job, profile: Profile, signing: &Signing) -> anyhow::
                 signing::TEAM
             );
         }
-        Signing::AdHoc => sign(text(&bundle)?, "-")?,
+        Signing::AdHoc | Signing::Distribution => sign(text(&bundle)?, "-")?,
     }
     Ok(bundle)
 }

@@ -130,24 +130,35 @@ for (const [root, copy] of [
     "<code>cargo xtask dev</code>",
   ])
     assert(downloads.includes(text.replaceAll("&", "&amp;")), text);
-  const { preview } = JSON.parse(readFileSync("../target/releases.json", "utf8"));
-  const assets = preview === null ? [] : preview.assets;
-  if (preview === null) {
+  const { release } = JSON.parse(readFileSync("../target/releases.json", "utf8"));
+  const assets = release === null ? [] : release.assets;
+  if (release === null) {
     assert(!home.includes("/releases/download/"));
     assert(downloads.includes('href="#source"'));
     assert(!downloads.includes('id="open"'));
   } else {
-    assert.equal(assets.length, 2);
+    const hasWindows = release.tagName !== "v2.0.0-next.1";
+    assert.equal(assets.length, hasWindows ? 3 : 2);
+    if (hasWindows) {
+      const exe = assets.find(({ name }) => name.endsWith("-windows-x64.exe"));
+      assert(exe);
+      for (const page of [home, downloads]) {
+        assert(page.includes('href="' + exe.url + '"'));
+        assert(page.includes(copy.downloadWindows));
+      }
+      assert(downloads.includes("Get-FileHash -Algorithm SHA256 " + exe.name));
+      assert(downloads.includes(copy.windowsOpen));
+    }
     const zip = assets.find(({ name }) => name.endsWith("-macos-arm64.zip"));
     assert(zip);
     for (const page of [home, downloads]) {
       assert(page.includes('href="' + zip.url + '"'));
       assert(page.includes(copy.downloadMac));
-      if (preview.tagName === "v2.0.0-next.1") assert(page.includes(copy.previewWarning));
+      if (release.tagName === "v2.0.0-next.1") assert(page.includes(copy.previewWarning));
     }
     for (const text of ["shasum -a 256 " + zip.name, copy.permissionsAgain, copy.noBuild])
       assert(downloads.includes(text), text);
-    assert(downloads.includes(preview.tagName));
+    assert(downloads.includes(release.tagName));
     assert(downloads.includes(copy.unsigned.replaceAll("&", "&amp;")));
   }
   const links = [...downloads.matchAll(/<a [^>]*href="([^"]+)"[^>]*>([^<]*)<\/a>/g)].filter(
@@ -156,10 +167,17 @@ for (const [root, copy] of [
   assert.deepEqual(
     links.map(([, url, name]) => [url, name]).sort(([a], [b]) => a.localeCompare(b)),
     assets
-      .map(({ url, name }) => [url, name.endsWith(".zip") ? copy.downloadMac : name])
+      .map(({ url, name }) => [
+        url,
+        name.endsWith(".zip")
+          ? copy.downloadMac
+          : name.endsWith(".exe")
+            ? copy.downloadWindows
+            : name,
+      ])
       .sort(([a], [b]) => a.localeCompare(b)),
   );
-  assert.equal(downloads.includes(copy.unavailable), preview === null);
+  assert.equal(downloads.includes(copy.unavailable), release === null);
   console.log(
     root +
       " — " +

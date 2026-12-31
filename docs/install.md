@@ -1,28 +1,32 @@
 # Install Burrow
 
-The first preview is for Macs with Apple silicon. On Windows, [build from source](build.md).
-Linux is not supported yet.
+Download the [Burrow 2.0.0 release](https://github.com/bunny-holes/burrow/releases/tag/v2.0.0)
+for Apple silicon Macs or Windows x64. Linux is not supported yet.
 
-Use the same preview on both computers and connect them to the same network. To keep pairings
+Use the same version on both computers and connect them to the same network. To keep pairings
 from an older debug build, follow the [migration steps](../CHANGELOG.md) before the first run.
 Sharing starts automatically. Before [pairing](pairing.md), check which computers should
 receive [what you copy](clipboard.md).
 
+The first preview (`2.0.0-next.1`) has no updater. Install a release with
+[automatic updates](settings.md) manually once. On macOS keep the name `Burrow.app` in a folder where you
+can replace it. The update signature is separate from Apple's app signing and notarization.
+
 ## Verify your download
 
-Get the ZIP and `sums.txt` from the same [preview](https://burrow.xiyo.dev/download/).
-Run this in the download folder. The example uses 2.0.0-next.1.
+Get the Mac ZIP and `sums.txt` from the same release. Windows instructions follow below.
+Run this in the download folder. The example uses 2.0.0.
 
 ```sh
-shasum -a 256 burrow-2.0.0-next.1-macos-arm64.zip
+shasum -a 256 burrow-2.0.0-macos-arm64.zip
 ```
 
 Compare the result with the SHA-256 value beside that exact filename in `sums.txt`.
-Stop if they differ. If no preview is listed, [build from source](build.md).
+Stop if they differ. If no package is listed, [build from source](build.md).
 
 ## macOS on Apple silicon
 
-Unzip the verified ZIP, move Burrow.app to Applications and open it. This preview is signed
+Unzip the verified ZIP, move Burrow.app to Applications and open it. This release is signed
 ad hoc, without Developer ID signing or Apple notarization. If macOS cannot verify the developer,
 follow [Apple's first-launch guidance](https://support.apple.com/en-us/102445).
 Only if you trust the source and verified the file, go to **System Settings → Privacy & Security**
@@ -31,9 +35,9 @@ after the first attempt, choose **Open Anyway** and confirm.
 Allow **Accessibility** and **Input Monitoring** for **Burrow** when prompted to share the keyboard
 and mouse.
 
-## After you replace a preview
+## After you update Burrow
 
-**Each time you replace Burrow with a new preview, macOS may ask you to turn on Accessibility and
+**Each time you update Burrow, macOS may ask you to turn on Accessibility and
 Input Monitoring again.** macOS ties both permissions to the signature, and an ad hoc signature changes
 with every build. Until both are on, the computers connect and the clipboard works, but the pointer
 does not cross.
@@ -55,7 +59,24 @@ On Windows, `burrow` opens only the window. Burrow's core runs in the service **
 shown on the computer's own screen. Input from the other computers therefore reaches that screen even while you are
 signed in over Remote Desktop, and it reaches the lock screen, the sign-in screen and elevation prompts too.
 
-In a terminal opened with **Run as administrator**, build Burrow and install it with its service:
+For Windows x64, download the EXE and `sums.txt` from the same release. Open PowerShell with **Run as administrator**,
+change to the download folder and substitute your exact filename below. Only proceed with
+installation if the digest matches the line for that file. The EXE is not Authenticode signed.
+
+```powershell
+$program = ".\burrow-2.0.0-windows-x64.exe"
+Get-FileHash -Algorithm SHA256 $program
+```
+
+```powershell
+& $program service install | Out-String
+```
+
+Open `burrow` in a new terminal. When automatic updates are on, the installed core checks GitHub and
+restarts the service after a verified replacement. An open desk restarts under the signed-in account.
+The service keeps its firewall and secure desktop choices. The downloaded EXE can be removed once installation succeeds.
+
+To build from source instead, use an administrator terminal in the repository:
 
 ```powershell
 cargo xtask desktop --install

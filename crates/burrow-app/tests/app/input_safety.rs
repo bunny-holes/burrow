@@ -906,6 +906,71 @@ fn a_peer_answering_but_putting_nothing_in_returns_control_after_one_second() {
 }
 
 #[test]
+fn a_peer_that_stops_putting_input_in_after_a_good_start_releases_a_busy_mouse() {
+    let mut state = sending_to_air();
+    apply(&mut state, 1001, Msg::Captured(motion()));
+    apply(&mut state, 1100, Msg::Woke);
+    apply(
+        &mut state,
+        1101,
+        received(Message::Progress {
+            probe: 1,
+            put_in: true,
+        }),
+    );
+    for probe in 2..=11 {
+        let now = 1000 + 100 * probe;
+        let effects = apply(&mut state, now, Msg::Captured(motion()));
+        assert!(effects.contains(&send(Message::Input(motion()))));
+        apply(
+            &mut state,
+            now + 1,
+            received(Message::Progress {
+                probe,
+                put_in: false,
+            }),
+        );
+    }
+    let (changed, effects) = apply_changing(&mut state, 2200, Msg::Captured(motion()));
+    assert_eq!(effects, [Effect::ReleaseCapture, send(Message::Leave)]);
+    assert_eq!(changed, Changed::Yes);
+    assert_eq!(state.snapshot().in_control, InControl::Here);
+    assert_eq!(state.wake_at(), None);
+    assert_eq!(apply(&mut state, 2201, Msg::Captured(t_down())), []);
+}
+
+#[test]
+fn a_system_gesture_alone_needs_no_mouse_or_keyboard_event_after_crossing() {
+    let mut state = sending_to_air();
+    apply(&mut state, 1001, Msg::Captured(motion()));
+    for probe in 1..=15 {
+        let now = 1000 + 100 * probe;
+        apply(&mut state, now, Msg::Woke);
+        apply(
+            &mut state,
+            now,
+            received(Message::Progress {
+                probe,
+                put_in: probe == 1,
+            }),
+        );
+        if probe == 1 {
+            for phase in [GesturePhase::Began, GesturePhase::Ended] {
+                let gesture = swipe(phase, 0.0);
+                assert_eq!(
+                    apply(&mut state, now, Msg::Captured(gesture)),
+                    [send(Message::Input(gesture))]
+                );
+            }
+        }
+    }
+    assert!(matches!(
+        state.snapshot().in_control,
+        InControl::Sending { .. }
+    ));
+}
+
+#[test]
 fn the_receiver_reports_os_progress_not_just_input_arriving() {
     let mut state = receiving_from_air();
     apply(&mut state, 1001, from_air(motion()));
@@ -984,4 +1049,160 @@ fn a_permission_is_not_tried_again_while_sharing_is_stopped() {
 
     assert_eq!(state.wake_at(), None);
     assert_eq!(apply(&mut state, 3000, Msg::Woke), []);
+}
+
+#[test]
+fn a_sleeping_mac_takes_input_at_the_lock_screen_and_keeps_control_through_unlock() {
+    use input_capture::Screen;
+    let mut state = with_air();
+    assert_eq!(
+        apply(&mut state, 1, Msg::ScreenChanged(Screen::Asleep)),
+        [Effect::WatchEdges(vec![])]
+    );
+    let entered = apply(
+        &mut state,
+        2,
+        received(Message::Enter {
+            edge: Edge::Right,
+            along: Along::MIDDLE,
+        }),
+    );
+    assert!(entered.contains(&Effect::Enter {
+        edge: Edge::Right,
+        along: Along::MIDDLE
+    }));
+    assert!(entered.contains(&Effect::WatchEdges(vec![Edge::Right])));
+    assert_eq!(apply(&mut state, 3, Msg::ScreenChanged(Screen::Locked)), []);
+    for (at, input) in [(4, motion()), (5, t_down()), (6, t_up())] {
+        assert_eq!(
+            apply(&mut state, at, from_air(input)),
+            [Effect::Emulate(input)]
+        );
+    }
+    assert_eq!(apply(&mut state, 7, Msg::ScreenChanged(Screen::Ready)), []);
+    assert_eq!(
+        apply(&mut state, 8, from_air(motion())),
+        [Effect::Emulate(motion())]
+    );
+}
+
+#[test]
+fn waiting_at_the_lock_screen_counts_only_an_entry_the_os_saw() {
+    let mut state = receiving_from_air();
+    apply(
+        &mut state,
+        1001,
+        Msg::ScreenChanged(input_capture::Screen::Locked),
+    );
+    for (probe, put_in) in [(1, false), (2, true)] {
+        let reply = apply(
+            &mut state,
+            1000 + probe * 100,
+            Msg::ProgressRead {
+                connection: connection(),
+                probe,
+                put_in,
+            },
+        );
+        assert_eq!(reply, [send(Message::Progress { probe, put_in })]);
+    }
+}
+
+#[test]
+fn losing_the_console_ends_control_and_rejects_a_late_entry() {
+    use input_capture::Screen;
+    let mut state = receiving_from_air();
+    let closed = apply(&mut state, 1001, Msg::ScreenChanged(Screen::Unknown));
+    assert!(closed.contains(&Effect::ReleaseEmulated));
+    assert!(closed.contains(&send(Message::Access(InputStatus::Unavailable))));
+    assert_eq!(
+        apply(
+            &mut state,
+            1002,
+            received(Message::Enter {
+                edge: Edge::Right,
+                along: Along::MIDDLE
+            })
+        ),
+        [send(Message::Leave)]
+    );
+    assert_eq!(apply(&mut state, 1003, from_air(t_down())), []);
+}
+
+#[test]
+fn a_locked_mac_advertises_input_when_pairing_or_restarting_capture() {
+    use input_capture::Screen;
+    let mut state = with_air();
+    apply(&mut state, 1, Msg::ScreenChanged(Screen::Locked));
+    apply(&mut state, 2, Msg::ConnectionClosed(connection()));
+    apply(
+        &mut state,
+        3,
+        connected_to_air(connection(), Direction::Accepted),
+    );
+    let paired = apply(&mut state, 4, accepted_on(connection()));
+    assert!(
+        paired.contains(&send(Message::Access(InputStatus::Allowed))),
+        "{paired:?}"
+    );
+    apply(
+        &mut state,
+        5,
+        Msg::InputChecked(InputStatus::MissingAccessibility),
+    );
+    assert!(apply(&mut state, 2005, Msg::Woke).contains(&Effect::StartInput));
+    let restarted = apply(&mut state, 2006, Msg::InputChecked(InputStatus::Allowed));
+    assert!(restarted.contains(&send(Message::Access(InputStatus::Allowed))));
+    assert!(!restarted.contains(&Effect::WatchEdges(vec![Edge::Right])));
+}
+
+#[test]
+fn a_sender_that_locks_releases_capture_without_losing_permissions() {
+    let mut state = sending_to_air();
+    let effects = apply(
+        &mut state,
+        1001,
+        Msg::ScreenChanged(input_capture::Screen::Locked),
+    );
+    assert!(effects.contains(&Effect::ReleaseCapture));
+    assert!(effects.contains(&send(Message::Leave)));
+    assert!(effects.contains(&Effect::WatchEdges(vec![])));
+    assert_eq!(state.snapshot().input, InputStatus::Allowed);
+    assert!(!effects.contains(&Effect::StopInput));
+    assert_eq!(apply(&mut state, 1002, Msg::Captured(t_down())), []);
+}
+
+#[test]
+fn typing_after_a_confirmed_crossing_does_not_require_observing_protected_keys() {
+    let mut state = sending_to_air();
+    apply(&mut state, 1001, Msg::Captured(motion()));
+    for probe in 1..=24 {
+        let now = 1000 + 100 * probe;
+        apply(&mut state, now, Msg::Woke);
+        apply(
+            &mut state,
+            now,
+            received(Message::Progress {
+                probe,
+                put_in: probe == 1,
+            }),
+        );
+        let input = match probe % 3 {
+            1 => t_down(),
+            2 => t_repeat(),
+            _ => t_up(),
+        };
+        assert_eq!(
+            apply(&mut state, now + 1, Msg::Captured(input)),
+            [send(Message::Input(input))]
+        );
+    }
+    assert!(matches!(
+        state.snapshot().in_control,
+        InControl::Sending { .. }
+    ));
+    assert_eq!(
+        apply(&mut state, 4000, Msg::Woke),
+        [Effect::ReleaseCapture, send(Message::Leave)]
+    );
 }

@@ -12,6 +12,7 @@ error on panel: a wrong code, why nobody was signed in                      #ba1
 warning on panel: the log's warnings                                        #864e10  on #f5f5f3   6.18  text >= 4.5   ok
 accent on panel: a new computer's ring, the graph of round trips            #ed5f1e  on #f5f5f3   3.08  graphic >= 3  ok
 onaccent on accent: the mark of who is in control, on this computer's card  #1a0b06  on #ed5f1e   5.72  graphic >= 3  ok
+panel: return keys and instructions                                         #0d0d0f  on #f5f5f3  17.81  text >= 4.5   ok
 saseon dark
 ink on panel: headings, names, what the desk tells, the log's lines         #f5f5f3  on #1a1a1e  15.89  text >= 4.5   ok
 ink on panel2: the title bar's name under the pointer                       #f5f5f3  on #26262a  13.84  text >= 4.5   ok
@@ -22,3 +23,4 @@ error on panel: a wrong code, why nobody was signed in                      #f87
 warning on panel: the log's warnings                                        #facc15  on #1a1a1e  11.30  text >= 4.5   ok
 accent on panel: a new computer's ring, the graph of round trips            #fd7f44  on #1a1a1e   6.82  graphic >= 3  ok
 onaccent on accent: the mark of who is in control, on this computer's card  #1a0b06  on #fd7f44   7.56  graphic >= 3  ok
+panel: return keys and instructions                                         #f5f5f3  on #1a1a1e  15.89  text >= 4.5   ok

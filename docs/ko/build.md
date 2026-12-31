@@ -13,7 +13,7 @@
 | `cargo xtask dev` | 이 빌드의 Burrow를 이 컴퓨터에서 엽니다 |
 | `cargo xtask desktop` | 이 컴퓨터용 Burrow를 빌드합니다. `--install`을 붙이면 설치합니다 |
 | `cargo xtask mac` | `Burrow.app`을 빌드합니다. `--install`을 붙이면 이 Mac과 다른 Mac에 설치합니다 |
-| `cargo xtask dist` | 미리 보기 파일을 만듭니다 |
+| `cargo xtask dist` | 현재 운영체제에 맞는 배포 파일을 만듭니다 |
 | `cargo xtask site` | 홈페이지와 이 안내서를 검사하고 빌드합니다 |
 | `cargo xtask compare` | 앱의 그림을 초안의 그림 옆에 놓습니다 |
 
@@ -79,6 +79,20 @@ Burrow는 [기록](diagnostics.md)을 `~/Library/Logs/Burrow/burrow.log`에 씁�
 없으면 아무것도 설치하지 않습니다. `cargo xtask mac`만 실행하면 서명한 앱을 `target/Burrow.app`에 두고 경로를 출력합니다.
 Developer ID가 없으면 임시로 서명하므로 macOS가 빌드할 때마다 권한을 다시 묻습니다.
 
+## 자동 업데이트 서명 <!-- Signing automatic updates -->
+
+macOS 배포용 번들에만 `Contents/Resources/Burrow.version`에 미리 보기 번호까지 적습니다.
+Windows x64에서는 Program Files에 설치한 프로그램만 스스로 업데이트할 수 있습니다.
+릴리스 워크플로는 저장소 변수 `BURROW_UPDATE_PUBLIC_KEY`(Ed25519 공개 키 32바이트를 소문자 16진수로 표기)를
+넣어 빌드합니다. 내장 공개 키가 없으면 업데이트를 조회하지 않습니다.
+
+게시 작업은 이 공개 키와 짝인 Actions 비밀 값 `BURROW_UPDATE_PRIVATE_KEY`(PEM 형식의 Ed25519 비공개 키)를 씁니다.
+ZIP과 EXE 이름 및 마지막 줄바꿈을 포함한 `sums.txt`의 SHA-256 두 줄에 서명하고 서명을 주석으로 덧붙입니다.
+앱은 서명과 파일 해시를 검증한 뒤에만 파일을 씁니다. macOS에서는 번들 식별자와 코드 서명, 전체 버전을 검사합니다.
+Windows에서는 EXE의 버전을 확인하고 터미널용 사본을 준비한 뒤 두 프로그램을 교체합니다.
+게시 작업은 각 운영체제에서 `cargo xtask dist`로 만든 Windows x64용 EXE와 Apple silicon용 ZIP을 함께 받습니다.
+서명 키를 저장소나 빌드 작업에 넣지 마세요. 키를 바꾸려면 이전 키로 서명한 전환용 릴리스를 배포하거나 새 앱을 직접 설치해야 합니다.
+
 ## 검사 <!-- Checks -->
 
 ```sh
@@ -103,10 +117,10 @@ cargo xtask site
 python3 -m http.server --bind 127.0.0.1 --directory target/site 8000
 ```
 
-8000번 포트의 로컬 서버를 여세요. 명령은 `gh release list`로 가장 최근에 게시한 `v2.0.0-next.N` 사전 릴리스를 찾습니다.
-미리 보기가 있으면 `gh release view`로 파일을 읽어 다운로드 페이지에 표시합니다. 없으면 소스에서 빌드하는 법을 안내합니다.
-결과는 사이트 밖의 `target/releases.json`에 저장합니다. 게시된 미리 보기에는 Apple silicon용 ZIP과 `sums.txt`가 모두 있어야 합니다.
-메타데이터가 없거나 태그가 다르거나 알 수 없는 파일이 있으면 빌드를 멈춥니다.
+8000번 포트의 로컬 서버를 여세요. 명령은 `gh release list`로 최신 2.x 정식판을 찾습니다. 정식판이 없을 때만 번호가 붙은 미리 보기를 선택합니다.
+`gh release view`로 파일을 읽어 사이트 밖의 `target/releases.json`에 결과를 저장합니다.
+정식판에는 Apple Silicon용 ZIP과 Windows x64용 EXE, `sums.txt`가 모두 있어야 합니다.
+정보가 빠졌거나 모르는 파일이 있으면 빌드를 중단합니다.
 
 사이트 검사 전에 양쪽 잠금 파일대로 설치합니다. `site/src/lib/draft.ts`가 `design/src/lib`에서 Svelte 컴포넌트를 직접 불러오므로
 정적 페이지와 대화형 초안은 항상 같은 커밋을 사용합니다. Vite가 Svelte 중복을 제거해 책상 컨텍스트를 공유합니다.

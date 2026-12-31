@@ -414,6 +414,10 @@ for (const width of [1440, 900]) {
       const clip = page.getByRole("switch", { name: "Relative mouse movement" });
       await still(() => clip.click());
       await expect.element(clip).toHaveAttribute("aria-checked", "true");
+      const updates = page.getByRole("switch", { name: "Automatic updates" });
+      await expect.element(updates).toHaveAttribute("aria-checked", "true");
+      await still(() => updates.click());
+      await expect.element(updates).toHaveAttribute("aria-checked", "false");
       await expect.element(button("Save")).not.toBeInTheDocument();
     });
 

@@ -2,12 +2,20 @@
 
 use std::env;
 use std::ffi::OsStr;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// True only on macOS, for an executable at `<name>.app/Contents/MacOS/<file>`.
 pub(crate) fn running_inside() -> bool {
-    cfg!(target_os = "macos")
-        && env::current_exe().is_ok_and(|executable| in_app_bundle(&executable))
+    path().is_some()
+}
+
+/// Capture the location before replacing the bundle, while the running program is still inside it.
+pub(crate) fn path() -> Option<PathBuf> {
+    let executable = env::current_exe().ok()?;
+    if !cfg!(target_os = "macos") || !in_app_bundle(&executable) {
+        return None;
+    }
+    executable.ancestors().nth(3).map(Path::to_owned)
 }
 
 fn in_app_bundle(executable: &Path) -> bool {

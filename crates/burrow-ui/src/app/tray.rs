@@ -10,7 +10,7 @@ use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 
 use crate::app::closing::close_puts_away;
 use crate::app::notifier::bring_desk_forward;
-use crate::app::window::shows_another_computer;
+use crate::app::window::{ReturnKeysWindow, shows_another_computer};
 use crate::shared::logo::{MARK_SIDE, mark};
 
 /// Keeps the icon in the menu bar: dropping it takes it out.
@@ -80,16 +80,16 @@ pub fn show_tray(cx: &mut App, to_core: Outbox) -> Result<(), TrayError> {
     Ok(())
 }
 
-/// The desk goes, and the Debug window over it. The screens of other computers stay where they are, each with a Close of
-/// its own. Hiding the whole app would take them too, and bring all of them back whenever the app comes forward (#162).
+/// The desk goes, and the Debug window over it. Other screens and the keys to bring the pointer back stay.
+/// Hiding the whole app would take them too, and bring all of them back whenever the app comes forward (#162).
 /// With none of them open Burrow steps back, so that the app before it has the keyboard again.
 fn put_the_desk_away(cx: &mut App) {
     // The desk is in use while its Close runs.
     cx.defer(|cx| {
-        let (stay, go) = cx
-            .windows()
-            .into_iter()
-            .partition::<Vec<_>, _>(|window| shows_another_computer(*window, cx));
+        let (stay, go) = cx.windows().into_iter().partition::<Vec<_>, _>(|window| {
+            shows_another_computer(*window, cx)
+                || saseon::window::view::<ReturnKeysWindow>(*window, cx).is_some()
+        });
         for window in go {
             // Fails only when the window closed in the meantime.
             let _ = window.update(cx, |_, window, cx| {

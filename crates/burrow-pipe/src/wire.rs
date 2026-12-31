@@ -21,7 +21,8 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 /// the window makes, joins, renames and deletes them (#135). 9: a notice says how many computers it is about (#157).
 /// 10: the core has the window come forward (#72). 11: the snapshot says whether other computers can use the lock screen
 /// (#128). 12: it says how the Tailscale on this computer is, and which computers are reached over it (#185).
-const PROTOCOL: u32 = 12;
+/// 13: the automatic update preference and the switch that changes it (#195).
+const PROTOCOL: u32 = 13;
 
 /// The longest frame. A snapshot with a full shelf and a full desk is far below it.
 const LONGEST: u32 = 4 * 1024 * 1024;
@@ -107,6 +108,7 @@ pub(crate) enum FromWindow {
     ForgetPastedKey,
     StartSharing,
     StopSharing,
+    SetAutomaticUpdates(bool),
     TurnOnRemoteDesktop(ComputerId),
     OpenRemoteDesktop(ComputerId),
     BringPointerBack,
@@ -145,6 +147,7 @@ impl FromWindow {
             Msg::KeyPasted(key) => Self::KeyPasted(key),
             Msg::TrustPastedKey => Self::TrustPastedKey,
             Msg::ForgetPastedKey => Self::ForgetPastedKey,
+            Msg::SetAutomaticUpdates(enabled) => Self::SetAutomaticUpdates(enabled),
             Msg::StartSharing => Self::StartSharing,
             Msg::StopSharing => Self::StopSharing,
             Msg::TurnOnRemoteDesktop(computer) => Self::TurnOnRemoteDesktop(computer),
@@ -154,6 +157,9 @@ impl FromWindow {
             Msg::Quit
             // Only a Mac asks for it, and there the window and the core are one process.
             | Msg::StartAgain
+            | Msg::AutomaticUpdatesNotKept(_)
+            | Msg::Update(_)
+            | Msg::UpdateInstalled(_)
             // The core runs as SYSTEM, with none of the user's keys and hosts, so the desk does not offer it: a terminal
             // does it, which is the user's (#83).
             | Msg::PairOverSsh { .. }
@@ -182,6 +188,8 @@ impl FromWindow {
             | Msg::Captured(_)
             | Msg::CaptureReleased
             | Msg::OwnInput
+            | Msg::EntryRefused
+            | Msg::ScreenChanged(_)
             | Msg::InputChecked(_)
             | Msg::AirDropChecked(_)
             | Msg::RemoteDesktopChecked(_)
@@ -242,6 +250,7 @@ impl FromWindow {
             Self::KeyPasted(key) => Msg::KeyPasted(key),
             Self::TrustPastedKey => Msg::TrustPastedKey,
             Self::ForgetPastedKey => Msg::ForgetPastedKey,
+            Self::SetAutomaticUpdates(enabled) => Msg::SetAutomaticUpdates(enabled),
             Self::StartSharing => Msg::StartSharing,
             Self::StopSharing => Msg::StopSharing,
             Self::TurnOnRemoteDesktop(computer) => Msg::TurnOnRemoteDesktop(computer),
@@ -364,6 +373,7 @@ mod tests {
             Msg::KeyPasted(None),
             Msg::TrustPastedKey,
             Msg::ForgetPastedKey,
+            Msg::SetAutomaticUpdates(false),
             Msg::StartSharing,
             Msg::StopSharing,
             Msg::TurnOnRemoteDesktop(id("a")),

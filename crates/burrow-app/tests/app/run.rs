@@ -84,6 +84,7 @@ fn ports_reaching(
         store: Box::new(folder.open()),
         input_capture: Box::new(fakes.input_capture.clone()),
         clipboard: Box::new(fakes.clipboard.clone()),
+        updates: Box::new(burrow_testkit::FakeUpdates::default()),
         airdrop: Box::new(FakeAirDrop::default()),
         remote_desktop: Box::new(FakeRemoteDesktop::default()),
         shown_certificate: Box::new(burrow_testkit::FakeShownCertificate::default()),
@@ -967,6 +968,47 @@ fn the_other_computer_receives_each_gesture_step_and_releases_a_rotation_in_prog
 }
 
 #[test]
+fn a_locked_computer_takes_keyboard_and_mouse_and_reports_the_way_back() {
+    use input_capture::Screen;
+    let (studio, air) = studio_and_air_side_by_side();
+    let sender = &studio.fakes.input_capture;
+    let receiver = &air.fakes.input_capture;
+    receiver.set_screen(Screen::Locked);
+    receiver.wait_for_watched(&[]);
+    sender.cross(Edge::Right);
+    sender.input(key());
+    sender.input(click());
+    air.fakes
+        .input_emulation
+        .wait_for_emulated(&[key(), click()]);
+    receiver.wait_for_watched(&[Edge::Left]);
+    receiver.reach(Edge::Left);
+    sender.wait_for_releases(1);
+    air.fakes.input_emulation.wait_for_releases(1);
+    receiver.wait_for_watched(&[]);
+    receiver.set_screen(Screen::Ready);
+    receiver.wait_for_watched(&[Edge::Left]);
+    assert_eq!(receiver.starts(), 1);
+    assert_eq!(receiver.stops(), 0);
+    studio.quit();
+    air.quit();
+}
+
+#[test]
+fn a_refused_crossing_returns_the_pointer_before_an_input_is_put_in() {
+    let (studio, air) = studio_and_air_side_by_side();
+    air.fakes.input_emulation.refuse_next_entry();
+    studio.fakes.input_capture.cross(Edge::Right);
+    studio.fakes.input_capture.input(click());
+    studio.fakes.input_capture.wait_for_releases(1);
+    air.fakes.input_emulation.wait_for_releases(1);
+    assert_eq!(air.fakes.input_emulation.entered(), []);
+    assert_eq!(air.fakes.input_emulation.emulated(), []);
+    studio.quit();
+    air.quit();
+}
+
+#[test]
 fn loss_and_regrant_change_both_desks_without_reconnecting() {
     use burrow_domain::InputStatus;
 
@@ -1636,4 +1678,52 @@ fn answer_key(running: &Running) -> burrow_domain::ComputerKey {
         Answer::Key(key) => key,
         other => panic!("no key: {other:?}"),
     }
+}
+
+#[test]
+fn automatic_updates_restart_during_control_and_reconnect_with_the_same_desk() {
+    use burrow_app::port::updates::{Channel, Release};
+    use burrow_testkit::FakeUpdates;
+
+    let wire = Wire::new();
+    let network = NearbyNetwork::new();
+    let folder = kept(&[placed_at(5, "studio", 2, 1), placed_at(8, "air", 3, 1)]);
+    folder.open().keep_automatic_updates(false).expect("off");
+    let (mut ports, fakes) = ports_kept_in(network.join(), wire.join(fingerprint(5)), &folder);
+    let preview = |n| Release {
+        version: [2, 0, 0],
+        channel: Channel::Preview(n),
+    };
+    ports.updates = Box::new(FakeUpdates::offering(preview(1), vec![preview(2)]));
+    let (outbox, inbox) = mailbox();
+    let core = thread::spawn(move || {
+        let state = State::new(computer_with_fingerprint(5, "studio"), fingerprint(5));
+        run(state, ports, &inbox)
+    });
+    let air = run_with_desk(
+        &wire,
+        &network,
+        "air",
+        8,
+        &[placed_at(8, "air", 2, 1), placed_at(5, "studio", 1, 1)],
+    );
+    fakes.input_capture.wait_for_watched(&[Edge::Right]);
+    fakes.input_capture.cross(Edge::Right);
+    fakes.input_capture.input(key());
+    air.fakes.input_emulation.wait_for_emulated(&[key()]);
+
+    outbox.send(Msg::SetAutomaticUpdates(true));
+    fakes.input_capture.wait_for_releases(1);
+    air.fakes.input_emulation.wait_for_releases(1);
+    assert_eq!(
+        core.join().expect("update ends the core"),
+        Ending::Updated(Sharing::On)
+    );
+    assert_eq!(folder.open().automatic_updates(), Ok(Some(true)));
+
+    let studio = run_kept_in(&wire, &network, "studio", 5, &folder);
+    studio.fakes.input_capture.wait_for_watched(&[Edge::Right]);
+    air.fakes.input_capture.wait_for_watched(&[Edge::Left]);
+    studio.quit();
+    air.quit();
 }

@@ -20,8 +20,9 @@ pub struct Snapshot {
     pub this_computer: Computer,
     /// This computer's fingerprint, for the user to read out when a computer is first trusted.
     pub this_fingerprint: Fingerprint,
-    /// Whether this computer shares. On from the start; the user stops and starts it with the run button.
+    /// The run button controls sharing. An update keeps it stopped if the user stopped it.
     pub sharing: Sharing,
+    pub automatic_updates: AutomaticUpdates,
     /// Where this computer is, by the network it is on. Only at a place does it share.
     pub whereabouts: Whereabouts,
     /// The places the user named, in the order they were made.
@@ -195,7 +196,24 @@ pub enum ClipboardSize {
     TooBig { bytes: u64 },
 }
 
-/// Whether this computer shares with the desk. The user turns it on and off; it is on from the start.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub struct AutomaticUpdates {
+    pub enabled: bool,
+    pub status: UpdateStatus,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum UpdateStatus {
+    #[default]
+    Unsupported,
+    Ready,
+    Failed,
+    PermissionNeeded,
+    Unreadable,
+    NotSaved,
+}
+
+/// An update restarts with the user's sharing choice intact.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum Sharing {
     On,

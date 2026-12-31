@@ -15,6 +15,7 @@ struct CaptureRecord {
     sink: Option<Sink<input_capture::Event>>,
     refusal: Option<input_capture::Error>,
     permissions: Option<InputStatus>,
+    screen: input_capture::Screen,
     opened: Vec<InputPermission>,
     starts: usize,
     stops: usize,
@@ -74,6 +75,11 @@ impl FakeInputCapture {
     /// The user takes the pointer and keyboard back with the release keys.
     pub fn release_keys_pressed(&self) {
         self.tell(input_capture::Event::Released);
+    }
+
+    pub fn set_screen(&self, screen: input_capture::Screen) {
+        self.kept.change(|record| record.screen = screen);
+        self.tell(input_capture::Event::ScreenChanged(screen));
     }
 
     pub fn set_permissions(&self, status: InputStatus) {
@@ -188,7 +194,10 @@ impl InputCapture for FakeInputCapture {
         self.kept.change(|record| record.opened.push(permission));
     }
 
-    fn start(&mut self, sink: Sink<input_capture::Event>) -> Result<(), input_capture::Error> {
+    fn start(
+        &mut self,
+        sink: Sink<input_capture::Event>,
+    ) -> Result<input_capture::Screen, input_capture::Error> {
         if let Some(error) = self.kept.lock().refusal.clone() {
             return Err(error);
         }
@@ -196,8 +205,8 @@ impl InputCapture for FakeInputCapture {
         self.kept.change(|record| {
             record.sink = Some(sink);
             record.starts += 1;
-        });
-        Ok(())
+            Ok(record.screen)
+        })
     }
 
     fn watch(&mut self, edges: &[Edge]) {
@@ -242,6 +251,7 @@ struct EmulationRecord {
     stops: usize,
     emulated: Vec<Input>,
     entered: Vec<(Edge, Along)>,
+    refuse_entry: bool,
     progress: bool,
     releases: usize,
 }
@@ -269,6 +279,11 @@ impl FakeInputEmulation {
     /// Everything put into this computer, in order.
     pub fn emulated(&self) -> Vec<Input> {
         self.kept.lock().emulated.clone()
+    }
+
+    /// The session goes away just before the next crossing reaches the emulator.
+    pub fn refuse_next_entry(&self) {
+        self.kept.change(|record| record.refuse_entry = true);
     }
 
     /// Where the cursor was put as the pointer came in, in order.
@@ -343,9 +358,14 @@ impl InputEmulation for FakeInputEmulation {
         });
     }
 
-    fn enter(&mut self, edge: Edge, along: Along) {
-        self.kept
-            .change(|record| record.entered.push((edge, along)));
+    fn enter(&mut self, edge: Edge, along: Along) -> bool {
+        self.kept.change(|record| {
+            if std::mem::take(&mut record.refuse_entry) {
+                return false;
+            }
+            record.entered.push((edge, along));
+            true
+        })
     }
 
     fn release_all(&mut self) {

@@ -1,5 +1,4 @@
-//! The controls of the settings page. Every one is drawn only (`design/UI.md`, "Porting the draft"): it is disabled, as a
-//! screen reader is told, until the feature it sets comes.
+//! The port and number controls stay disabled until the features they set are available.
 
 use saseon::a11y::static_text;
 use saseon::button::{Toggle, ToggleGroup};

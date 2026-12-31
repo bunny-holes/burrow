@@ -23,6 +23,15 @@ use crate::remote_screens;
 )]
 pub(crate) fn open<R: Reach>(cx: &mut App, core: Reached<R>, runtime: Handle) {
     cx.set_app_identity(crate::APP_ID, crate::APP_NAME);
+    // Only a window that already had a matching core can be restarted after an update.
+    #[cfg(windows)]
+    let installed = std::env::var_os("ProgramFiles")
+        .map(|root| {
+            std::path::PathBuf::from(root)
+                .join("Burrow")
+                .join("burrow.exe")
+        })
+        .filter(|path| std::env::current_exe().as_ref().ok() == Some(path));
     let (to_core, inbox) = mailbox();
     let remote_screens = remote_screens::starter(runtime, to_core.clone());
     let ui = burrow_ui::open_desk(cx, to_core.clone(), remote_screens);
@@ -47,6 +56,11 @@ pub(crate) fn open<R: Reach>(cx: &mut App, core: Reached<R>, runtime: Handle) {
     cx.spawn(async move |cx: &mut AsyncApp| {
         let ended = relay_over.recv().await;
         cx.update(|cx| match ended {
+            #[cfg(windows)]
+            Ok(Err(Error::OtherBuild)) if installed.is_some() => {
+                cx.set_restart_path(installed.expect("the window runs from the installation"));
+                cx.restart();
+            }
             Ok(Err(error)) => {
                 tracing::error!(%error, "the window has no core any more");
                 burrow_ui::open_no_desk(cx, why(&error));

@@ -17,7 +17,11 @@ mod permissions;
 mod progress;
 mod release_keys;
 #[cfg(target_os = "macos")]
+mod screen;
+#[cfg(target_os = "macos")]
 mod universal_control;
+#[cfg(target_os = "macos")]
+mod wake;
 
 pub use capture::SystemInputCapture;
 pub use emulation::{LetGo, SystemInputEmulation};

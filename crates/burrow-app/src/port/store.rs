@@ -35,6 +35,10 @@ pub enum Error {
 }
 
 pub trait Store: Send {
+    /// None until this computer has a saved choice.
+    fn automatic_updates(&mut self) -> Result<Option<bool>, Error>;
+    fn keep_automatic_updates(&mut self, enabled: bool) -> Result<(), Error>;
+
     /// The identity key kept at an earlier start; none the first time.
     fn identity_key(&mut self) -> Result<Option<IdentityKey>, Error>;
 

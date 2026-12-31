@@ -13,6 +13,7 @@ use crate::held::Held;
 use crate::keys::{self, Introducing};
 use crate::news::News;
 use crate::pairing::{self, Ask, Unsettled, Waiting};
+use crate::port::input_capture::Screen;
 use crate::port::remote::Host;
 use crate::port::transport::ConnectionId;
 use crate::remote_desktop::RemoteDesktopWatch;
@@ -28,6 +29,7 @@ pub struct State {
     pub(crate) this_computer: Computer,
     pub(crate) this_fingerprint: Fingerprint,
     pub(crate) phase: Phase,
+    pub(crate) updates: crate::updates::Updates,
     /// The places and which one this computer is at. The desk in sight is the one there.
     pub(crate) places: Places,
     pub(crate) shelf: Shelf,
@@ -78,6 +80,7 @@ pub struct State {
     pub(crate) watching_own_input: bool,
     /// Whether the OS lets Burrow use the mouse and keyboard.
     pub(crate) input: InputStatus,
+    pub(crate) screen: Screen,
     /// Whether other computers can use the lock screen here; none where nobody chose.
     secure_desktop: Option<SecureDesktop>,
     /// When to start the mouse and keyboard again, while the OS has not allowed them yet.
@@ -111,7 +114,7 @@ impl Control {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Phase {
-    NotStarted,
+    NotStarted(Sharing),
     /// The user has sharing on. `since` is the last start, at launch or by the user, or when this computer came to the
     /// place it is at, if that was later.
     Sharing {
@@ -128,16 +131,27 @@ pub enum Ending {
     Quit,
     /// It ends to be started again at once.
     StartAgain,
+    /// The replacement is in place. Preserve the sharing choice through the restart.
+    Updated(Sharing),
 }
 
 impl State {
     pub fn new(this_computer: Computer, this_fingerprint: Fingerprint) -> Self {
+        Self::starting(this_computer, this_fingerprint, Sharing::On)
+    }
+
+    pub fn starting(
+        this_computer: Computer,
+        this_fingerprint: Fingerprint,
+        sharing: Sharing,
+    ) -> Self {
         Self {
             places: Places::new(this_computer.clone()),
             shelf: Shelf::new(this_computer.id.clone()),
             this_computer,
             this_fingerprint,
-            phase: Phase::NotStarted,
+            phase: Phase::NotStarted(sharing),
+            updates: crate::updates::Updates::default(),
             window: WindowFocus::default(),
             notice: None,
             news: News::default(),
@@ -166,6 +180,7 @@ impl State {
             arrived: None,
             watching_own_input: false,
             input: InputStatus::Checking,
+            screen: Screen::Ready,
             secure_desktop: None,
             input_retry_at: None,
             airdrop: AirDropWatch::new(),
@@ -185,6 +200,16 @@ impl State {
         self.remote_desktop.exists();
     }
 
+    /// A paired computer can wake and drive this session even while it is locked.
+    /// Never advertise access to another user's console.
+    pub(crate) fn input_access(&self) -> InputStatus {
+        if self.input.controllable() && self.screen == Screen::Unknown {
+            InputStatus::Unavailable
+        } else {
+            self.input
+        }
+    }
+
     /// Whether other computers can use the lock screen here, as whoever installed Burrow chose. The adapter that puts
     /// their input in keeps to it; the window says it.
     pub fn secure_desktop_is(&mut self, choice: SecureDesktop) {
@@ -197,6 +222,7 @@ impl State {
             control::wake_at(self),
             self.input_retry_at,
             self.airdrop.wake_at(),
+            self.updates.wake_at(),
             self.remote_desktop.wake_at(),
             self.dialing.wake_at(self.places.desk()),
             tailscale::wake_at(self),
@@ -219,6 +245,7 @@ impl State {
             this_computer: self.this_computer.clone(),
             this_fingerprint: self.this_fingerprint,
             sharing: self.sharing(),
+            automatic_updates: self.updates.setting,
             whereabouts: self.places.whereabouts(),
             places: self
                 .places
@@ -311,10 +338,10 @@ impl State {
         }
     }
 
-    fn sharing(&self) -> Sharing {
+    pub(crate) fn sharing(&self) -> Sharing {
         match self.phase {
             Phase::Sharing { .. } => Sharing::On,
-            Phase::NotStarted | Phase::Stopped | Phase::Over(_) => Sharing::Stopped,
+            Phase::NotStarted(_) | Phase::Stopped | Phase::Over(_) => Sharing::Stopped,
         }
     }
 
@@ -323,7 +350,7 @@ impl State {
             desk.iter()
                 .find(|on_desk| on_desk.cell == cell)
                 .is_some_and(|on_desk| match on_desk.status {
-                    ComputerStatus::ThisComputer => self.input.controllable(),
+                    ComputerStatus::ThisComputer => self.input_access().controllable(),
                     ComputerStatus::Connected => self
                         .connections
                         .controllable(&on_desk.computer.id)
@@ -412,7 +439,7 @@ impl State {
     pub fn ending(&self) -> Option<Ending> {
         match self.phase {
             Phase::Over(ending) => Some(ending),
-            Phase::NotStarted | Phase::Sharing { .. } | Phase::Stopped => None,
+            Phase::NotStarted(_) | Phase::Sharing { .. } | Phase::Stopped => None,
         }
     }
 }
